@@ -4,9 +4,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import Settings, get_settings
 from app.core.db import create_engine_from_settings, create_sessionmaker
 from app.core.email import LoggingEmailSender
-from app.core.errors import register_exception_handlers
+from app.core.errors import ErrorEnvelope, register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware
+from app.core.openapi import install_openapi
 from app.core.rate_limit import RateLimiter
 from app.core.request_id import RequestIdMiddleware
 from app.modules.auth.router import router as auth_router
@@ -19,7 +20,12 @@ API_PREFIX = "/api/v1"
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
-    app = FastAPI(title="Tour Packages Marketplace API", version="0.1.0")
+    app = FastAPI(
+        title="Tour Packages Marketplace API",
+        version="0.1.0",
+        description="Marketplace for tour packages: travelers, providers and admins.",
+        responses={"default": {"model": ErrorEnvelope, "description": "Error"}},
+    )
     app.state.settings = settings
     app.state.engine = create_engine_from_settings(settings)
     app.state.sessionmaker = create_sessionmaker(app.state.engine)
@@ -43,4 +49,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health_router)
     app.include_router(auth_router, prefix=API_PREFIX)
     app.include_router(users_router, prefix=API_PREFIX)
+    install_openapi(app)
     return app

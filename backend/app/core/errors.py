@@ -4,6 +4,7 @@ import structlog
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.request_id import request_id_ctx
@@ -11,6 +12,19 @@ from app.core.request_id import request_id_ctx
 log = structlog.get_logger()
 
 Details = dict[str, Any] | list[Any] | None
+
+
+class ErrorBody(BaseModel):
+    code: str
+    message: str
+    details: dict[str, Any] | list[Any] | None = None
+    request_id: str | None = None
+
+
+class ErrorEnvelope(BaseModel):
+    """Every error response uses this shape."""
+
+    error: ErrorBody
 
 
 class AppError(Exception):
