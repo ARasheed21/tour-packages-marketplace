@@ -1,0 +1,203 @@
+import secrets
+import uuid
+from typing import Any
+
+from fastapi import Request
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.clock import utc_today
+from app.core.db import violated_constraint
+from app.core.errors import ConflictError, NotFoundError, UnprocessableError
+from app.core.pagination import PageParams, id_from_cursor, split_page
+from app.core.slugs import MAX_SLUG_LENGTH, slugify
+from app.core.storage import Storage, delete_files
+from app.modules.catalog.service import CatalogService
+from app.modules.tours.models import REQUIRED_FOR_REVIEW, Tour, TourDate, TourStatus
+from app.modules.tours.repository import TourRepository
+from app.modules.tours.schemas import TourCreate, TourDateCreate, TourDateUpdate, TourUpdate
+from app.modules.tours.states import DATES_LOCKED, EDITABLE, TourAction, next_status
+from app.modules.tours.workflow import apply_action
+from app.modules.users.models import User
+
+_SUFFIX_BYTES = 3  # 6 hex characters
+
+
+def make_slug(title: str) -> str:
+    """A readable slug with a random suffix, so equal titles never collide."""
+    try:
+        base = slugify(title)
+    except ValueError:  # no ASCII letters or digits, e.g. an Arabic title
+        base = "tour"
+    room = MAX_SLUG_LENGTH - _SUFFIX_BYTES * 2 - 1
+    return f"{base[:room].rstrip('-')}-{secrets.token_hex(_SUFFIX_BYTES)}"
+
+
+def _date_exists() -> ConflictError:
+    return ConflictError("TOUR_DATE_EXISTS", "This tour already has this date.")
+
+
+def provider_id_of(user: User) -> uuid.UUID:
+    if user.provider_profile is None:  # every provider user is created with a profile
+        raise NotFoundError("Provider profile not found.")
+    return user.provider_profile.id
+
+
+class TourService:
+    """A provider managing their own tours."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+        self.repo = TourRepository(session)
+
+    async def create(self, user: User, data: TourCreate) -> Tour:
+        values = data.model_dump()
+        await self._check_catalog(values)
+        tour = Tour(provider_id=provider_id_of(user), slug=make_slug(data.title), **values)
+        self.session.add(tour)
+        await self.session.commit()
+        return await self._reload(tour)
+
+    async def list_own(
+        self, user: User, status: TourStatus | None, params: PageParams
+    ) -> tuple[list[Tour], str | None]:
+        rows = await self.repo.list_page(
+            provider_id=provider_id_of(user),
+            status=status,
+            limit=params.limit,
+            before_id=id_from_cursor(params.cursor),
+        )
+        return split_page(rows, params.limit)
+
+    async def get_own(self, user: User, tour_id: uuid.UUID, *, for_update: bool = False) -> Tour:
+        tour = await self.repo.get(tour_id, provider_id=provider_id_of(user), for_update=for_update)
+        if tour is None:
+            raise NotFoundError("Tour not found.")
+        return tour
+
+    async def update(self, user: User, tour_id: uuid.UUID, data: TourUpdate) -> Tour:
+        tour = await self.get_editable(user, tour_id)
+        values = data.model_dump(exclude_unset=True)
+        await self._check_catalog(values)
+        if "title" in values and values["title"] != tour.title and tour.published_at is None:
+            tour.slug = make_slug(values["title"])
+        for field, value in values.items():
+            setattr(tour, field, value)
+        await self.session.commit()
+        return await self._reload(tour)
+
+    async def delete(self, user: User, tour_id: uuid.UUID, storage: Storage) -> None:
+        tour = await self.get_own(user, tour_id, for_update=True)
+        if tour.status is not TourStatus.draft:
+            raise ConflictError("TOUR_NOT_DELETABLE", "Only draft tours can be deleted.")
+        keys = [i.storage_key for i in tour.images]
+        await self.session.delete(tour)
+        await self.session.commit()
+        await delete_files(storage, keys)
+
+    # --- review workflow ---------------------------------------------------------
+
+    async def submit(self, user: User, tour_id: uuid.UUID, request: Request) -> Tour:
+        tour = await self.get_own(user, tour_id, for_update=True)
+        next_status(tour.status, TourAction.submit)  # report a wrong state before missing fields
+        missing = [f for f in REQUIRED_FOR_REVIEW if getattr(tour, f) is None]
+        if not tour.images:
+            missing.append("images")
+        if missing:
+            raise UnprocessableError(
+                "TOUR_INCOMPLETE",
+                "Complete the tour before submitting it for review.",
+                {"missing": missing},
+            )
+        await self._check_catalog(
+            {"category_id": tour.category_id, "destination_id": tour.destination_id}
+        )
+        return await self._act(tour, TourAction.submit, user, request)
+
+    async def unpublish(self, user: User, tour_id: uuid.UUID, request: Request) -> Tour:
+        tour = await self.get_own(user, tour_id, for_update=True)
+        return await self._act(tour, TourAction.unpublish, user, request)
+
+    async def _act(self, tour: Tour, action: TourAction, user: User, request: Request) -> Tour:
+        await apply_action(self.session, tour, action, actor_id=user.id, request=request)
+        await self.session.commit()
+        return await self._reload(tour)
+
+    # --- dates -----------------------------------------------------------------
+
+    async def list_dates(self, user: User, tour_id: uuid.UUID) -> list[TourDate]:
+        await self.get_own(user, tour_id)
+        return await self.repo.list_dates(tour_id)
+
+    async def add_date(self, user: User, tour_id: uuid.UUID, data: TourDateCreate) -> TourDate:
+        tour = await self.get_own(user, tour_id, for_update=True)
+        self._check_dates_unlocked(tour.status)
+        if data.date < utc_today():
+            raise UnprocessableError("DATE_IN_PAST", "The tour date must be today or later (UTC).")
+        if await self.repo.date_exists(tour_id, data.date):
+            raise _date_exists()
+        item = TourDate(tour_id=tour_id, date=data.date, capacity=data.capacity)
+        self.session.add(item)
+        try:
+            await self.session.commit()
+        except IntegrityError as exc:  # another request added the same date first
+            await self.session.rollback()
+            if violated_constraint(exc) == "uq_tour_dates_tour_id_date":
+                raise _date_exists() from exc
+            raise
+        await self.session.refresh(item)
+        return item
+
+    async def update_date(self, user: User, date_id: uuid.UUID, data: TourDateUpdate) -> TourDate:
+        found = await self.repo.lock_own_date(date_id, provider_id_of(user))
+        if found is None:
+            raise NotFoundError("Tour date not found.")
+        item, tour_status = found
+        self._check_dates_unlocked(tour_status)
+        if data.capacity is not None and data.capacity < item.reserved_capacity:
+            raise ConflictError(
+                "CAPACITY_BELOW_RESERVED",
+                "Capacity cannot be lower than the places already reserved.",
+                {"requested": data.capacity, "reserved": item.reserved_capacity},
+            )
+        for field, value in data.model_dump(exclude_unset=True).items():
+            setattr(item, field, value)
+        await self.session.commit()
+        await self.session.refresh(item)
+        return item
+
+    # --- helpers ---------------------------------------------------------------
+
+    @staticmethod
+    def _check_dates_unlocked(status: TourStatus) -> None:
+        if status in DATES_LOCKED:
+            raise ConflictError(
+                "TOUR_NOT_EDITABLE",
+                f"Dates of a tour that is {status.value} cannot be changed.",
+                {"status": status.value},
+            )
+
+    async def get_editable(
+        self, user: User, tour_id: uuid.UUID, *, for_update: bool = True
+    ) -> Tour:
+        tour = await self.get_own(user, tour_id, for_update=for_update)
+        if tour.status not in EDITABLE:
+            raise ConflictError(
+                "TOUR_NOT_EDITABLE",
+                f"A tour that is {tour.status.value} cannot be edited.",
+                {"status": tour.status.value},
+            )
+        return tour
+
+    async def _check_catalog(self, values: dict[str, Any]) -> None:
+        catalog = CatalogService(self.session)
+        category_id, destination_id = values.get("category_id"), values.get("destination_id")
+        if category_id and await catalog.get_active_category_by_id(category_id) is None:
+            raise UnprocessableError("INVALID_CATEGORY", "This category is not available.")
+        if destination_id and await catalog.get_active_destination_by_id(destination_id) is None:
+            raise UnprocessableError("INVALID_DESTINATION", "This destination is not available.")
+
+    async def _reload(self, tour: Tour) -> Tour:
+        fresh = await self.repo.get(tour.id)
+        assert fresh is not None
+        return fresh

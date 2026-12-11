@@ -1,0 +1,248 @@
+"""Fill a LOCAL database with sample data so the API has something to show. Safe to repeat.
+
+    python scripts/seed.py
+
+Every account gets the password in SEED_PASSWORD (default "Passw0rd!"), so this refuses to
+run against anything but a local database."""
+
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # allow `python scripts/x.py`
+
+import asyncio
+import os
+import sys
+from dataclasses import dataclass
+from datetime import timedelta
+from decimal import Decimal
+from io import BytesIO
+
+from PIL import Image
+from sqlalchemy import func, or_, select
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import models_registry  # noqa: F401 - register every model with the mapper
+from app.core.clock import utc_now, utc_today
+from app.core.images import process_image
+from app.core.security import hash_password
+from app.core.slugs import slugify
+from app.core.storage import LocalStorage, Storage
+from app.modules.auth.repository import AuthRepository
+from app.modules.catalog.models import Category, Destination
+from app.modules.tours.models import Tour, TourDate, TourImage, TourStatus
+from app.modules.tours.service import make_slug
+from app.modules.users.models import ApprovalStatus, ProviderProfile, User, UserRole
+
+PROVIDER = "seed-provider@example.com"
+PENDING_PROVIDER = "seed-new-provider@example.com"
+TRAVELER = "seed-traveler@example.com"
+
+CATEGORIES = ["Adventure", "Culture and History", "Water Sports", "City Tours"]
+DESTINATIONS = [("Luxor", "EG"), ("Cairo", "EG"), ("Hurghada", "EG"), ("Dubai", "AE")]
+
+
+@dataclass(frozen=True)
+class _Sample:
+    title: str
+    category: str
+    destination: str
+    days: int
+    price: str
+    status: TourStatus = TourStatus.published
+    featured: bool = False
+    reason: str | None = None
+
+
+S = TourStatus
+TOURS = [
+    _Sample("Valley of the Kings Day Tour", "Culture and History", "Luxor", 1, "65.00",
+            featured=True),
+    _Sample("Hot Air Balloon over Luxor", "Adventure", "Luxor", 1, "110.00"),
+    _Sample("Nile Cruise from Luxor", "Culture and History", "Luxor", 4, "420.00", featured=True),
+    _Sample("Pyramids and Sphinx Tour", "Culture and History", "Cairo", 1, "55.00"),
+    _Sample("Old Cairo Food Walk", "City Tours", "Cairo", 1, "35.00"),
+    _Sample("Giftun Island Snorkeling", "Water Sports", "Hurghada", 1, "45.00"),
+    _Sample("Red Sea Diving Week", "Water Sports", "Hurghada", 7, "690.00"),
+    _Sample("Dubai Desert Safari", "Adventure", "Dubai", 1, "75.00"),
+    _Sample("Dubai City Highlights", "City Tours", "Dubai", 2, "150.00"),
+    _Sample("Luxor by Bicycle", "Adventure", "Luxor", 1, "25.00", S.draft),
+    _Sample("Cairo Night Photography", "City Tours", "Cairo", 1, "60.00", S.pending_review),
+    _Sample("Dubai Yacht Evening", "Water Sports", "Dubai", 1, "199.00", S.rejected,
+            reason="Please add what is included in the price."),
+]  # fmt: skip
+
+
+def refuse_reason(environment: str, database_url: str) -> str | None:
+    """Why seeding must not run here, or None. The accounts have a well-known password."""
+    if environment not in ("local", "test"):
+        return f"ENVIRONMENT is {environment}; sample data is for local development only."
+    if make_url(database_url).host not in ("localhost", "127.0.0.1", "::1", "db"):
+        return "DATABASE_URL does not point at a local database."
+    return None
+
+
+def _picture(index: int) -> bytes:
+    """A plain two-color gradient, different for every tour."""
+    hue = index * 37 % 256
+    gradient = Image.linear_gradient("L").resize((1200, 800))
+    flat = Image.new("L", gradient.size)
+    image = Image.merge("HSV", (flat.point(lambda _: hue), flat.point(lambda _: 150), gradient))
+    buffer = BytesIO()
+    image.convert("RGB").save(buffer, "JPEG")
+    return process_image(buffer.getvalue())
+
+
+async def _account(
+    session: AsyncSession,
+    email: str,
+    name: str,
+    role: UserRole,
+    password_hash: str,
+    business: tuple[str, ApprovalStatus] | None = None,
+) -> tuple[User, bool]:
+    existing = await AuthRepository(session).get_user_by_email(email)
+    if existing is not None:
+        return existing, False
+    user = User(email=email, name=name, role=role, password_hash=password_hash)
+    session.add(user)
+    await session.flush()
+    if business:
+        business_name, approval = business
+        session.add(
+            ProviderProfile(
+                user_id=user.id,
+                business_name=business_name,
+                description="Sample provider created by the seed script.",
+                location="Luxor, Egypt",
+                contact_email=email,
+                approval_status=approval,
+            )
+        )
+        await session.flush()
+    await session.refresh(user, ["provider_profile"])
+    return user, True
+
+
+async def seed(session: AsyncSession, storage: Storage, password: str) -> dict[str, int]:
+    """Add whatever sample data is missing and return how much was added."""
+    added = {"categories": 0, "destinations": 0, "accounts": 0, "tours": 0}
+
+    categories: dict[str, Category] = {}
+    for name in CATEGORIES:
+        match = or_(func.lower(Category.name) == name.lower(), Category.slug == slugify(name))
+        category = (await session.execute(select(Category).where(match))).scalars().first()
+        if category is None:
+            category = Category(name=name, slug=slugify(name))
+            session.add(category)
+            added["categories"] += 1
+        categories[name] = category
+
+    destinations: dict[str, Destination] = {}
+    for name, country in DESTINATIONS:
+        found = select(Destination).where(Destination.slug == slugify(name))
+        destination = (await session.execute(found)).scalars().first()
+        if destination is None:
+            destination = Destination(name=name, slug=slugify(name), country_code=country)
+            session.add(destination)
+            added["destinations"] += 1
+        destinations[name] = destination
+    await session.flush()
+
+    password_hash = hash_password(password)
+    provider, created = await _account(
+        session, PROVIDER, "Seed Provider", UserRole.provider, password_hash,
+        ("Nile Adventures", ApprovalStatus.approved),
+    )  # fmt: skip
+    added["accounts"] += created
+    _, created = await _account(
+        session, PENDING_PROVIDER, "Seed New Provider", UserRole.provider, password_hash,
+        ("Waiting For Approval Tours", ApprovalStatus.pending),
+    )  # fmt: skip
+    added["accounts"] += created
+    _, created = await _account(
+        session, TRAVELER, "Seed Traveler", UserRole.traveler, password_hash
+    )
+    added["accounts"] += created
+
+    assert provider.provider_profile is not None
+    provider_id = provider.provider_profile.id
+    has_tours = select(Tour.id).where(Tour.provider_id == provider_id).limit(1)
+    if (await session.execute(has_tours)).first() is None:
+        for index, sample in enumerate(TOURS):
+            await _add_tour(session, storage, provider_id, index, sample, categories, destinations)
+            added["tours"] += 1
+    await session.commit()
+    return added
+
+
+async def _add_tour(
+    session: AsyncSession,
+    storage: Storage,
+    provider_id: object,
+    index: int,
+    sample: _Sample,
+    categories: dict[str, Category],
+    destinations: dict[str, Destination],
+) -> None:
+    live = sample.status is TourStatus.published
+    tour = Tour(
+        provider_id=provider_id,
+        category_id=categories[sample.category].id,
+        destination_id=destinations[sample.destination].id,
+        title=sample.title,
+        slug=make_slug(sample.title),
+        short_description=f"{sample.title} with a local guide.",
+        description=f"Sample description for {sample.title}. Small groups and a relaxed pace.",
+        duration_days=sample.days,
+        price_per_person=Decimal(sample.price),
+        max_group_size=12,
+        meeting_point=f"{sample.destination} main square",
+        included_items=["Local guide", "Hotel pickup"],
+        excluded_items=["Flights", "Tips"],
+        cancellation_policy="Free cancellation up to 24 hours before the tour.",
+        status=sample.status,
+        rejection_reason=sample.reason,
+        is_featured=sample.featured,
+        published_at=utc_now() - timedelta(days=index) if live else None,
+    )
+    session.add(tour)
+    await session.flush()
+    key = f"tours/{tour.id}/cover.webp"
+    await storage.save(key, _picture(index))
+    session.add(TourImage(tour_id=tour.id, storage_key=key, alt_text=sample.title, sort_order=0))
+    for weeks in (1, 2, 4, 8):
+        session.add(
+            TourDate(tour_id=tour.id, date=utc_today() + timedelta(weeks=weeks), capacity=12)
+        )
+
+
+async def _run() -> int:
+    from app.core.config import get_settings
+    from app.core.db import create_engine_from_settings, create_sessionmaker
+
+    settings = get_settings()
+    reason = refuse_reason(settings.environment, settings.database_url)
+    if reason:
+        print(reason, file=sys.stderr)
+        return 2
+    password = os.environ.get("SEED_PASSWORD", "Passw0rd!")
+    storage = LocalStorage(settings.media_root, settings.media_base_url)
+    engine = create_engine_from_settings(settings)
+    try:
+        async with create_sessionmaker(engine)() as session:
+            added = await seed(session, storage, password)
+    finally:
+        await engine.dispose()
+    print("Added: " + ", ".join(f"{count} {what}" for what, count in added.items()))
+    if added["accounts"]:
+        print(f"New accounts use the password: {password}")
+    print(f"  approved provider: {PROVIDER}")
+    print(f"  pending provider:  {PENDING_PROVIDER}")
+    print(f"  traveler:          {TRAVELER}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(asyncio.run(_run()))

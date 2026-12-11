@@ -1,7 +1,14 @@
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid6 import uuid7
 
+from app.core.clock import utc_today
 from app.core.security import hash_password
+from app.modules.catalog.models import Category, Destination
+from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourImage, TourStatus
 from app.modules.users.models import ApprovalStatus, ProviderProfile, User, UserRole, UserStatus
 
 DEFAULT_PASSWORD = "Passw0rd!"
@@ -52,3 +59,76 @@ async def make_provider(
     await session.flush()
     await session.refresh(user, ["provider_profile"])
     return user
+
+
+async def make_catalog(session: AsyncSession) -> tuple[Category, Destination]:
+    tag = uuid7().hex[-8:]
+    category = Category(name=f"Adventure {tag}", slug=f"adventure-{tag}")
+    destination = Destination(name=f"Luxor {tag}", slug=f"luxor-{tag}", country_code="EG")
+    session.add_all([category, destination])
+    await session.flush()
+    return category, destination
+
+
+async def make_tour(
+    session: AsyncSession,
+    provider: User,
+    *,
+    status: TourStatus = TourStatus.draft,
+    category: Category | None = None,
+    destination: Destination | None = None,
+    with_image: bool = True,
+    **fields: Any,
+) -> Tour:
+    """A complete tour in any state, bypassing the workflow."""
+    assert provider.provider_profile is not None
+    if category is None or destination is None:
+        default_category, default_destination = await make_catalog(session)
+        category = category or default_category
+        destination = destination or default_destination
+    values: dict[str, Any] = {
+        "title": "Luxor Day Tour",
+        "slug": f"luxor-day-tour-{uuid7().hex[-10:]}",
+        "short_description": "Temples and tombs in one day.",
+        "description": "A full day on both banks of the Nile.",
+        "duration_days": 1,
+        "price_per_person": Decimal("50.00"),
+        "max_group_size": 10,
+        "meeting_point": "Luxor Temple gate",
+        "published_at": datetime.now(UTC) if status is TourStatus.published else None,
+    }
+    values.update(fields)
+    tour = Tour(
+        provider_id=provider.provider_profile.id,
+        category_id=category.id,
+        destination_id=destination.id,
+        status=status,
+        **values,
+    )
+    session.add(tour)
+    await session.flush()
+    if with_image:
+        session.add(TourImage(tour_id=tour.id, storage_key=f"tours/{tour.id}/x.webp", sort_order=0))
+        await session.flush()
+    return tour
+
+
+async def make_tour_date(
+    session: AsyncSession,
+    tour: Tour,
+    *,
+    days_from_now: int = 7,
+    capacity: int = 10,
+    reserved: int = 0,
+    status: TourDateStatus = TourDateStatus.open,
+) -> TourDate:
+    item = TourDate(
+        tour_id=tour.id,
+        date=utc_today() + timedelta(days=days_from_now),
+        capacity=capacity,
+        reserved_capacity=reserved,
+        status=status,
+    )
+    session.add(item)
+    await session.flush()
+    return item

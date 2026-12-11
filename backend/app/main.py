@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.core.config import Settings, get_settings
 from app.core.db import create_engine_from_settings, create_sessionmaker
@@ -10,12 +11,16 @@ from app.core.middleware import BodySizeLimitMiddleware, SecurityHeadersMiddlewa
 from app.core.openapi import install_openapi
 from app.core.rate_limit import RateLimiter
 from app.core.request_id import RequestIdMiddleware
+from app.core.storage import LocalStorage
 from app.modules.auth.router import router as auth_router
 from app.modules.catalog.router import admin_router as catalog_admin_router
 from app.modules.catalog.router import public_router as catalog_public_router
 from app.modules.health.router import router as health_router
 from app.modules.providers.router import admin_router as providers_admin_router
 from app.modules.providers.router import provider_router
+from app.modules.tours.router import admin_router as tours_admin_router
+from app.modules.tours.router import provider_router as provider_tours_router
+from app.modules.tours.router import public_router as tours_public_router
 from app.modules.users.router import router as users_router
 
 API_PREFIX = "/api/v1"
@@ -35,6 +40,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.sessionmaker = create_sessionmaker(app.state.engine)
     app.state.email_sender = LoggingEmailSender()
     app.state.rate_limiter = RateLimiter(enabled=settings.environment != "test")
+    app.state.storage = LocalStorage(settings.media_root, settings.media_base_url)
     register_exception_handlers(app)
     # Starlette runs the last-added middleware first: RequestId wraps everything.
     app.add_middleware(BodySizeLimitMiddleware)
@@ -57,5 +63,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(catalog_admin_router, prefix=API_PREFIX)
     app.include_router(provider_router, prefix=API_PREFIX)
     app.include_router(providers_admin_router, prefix=API_PREFIX)
+    app.include_router(tours_public_router, prefix=API_PREFIX)
+    app.include_router(provider_tours_router, prefix=API_PREFIX)
+    app.include_router(tours_admin_router, prefix=API_PREFIX)
+    app.mount("/media", StaticFiles(directory=settings.media_root, check_dir=False), name="media")
     install_openapi(app)
     return app

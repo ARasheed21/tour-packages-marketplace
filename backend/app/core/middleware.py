@@ -6,7 +6,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.core.errors import error_response
 
 DEFAULT_MAX_BODY = 1_048_576  # 1 MB for JSON
-IMAGE_MAX_BODY = 5 * 1_048_576  # 5 MB for image uploads
+IMAGE_MAX_BODY = 5 * 1_048_576 + 65_536  # a 5 MB image plus multipart overhead
 _IMAGE_UPLOAD_PATH = re.compile(r"^/api/v1/provider/tours/[^/]+/images$")
 
 

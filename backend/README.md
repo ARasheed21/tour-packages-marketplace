@@ -24,6 +24,7 @@ cp .env.example .env                 # then set JWT_SECRET to a long random valu
 uv sync
 uv run alembic upgrade head
 ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD='choose-a-password' uv run python scripts/create_admin.py
+uv run python scripts/seed.py        # optional: sample categories, accounts and tours
 uv run uvicorn app.main:create_app --factory --reload
 ```
 
@@ -45,10 +46,16 @@ CI runs all of these on every pull request against a fresh Postgres 16, then bui
 - `app/core/`: config, DB, errors, security, rate limits, middleware, logging
 - `app/modules/<feature>/`: `router.py` → `service.py` → `repository.py`, plus `models.py` and `schemas.py`
 - `migrations/`: Alembic migrations, which run automatically at container start (`entrypoint.sh`)
-- `scripts/`: admin creation, OpenAPI export, DB wait
+- `scripts/`: admin creation, sample data (local only), OpenAPI export, DB wait
 
 ## Auth in short
 
 - `POST /api/v1/auth/login` returns a 15-minute bearer access token. It also sets an `HttpOnly` refresh cookie scoped to `/api/v1/auth`.
 - `POST /api/v1/auth/refresh` rotates that cookie. Reusing an old refresh token revokes the whole session family.
 - Admins are never created through the API. Use `scripts/create_admin.py`.
+
+## Tours in short
+
+- A provider creates a draft, adds at least one image, and submits it. An admin approves or rejects it. Only published tours of approved providers are public.
+- Allowed status changes live in one table: `app/modules/tours/states.py`.
+- Uploaded images are re-encoded to WebP. Locally they are stored in `uploads/` and served at `/media`.

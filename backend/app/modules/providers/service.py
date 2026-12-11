@@ -1,13 +1,15 @@
 import uuid
+from typing import Any
 
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
-from app.core.pagination import PageParams, decode_cursor, encode_cursor
+from app.core.errors import ConflictError, ForbiddenError, NotFoundError
+from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.modules.audit.service import record_audit
 from app.modules.providers.repository import ProviderRepository
 from app.modules.providers.schemas import ProviderProfileUpdate
+from app.modules.tours.repository import TourRepository
 from app.modules.users.models import ApprovalStatus, ProviderProfile, User
 
 A = ApprovalStatus
@@ -75,39 +77,32 @@ class ProviderService:
     async def list_page(
         self, status: ApprovalStatus | None, params: PageParams
     ) -> tuple[list[ProviderProfile], str | None]:
-        before: uuid.UUID | None = None
-        if params.cursor:
-            try:
-                before = uuid.UUID(str(decode_cursor(params.cursor)["id"]))
-            except (KeyError, ValueError) as exc:
-                raise UnprocessableError(
-                    "INVALID_CURSOR", "The pagination cursor is invalid."
-                ) from exc
-        rows = await self.repo.list_page(status, params.limit, before)
-        has_more = len(rows) > params.limit
-        rows = rows[: params.limit]
-        next_cursor = encode_cursor({"id": str(rows[-1].id)}) if has_more and rows else None
-        return rows, next_cursor
+        rows = await self.repo.list_page(status, params.limit, id_from_cursor(params.cursor))
+        return split_page(rows, params.limit)
 
     async def approve(
-        self, profile_id: uuid.UUID, admin: User, request: Request
+        self, profile_id: uuid.UUID, admin: User, request: Request | None
     ) -> ProviderProfile:
         return await self._transition(profile_id, A.approved, admin, request, "provider.approved")
 
     async def reject(
-        self, profile_id: uuid.UUID, reason: str, admin: User, request: Request
+        self, profile_id: uuid.UUID, reason: str, admin: User, request: Request | None
     ) -> ProviderProfile:
         return await self._transition(
             profile_id, A.rejected, admin, request, "provider.rejected", reason=reason
         )
 
     async def suspend(
-        self, profile_id: uuid.UUID, admin: User, request: Request
+        self, profile_id: uuid.UUID, admin: User, request: Request | None
     ) -> ProviderProfile:
         return await self._transition(profile_id, A.suspended, admin, request, "provider.suspended")
 
-    async def on_suspended(self, profile: ProviderProfile) -> None:
-        """Cascade hook: Plan 3 unpublishes tours, Plan 4 auto-rejects pending bookings."""
+    async def _on_suspended(self, profile: ProviderProfile) -> dict[str, Any]:
+        """Take the provider's tours offline in the same transaction.
+
+        Plan 4 adds the auto-rejection of their pending bookings here."""
+        tour_ids = await TourRepository(self.session).unpublish_all(profile.id)
+        return {"unpublished_tour_ids": [str(tour_id) for tour_id in tour_ids]}
 
     # --- helpers ---------------------------------------------------------------
 
@@ -121,7 +116,7 @@ class ProviderService:
         profile_id: uuid.UUID,
         target: ApprovalStatus,
         admin: User,
-        request: Request,
+        request: Request | None,
         action: str,
         reason: str | None = None,
     ) -> ProviderProfile:
@@ -132,11 +127,11 @@ class ProviderService:
         previous = profile.approval_status
         profile.approval_status = target
         profile.rejection_reason = reason if target is A.rejected else None
-        metadata: dict[str, str] = {"from": previous.value, "to": target.value}
+        metadata: dict[str, Any] = {"from": previous.value, "to": target.value}
         if reason is not None:
             metadata["reason"] = reason
         if target is A.suspended:
-            await self.on_suspended(profile)
+            metadata |= await self._on_suspended(profile)
         await record_audit(
             self.session,
             actor_id=admin.id,

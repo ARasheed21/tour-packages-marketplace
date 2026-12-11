@@ -35,3 +35,12 @@ class Destination(UUIDPkMixin, TimestampMixin, Base):
     slug: Mapped[str] = mapped_column(String(80), unique=True)
     description: Mapped[str | None] = mapped_column(Text)
     status: Mapped[CatalogStatus] = mapped_column(_status_enum, default=CatalogStatus.active)
+
+    __table_args__ = (
+        Index(
+            "ix_destinations_name_trgm",
+            "name",
+            postgresql_using="gin",
+            postgresql_ops={"name": "gin_trgm_ops"},
+        ),
+    )

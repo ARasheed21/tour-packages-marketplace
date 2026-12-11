@@ -1,0 +1,315 @@
+import datetime as dt
+import uuid
+from datetime import datetime
+from decimal import Decimal
+from enum import StrEnum
+from typing import Annotated, Self
+
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints
+
+from app.core.pagination import DEFAULT_LIMIT, MAX_LIMIT
+from app.core.schemas import PatchModel, RequestModel, ResponseModel, reject_nul
+from app.core.slugs import MAX_SLUG_LENGTH, SLUG_PATTERN
+from app.core.storage import Storage
+from app.modules.tours.models import Tour, TourDateStatus, TourImage, TourStatus
+from app.modules.users.models import ApprovalStatus
+
+
+def _text(max_length: int) -> StringConstraints:
+    return StringConstraints(strip_whitespace=True, min_length=1, max_length=max_length)
+
+
+Title = Annotated[str, _text(160)]
+ShortDescription = Annotated[str, _text(300)]
+LongText = Annotated[str, _text(20_000)]
+MeetingPoint = Annotated[str, _text(500)]
+PolicyText = Annotated[str, _text(2000)]
+Items = Annotated[list[Annotated[str, _text(200)]], Field(max_length=50)]
+Days = Annotated[int, Field(ge=1, le=365)]
+CENTS = Decimal("0.01")
+
+
+def _two_places(value: Decimal) -> Decimal:
+    """Fix the exponent: "0e-99999" is a valid zero, but PostgreSQL refuses to store it."""
+    return value.quantize(CENTS)
+
+
+Price = Annotated[
+    Decimal, Field(gt=0, max_digits=10, decimal_places=2), AfterValidator(_two_places)
+]
+GroupSize = Annotated[int, Field(ge=1, le=1000)]
+
+
+class TourCreate(RequestModel):
+    """Only `title` is needed for a draft. Everything else can be filled in before submitting."""
+
+    title: Title
+    short_description: ShortDescription | None = None
+    description: LongText | None = None
+    category_id: uuid.UUID | None = None
+    destination_id: uuid.UUID | None = None
+    duration_days: Days | None = None
+    price_per_person: Price | None = None
+    max_group_size: GroupSize | None = None
+    meeting_point: MeetingPoint | None = None
+    included_items: Items = []
+    excluded_items: Items = []
+    cancellation_policy: PolicyText | None = None
+
+
+class TourUpdate(PatchModel):
+    NULLABLE = frozenset(
+        {
+            "short_description",
+            "description",
+            "category_id",
+            "destination_id",
+            "duration_days",
+            "price_per_person",
+            "max_group_size",
+            "meeting_point",
+            "cancellation_policy",
+        }
+    )
+
+    title: Title | None = None
+    short_description: ShortDescription | None = None
+    description: LongText | None = None
+    category_id: uuid.UUID | None = None
+    destination_id: uuid.UUID | None = None
+    duration_days: Days | None = None
+    price_per_person: Price | None = None
+    max_group_size: GroupSize | None = None
+    meeting_point: MeetingPoint | None = None
+    included_items: Items | None = None
+    excluded_items: Items | None = None
+    cancellation_policy: PolicyText | None = None
+
+
+class CategoryRef(ResponseModel):
+    id: uuid.UUID
+    name: str
+    slug: str
+
+
+class DestinationRef(ResponseModel):
+    id: uuid.UUID
+    name: str
+    slug: str
+    country_code: str
+
+
+class TourImageOut(ResponseModel):
+    id: uuid.UUID
+    url: str
+    alt_text: str | None
+    sort_order: int
+
+    @classmethod
+    def build(cls, image: TourImage, storage: Storage) -> Self:
+        return cls(
+            id=image.id,
+            url=storage.url(image.storage_key),
+            alt_text=image.alt_text,
+            sort_order=image.sort_order,
+        )
+
+
+class ImageOrder(RequestModel):
+    """Every image of the tour, in the wanted order. The first one is the cover."""
+
+    image_ids: Annotated[list[uuid.UUID], Field(max_length=100)]
+
+
+class TourOut(ResponseModel):
+    """The provider's own view of a tour."""
+
+    id: uuid.UUID
+    title: str
+    slug: str
+    status: TourStatus
+    rejection_reason: str | None
+    short_description: str | None
+    description: str | None
+    category: CategoryRef | None
+    destination: DestinationRef | None
+    duration_days: int | None
+    price_per_person: Decimal | None
+    currency: str
+    max_group_size: int | None
+    meeting_point: str | None
+    included_items: list[str]
+    excluded_items: list[str]
+    cancellation_policy: str | None
+    images: list[TourImageOut]
+    is_featured: bool
+    average_rating: Decimal
+    review_count: int
+    booking_count: int
+    published_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+    @classmethod
+    def build(cls, tour: Tour, storage: Storage) -> Self:
+        values = {name: getattr(tour, name) for name in cls.model_fields if name != "images"}
+        return cls.model_validate(
+            {**values, "images": [TourImageOut.build(i, storage) for i in tour.images]}
+        )
+
+
+Capacity = Annotated[int, Field(ge=1, le=10_000)]
+
+
+class TourDateCreate(RequestModel):
+    date: dt.date
+    capacity: Capacity
+
+
+class TourDateUpdate(PatchModel):
+    capacity: Capacity | None = None
+    status: TourDateStatus | None = None
+
+
+class TourDateOut(ResponseModel):
+    id: uuid.UUID
+    tour_id: uuid.UUID
+    date: dt.date
+    capacity: int
+    reserved_capacity: int
+    available_capacity: int
+    status: TourDateStatus
+
+
+class AdminProviderRef(ResponseModel):
+    id: uuid.UUID
+    business_name: str
+    approval_status: ApprovalStatus
+
+
+class AdminTourOut(TourOut):
+    provider: AdminProviderRef
+
+
+class TourRejectRequest(RequestModel):
+    """The provider sees this reason, so write it for them."""
+
+    reason: Annotated[str, _text(1000)]
+
+
+# --- public ----------------------------------------------------------------------
+
+
+class TourSort(StrEnum):
+    newest = "newest"
+    price_asc = "price_asc"
+    price_desc = "price_desc"
+    rating = "rating"
+    popularity = "popularity"
+
+
+_Slug = Annotated[str, StringConstraints(pattern=SLUG_PATTERN, max_length=MAX_SLUG_LENGTH)]
+_PriceBound = Annotated[
+    Decimal, Field(ge=0, le=99_999_999, decimal_places=2), AfterValidator(_two_places)
+]
+_Rating = Annotated[Decimal, Field(ge=0, le=5, decimal_places=2), AfterValidator(_two_places)]
+_DaysBound = Annotated[int, Field(ge=1, le=365)]
+
+
+class TourSearch(BaseModel):
+    """Query parameters of the public tour list."""
+
+    q: Annotated[
+        str | None,
+        StringConstraints(strip_whitespace=True, max_length=100),
+        AfterValidator(reject_nul),
+        Field(description="Matches the tour title or the destination name."),
+    ] = None
+    destination: Annotated[_Slug | None, Field(description="Destination slug.")] = None
+    category: Annotated[_Slug | None, Field(description="Category slug.")] = None
+    min_price: _PriceBound | None = None
+    max_price: _PriceBound | None = None
+    min_duration: _DaysBound | None = None
+    max_duration: _DaysBound | None = None
+    min_rating: _Rating | None = None
+    featured: bool | None = None
+    sort: TourSort = TourSort.newest
+    limit: Annotated[int, Field(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT
+    cursor: Annotated[str | None, Field(max_length=512)] = None
+
+
+class ProviderRef(ResponseModel):
+    id: uuid.UUID
+    business_name: str
+
+
+class PublicProviderOut(ProviderRef):
+    """No email or phone: contact details are not public."""
+
+    description: str | None
+    location: str | None
+    logo_url: str | None
+
+
+class TourCardOut(ResponseModel):
+    """One tour in the public list."""
+
+    id: uuid.UUID
+    title: str
+    slug: str
+    short_description: str
+    category: CategoryRef
+    destination: DestinationRef
+    provider: ProviderRef
+    cover_image: TourImageOut | None
+    duration_days: int
+    price_per_person: Decimal
+    currency: str
+    average_rating: Decimal
+    review_count: int
+    is_featured: bool
+    published_at: datetime
+
+    @classmethod
+    def build(cls, tour: Tour, storage: Storage) -> Self:
+        values = {n: getattr(tour, n) for n in cls.model_fields if n != "cover_image"}
+        cover = TourImageOut.build(tour.images[0], storage) if tour.images else None
+        return cls.model_validate({**values, "cover_image": cover})
+
+
+class PublicTourOut(ResponseModel):
+    """Everything a visitor sees on the tour page."""
+
+    id: uuid.UUID
+    title: str
+    slug: str
+    short_description: str
+    description: str
+    category: CategoryRef
+    destination: DestinationRef
+    provider: PublicProviderOut
+    images: list[TourImageOut]
+    duration_days: int
+    price_per_person: Decimal
+    currency: str
+    max_group_size: int
+    meeting_point: str
+    included_items: list[str]
+    excluded_items: list[str]
+    cancellation_policy: str | None
+    average_rating: Decimal
+    review_count: int
+    is_featured: bool
+    published_at: datetime
+
+    @classmethod
+    def build(cls, tour: Tour, storage: Storage) -> Self:
+        values = {n: getattr(tour, n) for n in cls.model_fields if n != "images"}
+        images = [TourImageOut.build(i, storage) for i in tour.images]
+        return cls.model_validate({**values, "images": images})
+
+
+class PublicTourDateOut(ResponseModel):
+    id: uuid.UUID
+    date: dt.date
+    available_capacity: int
