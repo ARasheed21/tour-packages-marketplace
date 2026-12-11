@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 
 from app.core.config import Settings, get_settings
+from app.core.db import create_engine_from_settings, create_sessionmaker
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.request_id import RequestIdMiddleware
@@ -12,6 +13,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     configure_logging(settings.log_level)
     app = FastAPI(title="Tour Packages Marketplace API", version="0.1.0")
     app.state.settings = settings
+    app.state.engine = create_engine_from_settings(settings)
+    app.state.sessionmaker = create_sessionmaker(app.state.engine)
     register_exception_handlers(app)
     app.add_middleware(RequestIdMiddleware)
     app.include_router(health_router)

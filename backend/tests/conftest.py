@@ -1,5 +1,6 @@
 import os
 from collections.abc import AsyncIterator
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
@@ -13,12 +14,65 @@ os.environ.setdefault(
     os.environ.get("TEST_DATABASE_URL", "postgresql+asyncpg://tpm:tpm@localhost:5433/tpm_test"),
 )
 
+from alembic import command  # noqa: E402
+from alembic.config import Config  # noqa: E402
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine  # noqa: E402
+
+from app.core.config import get_settings  # noqa: E402
+from app.core.db import get_session  # noqa: E402
 from app.main import create_app  # noqa: E402
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(scope="session")
+def migrated_db() -> str:
+    """Run Alembic migrations against the test database once per test session."""
+    url = get_settings().database_url
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
+    cfg.attributes["database_url"] = url
+    cfg.attributes["configure_logger"] = False
+    command.downgrade(cfg, "base")
+    command.upgrade(cfg, "head")
+    return url
+
+
+@pytest.fixture(scope="session")
+async def engine(migrated_db: str) -> AsyncIterator[AsyncEngine]:
+    eng = create_async_engine(migrated_db)
+    yield eng
+    await eng.dispose()
 
 
 @pytest.fixture
-def app() -> FastAPI:
-    return create_app()
+async def db_session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
+    """A session inside an outer transaction that is rolled back after the test.
+
+    Code under test may call commit(); with create_savepoint it only releases a
+    savepoint, so nothing persists between tests.
+    """
+    async with engine.connect() as conn:
+        trans = await conn.begin()
+        session = AsyncSession(
+            bind=conn, join_transaction_mode="create_savepoint", expire_on_commit=False
+        )
+        try:
+            yield session
+        finally:
+            await session.close()
+            await trans.rollback()
+
+
+@pytest.fixture
+def app(db_session: AsyncSession) -> FastAPI:
+    application = create_app()
+
+    async def _override_session() -> AsyncIterator[AsyncSession]:
+        yield db_session
+
+    application.dependency_overrides[get_session] = _override_session
+    return application
 
 
 @pytest.fixture
