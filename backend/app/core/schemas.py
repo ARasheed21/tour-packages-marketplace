@@ -3,6 +3,14 @@ from typing import Annotated, Any, ClassVar
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 
+def reject_nul(v: object) -> object:
+    """PostgreSQL text cannot hold NUL, so refuse it here instead of failing on write."""
+    values = v if isinstance(v, list) else [v]
+    if any(isinstance(item, str) and "\x00" in item for item in values):
+        raise ValueError("must not contain NUL characters")
+    return v
+
+
 class RequestModel(BaseModel):
     """Base for request bodies: unknown fields are rejected (blocks mass assignment)."""
 
@@ -11,11 +19,7 @@ class RequestModel(BaseModel):
     @field_validator("*", mode="after")
     @classmethod
     def _reject_nul(cls, v: object) -> object:
-        """PostgreSQL text cannot hold NUL, so refuse it here instead of failing on write."""
-        values = v if isinstance(v, list) else [v]
-        if any(isinstance(item, str) and "\x00" in item for item in values):
-            raise ValueError("must not contain NUL characters")
-        return v
+        return reject_nul(v)
 
 
 def _strip_null_from_schema(schema: dict[str, Any], model: type[BaseModel]) -> None:

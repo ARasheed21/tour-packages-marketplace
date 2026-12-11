@@ -1,16 +1,22 @@
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Form, UploadFile, status
+from pydantic import AfterValidator, StringConstraints
 
 from app.core.deps import ApprovedProvider, ProviderUser, SessionDep
 from app.core.pagination import Page, PageInfo, PageParamsDep
+from app.core.schemas import reject_nul
 from app.core.storage import StorageDep
+from app.modules.tours.images import MAX_FILE_BYTES, TourImageService
 from app.modules.tours.models import TourStatus
 from app.modules.tours.schemas import (
+    ImageOrder,
     TourCreate,
     TourDateCreate,
     TourDateOut,
     TourDateUpdate,
+    TourImageOut,
     TourOut,
     TourUpdate,
 )
@@ -60,8 +66,10 @@ async def update_tour(
 
 
 @provider_router.delete("/tours/{tour_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_tour(tour_id: uuid.UUID, user: ApprovedProvider, session: SessionDep) -> None:
-    await TourService(session).delete(user, tour_id)
+async def delete_tour(
+    tour_id: uuid.UUID, user: ApprovedProvider, session: SessionDep, storage: StorageDep
+) -> None:
+    await TourService(session).delete(user, tour_id, storage)
 
 
 @provider_router.get("/tours/{tour_id}/dates", response_model=list[TourDateOut])
@@ -87,3 +95,52 @@ async def update_tour_date(
 ) -> TourDateOut:
     item = await TourService(session).update_date(user, tour_date_id, body)
     return TourDateOut.model_validate(item)
+
+
+AltText = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, max_length=200),
+    AfterValidator(reject_nul),
+    Form(description="Describes the image for people who cannot see it."),
+]
+
+
+@provider_router.post(
+    "/tours/{tour_id}/images", status_code=status.HTTP_201_CREATED, response_model=TourImageOut
+)
+async def upload_tour_image(
+    tour_id: uuid.UUID,
+    file: UploadFile,
+    user: ApprovedProvider,
+    session: SessionDep,
+    storage: StorageDep,
+    alt_text: AltText = "",
+) -> TourImageOut:
+    data = await file.read(MAX_FILE_BYTES + 1)
+    image = await TourImageService(session, storage).add(user, tour_id, data, alt_text or None)
+    return TourImageOut.build(image, storage)
+
+
+@provider_router.patch("/tours/{tour_id}/images/order", response_model=list[TourImageOut])
+async def reorder_tour_images(
+    tour_id: uuid.UUID,
+    body: ImageOrder,
+    user: ApprovedProvider,
+    session: SessionDep,
+    storage: StorageDep,
+) -> list[TourImageOut]:
+    images = await TourImageService(session, storage).reorder(user, tour_id, body.image_ids)
+    return [TourImageOut.build(i, storage) for i in images]
+
+
+@provider_router.delete(
+    "/tours/{tour_id}/images/{image_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+async def delete_tour_image(
+    tour_id: uuid.UUID,
+    image_id: uuid.UUID,
+    user: ApprovedProvider,
+    session: SessionDep,
+    storage: StorageDep,
+) -> None:
+    await TourImageService(session, storage).delete(user, tour_id, image_id)

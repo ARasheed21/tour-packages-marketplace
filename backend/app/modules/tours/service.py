@@ -10,6 +10,7 @@ from app.core.db import violated_constraint
 from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.core.slugs import MAX_SLUG_LENGTH, slugify
+from app.core.storage import Storage, delete_files
 from app.modules.catalog.service import CatalogService
 from app.modules.tours.models import Tour, TourDate, TourStatus
 from app.modules.tours.repository import TourRepository
@@ -73,7 +74,7 @@ class TourService:
         return tour
 
     async def update(self, user: User, tour_id: uuid.UUID, data: TourUpdate) -> Tour:
-        tour = await self._get_editable(user, tour_id)
+        tour = await self.get_editable(user, tour_id)
         values = data.model_dump(exclude_unset=True)
         await self._check_catalog(values)
         if "title" in values and values["title"] != tour.title and tour.published_at is None:
@@ -83,12 +84,14 @@ class TourService:
         await self.session.commit()
         return await self._reload(tour)
 
-    async def delete(self, user: User, tour_id: uuid.UUID) -> None:
+    async def delete(self, user: User, tour_id: uuid.UUID, storage: Storage) -> None:
         tour = await self.get_own(user, tour_id, for_update=True)
         if tour.status is not TourStatus.draft:
             raise ConflictError("TOUR_NOT_DELETABLE", "Only draft tours can be deleted.")
+        keys = [i.storage_key for i in tour.images]
         await self.session.delete(tour)
         await self.session.commit()
+        await delete_files(storage, keys)
 
     # --- dates -----------------------------------------------------------------
 
@@ -144,8 +147,10 @@ class TourService:
                 {"status": status.value},
             )
 
-    async def _get_editable(self, user: User, tour_id: uuid.UUID) -> Tour:
-        tour = await self.get_own(user, tour_id, for_update=True)
+    async def get_editable(
+        self, user: User, tour_id: uuid.UUID, *, for_update: bool = True
+    ) -> Tour:
+        tour = await self.get_own(user, tour_id, for_update=for_update)
         if tour.status not in EDITABLE:
             raise ConflictError(
                 "TOUR_NOT_EDITABLE",

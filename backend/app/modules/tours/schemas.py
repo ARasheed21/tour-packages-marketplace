@@ -8,7 +8,7 @@ from pydantic import Field, StringConstraints
 
 from app.core.schemas import PatchModel, RequestModel, ResponseModel
 from app.core.storage import Storage
-from app.modules.tours.models import Tour, TourDateStatus, TourStatus
+from app.modules.tours.models import Tour, TourDateStatus, TourImage, TourStatus
 
 
 def _text(max_length: int) -> StringConstraints:
@@ -91,14 +91,20 @@ class TourImageOut(ResponseModel):
     alt_text: str | None
     sort_order: int
 
-
-def images_out(tour: Tour, storage: Storage) -> list[TourImageOut]:
-    return [
-        TourImageOut(
-            id=i.id, url=storage.url(i.storage_key), alt_text=i.alt_text, sort_order=i.sort_order
+    @classmethod
+    def build(cls, image: TourImage, storage: Storage) -> Self:
+        return cls(
+            id=image.id,
+            url=storage.url(image.storage_key),
+            alt_text=image.alt_text,
+            sort_order=image.sort_order,
         )
-        for i in tour.images
-    ]
+
+
+class ImageOrder(RequestModel):
+    """Every image of the tour, in the wanted order. The first one is the cover."""
+
+    image_ids: Annotated[list[uuid.UUID], Field(max_length=100)]
 
 
 class TourOut(ResponseModel):
@@ -133,7 +139,9 @@ class TourOut(ResponseModel):
     @classmethod
     def build(cls, tour: Tour, storage: Storage) -> Self:
         values = {name: getattr(tour, name) for name in cls.model_fields if name != "images"}
-        return cls.model_validate({**values, "images": images_out(tour, storage)})
+        return cls.model_validate(
+            {**values, "images": [TourImageOut.build(i, storage) for i in tour.images]}
+        )
 
 
 Capacity = Annotated[int, Field(ge=1, le=10_000)]

@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.core.config import Settings, get_settings
 from app.core.db import create_engine_from_settings, create_sessionmaker
@@ -37,7 +38,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.sessionmaker = create_sessionmaker(app.state.engine)
     app.state.email_sender = LoggingEmailSender()
     app.state.rate_limiter = RateLimiter(enabled=settings.environment != "test")
-    app.state.storage = LocalStorage(settings.media_base_url)
+    app.state.storage = LocalStorage(settings.media_root, settings.media_base_url)
     register_exception_handlers(app)
     # Starlette runs the last-added middleware first: RequestId wraps everything.
     app.add_middleware(BodySizeLimitMiddleware)
@@ -61,5 +62,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(provider_router, prefix=API_PREFIX)
     app.include_router(providers_admin_router, prefix=API_PREFIX)
     app.include_router(provider_tours_router, prefix=API_PREFIX)
+    app.mount("/media", StaticFiles(directory=settings.media_root, check_dir=False), name="media")
     install_openapi(app)
     return app

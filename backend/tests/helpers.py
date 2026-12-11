@@ -1,3 +1,8 @@
+from io import BytesIO
+from typing import Any
+
+from PIL import Image
+
 from app.core.config import get_settings
 from app.core.security import create_access_token
 from app.modules.users.models import User
@@ -14,3 +19,9 @@ def refresh_cookie_from(set_cookie: str) -> str:
     name, _, value = first.partition("=")
     assert name.strip() == "refresh_token", set_cookie
     return value.strip().strip('"')
+
+
+def image_bytes(fmt: str = "JPEG", size: tuple[int, int] = (64, 48), **save: Any) -> bytes:
+    buffer = BytesIO()
+    Image.new("RGB", size, (200, 120, 40)).save(buffer, fmt, **save)
+    return buffer.getvalue()

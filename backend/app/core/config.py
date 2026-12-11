@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     refresh_cookie_secure: bool = True
     refresh_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
     log_level: str = "INFO"
+    # Uploaded images, stored on local disk and served at /media.
+    media_root: str = "uploads"
     media_base_url: str = "http://localhost:8000/media"
 
     @field_validator("jwt_secret")

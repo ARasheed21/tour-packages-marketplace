@@ -65,8 +65,17 @@ async def db_session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
 
 
 @pytest.fixture
-def app(db_session: AsyncSession) -> FastAPI:
-    application = create_app()
+def media_root(tmp_path: Path) -> Path:
+    return tmp_path / "media"
+
+
+@pytest.fixture
+def app(db_session: AsyncSession, media_root: Path) -> FastAPI:
+    application = create_app(
+        get_settings().model_copy(
+            update={"media_root": str(media_root), "media_base_url": "http://test/media"}
+        )
+    )
 
     async def _override_session() -> AsyncIterator[AsyncSession]:
         yield db_session
