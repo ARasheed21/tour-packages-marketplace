@@ -1,12 +1,42 @@
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.errors import ConflictError
-from app.core.security import hash_password
+from app.core.errors import ConflictError, ForbiddenError, UnauthenticatedError
+from app.core.security import (
+    create_access_token,
+    hash_password,
+    new_opaque_token,
+    verify_password,
+)
+from app.modules.auth.models import RefreshToken
 from app.modules.auth.repository import AuthRepository
 from app.modules.auth.schemas import ProviderRegister, TravelerRegister
-from app.modules.users.models import ProviderProfile, User, UserRole
+from app.modules.users.models import ProviderProfile, User, UserRole, UserStatus
+
+# Verified against when the email is unknown, so both failure paths cost one Argon2 check.
+_DUMMY_HASH = hash_password("dummy-password-for-timing")
+
+
+@dataclass(frozen=True)
+class TokenPair:
+    access_token: str
+    expires_in: int
+    refresh_raw: str
+    refresh_expires_at: datetime
+    user: User
+
+
+def _invalid_credentials() -> UnauthenticatedError:
+    return UnauthenticatedError("INVALID_CREDENTIALS", "Email or password is incorrect.")
+
+
+def _suspended() -> ForbiddenError:
+    return ForbiddenError("ACCOUNT_SUSPENDED", "This account is suspended.")
 
 
 def _email_taken() -> ConflictError:
@@ -50,3 +80,40 @@ class AuthService:
             raise _email_taken() from exc
         await self.session.refresh(user)
         return user
+
+    async def login(self, email: str, password: str) -> TokenPair:
+        user = await self.repo.get_user_by_email(email)
+        if user is None:
+            verify_password(password, _DUMMY_HASH)
+            raise _invalid_credentials()
+        if not verify_password(password, user.password_hash):
+            raise _invalid_credentials()
+        if user.status is UserStatus.suspended:
+            raise _suspended()
+        pair = await self._issue_tokens(user, family_id=None)
+        await self.session.commit()
+        return pair
+
+    async def _issue_refresh(
+        self, user: User, family_id: uuid.UUID | None
+    ) -> tuple[str, RefreshToken]:
+        raw, digest = new_opaque_token()
+        token = RefreshToken(
+            user_id=user.id,
+            token_hash=digest,
+            family_id=family_id or uuid.uuid4(),
+            expires_at=datetime.now(UTC) + timedelta(days=self.settings.refresh_token_ttl_days),
+        )
+        self.repo.add(token)
+        await self.session.flush()
+        return raw, token
+
+    async def _issue_tokens(self, user: User, family_id: uuid.UUID | None) -> TokenPair:
+        raw, token = await self._issue_refresh(user, family_id)
+        return TokenPair(
+            access_token=create_access_token(user.id, user.role, settings=self.settings),
+            expires_in=self.settings.access_token_ttl_minutes * 60,
+            refresh_raw=raw,
+            refresh_expires_at=token.expires_at,
+            user=user,
+        )

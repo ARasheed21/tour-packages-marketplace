@@ -63,7 +63,8 @@ class RequestIdMiddleware:
             log.info(
                 "request",
                 method=scope["method"],
-                path=getattr(route, "path", scope["path"]),
+                path=scope["path"],
+                route=getattr(route, "path", None),
                 status=status,
                 duration_ms=round((time.perf_counter() - start) * 1000, 2),
             )

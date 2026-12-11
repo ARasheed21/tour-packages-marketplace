@@ -1,8 +1,9 @@
 from typing import Annotated, Literal
 
-from pydantic import EmailStr, Field, StringConstraints
+from pydantic import BaseModel, EmailStr, Field, StringConstraints
 
 from app.core.schemas import Name, Password, Phone, RequestModel
+from app.modules.users.schemas import UserOut
 
 
 class TravelerRegister(RequestModel):
@@ -29,3 +30,15 @@ class ProviderRegister(RequestModel):
 RegisterRequest = Annotated[
     TravelerRegister | ProviderRegister, Field(discriminator="account_type")
 ]
+
+
+class LoginRequest(RequestModel):
+    email: EmailStr
+    password: Annotated[str, Field(min_length=1, max_length=128)]
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+    expires_in: int
+    user: UserOut

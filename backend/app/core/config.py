@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 from typing import Literal
 
@@ -28,4 +29,6 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    # Tests must not pick up a developer's local .env file.
+    env_file = None if os.environ.get("ENVIRONMENT") == "test" else ".env"
+    return Settings(_env_file=env_file)
