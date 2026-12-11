@@ -3,7 +3,7 @@ from typing import Annotated
 
 from pydantic import StringConstraints, field_validator
 
-from app.core.schemas import RequestModel, ResponseModel
+from app.core.schemas import PatchModel, RequestModel, ResponseModel
 from app.core.slugs import MAX_SLUG_LENGTH, SLUG_PATTERN
 from app.modules.catalog.models import CatalogStatus
 
@@ -14,15 +14,6 @@ DestinationName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)
 ]
 CountryCode = Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")]
-
-
-class _NotNull(RequestModel):
-    @field_validator("name", "slug", "status", "country_code", mode="before", check_fields=False)
-    @classmethod
-    def _not_null(cls, v: object) -> object:
-        if v is None:
-            raise ValueError("cannot be null")
-        return v
 
 
 def _upper(v: object) -> object:
@@ -43,7 +34,9 @@ class CategoryCreate(RequestModel):
     description: Description | None = None
 
 
-class CategoryUpdate(_NotNull):
+class CategoryUpdate(PatchModel):
+    NULLABLE = frozenset({"description"})
+
     name: CategoryName | None = None
     slug: Slug | None = None
     description: Description | None = None
@@ -68,16 +61,13 @@ class DestinationCreate(RequestModel):
     _norm_country = field_validator("country_code", mode="before")(_upper)
 
 
-class DestinationUpdate(_NotNull):
+class DestinationUpdate(PatchModel):
+    NULLABLE = frozenset({"description"})
+
     name: DestinationName | None = None
     country_code: CountryCode | None = None
     slug: Slug | None = None
     description: Description | None = None
     status: CatalogStatus | None = None
 
-    @field_validator("country_code", mode="before")
-    @classmethod
-    def _norm_country(cls, v: object) -> object:
-        if v is None:
-            raise ValueError("cannot be null")
-        return _upper(v)
+    _norm_country = field_validator("country_code", mode="before")(_upper)

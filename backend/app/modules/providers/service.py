@@ -58,6 +58,14 @@ class ProviderService:
         self._check(profile, A.pending)
         profile.approval_status = A.pending
         profile.rejection_reason = None
+        await record_audit(
+            self.session,
+            actor_id=user.id,
+            action="provider.resubmitted",
+            entity_type="provider",
+            entity_id=profile.id,
+            metadata={"from": A.rejected.value, "to": A.pending.value},
+        )
         await self.session.commit()
         await self.session.refresh(profile)
         return profile

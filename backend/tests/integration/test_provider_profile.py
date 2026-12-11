@@ -1,9 +1,11 @@
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import ApprovedProvider
+from app.modules.audit.models import AuditEvent
 from app.modules.users.models import ApprovalStatus
 from tests.factories import make_provider, make_user
 from tests.helpers import auth_headers
@@ -84,6 +86,13 @@ async def test_resubmit_after_rejection(client: AsyncClient, db_session: AsyncSe
     assert r.status_code == 200
     assert r.json()["approval_status"] == "pending"
     assert r.json()["rejection_reason"] is None
+    event = (
+        await db_session.execute(
+            select(AuditEvent).where(AuditEvent.action == "provider.resubmitted")
+        )
+    ).scalar_one()
+    assert event.actor_id == provider.id
+    assert event.metadata_ == {"from": "rejected", "to": "pending"}
 
 
 @pytest.mark.parametrize("status", [ApprovalStatus.pending, ApprovalStatus.approved])

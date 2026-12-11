@@ -2,9 +2,9 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import EmailStr, HttpUrl, StringConstraints, UrlConstraints, field_validator
+from pydantic import EmailStr, HttpUrl, StringConstraints, UrlConstraints
 
-from app.core.schemas import Phone, RequestModel, ResponseModel
+from app.core.schemas import PatchModel, Phone, RequestModel, ResponseModel
 from app.modules.users.models import ApprovalStatus, UserStatus
 
 BusinessName = Annotated[
@@ -27,7 +27,9 @@ class ProviderProfileOut(ResponseModel):
     updated_at: datetime
 
 
-class ProviderProfileUpdate(RequestModel):
+class ProviderProfileUpdate(PatchModel):
+    NULLABLE = frozenset({"description", "phone", "location", "contact_email", "logo_url"})
+
     business_name: BusinessName | None = None
     description: (
         Annotated[str, StringConstraints(strip_whitespace=True, max_length=5000)] | None
@@ -36,13 +38,6 @@ class ProviderProfileUpdate(RequestModel):
     location: Annotated[str, StringConstraints(strip_whitespace=True, max_length=160)] | None = None
     contact_email: EmailStr | None = None
     logo_url: HttpsUrl | None = None
-
-    @field_validator("business_name", mode="before")
-    @classmethod
-    def _business_name_not_null(cls, v: object) -> object:
-        if v is None:
-            raise ValueError("business_name cannot be null")
-        return v
 
 
 class ProviderUserOut(ResponseModel):

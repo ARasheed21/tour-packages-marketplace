@@ -1,4 +1,6 @@
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import Request
@@ -19,6 +21,7 @@ from app.modules.catalog.schemas import (
 from app.modules.users.models import User
 
 CatalogItem = Category | Destination
+_SLUG_CONSTRAINTS = frozenset({"uq_categories_slug", "uq_destinations_slug"})
 
 
 def _slug_taken() -> ConflictError:
@@ -111,8 +114,9 @@ class CatalogService:
         if await self.repo.slug_taken(type(item), slug):
             raise _slug_taken()
         item.slug = slug
-        self.session.add(item)
-        await self.session.flush()
+        async with self._unique_guard():
+            self.session.add(item)
+            await self.session.flush()
         await record_audit(
             self.session,
             actor_id=actor.id,
@@ -122,7 +126,7 @@ class CatalogService:
             metadata={"name": item.name, "slug": item.slug},
             request=request,
         )
-        await self._commit()
+        await self.session.commit()
         await self.session.refresh(item)
         return item
 
@@ -146,6 +150,8 @@ class CatalogService:
                     str(new) if new is not None else None,
                 ]
                 setattr(item, field, new)
+        async with self._unique_guard():
+            await self.session.flush()
         if diff:
             await record_audit(
                 self.session,
@@ -156,14 +162,23 @@ class CatalogService:
                 metadata={"changes": diff},
                 request=request,
             )
-        await self._commit()
+        await self.session.commit()
         await self.session.refresh(item)
         return item
 
-    async def _commit(self) -> None:
+    @asynccontextmanager
+    async def _unique_guard(self) -> AsyncIterator[None]:
+        """Run a write in a savepoint; a unique violation the pre-checks missed (a concurrent
+        writer) becomes the matching 409 and the unit of work is rolled back."""
         try:
-            await self.session.commit()
-        except IntegrityError as exc:  # a concurrent writer took the slug/name
+            async with self.session.begin_nested():
+                yield
+        except IntegrityError as exc:
+            # Abandon the whole unit of work so no half-applied change stays dirty.
             await self.session.rollback()
-            text = str(exc.orig)
-            raise (_name_taken() if "name" in text else _slug_taken()) from exc
+            constraint = getattr(exc.orig.__cause__, "constraint_name", None) if exc.orig else None
+            if constraint in _SLUG_CONSTRAINTS:
+                raise _slug_taken() from exc
+            if constraint == "uq_categories_name_lower":
+                raise _name_taken() from exc
+            raise

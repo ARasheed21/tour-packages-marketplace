@@ -239,40 +239,19 @@
             "title": "Description"
           },
           "name": {
-            "anyOf": [
-              {
-                "maxLength": 80,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
           },
           "slug": {
-            "anyOf": [
-              {
-                "maxLength": 80,
-                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Slug"
+            "maxLength": 80,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Slug",
+            "type": "string"
           },
           "status": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CatalogStatus"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/CatalogStatus"
           }
         },
         "title": "CategoryUpdate",
@@ -374,16 +353,9 @@
         "additionalProperties": false,
         "properties": {
           "country_code": {
-            "anyOf": [
-              {
-                "pattern": "^[A-Z]{2}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Country Code"
+            "pattern": "^[A-Z]{2}$",
+            "title": "Country Code",
+            "type": "string"
           },
           "description": {
             "anyOf": [
@@ -398,40 +370,19 @@
             "title": "Description"
           },
           "name": {
-            "anyOf": [
-              {
-                "maxLength": 120,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
           },
           "slug": {
-            "anyOf": [
-              {
-                "maxLength": 80,
-                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Slug"
+            "maxLength": 80,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Slug",
+            "type": "string"
           },
           "status": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CatalogStatus"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/CatalogStatus"
           }
         },
         "title": "DestinationUpdate",
@@ -692,17 +643,10 @@
         "additionalProperties": false,
         "properties": {
           "business_name": {
-            "anyOf": [
-              {
-                "maxLength": 160,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Business Name"
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Business Name",
+            "type": "string"
           },
           "contact_email": {
             "anyOf": [
@@ -1021,17 +965,10 @@
         "description": "Partial update. `phone` may be cleared with null; `name` may not.",
         "properties": {
           "name": {
-            "anyOf": [
-              {
-                "maxLength": 120,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
           },
           "phone": {
             "anyOf": [

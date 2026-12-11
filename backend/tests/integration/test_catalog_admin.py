@@ -117,3 +117,13 @@ async def test_non_admin_cannot_manage_catalog(
     r = await client.post(CATS, headers=auth_headers(traveler), json={"name": "X"})
     assert r.status_code == 403
     assert (await client.post(CATS, json={"name": "X"})).status_code == 401
+
+
+async def test_patch_null_name_is_field_error(client: AsyncClient, admin: User) -> None:
+    h = auth_headers(admin)
+    c = (await client.post(CATS, headers=h, json={"name": "Diving"})).json()
+    r = await client.patch(f"{CATS}/{c['id']}", headers=h, json={"name": None})
+    assert r.status_code == 422
+    assert r.json()["error"]["details"][0]["field"] == "name"
+    cleared = await client.patch(f"{CATS}/{c['id']}", headers=h, json={"description": None})
+    assert cleared.status_code == 200
