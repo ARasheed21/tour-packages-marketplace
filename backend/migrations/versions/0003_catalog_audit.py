@@ -40,8 +40,55 @@ def upgrade() -> None:
     op.create_index("ix_audit_events_entity", "audit_events", ["entity_type", "entity_id"])
     op.create_index("ix_audit_events_created_at", "audit_events", ["created_at"])
 
+    status = postgresql.ENUM("active", "inactive", name="catalog_status", create_type=False)
+    status.create(op.get_bind(), checkfirst=True)
+    timestamps = [
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+    ]
+    op.create_table(
+        "categories",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("name", sa.String(length=80), nullable=False),
+        sa.Column("slug", sa.String(length=80), nullable=False),
+        sa.Column("description", sa.Text(), nullable=True),
+        sa.Column("status", status, nullable=False),
+        *timestamps(),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_categories")),
+        sa.UniqueConstraint("slug", name=op.f("uq_categories_slug")),
+    )
+    op.create_index(
+        "uq_categories_name_lower", "categories", [sa.literal_column("lower(name)")], unique=True
+    )
+    op.create_table(
+        "destinations",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("name", sa.String(length=120), nullable=False),
+        sa.Column("country_code", sa.CHAR(length=2), nullable=False),
+        sa.Column("slug", sa.String(length=80), nullable=False),
+        sa.Column("description", sa.Text(), nullable=True),
+        sa.Column("status", status, nullable=False),
+        *timestamps(),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_destinations")),
+        sa.UniqueConstraint("slug", name=op.f("uq_destinations_slug")),
+    )
+
 
 def downgrade() -> None:
+    op.drop_table("destinations")
+    op.drop_index("uq_categories_name_lower", table_name="categories")
+    op.drop_table("categories")
+    sa.Enum(name="catalog_status").drop(op.get_bind(), checkfirst=True)
     op.drop_index("ix_audit_events_created_at", table_name="audit_events")
     op.drop_index("ix_audit_events_entity", table_name="audit_events")
     op.drop_index(op.f("ix_audit_events_actor_id"), table_name="audit_events")
