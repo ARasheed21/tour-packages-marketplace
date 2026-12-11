@@ -1,0 +1,11 @@
+# Tour Packages Marketplace
+
+A marketplace where approved tour providers publish tour packages, travelers send booking requests, and admins moderate the platform.
+
+Monorepo:
+
+- `backend/`: FastAPI + PostgreSQL API (in progress)
+- `frontend/`: React app (later phase)
+- `docs/`: product spec, design docs, ADRs, runbooks
+
+Current design: [docs/superpowers/specs/2026-12-11-backend-mvp-design.md](docs/superpowers/specs/2026-12-11-backend-mvp-design.md)
