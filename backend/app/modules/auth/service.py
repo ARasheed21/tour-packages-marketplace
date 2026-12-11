@@ -9,6 +9,7 @@ from app.core.config import Settings
 from app.core.errors import ConflictError, ForbiddenError, UnauthenticatedError
 from app.core.security import (
     create_access_token,
+    hash_opaque_token,
     hash_password,
     new_opaque_token,
     verify_password,
@@ -28,6 +29,7 @@ class TokenPair:
     expires_in: int
     refresh_raw: str
     refresh_expires_at: datetime
+    refresh_id: uuid.UUID
     user: User
 
 
@@ -115,5 +117,47 @@ class AuthService:
             expires_in=self.settings.access_token_ttl_minutes * 60,
             refresh_raw=raw,
             refresh_expires_at=token.expires_at,
+            refresh_id=token.id,
             user=user,
         )
+
+    async def refresh(self, raw: str | None) -> TokenPair:
+        if not raw:
+            raise UnauthenticatedError()
+        now = datetime.now(UTC)
+        token = await self.repo.get_refresh_for_update(hash_opaque_token(raw))
+        if token is None:
+            raise UnauthenticatedError()
+        if token.revoked_at is not None:
+            # A rotated/revoked token came back: assume theft, kill the whole family.
+            await self.repo.revoke_family(token.family_id, now)
+            await self.session.commit()
+            raise UnauthenticatedError(
+                "REFRESH_TOKEN_REUSED", "This session is no longer valid. Please log in again."
+            )
+        if token.expires_at <= now:
+            raise UnauthenticatedError()
+        user = await self.repo.get_user(token.user_id)
+        if user is None:
+            raise UnauthenticatedError()
+        if user.status is UserStatus.suspended:
+            raise _suspended()
+
+        pair = await self._issue_tokens(user, family_id=token.family_id)
+        token.revoked_at = now
+        token.replaced_by_id = pair.refresh_id
+        await self.session.commit()
+        return pair
+
+    async def logout(self, raw: str | None) -> None:
+        if not raw:
+            return
+        token = await self.repo.get_refresh_for_update(hash_opaque_token(raw))
+        if token is None:
+            return
+        await self.repo.revoke_family(token.family_id, datetime.now(UTC))
+        await self.session.commit()
+
+    async def revoke_all_for_user(self, user_id: uuid.UUID) -> None:
+        """Revoke every refresh token of a user. Caller commits."""
+        await self.repo.revoke_all_for_user(user_id, datetime.now(UTC))

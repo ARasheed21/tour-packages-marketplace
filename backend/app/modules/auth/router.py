@@ -1,6 +1,7 @@
 from datetime import datetime
+from typing import Annotated
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Cookie, Response, status
 
 from app.core.config import Settings
 from app.core.deps import SessionDep, SettingsDep
@@ -59,3 +60,27 @@ async def login(
 ) -> TokenResponse:
     pair = await AuthService(session, settings).login(body.email, body.password)
     return _token_response(pair, response, settings)
+
+
+RefreshCookie = Annotated[str | None, Cookie(alias=REFRESH_COOKIE, include_in_schema=False)]
+
+
+@router.post("/refresh", response_model=TokenResponse)
+async def refresh(
+    response: Response,
+    session: SessionDep,
+    settings: SettingsDep,
+    refresh_token: RefreshCookie = None,
+) -> TokenResponse:
+    pair = await AuthService(session, settings).refresh(refresh_token)
+    return _token_response(pair, response, settings)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(
+    session: SessionDep, settings: SettingsDep, refresh_token: RefreshCookie = None
+) -> Response:
+    await AuthService(session, settings).logout(refresh_token)
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    clear_refresh_cookie(response, settings)
+    return response
