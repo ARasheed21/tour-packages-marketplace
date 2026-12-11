@@ -2,6 +2,7 @@ import secrets
 import uuid
 from typing import Any
 
+from fastapi import Request
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,10 +13,11 @@ from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.core.slugs import MAX_SLUG_LENGTH, slugify
 from app.core.storage import Storage, delete_files
 from app.modules.catalog.service import CatalogService
-from app.modules.tours.models import Tour, TourDate, TourStatus
+from app.modules.tours.models import REQUIRED_FOR_REVIEW, Tour, TourDate, TourStatus
 from app.modules.tours.repository import TourRepository
 from app.modules.tours.schemas import TourCreate, TourDateCreate, TourDateUpdate, TourUpdate
-from app.modules.tours.states import DATES_LOCKED, EDITABLE
+from app.modules.tours.states import DATES_LOCKED, EDITABLE, TourAction, next_status
+from app.modules.tours.workflow import apply_action
 from app.modules.users.models import User
 
 _SUFFIX_BYTES = 3  # 6 hex characters
@@ -92,6 +94,34 @@ class TourService:
         await self.session.delete(tour)
         await self.session.commit()
         await delete_files(storage, keys)
+
+    # --- review workflow ---------------------------------------------------------
+
+    async def submit(self, user: User, tour_id: uuid.UUID, request: Request) -> Tour:
+        tour = await self.get_own(user, tour_id, for_update=True)
+        next_status(tour.status, TourAction.submit)  # report a wrong state before missing fields
+        missing = [f for f in REQUIRED_FOR_REVIEW if getattr(tour, f) is None]
+        if not tour.images:
+            missing.append("images")
+        if missing:
+            raise UnprocessableError(
+                "TOUR_INCOMPLETE",
+                "Complete the tour before submitting it for review.",
+                {"missing": missing},
+            )
+        await self._check_catalog(
+            {"category_id": tour.category_id, "destination_id": tour.destination_id}
+        )
+        return await self._act(tour, TourAction.submit, user, request)
+
+    async def unpublish(self, user: User, tour_id: uuid.UUID, request: Request) -> Tour:
+        tour = await self.get_own(user, tour_id, for_update=True)
+        return await self._act(tour, TourAction.unpublish, user, request)
+
+    async def _act(self, tour: Tour, action: TourAction, user: User, request: Request) -> Tour:
+        await apply_action(self.session, tour, action, actor_id=user.id, request=request)
+        await self.session.commit()
+        return await self._reload(tour)
 
     # --- dates -----------------------------------------------------------------
 

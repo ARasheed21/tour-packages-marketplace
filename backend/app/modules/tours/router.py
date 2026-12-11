@@ -1,16 +1,18 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Form, UploadFile, status
+from fastapi import APIRouter, Form, Request, UploadFile, status
 from pydantic import AfterValidator, StringConstraints
 
-from app.core.deps import ApprovedProvider, ProviderUser, SessionDep
+from app.core.deps import AdminUser, ApprovedProvider, ProviderUser, SessionDep
 from app.core.pagination import Page, PageInfo, PageParamsDep
 from app.core.schemas import reject_nul
 from app.core.storage import StorageDep
 from app.modules.tours.images import MAX_FILE_BYTES, TourImageService
 from app.modules.tours.models import TourStatus
+from app.modules.tours.moderation import TourModerationService
 from app.modules.tours.schemas import (
+    AdminTourOut,
     ImageOrder,
     TourCreate,
     TourDateCreate,
@@ -18,11 +20,14 @@ from app.modules.tours.schemas import (
     TourDateUpdate,
     TourImageOut,
     TourOut,
+    TourRejectRequest,
     TourUpdate,
 )
 from app.modules.tours.service import TourService
+from app.modules.tours.states import TourAction
 
 provider_router = APIRouter(prefix="/provider", tags=["provider: tours"])
+admin_router = APIRouter(prefix="/admin/tours", tags=["admin: tours"])
 
 
 @provider_router.get("/tours", response_model=Page[TourOut])
@@ -144,3 +149,138 @@ async def delete_tour_image(
     storage: StorageDep,
 ) -> None:
     await TourImageService(session, storage).delete(user, tour_id, image_id)
+
+
+@provider_router.post("/tours/{tour_id}/submit-review", response_model=TourOut)
+async def submit_tour_for_review(
+    tour_id: uuid.UUID,
+    user: ApprovedProvider,
+    session: SessionDep,
+    storage: StorageDep,
+    request: Request,
+) -> TourOut:
+    return TourOut.build(await TourService(session).submit(user, tour_id, request), storage)
+
+
+@provider_router.post("/tours/{tour_id}/unpublish", response_model=TourOut)
+async def unpublish_tour(
+    tour_id: uuid.UUID,
+    user: ApprovedProvider,
+    session: SessionDep,
+    storage: StorageDep,
+    request: Request,
+) -> TourOut:
+    return TourOut.build(await TourService(session).unpublish(user, tour_id, request), storage)
+
+
+# --- admin ---------------------------------------------------------------------
+
+
+@admin_router.get("", response_model=Page[AdminTourOut])
+async def list_tours_for_admin(
+    _: AdminUser,
+    session: SessionDep,
+    storage: StorageDep,
+    page: PageParamsDep,
+    status: TourStatus | None = None,
+    provider_id: uuid.UUID | None = None,
+) -> Page[AdminTourOut]:
+    rows, next_cursor = await TourModerationService(session).list_page(status, provider_id, page)
+    return Page[AdminTourOut](
+        items=[AdminTourOut.build(t, storage) for t in rows],
+        page=PageInfo(limit=page.limit, next_cursor=next_cursor),
+    )
+
+
+@admin_router.get("/{tour_id}", response_model=AdminTourOut)
+async def get_tour_for_admin(
+    tour_id: uuid.UUID, _: AdminUser, session: SessionDep, storage: StorageDep
+) -> AdminTourOut:
+    return AdminTourOut.build(await TourModerationService(session).get(tour_id), storage)
+
+
+@admin_router.post("/{tour_id}/approve", response_model=AdminTourOut)
+async def approve_tour(
+    tour_id: uuid.UUID,
+    admin: AdminUser,
+    session: SessionDep,
+    storage: StorageDep,
+    request: Request,
+) -> AdminTourOut:
+    tour = await TourModerationService(session).approve(tour_id, admin, request)
+    return AdminTourOut.build(tour, storage)
+
+
+@admin_router.post("/{tour_id}/reject", response_model=AdminTourOut)
+async def reject_tour(
+    tour_id: uuid.UUID,
+    body: TourRejectRequest,
+    admin: AdminUser,
+    session: SessionDep,
+    storage: StorageDep,
+    request: Request,
+) -> AdminTourOut:
+    tour = await TourModerationService(session).act(
+        tour_id, TourAction.reject, admin, request, reason=body.reason
+    )
+    return AdminTourOut.build(tour, storage)
+
+
+@admin_router.post("/{tour_id}/hide", response_model=AdminTourOut)
+async def hide_tour(
+    tour_id: uuid.UUID,
+    admin: AdminUser,
+    session: SessionDep,
+    storage: StorageDep,
+    request: Request,
+) -> AdminTourOut:
+    tour = await TourModerationService(session).act(tour_id, TourAction.hide, admin, request)
+    return AdminTourOut.build(tour, storage)
+
+
+@admin_router.post("/{tour_id}/restore", response_model=AdminTourOut)
+async def restore_tour(
+    tour_id: uuid.UUID,
+    admin: AdminUser,
+    session: SessionDep,
+    storage: StorageDep,
+    request: Request,
+) -> AdminTourOut:
+    tour = await TourModerationService(session).act(tour_id, TourAction.restore, admin, request)
+    return AdminTourOut.build(tour, storage)
+
+
+@admin_router.post("/{tour_id}/archive", response_model=AdminTourOut)
+async def archive_tour(
+    tour_id: uuid.UUID,
+    admin: AdminUser,
+    session: SessionDep,
+    storage: StorageDep,
+    request: Request,
+) -> AdminTourOut:
+    tour = await TourModerationService(session).act(tour_id, TourAction.archive, admin, request)
+    return AdminTourOut.build(tour, storage)
+
+
+@admin_router.post("/{tour_id}/feature", response_model=AdminTourOut)
+async def feature_tour(
+    tour_id: uuid.UUID,
+    admin: AdminUser,
+    session: SessionDep,
+    storage: StorageDep,
+    request: Request,
+) -> AdminTourOut:
+    tour = await TourModerationService(session).set_featured(tour_id, True, admin, request)
+    return AdminTourOut.build(tour, storage)
+
+
+@admin_router.post("/{tour_id}/unfeature", response_model=AdminTourOut)
+async def unfeature_tour(
+    tour_id: uuid.UUID,
+    admin: AdminUser,
+    session: SessionDep,
+    storage: StorageDep,
+    request: Request,
+) -> AdminTourOut:
+    tour = await TourModerationService(session).set_featured(tour_id, False, admin, request)
+    return AdminTourOut.build(tour, storage)

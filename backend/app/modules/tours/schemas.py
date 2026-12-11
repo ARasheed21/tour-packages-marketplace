@@ -9,6 +9,7 @@ from pydantic import Field, StringConstraints
 from app.core.schemas import PatchModel, RequestModel, ResponseModel
 from app.core.storage import Storage
 from app.modules.tours.models import Tour, TourDateStatus, TourImage, TourStatus
+from app.modules.users.models import ApprovalStatus
 
 
 def _text(max_length: int) -> StringConstraints:
@@ -165,3 +166,19 @@ class TourDateOut(ResponseModel):
     reserved_capacity: int
     available_capacity: int
     status: TourDateStatus
+
+
+class AdminProviderRef(ResponseModel):
+    id: uuid.UUID
+    business_name: str
+    approval_status: ApprovalStatus
+
+
+class AdminTourOut(TourOut):
+    provider: AdminProviderRef
+
+
+class TourRejectRequest(RequestModel):
+    """The provider sees this reason, so write it for them."""
+
+    reason: Annotated[str, _text(1000)]

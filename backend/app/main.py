@@ -18,6 +18,7 @@ from app.modules.catalog.router import public_router as catalog_public_router
 from app.modules.health.router import router as health_router
 from app.modules.providers.router import admin_router as providers_admin_router
 from app.modules.providers.router import provider_router
+from app.modules.tours.router import admin_router as tours_admin_router
 from app.modules.tours.router import provider_router as provider_tours_router
 from app.modules.users.router import router as users_router
 
@@ -62,6 +63,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(provider_router, prefix=API_PREFIX)
     app.include_router(providers_admin_router, prefix=API_PREFIX)
     app.include_router(provider_tours_router, prefix=API_PREFIX)
+    app.include_router(tours_admin_router, prefix=API_PREFIX)
     app.mount("/media", StaticFiles(directory=settings.media_root, check_dir=False), name="media")
     install_openapi(app)
     return app

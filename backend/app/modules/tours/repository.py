@@ -1,12 +1,13 @@
 import datetime as dt
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.interfaces import ORMOption
 
 from app.modules.tours.models import Tour, TourDate, TourStatus
+from app.modules.users.models import ApprovalStatus, ProviderProfile
 
 _WITH_RELATIONS: tuple[ORMOption, ...] = (
     selectinload(Tour.category),
@@ -59,6 +60,26 @@ class TourRepository:
         if before_id is not None:
             stmt = stmt.where(Tour.id < before_id)
         return list((await self.session.execute(stmt)).scalars())
+
+    async def lock_provider_status(self, tour_id: uuid.UUID) -> ApprovalStatus | None:
+        """Hold the tour's provider in its current approval status until commit."""
+        stmt = (
+            select(ProviderProfile.approval_status)
+            .join(Tour, Tour.provider_id == ProviderProfile.id)
+            .where(Tour.id == tour_id)
+            .with_for_update(of=ProviderProfile, read=True)
+        )
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
+    async def unpublish_all(self, provider_id: uuid.UUID) -> int:
+        """Take every published tour of a provider offline. Returns how many."""
+        stmt = (
+            update(Tour)
+            .where(Tour.provider_id == provider_id, Tour.status == TourStatus.published)
+            .values(status=TourStatus.unpublished, is_featured=False)
+            .returning(Tour.id)
+        )
+        return len((await self.session.execute(stmt)).all())
 
     # --- dates -----------------------------------------------------------------
 
