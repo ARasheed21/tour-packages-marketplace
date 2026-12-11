@@ -1,11 +1,10 @@
-import asyncio
 import secrets
 import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, ConflictError, NotFoundError, UnprocessableError
-from app.core.images import process_image
+from app.core.images import process_upload
 from app.core.storage import Storage, delete_files
 from app.modules.tours.models import Tour, TourImage
 from app.modules.tours.service import TourService
@@ -30,7 +29,8 @@ class TourImageService:
         self._check_room(await self.tours.get_editable(user, tour_id, for_update=False))
         if len(data) > MAX_FILE_BYTES:
             raise AppError("PAYLOAD_TOO_LARGE", "The image is larger than 5 MB.", 413)
-        processed = await asyncio.to_thread(process_image, data)
+        await self.session.commit()  # give the connection back while the image is decoded
+        processed = await process_upload(data)
 
         tour = await self.tours.get_editable(user, tour_id)
         self._check_room(tour)

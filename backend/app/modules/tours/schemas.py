@@ -26,7 +26,17 @@ MeetingPoint = Annotated[str, _text(500)]
 PolicyText = Annotated[str, _text(2000)]
 Items = Annotated[list[Annotated[str, _text(200)]], Field(max_length=50)]
 Days = Annotated[int, Field(ge=1, le=365)]
-Price = Annotated[Decimal, Field(gt=0, max_digits=10, decimal_places=2)]
+CENTS = Decimal("0.01")
+
+
+def _two_places(value: Decimal) -> Decimal:
+    """Fix the exponent: "0e-99999" is a valid zero, but PostgreSQL refuses to store it."""
+    return value.quantize(CENTS)
+
+
+Price = Annotated[
+    Decimal, Field(gt=0, max_digits=10, decimal_places=2), AfterValidator(_two_places)
+]
 GroupSize = Annotated[int, Field(ge=1, le=1000)]
 
 
@@ -199,7 +209,10 @@ class TourSort(StrEnum):
 
 
 _Slug = Annotated[str, StringConstraints(pattern=SLUG_PATTERN, max_length=MAX_SLUG_LENGTH)]
-_PriceBound = Annotated[Decimal, Field(ge=0, le=99_999_999, decimal_places=2)]
+_PriceBound = Annotated[
+    Decimal, Field(ge=0, le=99_999_999, decimal_places=2), AfterValidator(_two_places)
+]
+_Rating = Annotated[Decimal, Field(ge=0, le=5, decimal_places=2), AfterValidator(_two_places)]
 _DaysBound = Annotated[int, Field(ge=1, le=365)]
 
 
@@ -218,7 +231,7 @@ class TourSearch(BaseModel):
     max_price: _PriceBound | None = None
     min_duration: _DaysBound | None = None
     max_duration: _DaysBound | None = None
-    min_rating: Annotated[Decimal, Field(ge=0, le=5, decimal_places=2)] | None = None
+    min_rating: _Rating | None = None
     featured: bool | None = None
     sort: TourSort = TourSort.newest
     limit: Annotated[int, Field(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT

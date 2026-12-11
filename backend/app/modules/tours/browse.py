@@ -17,7 +17,7 @@ from app.core.pagination import decode_cursor, encode_cursor, invalid_cursor
 from app.modules.catalog.models import Category, Destination
 from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourStatus
 from app.modules.tours.repository import WITH_RELATIONS
-from app.modules.tours.schemas import TourSearch, TourSort
+from app.modules.tours.schemas import CENTS, TourSearch, TourSort
 from app.modules.users.models import ApprovalStatus, ProviderProfile
 
 _MAX_INT = 2**31 - 1
@@ -31,10 +31,14 @@ def _to_datetime(raw: Any) -> datetime:
 
 
 def _to_decimal(raw: Any) -> Decimal:
+    if not isinstance(raw, str):
+        raise ValueError("not a decimal string")
     value = Decimal(raw)
     if not value.is_finite() or not 0 <= value < 10**8:
         raise ValueError("out of range")
-    return value
+    if value != value.quantize(CENTS):
+        raise ValueError("too precise")
+    return value.quantize(CENTS)
 
 
 def _to_int(raw: Any) -> int:

@@ -1,32 +1,18 @@
 """Suspend a provider and approve their tour at the same moment, on real connections."""
 
 import asyncio
-from collections.abc import AsyncIterator
 
 import pytest
-from sqlalchemy import delete
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errors import ConflictError
-from app.modules.audit.models import AuditEvent
-from app.modules.catalog.models import Category, Destination
 from app.modules.providers.service import ProviderService
 from app.modules.tours.models import Tour, TourStatus
 from app.modules.tours.moderation import TourModerationService
-from app.modules.users.models import ApprovalStatus, ProviderProfile, User, UserRole
+from app.modules.users.models import ApprovalStatus, ProviderProfile, UserRole
 from tests.factories import make_provider, make_tour, make_user
 
 Sessions = async_sessionmaker[AsyncSession]
-
-
-@pytest.fixture
-async def sessions(engine: AsyncEngine) -> AsyncIterator[Sessions]:
-    maker = async_sessionmaker(engine, expire_on_commit=False)
-    yield maker
-    async with maker() as s:  # these rows are really committed, so remove them
-        for model in (Tour, Category, Destination, AuditEvent, User):
-            await s.execute(delete(model))
-        await s.commit()
 
 
 async def test_a_suspended_provider_never_ends_up_published(sessions: Sessions) -> None:

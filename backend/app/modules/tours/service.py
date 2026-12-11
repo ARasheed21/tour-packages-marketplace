@@ -130,7 +130,7 @@ class TourService:
         return await self.repo.list_dates(tour_id)
 
     async def add_date(self, user: User, tour_id: uuid.UUID, data: TourDateCreate) -> TourDate:
-        tour = await self.get_own(user, tour_id)
+        tour = await self.get_own(user, tour_id, for_update=True)
         self._check_dates_unlocked(tour.status)
         if data.date < utc_today():
             raise UnprocessableError("DATE_IN_PAST", "The tour date must be today or later (UTC).")

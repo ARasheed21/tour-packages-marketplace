@@ -62,6 +62,12 @@ async def test_create_full_tour(
     assert body["included_items"] == ["Meals", "Guide"]
 
 
+async def test_price_with_endless_zeros(client: AsyncClient, provider: User) -> None:
+    body = {"title": "T", "price_per_person": "5." + "0" * 20_000}
+    r = await client.post(URL, headers=auth_headers(provider), json=body)
+    assert r.status_code in (201, 422), r.text
+
+
 async def test_non_ascii_title_gets_a_fallback_slug(client: AsyncClient, provider: User) -> None:
     r = await client.post(URL, headers=auth_headers(provider), json={"title": "رحلة الأقصر"})
     assert r.status_code == 201

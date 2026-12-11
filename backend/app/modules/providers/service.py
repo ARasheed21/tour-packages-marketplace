@@ -101,7 +101,8 @@ class ProviderService:
         """Take the provider's tours offline in the same transaction.
 
         Plan 4 adds the auto-rejection of their pending bookings here."""
-        return {"tours_unpublished": await TourRepository(self.session).unpublish_all(profile.id)}
+        tour_ids = await TourRepository(self.session).unpublish_all(profile.id)
+        return {"unpublished_tour_ids": [str(tour_id) for tour_id in tour_ids]}
 
     # --- helpers ---------------------------------------------------------------
 

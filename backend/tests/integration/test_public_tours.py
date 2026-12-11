@@ -144,6 +144,19 @@ async def test_filters(client: AsyncClient, db_session: AsyncSession, provider: 
         assert (await client.get(URL, params=bad)).status_code == 422, bad
 
 
+async def test_odd_but_valid_numbers(
+    client: AsyncClient, db_session: AsyncSession, provider: User
+) -> None:
+    tour = await make_tour(db_session, provider, status=LIVE)
+    for zero in ("0e-99999", "0." + "0" * 20_000):
+        for field in ("min_price", "min_rating"):
+            assert await _ids(client, **{field: zero}) == [str(tour.id)]
+        assert await _ids(client, max_price=zero) == []
+        cursor = encode_cursor({"s": "price_asc", "v": zero, "id": str(uuid7())})
+        if len(cursor) <= 512:
+            assert await _ids(client, sort="price_asc", cursor=cursor) == [str(tour.id)]
+
+
 async def _spread(session: AsyncSession, provider: User) -> list[Tour]:
     """Twelve tours where every sort column has many ties."""
     base = datetime(2026, 1, 1, 12, 30, 15, 123456, tzinfo=UTC)
@@ -211,6 +224,8 @@ async def test_every_sort_pages_through_ties(
         ("price_asc", {"s": "price_asc", "v": "NaN"}),
         ("price_asc", {"s": "price_asc", "v": "Infinity"}),
         ("price_asc", {"s": "price_asc", "v": "1e999999"}),
+        ("price_asc", {"s": "price_asc", "v": "1e-20000"}),
+        ("price_asc", {"s": "price_asc", "v": [0, [1], -20000]}),
         ("price_asc", {"s": "price_asc", "v": None}),
         ("price_asc", {"s": "price_asc"}),
         ("popularity", {"s": "popularity", "v": 10**30}),

@@ -16,11 +16,21 @@ os.environ.setdefault(
 
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine  # noqa: E402
+from sqlalchemy import delete  # noqa: E402
+from sqlalchemy.ext.asyncio import (  # noqa: E402
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
 from app.core.config import get_settings  # noqa: E402
 from app.core.db import get_session  # noqa: E402
 from app.main import create_app  # noqa: E402
+from app.modules.audit.models import AuditEvent  # noqa: E402
+from app.modules.catalog.models import Category, Destination  # noqa: E402
+from app.modules.tours.models import Tour  # noqa: E402
+from app.modules.users.models import User  # noqa: E402
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
@@ -62,6 +72,17 @@ async def db_session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
         finally:
             await session.close()
             await trans.rollback()
+
+
+@pytest.fixture
+async def sessions(engine: AsyncEngine) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+    """Real, separate connections that really commit: for tests about locks and races."""
+    maker = async_sessionmaker(engine, expire_on_commit=False)
+    yield maker
+    async with maker() as s:
+        for model in (Tour, Category, Destination, AuditEvent, User):
+            await s.execute(delete(model))
+        await s.commit()
 
 
 @pytest.fixture

@@ -71,15 +71,15 @@ class TourRepository:
         )
         return (await self.session.execute(stmt)).scalar_one_or_none()
 
-    async def unpublish_all(self, provider_id: uuid.UUID) -> int:
-        """Take every published tour of a provider offline. Returns how many."""
+    async def unpublish_all(self, provider_id: uuid.UUID) -> list[uuid.UUID]:
+        """Take every published tour of a provider offline. Returns their ids."""
         stmt = (
             update(Tour)
             .where(Tour.provider_id == provider_id, Tour.status == TourStatus.published)
             .values(status=TourStatus.unpublished, is_featured=False)
             .returning(Tour.id)
         )
-        return len((await self.session.execute(stmt)).all())
+        return list((await self.session.execute(stmt)).scalars())
 
     # --- dates -----------------------------------------------------------------
 
