@@ -1,7 +1,7 @@
 # Tour Packages Marketplace — Backend MVP Design
 
 - Date: 2026-12-11
-- Status: Draft, awaiting Ahmed's approval
+- Status: Approved by Ahmed on 2026-12-11
 - Sources of truth: `docs/reference/Tour_Package_Marketplace_MVP.md` (product), `docs/reference/API_Development_Practical_Playbook.md` (process and quality bar)
 - Scope of this doc: the backend API only. The React frontend gets its own design after the backend is built, tested and deployed.
 
