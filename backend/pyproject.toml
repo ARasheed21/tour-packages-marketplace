@@ -9,6 +9,7 @@ dependencies = [
     "email-validator>=2.4.0",
     "fastapi>=0.167.0",
     "limits>=5.8.0",
+    "pillow>=13.0.0",
     "pwdlib[argon2]>=0.4.2",
     "pydantic-settings>=2.16.4",
     "pyjwt>=2.15.1",
@@ -53,3 +54,4 @@ files = ["app"]
 
 [tool.ruff.lint.per-file-ignores]
 "scripts/*" = ["E402"]
+"migrations/versions/*" = ["E501"]

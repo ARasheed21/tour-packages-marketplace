@@ -1,0 +1,163 @@
+import datetime as dt
+import uuid
+from decimal import Decimal
+from enum import StrEnum
+
+from sqlalchemy import (
+    CHAR,
+    CheckConstraint,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.core.db import Base, CreatedAtMixin, TimestampMixin, UUIDPkMixin
+from app.modules.catalog.models import Category, Destination
+from app.modules.users.models import ProviderProfile
+
+
+class TourStatus(StrEnum):
+    draft = "draft"
+    pending_review = "pending_review"
+    published = "published"
+    rejected = "rejected"
+    unpublished = "unpublished"
+    hidden = "hidden"
+    archived = "archived"
+
+
+class TourDateStatus(StrEnum):
+    open = "open"
+    closed = "closed"
+
+
+def _pg_enum(enum_cls: type[StrEnum], name: str) -> Enum:
+    return Enum(enum_cls, name=name, values_callable=lambda e: [m.value for m in e])
+
+
+# The columns a tour must have before anyone outside the provider sees it.
+REQUIRED_FOR_REVIEW = (
+    "short_description",
+    "description",
+    "category_id",
+    "destination_id",
+    "duration_days",
+    "price_per_person",
+    "max_group_size",
+    "meeting_point",
+)
+
+
+class Tour(UUIDPkMixin, TimestampMixin, Base):
+    __tablename__ = "tours"
+
+    provider_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("provider_profiles.id"))
+    category_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("categories.id"), index=True)
+    destination_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("destinations.id"), index=True
+    )
+    title: Mapped[str] = mapped_column(String(160))
+    slug: Mapped[str] = mapped_column(String(80), unique=True)
+    short_description: Mapped[str | None] = mapped_column(String(300))
+    description: Mapped[str | None] = mapped_column(Text)
+    duration_days: Mapped[int | None]
+    price_per_person: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    currency: Mapped[str] = mapped_column(CHAR(3), default="USD", server_default="USD")
+    max_group_size: Mapped[int | None]
+    meeting_point: Mapped[str | None] = mapped_column(String(500))
+    included_items: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), default=list, server_default=text("'{}'")
+    )
+    excluded_items: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), default=list, server_default=text("'{}'")
+    )
+    cancellation_policy: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[TourStatus] = mapped_column(
+        _pg_enum(TourStatus, "tour_status"), default=TourStatus.draft
+    )
+    rejection_reason: Mapped[str | None] = mapped_column(Text)
+    is_featured: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    # Denormalized so the public list can sort on them; reviews and bookings maintain them.
+    average_rating: Mapped[Decimal] = mapped_column(
+        Numeric(3, 2), default=Decimal("0"), server_default=text("0")
+    )
+    review_count: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    booking_count: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    published_at: Mapped[dt.datetime | None]
+
+    provider: Mapped[ProviderProfile] = relationship(lazy="raise")
+    category: Mapped[Category | None] = relationship(lazy="raise")
+    destination: Mapped[Destination | None] = relationship(lazy="raise")
+    images: Mapped[list["TourImage"]] = relationship(
+        lazy="raise",
+        order_by="(TourImage.sort_order, TourImage.id)",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+    __table_args__ = (
+        CheckConstraint("currency = 'USD'", name="currency_usd"),
+        CheckConstraint("price_per_person > 0", name="price_positive"),
+        CheckConstraint("duration_days >= 1", name="duration_positive"),
+        CheckConstraint("max_group_size >= 1", name="group_size_positive"),
+        CheckConstraint(
+            "status NOT IN ('pending_review', 'published') OR ("
+            + " AND ".join(f"{column} IS NOT NULL" for column in REQUIRED_FOR_REVIEW)
+            + ")",
+            name="complete_for_review",
+        ),
+        CheckConstraint(
+            "status <> 'published' OR published_at IS NOT NULL", name="published_has_date"
+        ),
+        Index("ix_tours_provider_id_id", "provider_id", "id"),
+        Index("ix_tours_status_published_at", "status", "published_at", "id"),
+        Index(
+            "ix_tours_title_trgm",
+            "title",
+            postgresql_using="gin",
+            postgresql_ops={"title": "gin_trgm_ops"},
+        ),
+    )
+
+
+class TourImage(UUIDPkMixin, CreatedAtMixin, Base):
+    __tablename__ = "tour_images"
+
+    tour_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tours.id", ondelete="CASCADE"), index=True
+    )
+    storage_key: Mapped[str] = mapped_column(String(255))
+    alt_text: Mapped[str | None] = mapped_column(String(200))
+    sort_order: Mapped[int]
+
+
+class TourDate(UUIDPkMixin, TimestampMixin, Base):
+    __tablename__ = "tour_dates"
+
+    tour_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tours.id", ondelete="CASCADE"))
+    date: Mapped[dt.date]
+    capacity: Mapped[int]
+    reserved_capacity: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    status: Mapped[TourDateStatus] = mapped_column(
+        _pg_enum(TourDateStatus, "tour_date_status"), default=TourDateStatus.open
+    )
+
+    @property
+    def available_capacity(self) -> int:
+        return self.capacity - self.reserved_capacity
+
+    __table_args__ = (
+        UniqueConstraint("tour_id", "date", name="uq_tour_dates_tour_id_date"),
+        CheckConstraint("capacity >= 1", name="capacity_positive"),
+        CheckConstraint(
+            "reserved_capacity >= 0 AND reserved_capacity <= capacity", name="reserved_in_range"
+        ),
+    )

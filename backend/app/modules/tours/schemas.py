@@ -1,0 +1,135 @@
+import uuid
+from datetime import datetime
+from decimal import Decimal
+from typing import Annotated, Self
+
+from pydantic import Field, StringConstraints
+
+from app.core.schemas import PatchModel, RequestModel, ResponseModel
+from app.core.storage import Storage
+from app.modules.tours.models import Tour, TourStatus
+
+
+def _text(max_length: int) -> StringConstraints:
+    return StringConstraints(strip_whitespace=True, min_length=1, max_length=max_length)
+
+
+Title = Annotated[str, _text(160)]
+ShortDescription = Annotated[str, _text(300)]
+LongText = Annotated[str, _text(20_000)]
+MeetingPoint = Annotated[str, _text(500)]
+PolicyText = Annotated[str, _text(2000)]
+Items = Annotated[list[Annotated[str, _text(200)]], Field(max_length=50)]
+Days = Annotated[int, Field(ge=1, le=365)]
+Price = Annotated[Decimal, Field(gt=0, max_digits=10, decimal_places=2)]
+GroupSize = Annotated[int, Field(ge=1, le=1000)]
+
+
+class TourCreate(RequestModel):
+    """Only `title` is needed for a draft. Everything else can be filled in before submitting."""
+
+    title: Title
+    short_description: ShortDescription | None = None
+    description: LongText | None = None
+    category_id: uuid.UUID | None = None
+    destination_id: uuid.UUID | None = None
+    duration_days: Days | None = None
+    price_per_person: Price | None = None
+    max_group_size: GroupSize | None = None
+    meeting_point: MeetingPoint | None = None
+    included_items: Items = []
+    excluded_items: Items = []
+    cancellation_policy: PolicyText | None = None
+
+
+class TourUpdate(PatchModel):
+    NULLABLE = frozenset(
+        {
+            "short_description",
+            "description",
+            "category_id",
+            "destination_id",
+            "duration_days",
+            "price_per_person",
+            "max_group_size",
+            "meeting_point",
+            "cancellation_policy",
+        }
+    )
+
+    title: Title | None = None
+    short_description: ShortDescription | None = None
+    description: LongText | None = None
+    category_id: uuid.UUID | None = None
+    destination_id: uuid.UUID | None = None
+    duration_days: Days | None = None
+    price_per_person: Price | None = None
+    max_group_size: GroupSize | None = None
+    meeting_point: MeetingPoint | None = None
+    included_items: Items | None = None
+    excluded_items: Items | None = None
+    cancellation_policy: PolicyText | None = None
+
+
+class CategoryRef(ResponseModel):
+    id: uuid.UUID
+    name: str
+    slug: str
+
+
+class DestinationRef(ResponseModel):
+    id: uuid.UUID
+    name: str
+    slug: str
+    country_code: str
+
+
+class TourImageOut(ResponseModel):
+    id: uuid.UUID
+    url: str
+    alt_text: str | None
+    sort_order: int
+
+
+def images_out(tour: Tour, storage: Storage) -> list[TourImageOut]:
+    return [
+        TourImageOut(
+            id=i.id, url=storage.url(i.storage_key), alt_text=i.alt_text, sort_order=i.sort_order
+        )
+        for i in tour.images
+    ]
+
+
+class TourOut(ResponseModel):
+    """The provider's own view of a tour."""
+
+    id: uuid.UUID
+    title: str
+    slug: str
+    status: TourStatus
+    rejection_reason: str | None
+    short_description: str | None
+    description: str | None
+    category: CategoryRef | None
+    destination: DestinationRef | None
+    duration_days: int | None
+    price_per_person: Decimal | None
+    currency: str
+    max_group_size: int | None
+    meeting_point: str | None
+    included_items: list[str]
+    excluded_items: list[str]
+    cancellation_policy: str | None
+    images: list[TourImageOut]
+    is_featured: bool
+    average_rating: Decimal
+    review_count: int
+    booking_count: int
+    published_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+    @classmethod
+    def build(cls, tour: Tour, storage: Storage) -> Self:
+        values = {name: getattr(tour, name) for name in cls.model_fields if name != "images"}
+        return cls.model_validate({**values, "images": images_out(tour, storage)})

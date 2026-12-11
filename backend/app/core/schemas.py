@@ -8,6 +8,15 @@ class RequestModel(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    @field_validator("*", mode="after")
+    @classmethod
+    def _reject_nul(cls, v: object) -> object:
+        """PostgreSQL text cannot hold NUL, so refuse it here instead of failing on write."""
+        values = v if isinstance(v, list) else [v]
+        if any(isinstance(item, str) and "\x00" in item for item in values):
+            raise ValueError("must not contain NUL characters")
+        return v
+
 
 def _strip_null_from_schema(schema: dict[str, Any], model: type[BaseModel]) -> None:
     nullable: frozenset[str] = getattr(model, "NULLABLE", frozenset())
@@ -31,7 +40,7 @@ class PatchModel(RequestModel):
 
     model_config = ConfigDict(extra="forbid", json_schema_extra=_strip_null_from_schema)
 
-    @field_validator("*", mode="before")
+    @field_validator("*", mode="after")
     @classmethod
     def _reject_null(cls, v: object, info: Any) -> object:
         if v is None and info.field_name not in cls.NULLABLE:

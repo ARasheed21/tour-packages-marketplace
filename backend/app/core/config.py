@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     refresh_cookie_secure: bool = True
     refresh_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
     log_level: str = "INFO"
+    media_base_url: str = "http://localhost:8000/media"
 
     @field_validator("jwt_secret")
     @classmethod

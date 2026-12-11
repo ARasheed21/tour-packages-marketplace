@@ -3,8 +3,8 @@ import uuid
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
-from app.core.pagination import PageParams, decode_cursor, encode_cursor
+from app.core.errors import ConflictError, ForbiddenError, NotFoundError
+from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.modules.audit.service import record_audit
 from app.modules.providers.repository import ProviderRepository
 from app.modules.providers.schemas import ProviderProfileUpdate
@@ -75,19 +75,8 @@ class ProviderService:
     async def list_page(
         self, status: ApprovalStatus | None, params: PageParams
     ) -> tuple[list[ProviderProfile], str | None]:
-        before: uuid.UUID | None = None
-        if params.cursor:
-            try:
-                before = uuid.UUID(str(decode_cursor(params.cursor)["id"]))
-            except (KeyError, ValueError) as exc:
-                raise UnprocessableError(
-                    "INVALID_CURSOR", "The pagination cursor is invalid."
-                ) from exc
-        rows = await self.repo.list_page(status, params.limit, before)
-        has_more = len(rows) > params.limit
-        rows = rows[: params.limit]
-        next_cursor = encode_cursor({"id": str(rows[-1].id)}) if has_more and rows else None
-        return rows, next_cursor
+        rows = await self.repo.list_page(status, params.limit, id_from_cursor(params.cursor))
+        return split_page(rows, params.limit)
 
     async def approve(
         self, profile_id: uuid.UUID, admin: User, request: Request

@@ -3,7 +3,9 @@
 import base64
 import binascii
 import json
-from typing import Annotated, Any
+import uuid
+from collections.abc import Sequence
+from typing import Annotated, Any, Protocol
 
 from fastapi import Depends, Query
 from pydantic import BaseModel
@@ -14,7 +16,7 @@ DEFAULT_LIMIT = 20
 MAX_LIMIT = 100
 
 
-def _invalid() -> UnprocessableError:
+def invalid_cursor() -> UnprocessableError:
     return UnprocessableError("INVALID_CURSOR", "The pagination cursor is invalid.")
 
 
@@ -28,10 +30,32 @@ def decode_cursor(cursor: str) -> dict[str, Any]:
         padded = cursor + "=" * (-len(cursor) % 4)
         data = json.loads(base64.urlsafe_b64decode(padded.encode()))
     except (binascii.Error, ValueError, UnicodeDecodeError) as exc:
-        raise _invalid() from exc
+        raise invalid_cursor() from exc
     if not isinstance(data, dict):
-        raise _invalid()
+        raise invalid_cursor()
     return data
+
+
+class _HasId(Protocol):
+    @property
+    def id(self) -> Any: ...
+
+
+def id_from_cursor(cursor: str | None) -> uuid.UUID | None:
+    """Read a cursor for lists that are ordered by id alone."""
+    if not cursor:
+        return None
+    try:
+        return uuid.UUID(str(decode_cursor(cursor)["id"]))
+    except (KeyError, ValueError) as exc:
+        raise invalid_cursor() from exc
+
+
+def split_page[R: _HasId](rows: Sequence[R], limit: int) -> tuple[list[R], str | None]:
+    """Turn `limit + 1` rows ordered by id into one page and the cursor for the next."""
+    items = list(rows[:limit])
+    more = len(rows) > limit
+    return items, encode_cursor({"id": str(items[-1].id)}) if more else None
 
 
 class PageInfo(BaseModel):
