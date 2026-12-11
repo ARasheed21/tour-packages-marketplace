@@ -1,10 +1,12 @@
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Response, status
+from fastapi import APIRouter, Cookie, Request, Response, status
 
+from app.core import rate_limit
 from app.core.config import Settings
 from app.core.deps import EmailSenderDep, SessionDep, SettingsDep
+from app.core.rate_limit import RateLimiterDep, client_ip
 from app.modules.auth.schemas import (
     AcceptedResponse,
     ForgotPasswordRequest,
@@ -56,15 +58,28 @@ def _token_response(pair: TokenPair, response: Response, settings: Settings) -> 
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED, response_model=UserOut)
-async def register(body: RegisterRequest, session: SessionDep, settings: SettingsDep) -> UserOut:
+async def register(
+    body: RegisterRequest,
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+    limiter: RateLimiterDep,
+) -> UserOut:
+    limiter.hit(rate_limit.REGISTER, "register", client_ip(request))
     user = await AuthService(session, settings).register(body)
     return UserOut.from_user(user)
 
 
 @router.post("/login", response_model=TokenResponse)
 async def login(
-    body: LoginRequest, response: Response, session: SessionDep, settings: SettingsDep
+    body: LoginRequest,
+    request: Request,
+    response: Response,
+    session: SessionDep,
+    settings: SettingsDep,
+    limiter: RateLimiterDep,
 ) -> TokenResponse:
+    limiter.hit(rate_limit.LOGIN, "login", client_ip(request), body.email.lower())
     pair = await AuthService(session, settings).login(body.email, body.password)
     return _token_response(pair, response, settings)
 
@@ -74,11 +89,14 @@ RefreshCookie = Annotated[str | None, Cookie(alias=REFRESH_COOKIE, include_in_sc
 
 @router.post("/refresh", response_model=TokenResponse)
 async def refresh(
+    request: Request,
     response: Response,
     session: SessionDep,
     settings: SettingsDep,
+    limiter: RateLimiterDep,
     refresh_token: RefreshCookie = None,
 ) -> TokenResponse:
+    limiter.hit(rate_limit.REFRESH, "refresh", client_ip(request))
     pair = await AuthService(session, settings).refresh(refresh_token)
     return _token_response(pair, response, settings)
 
@@ -98,10 +116,13 @@ async def logout(
 )
 async def forgot_password(
     body: ForgotPasswordRequest,
+    request: Request,
     session: SessionDep,
     settings: SettingsDep,
     sender: EmailSenderDep,
+    limiter: RateLimiterDep,
 ) -> AcceptedResponse:
+    limiter.hit(rate_limit.FORGOT_PASSWORD, "forgot", client_ip(request))
     await AuthService(session, settings).forgot_password(body.email, sender)
     return AcceptedResponse()
 

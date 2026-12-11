@@ -1,10 +1,13 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import Settings, get_settings
 from app.core.db import create_engine_from_settings, create_sessionmaker
 from app.core.email import LoggingEmailSender
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
+from app.core.middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware
+from app.core.rate_limit import RateLimiter
 from app.core.request_id import RequestIdMiddleware
 from app.modules.auth.router import router as auth_router
 from app.modules.health.router import router as health_router
@@ -21,7 +24,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = create_engine_from_settings(settings)
     app.state.sessionmaker = create_sessionmaker(app.state.engine)
     app.state.email_sender = LoggingEmailSender()
+    app.state.rate_limiter = RateLimiter(enabled=settings.environment != "test")
     register_exception_handlers(app)
+    # Starlette runs the last-added middleware first: RequestId wraps everything.
+    app.add_middleware(BodySizeLimitMiddleware)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID", "Idempotency-Key"],
+        expose_headers=["X-Request-ID", "Retry-After"],
+    )
+    app.add_middleware(
+        SecurityHeadersMiddleware, hsts=settings.environment in ("staging", "production")
+    )
     app.add_middleware(RequestIdMiddleware)
     app.include_router(health_router)
     app.include_router(auth_router, prefix=API_PREFIX)
