@@ -1,0 +1,78 @@
+import uuid
+
+from fastapi import APIRouter, Request
+
+from app.core.deps import AdminUser, ProviderUser, SessionDep
+from app.core.pagination import Page, PageInfo, PageParamsDep
+from app.modules.providers.schemas import (
+    AdminProviderOut,
+    ProviderProfileOut,
+    ProviderProfileUpdate,
+    RejectRequest,
+)
+from app.modules.providers.service import ProviderService
+from app.modules.users.models import ApprovalStatus
+
+provider_router = APIRouter(prefix="/provider", tags=["provider: profile"])
+admin_router = APIRouter(prefix="/admin/providers", tags=["admin: providers"])
+
+
+@provider_router.get("/profile", response_model=ProviderProfileOut)
+async def get_profile(user: ProviderUser, session: SessionDep) -> ProviderProfileOut:
+    return ProviderProfileOut.model_validate(ProviderService(session).get_own(user))
+
+
+@provider_router.patch("/profile", response_model=ProviderProfileOut)
+async def update_profile(
+    body: ProviderProfileUpdate, user: ProviderUser, session: SessionDep
+) -> ProviderProfileOut:
+    profile = await ProviderService(session).update_own(user, body)
+    return ProviderProfileOut.model_validate(profile)
+
+
+@provider_router.post("/profile/resubmit", response_model=ProviderProfileOut)
+async def resubmit_profile(user: ProviderUser, session: SessionDep) -> ProviderProfileOut:
+    profile = await ProviderService(session).resubmit(user)
+    return ProviderProfileOut.model_validate(profile)
+
+
+@admin_router.get("", response_model=Page[AdminProviderOut])
+async def list_providers(
+    _: AdminUser,
+    session: SessionDep,
+    page: PageParamsDep,
+    approval_status: ApprovalStatus | None = None,
+) -> Page[AdminProviderOut]:
+    rows, next_cursor = await ProviderService(session).list_page(approval_status, page)
+    return Page[AdminProviderOut](
+        items=[AdminProviderOut.model_validate(r) for r in rows],
+        page=PageInfo(limit=page.limit, next_cursor=next_cursor),
+    )
+
+
+@admin_router.post("/{provider_id}/approve", response_model=AdminProviderOut)
+async def approve_provider(
+    provider_id: uuid.UUID, admin: AdminUser, session: SessionDep, request: Request
+) -> AdminProviderOut:
+    profile = await ProviderService(session).approve(provider_id, admin, request)
+    return AdminProviderOut.model_validate(profile)
+
+
+@admin_router.post("/{provider_id}/reject", response_model=AdminProviderOut)
+async def reject_provider(
+    provider_id: uuid.UUID,
+    body: RejectRequest,
+    admin: AdminUser,
+    session: SessionDep,
+    request: Request,
+) -> AdminProviderOut:
+    profile = await ProviderService(session).reject(provider_id, body.reason, admin, request)
+    return AdminProviderOut.model_validate(profile)
+
+
+@admin_router.post("/{provider_id}/suspend", response_model=AdminProviderOut)
+async def suspend_provider(
+    provider_id: uuid.UUID, admin: AdminUser, session: SessionDep, request: Request
+) -> AdminProviderOut:
+    profile = await ProviderService(session).suspend(provider_id, admin, request)
+    return AdminProviderOut.model_validate(profile)
