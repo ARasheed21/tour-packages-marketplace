@@ -894,6 +894,26 @@
         "title": "Page[AdminTourOut]",
         "type": "object"
       },
+      "Page_TourCardOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TourCardOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          }
+        },
+        "required": [
+          "items",
+          "page"
+        ],
+        "title": "Page[TourCardOut]",
+        "type": "object"
+      },
       "Page_TourOut_": {
         "properties": {
           "items": {
@@ -1097,6 +1117,25 @@
         "title": "ProviderProfileUpdate",
         "type": "object"
       },
+      "ProviderRef": {
+        "properties": {
+          "business_name": {
+            "title": "Business Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "business_name"
+        ],
+        "title": "ProviderRef",
+        "type": "object"
+      },
       "ProviderRegister": {
         "additionalProperties": false,
         "properties": {
@@ -1227,6 +1266,216 @@
         "title": "ProviderUserOut",
         "type": "object"
       },
+      "PublicProviderOut": {
+        "description": "No email or phone: contact details are not public.",
+        "properties": {
+          "business_name": {
+            "title": "Business Name",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Url"
+          }
+        },
+        "required": [
+          "id",
+          "business_name",
+          "description",
+          "location",
+          "logo_url"
+        ],
+        "title": "PublicProviderOut",
+        "type": "object"
+      },
+      "PublicTourDateOut": {
+        "properties": {
+          "available_capacity": {
+            "title": "Available Capacity",
+            "type": "integer"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "available_capacity"
+        ],
+        "title": "PublicTourDateOut",
+        "type": "object"
+      },
+      "PublicTourOut": {
+        "description": "Everything a visitor sees on the tour page.",
+        "properties": {
+          "average_rating": {
+            "title": "Average Rating",
+            "type": "string"
+          },
+          "cancellation_policy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancellation Policy"
+          },
+          "category": {
+            "$ref": "#/components/schemas/CategoryRef"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/DestinationRef"
+          },
+          "duration_days": {
+            "title": "Duration Days",
+            "type": "integer"
+          },
+          "excluded_items": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Excluded Items",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/TourImageOut"
+            },
+            "title": "Images",
+            "type": "array"
+          },
+          "included_items": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Included Items",
+            "type": "array"
+          },
+          "is_featured": {
+            "title": "Is Featured",
+            "type": "boolean"
+          },
+          "max_group_size": {
+            "title": "Max Group Size",
+            "type": "integer"
+          },
+          "meeting_point": {
+            "title": "Meeting Point",
+            "type": "string"
+          },
+          "price_per_person": {
+            "title": "Price Per Person",
+            "type": "string"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/PublicProviderOut"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "review_count": {
+            "title": "Review Count",
+            "type": "integer"
+          },
+          "short_description": {
+            "title": "Short Description",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "slug",
+          "short_description",
+          "description",
+          "category",
+          "destination",
+          "provider",
+          "images",
+          "duration_days",
+          "price_per_person",
+          "currency",
+          "max_group_size",
+          "meeting_point",
+          "included_items",
+          "excluded_items",
+          "cancellation_policy",
+          "average_rating",
+          "review_count",
+          "is_featured",
+          "published_at"
+        ],
+        "title": "PublicTourOut",
+        "type": "object"
+      },
       "RejectRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1292,6 +1541,95 @@
           "user"
         ],
         "title": "TokenResponse",
+        "type": "object"
+      },
+      "TourCardOut": {
+        "description": "One tour in the public list.",
+        "properties": {
+          "average_rating": {
+            "title": "Average Rating",
+            "type": "string"
+          },
+          "category": {
+            "$ref": "#/components/schemas/CategoryRef"
+          },
+          "cover_image": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TourImageOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/DestinationRef"
+          },
+          "duration_days": {
+            "title": "Duration Days",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_featured": {
+            "title": "Is Featured",
+            "type": "boolean"
+          },
+          "price_per_person": {
+            "title": "Price Per Person",
+            "type": "string"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ProviderRef"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "review_count": {
+            "title": "Review Count",
+            "type": "integer"
+          },
+          "short_description": {
+            "title": "Short Description",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "slug",
+          "short_description",
+          "category",
+          "destination",
+          "provider",
+          "cover_image",
+          "duration_days",
+          "price_per_person",
+          "currency",
+          "average_rating",
+          "review_count",
+          "is_featured",
+          "published_at"
+        ],
+        "title": "TourCardOut",
         "type": "object"
       },
       "TourCreate": {
@@ -1814,6 +2152,17 @@
         ],
         "title": "TourRejectRequest",
         "type": "object"
+      },
+      "TourSort": {
+        "enum": [
+          "newest",
+          "price_asc",
+          "price_desc",
+          "rating",
+          "popularity"
+        ],
+        "title": "TourSort",
+        "type": "string"
       },
       "TourStatus": {
         "enum": [
@@ -4390,6 +4739,341 @@
         "summary": "Unpublish Tour",
         "tags": [
           "provider: tours"
+        ]
+      }
+    },
+    "/api/v1/tours": {
+      "get": {
+        "operationId": "browse_tours_api_v1_tours_get",
+        "parameters": [
+          {
+            "description": "Matches the tour title or the destination name.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Matches the tour title or the destination name.",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "Destination slug.",
+            "in": "query",
+            "name": "destination",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Destination slug.",
+              "title": "Destination"
+            }
+          },
+          {
+            "description": "Category slug.",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Category slug.",
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_price",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 99999999.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Price"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_price",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 99999999.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Price"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_duration",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 365,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Duration"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_duration",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 365,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Duration"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_rating",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 5.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Rating"
+            }
+          },
+          {
+            "in": "query",
+            "name": "featured",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Featured"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TourSort",
+              "default": "newest"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_TourCardOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Browse Tours",
+        "tags": [
+          "tours"
+        ]
+      }
+    },
+    "/api/v1/tours/{tour_id}": {
+      "get": {
+        "operationId": "get_tour_api_v1_tours__tour_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tour_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tour Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicTourOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get Tour",
+        "tags": [
+          "tours"
+        ]
+      }
+    },
+    "/api/v1/tours/{tour_id}/dates": {
+      "get": {
+        "operationId": "list_tour_dates_api_v1_tours__tour_id__dates_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tour_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tour Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PublicTourDateOut"
+                  },
+                  "title": "Response List Tour Dates Api V1 Tours  Tour Id  Dates Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List Tour Dates",
+        "tags": [
+          "tours"
         ]
       }
     },

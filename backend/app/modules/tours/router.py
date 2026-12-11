@@ -1,19 +1,23 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Form, Request, UploadFile, status
+from fastapi import APIRouter, Form, Query, Request, UploadFile, status
 from pydantic import AfterValidator, StringConstraints
 
 from app.core.deps import AdminUser, ApprovedProvider, ProviderUser, SessionDep
 from app.core.pagination import Page, PageInfo, PageParamsDep
 from app.core.schemas import reject_nul
 from app.core.storage import StorageDep
+from app.modules.tours.browse import TourBrowser
 from app.modules.tours.images import MAX_FILE_BYTES, TourImageService
 from app.modules.tours.models import TourStatus
 from app.modules.tours.moderation import TourModerationService
 from app.modules.tours.schemas import (
     AdminTourOut,
     ImageOrder,
+    PublicTourDateOut,
+    PublicTourOut,
+    TourCardOut,
     TourCreate,
     TourDateCreate,
     TourDateOut,
@@ -21,13 +25,40 @@ from app.modules.tours.schemas import (
     TourImageOut,
     TourOut,
     TourRejectRequest,
+    TourSearch,
     TourUpdate,
 )
 from app.modules.tours.service import TourService
 from app.modules.tours.states import TourAction
 
+public_router = APIRouter(prefix="/tours", tags=["tours"])
 provider_router = APIRouter(prefix="/provider", tags=["provider: tours"])
 admin_router = APIRouter(prefix="/admin/tours", tags=["admin: tours"])
+
+
+@public_router.get("", response_model=Page[TourCardOut])
+async def browse_tours(
+    params: Annotated[TourSearch, Query()], session: SessionDep, storage: StorageDep
+) -> Page[TourCardOut]:
+    rows, next_cursor = await TourBrowser(session).search(params)
+    return Page[TourCardOut](
+        items=[TourCardOut.build(t, storage) for t in rows],
+        page=PageInfo(limit=params.limit, next_cursor=next_cursor),
+    )
+
+
+@public_router.get("/{tour_id}", response_model=PublicTourOut)
+async def get_tour(tour_id: uuid.UUID, session: SessionDep, storage: StorageDep) -> PublicTourOut:
+    return PublicTourOut.build(await TourBrowser(session).get(tour_id), storage)
+
+
+@public_router.get("/{tour_id}/dates", response_model=list[PublicTourDateOut])
+async def list_tour_dates(tour_id: uuid.UUID, session: SessionDep) -> list[PublicTourDateOut]:
+    items = await TourBrowser(session).upcoming_dates(tour_id)
+    return [PublicTourDateOut.model_validate(i) for i in items]
+
+
+# --- provider ------------------------------------------------------------------
 
 
 @provider_router.get("/tours", response_model=Page[TourOut])

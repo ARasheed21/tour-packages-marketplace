@@ -9,7 +9,7 @@ from sqlalchemy.orm.interfaces import ORMOption
 from app.modules.tours.models import Tour, TourDate, TourStatus
 from app.modules.users.models import ApprovalStatus, ProviderProfile
 
-_WITH_RELATIONS: tuple[ORMOption, ...] = (
+WITH_RELATIONS: tuple[ORMOption, ...] = (
     selectinload(Tour.category),
     selectinload(Tour.destination),
     selectinload(Tour.provider),
@@ -34,7 +34,7 @@ class TourRepository:
         stmt = (
             select(Tour)
             .where(Tour.id == tour_id)
-            .options(*_WITH_RELATIONS)
+            .options(*WITH_RELATIONS)
             .execution_options(populate_existing=True)
         )
         if provider_id is not None:
@@ -52,7 +52,7 @@ class TourRepository:
         before_id: uuid.UUID | None,
     ) -> list[Tour]:
         """Newest first, keyset on id. Fetches limit + 1."""
-        stmt = select(Tour).options(*_WITH_RELATIONS).order_by(Tour.id.desc()).limit(limit + 1)
+        stmt = select(Tour).options(*WITH_RELATIONS).order_by(Tour.id.desc()).limit(limit + 1)
         if provider_id is not None:
             stmt = stmt.where(Tour.provider_id == provider_id)
         if status is not None:
