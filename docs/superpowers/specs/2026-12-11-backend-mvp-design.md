@@ -312,7 +312,33 @@ Codes are stable, so the frontend can translate messages later (globalization).
 11. Contract tests, authorization-matrix test, threat model, error catalog, runbooks, seed data.
 12. Deploy: render.yaml, Neon setup, first deploy, smoke test, rollback rehearsal.
 
-## 19. Left to the builder
+## 19. Clarifications from the builder review
+
+1. **Endpoint list and entity fields.** `docs/reference/Tour_Package_Marketplace_MVP.md` §5–§6 is authoritative. §7 and §11 of this doc list only the changes to it.
+2. **Reviews** (spec §4.6). Only the booking's traveler may review, only when the booking is `completed`, and only once per booking (DB unique constraint). Ratings are 1–5 with an optional comment, up to 2,000 characters. Reviews can't be edited or deleted by travelers in the MVP **[call]**. `average_rating` and `review_count` count `visible` reviews only. They are recalculated in the same transaction on create, hide and restore. `average_rating` defaults to 0 and is never null.
+3. **Popularity.** `booking_count` = bookings currently `accepted` or `completed`. It goes up by 1 on accept and down by 1 when an accepted booking is cancelled **[call]**.
+4. **Provider suspension cascade [call].**
+   - Published tours become `unpublished`.
+   - Pending bookings on their tours are auto-rejected with a system note, which releases their capacity.
+   - Accepted bookings stay, and the admin resolves them: `PATCH /admin/bookings/{id}` can cancel them, or complete them on or after the tour date.
+   - The suspended provider can log in and see their data, but can't act on anything.
+5. **Pagination.** Forward-only in the MVP, so `prev_cursor` is always `null` but kept in the shape for later. Ties are broken by `id`. Sort columns are non-null, so nulls are never a problem.
+6. **Published tours.** Only dates can change: add a date, close it, or change capacity (never below reserved). Tour fields, including price and `max_group_size`, are locked while published. `max_group_size` applies only to new bookings.
+7. **Dates and the clock.**
+   - "Today" means the current UTC date.
+   - Public `GET /tours/{id}/dates` lists only `open` dates from today onward.
+   - Completion is manual, by the provider or admin. There's no scheduled job in the MVP, so accepted bookings past their date stay `accepted` until someone completes them.
+   - The provider bookings list supports `status` and `date_from`/`date_to` filters to find bookings that need completing.
+8. **Cookies and CORS in staging.**
+   - Defaults: `SameSite=Lax`, `Secure` on, CORS allowlist `http://localhost:5173`.
+   - Cross-site cookie settings get finalized and tested in the frontend phase, once the frontend domain is known.
+9. **Neon cold start.**
+   - The container start script retries the DB connection with backoff for up to 60s, then runs `alembic upgrade head`, then starts Uvicorn.
+   - `/ready` checks the DB with a 2s timeout.
+   - Render's health check points at `/health`, not `/ready`, so a sleeping DB doesn't fail deploys.
+10. **Image storage.** Both implementations are in scope for the build: local, and S3-compatible via boto3, tested with `moto`. Creating a real bucket happens at deploy time (§17).
+
+## 20. Left to the builder
 
 - Exact Pydantic field constraints (string lengths and so on) within the rules above.
 - Index choices beyond the ones named (trigram on title and destination name; status+published_at; tour_id+date).
