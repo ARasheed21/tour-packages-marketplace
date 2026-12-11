@@ -7,6 +7,7 @@ from fastapi import Request
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.db import violated_constraint
 from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.core.slugs import slugify
 from app.modules.audit.service import record_audit
@@ -176,7 +177,7 @@ class CatalogService:
         except IntegrityError as exc:
             # Abandon the whole unit of work so no half-applied change stays dirty.
             await self.session.rollback()
-            constraint = getattr(exc.orig.__cause__, "constraint_name", None) if exc.orig else None
+            constraint = violated_constraint(exc)
             if constraint in _SLUG_CONSTRAINTS:
                 raise _slug_taken() from exc
             if constraint == "uq_categories_name_lower":

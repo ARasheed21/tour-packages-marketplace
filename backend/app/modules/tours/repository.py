@@ -1,3 +1,4 @@
+import datetime as dt
 import uuid
 
 from sqlalchemy import select
@@ -5,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.interfaces import ORMOption
 
-from app.modules.tours.models import Tour, TourStatus
+from app.modules.tours.models import Tour, TourDate, TourStatus
 
 _WITH_RELATIONS: tuple[ORMOption, ...] = (
     selectinload(Tour.category),
@@ -58,3 +59,27 @@ class TourRepository:
         if before_id is not None:
             stmt = stmt.where(Tour.id < before_id)
         return list((await self.session.execute(stmt)).scalars())
+
+    # --- dates -----------------------------------------------------------------
+
+    async def list_dates(self, tour_id: uuid.UUID) -> list[TourDate]:
+        stmt = select(TourDate).where(TourDate.tour_id == tour_id).order_by(TourDate.date)
+        return list((await self.session.execute(stmt)).scalars())
+
+    async def date_exists(self, tour_id: uuid.UUID, date: dt.date) -> bool:
+        stmt = select(TourDate.id).where(TourDate.tour_id == tour_id, TourDate.date == date)
+        return (await self.session.execute(stmt)).first() is not None
+
+    async def lock_own_date(
+        self, date_id: uuid.UUID, provider_id: uuid.UUID
+    ) -> tuple[TourDate, TourStatus] | None:
+        """Lock one date of this provider's tours; capacity changes must hold this lock."""
+        stmt = (
+            select(TourDate, Tour.status)
+            .join(Tour, Tour.id == TourDate.tour_id)
+            .where(TourDate.id == date_id, Tour.provider_id == provider_id)
+            .with_for_update(of=TourDate)
+            .execution_options(populate_existing=True)
+        )
+        row = (await self.session.execute(stmt)).one_or_none()
+        return (row[0], row[1]) if row else None

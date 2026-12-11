@@ -1,13 +1,14 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid6 import uuid7
 
+from app.core.clock import utc_today
 from app.core.security import hash_password
 from app.modules.catalog.models import Category, Destination
-from app.modules.tours.models import Tour, TourImage, TourStatus
+from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourImage, TourStatus
 from app.modules.users.models import ApprovalStatus, ProviderProfile, User, UserRole, UserStatus
 
 DEFAULT_PASSWORD = "Passw0rd!"
@@ -110,3 +111,24 @@ async def make_tour(
         session.add(TourImage(tour_id=tour.id, storage_key=f"tours/{tour.id}/x.webp", sort_order=0))
         await session.flush()
     return tour
+
+
+async def make_tour_date(
+    session: AsyncSession,
+    tour: Tour,
+    *,
+    days_from_now: int = 7,
+    capacity: int = 10,
+    reserved: int = 0,
+    status: TourDateStatus = TourDateStatus.open,
+) -> TourDate:
+    item = TourDate(
+        tour_id=tour.id,
+        date=utc_today() + timedelta(days=days_from_now),
+        capacity=capacity,
+        reserved_capacity=reserved,
+        status=status,
+    )
+    session.add(item)
+    await session.flush()
+    return item

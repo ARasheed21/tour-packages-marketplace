@@ -1141,6 +1141,97 @@
         "title": "TourCreate",
         "type": "object"
       },
+      "TourDateCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "capacity": {
+            "maximum": 10000.0,
+            "minimum": 1.0,
+            "title": "Capacity",
+            "type": "integer"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "capacity"
+        ],
+        "title": "TourDateCreate",
+        "type": "object"
+      },
+      "TourDateOut": {
+        "properties": {
+          "available_capacity": {
+            "title": "Available Capacity",
+            "type": "integer"
+          },
+          "capacity": {
+            "title": "Capacity",
+            "type": "integer"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "reserved_capacity": {
+            "title": "Reserved Capacity",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TourDateStatus"
+          },
+          "tour_id": {
+            "format": "uuid",
+            "title": "Tour Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "tour_id",
+          "date",
+          "capacity",
+          "reserved_capacity",
+          "available_capacity",
+          "status"
+        ],
+        "title": "TourDateOut",
+        "type": "object"
+      },
+      "TourDateStatus": {
+        "enum": [
+          "open",
+          "closed"
+        ],
+        "title": "TourDateStatus",
+        "type": "string"
+      },
+      "TourDateUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "capacity": {
+            "maximum": 10000.0,
+            "minimum": 1.0,
+            "title": "Capacity",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TourDateStatus"
+          }
+        },
+        "title": "TourDateUpdate",
+        "type": "object"
+      },
       "TourImageOut": {
         "properties": {
           "alt_text": {
@@ -2779,6 +2870,64 @@
         ]
       }
     },
+    "/api/v1/provider/tour-dates/{tour_date_id}": {
+      "patch": {
+        "operationId": "update_tour_date_api_v1_provider_tour_dates__tour_date_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tour_date_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tour Date Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TourDateUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourDateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Tour Date",
+        "tags": [
+          "provider: tours"
+        ]
+      }
+    },
     "/api/v1/provider/tours": {
       "get": {
         "operationId": "list_own_tours_api_v1_provider_tours_get",
@@ -3044,6 +3193,114 @@
           }
         ],
         "summary": "Update Tour",
+        "tags": [
+          "provider: tours"
+        ]
+      }
+    },
+    "/api/v1/provider/tours/{tour_id}/dates": {
+      "get": {
+        "operationId": "list_own_tour_dates_api_v1_provider_tours__tour_id__dates_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tour_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tour Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TourDateOut"
+                  },
+                  "title": "Response List Own Tour Dates Api V1 Provider Tours  Tour Id  Dates Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Own Tour Dates",
+        "tags": [
+          "provider: tours"
+        ]
+      },
+      "post": {
+        "operationId": "add_tour_date_api_v1_provider_tours__tour_id__dates_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tour_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tour Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TourDateCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourDateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Add Tour Date",
         "tags": [
           "provider: tours"
         ]

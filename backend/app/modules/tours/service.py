@@ -2,16 +2,19 @@ import secrets
 import uuid
 from typing import Any
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import utc_today
+from app.core.db import violated_constraint
 from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.core.slugs import MAX_SLUG_LENGTH, slugify
 from app.modules.catalog.service import CatalogService
-from app.modules.tours.models import Tour, TourStatus
+from app.modules.tours.models import Tour, TourDate, TourStatus
 from app.modules.tours.repository import TourRepository
-from app.modules.tours.schemas import TourCreate, TourUpdate
-from app.modules.tours.states import EDITABLE
+from app.modules.tours.schemas import TourCreate, TourDateCreate, TourDateUpdate, TourUpdate
+from app.modules.tours.states import DATES_LOCKED, EDITABLE
 from app.modules.users.models import User
 
 _SUFFIX_BYTES = 3  # 6 hex characters
@@ -25,6 +28,10 @@ def make_slug(title: str) -> str:
         base = "tour"
     room = MAX_SLUG_LENGTH - _SUFFIX_BYTES * 2 - 1
     return f"{base[:room].rstrip('-')}-{secrets.token_hex(_SUFFIX_BYTES)}"
+
+
+def _date_exists() -> ConflictError:
+    return ConflictError("TOUR_DATE_EXISTS", "This tour already has this date.")
 
 
 def provider_id_of(user: User) -> uuid.UUID:
@@ -83,7 +90,59 @@ class TourService:
         await self.session.delete(tour)
         await self.session.commit()
 
+    # --- dates -----------------------------------------------------------------
+
+    async def list_dates(self, user: User, tour_id: uuid.UUID) -> list[TourDate]:
+        await self.get_own(user, tour_id)
+        return await self.repo.list_dates(tour_id)
+
+    async def add_date(self, user: User, tour_id: uuid.UUID, data: TourDateCreate) -> TourDate:
+        tour = await self.get_own(user, tour_id)
+        self._check_dates_unlocked(tour.status)
+        if data.date < utc_today():
+            raise UnprocessableError("DATE_IN_PAST", "The tour date must be today or later (UTC).")
+        if await self.repo.date_exists(tour_id, data.date):
+            raise _date_exists()
+        item = TourDate(tour_id=tour_id, date=data.date, capacity=data.capacity)
+        self.session.add(item)
+        try:
+            await self.session.commit()
+        except IntegrityError as exc:  # another request added the same date first
+            await self.session.rollback()
+            if violated_constraint(exc) == "uq_tour_dates_tour_id_date":
+                raise _date_exists() from exc
+            raise
+        await self.session.refresh(item)
+        return item
+
+    async def update_date(self, user: User, date_id: uuid.UUID, data: TourDateUpdate) -> TourDate:
+        found = await self.repo.lock_own_date(date_id, provider_id_of(user))
+        if found is None:
+            raise NotFoundError("Tour date not found.")
+        item, tour_status = found
+        self._check_dates_unlocked(tour_status)
+        if data.capacity is not None and data.capacity < item.reserved_capacity:
+            raise ConflictError(
+                "CAPACITY_BELOW_RESERVED",
+                "Capacity cannot be lower than the places already reserved.",
+                {"requested": data.capacity, "reserved": item.reserved_capacity},
+            )
+        for field, value in data.model_dump(exclude_unset=True).items():
+            setattr(item, field, value)
+        await self.session.commit()
+        await self.session.refresh(item)
+        return item
+
     # --- helpers ---------------------------------------------------------------
+
+    @staticmethod
+    def _check_dates_unlocked(status: TourStatus) -> None:
+        if status in DATES_LOCKED:
+            raise ConflictError(
+                "TOUR_NOT_EDITABLE",
+                f"Dates of a tour that is {status.value} cannot be changed.",
+                {"status": status.value},
+            )
 
     async def _get_editable(self, user: User, tour_id: uuid.UUID) -> Tour:
         tour = await self.get_own(user, tour_id, for_update=True)

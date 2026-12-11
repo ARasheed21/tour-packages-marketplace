@@ -1,3 +1,4 @@
+import datetime as dt
 import uuid
 from datetime import datetime
 from decimal import Decimal
@@ -7,7 +8,7 @@ from pydantic import Field, StringConstraints
 
 from app.core.schemas import PatchModel, RequestModel, ResponseModel
 from app.core.storage import Storage
-from app.modules.tours.models import Tour, TourStatus
+from app.modules.tours.models import Tour, TourDateStatus, TourStatus
 
 
 def _text(max_length: int) -> StringConstraints:
@@ -133,3 +134,26 @@ class TourOut(ResponseModel):
     def build(cls, tour: Tour, storage: Storage) -> Self:
         values = {name: getattr(tour, name) for name in cls.model_fields if name != "images"}
         return cls.model_validate({**values, "images": images_out(tour, storage)})
+
+
+Capacity = Annotated[int, Field(ge=1, le=10_000)]
+
+
+class TourDateCreate(RequestModel):
+    date: dt.date
+    capacity: Capacity
+
+
+class TourDateUpdate(PatchModel):
+    capacity: Capacity | None = None
+    status: TourDateStatus | None = None
+
+
+class TourDateOut(ResponseModel):
+    id: uuid.UUID
+    tour_id: uuid.UUID
+    date: dt.date
+    capacity: int
+    reserved_capacity: int
+    available_capacity: int
+    status: TourDateStatus

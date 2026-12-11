@@ -4,6 +4,7 @@ from datetime import datetime
 
 from fastapi import Request
 from sqlalchemy import DateTime, MetaData, func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -54,3 +55,8 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
     sessionmaker: async_sessionmaker[AsyncSession] = request.app.state.sessionmaker
     async with sessionmaker() as session:
         yield session
+
+
+def violated_constraint(exc: IntegrityError) -> str | None:
+    """The name of the database constraint behind an IntegrityError, if the driver gives one."""
+    return getattr(exc.orig.__cause__, "constraint_name", None) if exc.orig else None
