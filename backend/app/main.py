@@ -1,0 +1,53 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.core.config import Settings, get_settings
+from app.core.db import create_engine_from_settings, create_sessionmaker
+from app.core.email import LoggingEmailSender
+from app.core.errors import ErrorEnvelope, register_exception_handlers
+from app.core.logging import configure_logging
+from app.core.middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware
+from app.core.openapi import install_openapi
+from app.core.rate_limit import RateLimiter
+from app.core.request_id import RequestIdMiddleware
+from app.modules.auth.router import router as auth_router
+from app.modules.health.router import router as health_router
+from app.modules.users.router import router as users_router
+
+API_PREFIX = "/api/v1"
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    configure_logging(settings.log_level)
+    app = FastAPI(
+        title="Tour Packages Marketplace API",
+        version="0.1.0",
+        description="Marketplace for tour packages: travelers, providers and admins.",
+        responses={"default": {"model": ErrorEnvelope, "description": "Error"}},
+    )
+    app.state.settings = settings
+    app.state.engine = create_engine_from_settings(settings)
+    app.state.sessionmaker = create_sessionmaker(app.state.engine)
+    app.state.email_sender = LoggingEmailSender()
+    app.state.rate_limiter = RateLimiter(enabled=settings.environment != "test")
+    register_exception_handlers(app)
+    # Starlette runs the last-added middleware first: RequestId wraps everything.
+    app.add_middleware(BodySizeLimitMiddleware)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID", "Idempotency-Key"],
+        expose_headers=["X-Request-ID", "Retry-After"],
+    )
+    app.add_middleware(
+        SecurityHeadersMiddleware, hsts=settings.environment in ("staging", "production")
+    )
+    app.add_middleware(RequestIdMiddleware)
+    app.include_router(health_router)
+    app.include_router(auth_router, prefix=API_PREFIX)
+    app.include_router(users_router, prefix=API_PREFIX)
+    install_openapi(app)
+    return app

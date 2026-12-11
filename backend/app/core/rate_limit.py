@@ -1,0 +1,50 @@
+"""In-memory rate limiting (single instance). Swap the storage for Redis when scaling out."""
+
+import math
+import time
+from typing import Annotated
+
+from fastapi import Depends, Request
+from limits import RateLimitItem, parse
+from limits.storage import MemoryStorage
+from limits.strategies import FixedWindowRateLimiter
+
+from app.core.errors import AppError
+
+LOGIN = parse("5/minute")  # per IP + email
+LOGIN_PER_EMAIL = parse("10/minute")  # per email, any IP
+REGISTER = parse("5/minute")
+FORGOT_PASSWORD = parse("3/minute")
+REFRESH = parse("30/minute")
+
+
+class RateLimitedError(AppError):
+    def __init__(self, retry_after: int) -> None:
+        super().__init__("RATE_LIMITED", "Too many requests. Please try again later.", 429)
+        self.retry_after = retry_after
+
+
+class RateLimiter:
+    def __init__(self, enabled: bool = True) -> None:
+        self.enabled = enabled
+        self._limiter = FixedWindowRateLimiter(MemoryStorage())
+
+    def hit(self, item: RateLimitItem, *identifiers: str) -> None:
+        """Count one request; raise RateLimitedError when the limit is exceeded."""
+        if not self.enabled:
+            return
+        if not self._limiter.hit(item, *identifiers):
+            reset_at, _ = self._limiter.get_window_stats(item, *identifiers)
+            raise RateLimitedError(max(1, math.ceil(reset_at - time.time())))
+
+
+def client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+def get_rate_limiter(request: Request) -> RateLimiter:
+    limiter: RateLimiter = request.app.state.rate_limiter
+    return limiter
+
+
+RateLimiterDep = Annotated[RateLimiter, Depends(get_rate_limiter)]

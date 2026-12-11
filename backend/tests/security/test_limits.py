@@ -1,0 +1,106 @@
+import pytest
+from fastapi import FastAPI
+from httpx import AsyncClient
+
+from app.core.rate_limit import RateLimiter
+
+
+@pytest.fixture
+def enable_rate_limits(app: FastAPI) -> None:
+    app.state.rate_limiter = RateLimiter(enabled=True)
+
+
+async def test_sixth_login_attempt_is_rate_limited(
+    client: AsyncClient, enable_rate_limits: None
+) -> None:
+    body = {"email": "ghost@example.com", "password": "whatever1"}
+    for _ in range(5):
+        assert (await client.post("/api/v1/auth/login", json=body)).status_code == 401
+    r = await client.post("/api/v1/auth/login", json=body)
+    assert r.status_code == 429
+    assert r.json()["error"]["code"] == "RATE_LIMITED"
+    assert int(r.headers["Retry-After"]) > 0
+
+
+async def test_login_limit_is_per_email(client: AsyncClient, enable_rate_limits: None) -> None:
+    for _ in range(5):
+        await client.post("/api/v1/auth/login", json={"email": "a@x.com", "password": "whatever1"})
+    r = await client.post("/api/v1/auth/login", json={"email": "b@x.com", "password": "whatever1"})
+    assert r.status_code == 401
+
+
+async def test_forgot_password_limit(client: AsyncClient, enable_rate_limits: None) -> None:
+    for _ in range(3):
+        r = await client.post("/api/v1/auth/forgot-password", json={"email": "a@x.com"})
+        assert r.status_code == 202
+    r = await client.post("/api/v1/auth/forgot-password", json={"email": "a@x.com"})
+    assert r.status_code == 429
+
+
+async def test_limits_disabled_by_default_in_tests(client: AsyncClient) -> None:
+    for _ in range(7):
+        r = await client.post(
+            "/api/v1/auth/login", json={"email": "a@x.com", "password": "whatever1"}
+        )
+        assert r.status_code == 401
+
+
+async def test_oversized_json_body_is_413(client: AsyncClient) -> None:
+    big = b'{"name": "' + b"x" * (2 * 1024 * 1024) + b'"}'
+    r = await client.post(
+        "/api/v1/auth/register", content=big, headers={"Content-Type": "application/json"}
+    )
+    assert r.status_code == 413
+    assert r.json()["error"]["code"] == "PAYLOAD_TOO_LARGE"
+    assert r.json()["error"]["request_id"] == r.headers["X-Request-ID"]
+
+
+async def test_oversized_streamed_body_without_length_is_413(client: AsyncClient) -> None:
+    async def chunks():  # type: ignore[no-untyped-def]
+        for _ in range(3):
+            yield b"x" * (512 * 1024)
+
+    r = await client.post(
+        "/api/v1/auth/register", content=chunks(), headers={"Content-Type": "application/json"}
+    )
+    assert r.status_code == 413
+
+
+async def test_security_headers_present(client: AsyncClient) -> None:
+    r = await client.get("/health")
+    assert r.headers["X-Content-Type-Options"] == "nosniff"
+    assert r.headers["X-Frame-Options"] == "DENY"
+    assert r.headers["Referrer-Policy"] == "no-referrer"
+
+
+async def test_cors_allows_configured_origin(client: AsyncClient) -> None:
+    headers = {
+        "Origin": "http://localhost:5173",
+        "Access-Control-Request-Method": "POST",
+    }
+    r = await client.options("/api/v1/auth/login", headers=headers)
+    assert r.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    assert r.headers.get("access-control-allow-credentials") == "true"
+
+
+async def test_cors_rejects_unknown_origin(client: AsyncClient) -> None:
+    headers = {"Origin": "http://evil.test", "Access-Control-Request-Method": "POST"}
+    r = await client.options("/api/v1/auth/login", headers=headers)
+    assert "access-control-allow-origin" not in r.headers
+
+
+async def test_login_limit_per_email_ignores_ip(
+    client: AsyncClient, enable_rate_limits: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rotating source IPs must not allow unlimited guessing against one account."""
+    from itertools import count
+
+    import app.modules.auth.router as auth_router
+
+    ips = count()
+    monkeypatch.setattr(auth_router, "client_ip", lambda _request: f"10.0.0.{next(ips)}")
+    body = {"email": "victim@example.com", "password": "whatever1"}
+    for _ in range(10):
+        assert (await client.post("/api/v1/auth/login", json=body)).status_code == 401
+    r = await client.post("/api/v1/auth/login", json=body)
+    assert r.status_code == 429

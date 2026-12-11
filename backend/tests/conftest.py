@@ -1,0 +1,119 @@
+import os
+from collections.abc import AsyncIterator
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+from pydantic import BaseModel
+
+os.environ.setdefault("ENVIRONMENT", "test")
+os.environ.setdefault("JWT_SECRET", "test-secret-that-is-at-least-32-bytes-long!")
+os.environ.setdefault(
+    "DATABASE_URL",
+    os.environ.get("TEST_DATABASE_URL", "postgresql+asyncpg://tpm:tpm@localhost:5433/tpm_test"),
+)
+
+from alembic import command  # noqa: E402
+from alembic.config import Config  # noqa: E402
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine  # noqa: E402
+
+from app.core.config import get_settings  # noqa: E402
+from app.core.db import get_session  # noqa: E402
+from app.main import create_app  # noqa: E402
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(scope="session")
+def migrated_db() -> str:
+    """Run Alembic migrations against the test database once per test session."""
+    url = get_settings().database_url
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
+    cfg.attributes["database_url"] = url
+    cfg.attributes["configure_logger"] = False
+    command.downgrade(cfg, "base")
+    command.upgrade(cfg, "head")
+    return url
+
+
+@pytest.fixture(scope="session")
+async def engine(migrated_db: str) -> AsyncIterator[AsyncEngine]:
+    eng = create_async_engine(migrated_db)
+    yield eng
+    await eng.dispose()
+
+
+@pytest.fixture
+async def db_session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
+    """A session inside an outer transaction that is rolled back after the test.
+
+    Code under test may call commit(); with create_savepoint it only releases a
+    savepoint, so nothing persists between tests.
+    """
+    async with engine.connect() as conn:
+        trans = await conn.begin()
+        session = AsyncSession(
+            bind=conn, join_transaction_mode="create_savepoint", expire_on_commit=False
+        )
+        try:
+            yield session
+        finally:
+            await session.close()
+            await trans.rollback()
+
+
+@pytest.fixture
+def app(db_session: AsyncSession) -> FastAPI:
+    application = create_app()
+
+    async def _override_session() -> AsyncIterator[AsyncSession]:
+        yield db_session
+
+    application.dependency_overrides[get_session] = _override_session
+    return application
+
+
+@pytest.fixture
+async def client(app: FastAPI) -> AsyncIterator[AsyncClient]:
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://test") as c:
+        yield c
+
+
+class _EchoIn(BaseModel):
+    value: str
+
+
+@pytest.fixture
+def app_with_echo_route(app: FastAPI) -> FastAPI:
+    @app.post("/_test/echo")
+    async def echo(body: _EchoIn) -> _EchoIn:
+        return body
+
+    return app
+
+
+@pytest.fixture
+def app_with_boom_route(app: FastAPI) -> FastAPI:
+    @app.get("/_test/boom")
+    async def boom() -> None:
+        raise RuntimeError("secret internal detail")
+
+    return app
+
+
+class FakeEmailSender:
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str, str]] = []
+
+    async def send(self, to: str, subject: str, body: str) -> None:
+        self.sent.append((to, subject, body))
+
+
+@pytest.fixture
+def outbox(app: FastAPI) -> list[tuple[str, str, str]]:
+    sender = FakeEmailSender()
+    app.state.email_sender = sender
+    return sender.sent
