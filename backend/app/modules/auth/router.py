@@ -4,8 +4,15 @@ from typing import Annotated
 from fastapi import APIRouter, Cookie, Response, status
 
 from app.core.config import Settings
-from app.core.deps import SessionDep, SettingsDep
-from app.modules.auth.schemas import LoginRequest, RegisterRequest, TokenResponse
+from app.core.deps import EmailSenderDep, SessionDep, SettingsDep
+from app.modules.auth.schemas import (
+    AcceptedResponse,
+    ForgotPasswordRequest,
+    LoginRequest,
+    RegisterRequest,
+    ResetPasswordRequest,
+    TokenResponse,
+)
 from app.modules.auth.service import AuthService, TokenPair
 from app.modules.users.schemas import UserOut
 
@@ -84,3 +91,24 @@ async def logout(
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     clear_refresh_cookie(response, settings)
     return response
+
+
+@router.post(
+    "/forgot-password", status_code=status.HTTP_202_ACCEPTED, response_model=AcceptedResponse
+)
+async def forgot_password(
+    body: ForgotPasswordRequest,
+    session: SessionDep,
+    settings: SettingsDep,
+    sender: EmailSenderDep,
+) -> AcceptedResponse:
+    await AuthService(session, settings).forgot_password(body.email, sender)
+    return AcceptedResponse()
+
+
+@router.post("/reset-password", status_code=status.HTTP_204_NO_CONTENT)
+async def reset_password(
+    body: ResetPasswordRequest, session: SessionDep, settings: SettingsDep
+) -> Response:
+    await AuthService(session, settings).reset_password(body.token, body.new_password)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

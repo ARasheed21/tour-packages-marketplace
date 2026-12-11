@@ -4,7 +4,7 @@ from datetime import datetime
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.auth.models import RefreshToken
+from app.modules.auth.models import PasswordResetToken, RefreshToken
 from app.modules.users.models import User
 
 
@@ -39,3 +39,11 @@ class AuthRepository:
             .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
             .values(revoked_at=at)
         )
+
+    async def get_reset_for_update(self, token_hash: str) -> PasswordResetToken | None:
+        stmt = (
+            select(PasswordResetToken)
+            .where(PasswordResetToken.token_hash == token_hash)
+            .with_for_update()
+        )
+        return (await self.session.execute(stmt)).scalar_one_or_none()

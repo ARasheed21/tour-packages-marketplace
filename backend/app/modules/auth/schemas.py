@@ -42,3 +42,16 @@ class TokenResponse(BaseModel):
     token_type: Literal["bearer"] = "bearer"
     expires_in: int
     user: UserOut
+
+
+class ForgotPasswordRequest(RequestModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(RequestModel):
+    token: Annotated[str, Field(min_length=1, max_length=256)]
+    new_password: Password
+
+
+class AcceptedResponse(BaseModel):
+    status: Literal["accepted"] = "accepted"

@@ -102,3 +102,18 @@ def app_with_boom_route(app: FastAPI) -> FastAPI:
         raise RuntimeError("secret internal detail")
 
     return app
+
+
+class FakeEmailSender:
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str, str]] = []
+
+    async def send(self, to: str, subject: str, body: str) -> None:
+        self.sent.append((to, subject, body))
+
+
+@pytest.fixture
+def outbox(app: FastAPI) -> list[tuple[str, str, str]]:
+    sender = FakeEmailSender()
+    app.state.email_sender = sender
+    return sender.sent

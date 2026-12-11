@@ -6,7 +6,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.errors import ConflictError, ForbiddenError, UnauthenticatedError
+from app.core.email import EmailSender
+from app.core.errors import (
+    ConflictError,
+    ForbiddenError,
+    UnauthenticatedError,
+    UnprocessableError,
+)
 from app.core.security import (
     create_access_token,
     hash_opaque_token,
@@ -14,7 +20,7 @@ from app.core.security import (
     new_opaque_token,
     verify_password,
 )
-from app.modules.auth.models import RefreshToken
+from app.modules.auth.models import PasswordResetToken, RefreshToken
 from app.modules.auth.repository import AuthRepository
 from app.modules.auth.schemas import ProviderRegister, TravelerRegister
 from app.modules.users.models import ProviderProfile, User, UserRole, UserStatus
@@ -39,6 +45,9 @@ def _invalid_credentials() -> UnauthenticatedError:
 
 def _suspended() -> ForbiddenError:
     return ForbiddenError("ACCOUNT_SUSPENDED", "This account is suspended.")
+
+
+RESET_TOKEN_TTL = timedelta(minutes=30)
 
 
 def _email_taken() -> ConflictError:
@@ -161,3 +170,40 @@ class AuthService:
     async def revoke_all_for_user(self, user_id: uuid.UUID) -> None:
         """Revoke every refresh token of a user. Caller commits."""
         await self.repo.revoke_all_for_user(user_id, datetime.now(UTC))
+
+    async def forgot_password(self, email: str, sender: EmailSender) -> None:
+        """Always succeeds from the caller's view, so it never reveals whether an email exists."""
+        user = await self.repo.get_user_by_email(email)
+        if user is None or user.status is UserStatus.suspended:
+            return
+        raw, digest = new_opaque_token()
+        self.repo.add(
+            PasswordResetToken(
+                user_id=user.id,
+                token_hash=digest,
+                expires_at=datetime.now(UTC) + RESET_TOKEN_TTL,
+            )
+        )
+        await self.session.commit()
+        await sender.send(
+            user.email,
+            "Reset your password",
+            f"Use this code to reset your password: {raw}",
+        )
+
+    async def reset_password(self, token: str, new_password: str) -> None:
+        now = datetime.now(UTC)
+        row = await self.repo.get_reset_for_update(hash_opaque_token(token))
+        if row is None or row.used_at is not None or row.expires_at <= now:
+            raise UnprocessableError(
+                "INVALID_RESET_TOKEN", "The reset code is invalid or has expired."
+            )
+        user = await self.repo.get_user(row.user_id)
+        if user is None:
+            raise UnprocessableError(
+                "INVALID_RESET_TOKEN", "The reset code is invalid or has expired."
+            )
+        user.password_hash = hash_password(new_password)
+        row.used_at = now
+        await self.repo.revoke_all_for_user(user.id, now)
+        await self.session.commit()

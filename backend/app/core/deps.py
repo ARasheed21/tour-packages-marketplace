@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.db import get_session
+from app.core.email import EmailSender
 from app.core.errors import ForbiddenError, UnauthenticatedError
 from app.core.security import decode_access_token
 from app.modules.users.models import User, UserRole, UserStatus
@@ -22,6 +23,14 @@ def get_settings_dep(request: Request) -> Settings:
 
 
 SettingsDep = Annotated[Settings, Depends(get_settings_dep)]
+
+
+def get_email_sender(request: Request) -> EmailSender:
+    sender: EmailSender = request.app.state.email_sender
+    return sender
+
+
+EmailSenderDep = Annotated[EmailSender, Depends(get_email_sender)]
 
 
 async def get_current_user(

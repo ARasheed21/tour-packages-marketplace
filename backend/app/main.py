@@ -2,6 +2,7 @@ from fastapi import FastAPI
 
 from app.core.config import Settings, get_settings
 from app.core.db import create_engine_from_settings, create_sessionmaker
+from app.core.email import LoggingEmailSender
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.request_id import RequestIdMiddleware
@@ -19,6 +20,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.engine = create_engine_from_settings(settings)
     app.state.sessionmaker = create_sessionmaker(app.state.engine)
+    app.state.email_sender = LoggingEmailSender()
     register_exception_handlers(app)
     app.add_middleware(RequestIdMiddleware)
     app.include_router(health_router)
