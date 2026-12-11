@@ -79,7 +79,9 @@ async def login(
     settings: SettingsDep,
     limiter: RateLimiterDep,
 ) -> TokenResponse:
-    limiter.hit(rate_limit.LOGIN, "login", client_ip(request), body.email.lower())
+    email = body.email.lower()
+    limiter.hit(rate_limit.LOGIN, "login", client_ip(request), email)
+    limiter.hit(rate_limit.LOGIN_PER_EMAIL, "login-email", email)
     pair = await AuthService(session, settings).login(body.email, body.password)
     return _token_response(pair, response, settings)
 

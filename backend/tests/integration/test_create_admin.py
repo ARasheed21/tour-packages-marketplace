@@ -15,3 +15,10 @@ async def test_create_admin_creates_once(db_session: AsyncSession) -> None:
     again, created_again = await create_admin(db_session, "root@example.com", "other-pass", "X")
     assert not created_again
     assert again.id == user.id
+
+
+async def test_create_admin_rejects_invalid_email(db_session: AsyncSession) -> None:
+    import pytest
+
+    with pytest.raises(ValueError):
+        await create_admin(db_session, "admin@", "Adm1n-Passw0rd", "Root")

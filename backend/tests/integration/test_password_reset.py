@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.auth.models import PasswordResetToken
+from app.modules.users.models import UserStatus
 from tests.factories import DEFAULT_PASSWORD, make_user
 from tests.helpers import refresh_cookie_from
 
@@ -99,3 +100,15 @@ async def test_reset_enforces_password_length(client: AsyncClient) -> None:
     r = await client.post(RESET, json={"token": "x", "new_password": "short"})
     assert r.status_code == 422
     assert r.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+async def test_reset_rejected_for_suspended_user(
+    client: AsyncClient, db_session: AsyncSession, outbox: list[tuple[str, str, str]]
+) -> None:
+    user = await make_user(db_session, email="sara@example.com")
+    await client.post(FORGOT, json={"email": "sara@example.com"})
+    user.status = UserStatus.suspended
+    await db_session.flush()
+    r = await client.post(RESET, json={"token": _code(outbox), "new_password": NEW_PASSWORD})
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "INVALID_RESET_TOKEN"

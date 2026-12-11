@@ -51,3 +51,12 @@ async def test_unhandled_exception_is_500_without_trace(
         "details": None,
         "request_id": r.headers["X-Request-ID"],
     }
+
+
+async def test_wrong_content_type_is_validation_error(
+    client: AsyncClient, app_with_echo_route: FastAPI
+) -> None:
+    r = await client.post("/_test/echo", content=b"value=x", headers={"Content-Type": "text/plain"})
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert r.json()["error"]["request_id"] == r.headers["X-Request-ID"]

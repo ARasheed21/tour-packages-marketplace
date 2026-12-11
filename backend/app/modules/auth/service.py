@@ -48,6 +48,8 @@ def _suspended() -> ForbiddenError:
 
 
 RESET_TOKEN_TTL = timedelta(minutes=30)
+# A token rotated this recently is treated as a concurrent refresh (two tabs), not theft.
+REFRESH_REUSE_GRACE = timedelta(seconds=10)
 
 
 def _email_taken() -> ConflictError:
@@ -137,7 +139,12 @@ class AuthService:
         token = await self.repo.get_refresh_for_update(hash_opaque_token(raw))
         if token is None:
             raise UnauthenticatedError()
-        if token.revoked_at is not None:
+        in_grace = (
+            token.revoked_at is not None
+            and token.replaced_by_id is not None
+            and now - token.revoked_at <= REFRESH_REUSE_GRACE
+        )
+        if token.revoked_at is not None and not in_grace:
             # A rotated/revoked token came back: assume theft, kill the whole family.
             await self.repo.revoke_family(token.family_id, now)
             await self.session.commit()
@@ -153,8 +160,9 @@ class AuthService:
             raise _suspended()
 
         pair = await self._issue_tokens(user, family_id=token.family_id)
-        token.revoked_at = now
-        token.replaced_by_id = pair.refresh_id
+        if not in_grace:
+            token.revoked_at = now
+            token.replaced_by_id = pair.refresh_id
         await self.session.commit()
         return pair
 
@@ -199,7 +207,7 @@ class AuthService:
                 "INVALID_RESET_TOKEN", "The reset code is invalid or has expired."
             )
         user = await self.repo.get_user(row.user_id)
-        if user is None:
+        if user is None or user.status is UserStatus.suspended:
             raise UnprocessableError(
                 "INVALID_RESET_TOKEN", "The reset code is invalid or has expired."
             )

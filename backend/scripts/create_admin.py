@@ -9,6 +9,7 @@ import asyncio
 import os
 import sys
 
+from email_validator import EmailNotValidError, validate_email
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import hash_password
@@ -19,7 +20,11 @@ from app.modules.users.models import User, UserRole
 async def create_admin(
     session: AsyncSession, email: str, password: str, name: str
 ) -> tuple[User, bool]:
-    """Return (user, created). Never changes an existing account."""
+    """Return (user, created). Never changes an existing account. Raises ValueError on bad email."""
+    try:
+        email = validate_email(email, check_deliverability=False).normalized
+    except EmailNotValidError as exc:
+        raise ValueError(f"Invalid admin email: {exc}") from exc
     existing = await AuthRepository(session).get_user_by_email(email)
     if existing is not None:
         return existing, False

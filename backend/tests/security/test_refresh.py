@@ -56,6 +56,9 @@ async def test_reusing_rotated_token_revokes_family(
 ) -> None:
     old = await _login(client, db_session)
     new = refresh_cookie_from((await _post(client, REFRESH, old)).headers["set-cookie"])
+    old_row = await _row(db_session, old)
+    old_row.revoked_at = datetime.now(UTC) - timedelta(minutes=1)  # well past the race grace
+    await db_session.flush()
     reuse = await _post(client, REFRESH, old)
     assert reuse.status_code == 401
     assert reuse.json()["error"]["code"] == "REFRESH_TOKEN_REUSED"
@@ -112,3 +115,18 @@ async def test_logout_clears_cookie_and_revokes(
 
 async def test_logout_without_cookie_is_204(client: AsyncClient) -> None:
     assert (await _post(client, LOGOUT, None)).status_code == 204
+
+
+async def test_concurrent_refresh_within_grace_is_not_theft(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """Two tabs refreshing with the same cookie at once must not log the user out."""
+    old = await _login(client, db_session)
+    first = await _post(client, REFRESH, old)
+    second = await _post(client, REFRESH, old)
+    assert first.status_code == 200
+    assert second.status_code == 200
+    a = refresh_cookie_from(first.headers["set-cookie"])
+    b = refresh_cookie_from(second.headers["set-cookie"])
+    assert (await _post(client, REFRESH, a)).status_code == 200
+    assert (await _post(client, REFRESH, b)).status_code == 200

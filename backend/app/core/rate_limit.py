@@ -11,7 +11,8 @@ from limits.strategies import FixedWindowRateLimiter
 
 from app.core.errors import AppError
 
-LOGIN = parse("5/minute")
+LOGIN = parse("5/minute")  # per IP + email
+LOGIN_PER_EMAIL = parse("10/minute")  # per email, any IP
 REGISTER = parse("5/minute")
 FORGOT_PASSWORD = parse("3/minute")
 REFRESH = parse("30/minute")

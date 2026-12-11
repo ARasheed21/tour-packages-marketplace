@@ -87,3 +87,20 @@ async def test_cors_rejects_unknown_origin(client: AsyncClient) -> None:
     headers = {"Origin": "http://evil.test", "Access-Control-Request-Method": "POST"}
     r = await client.options("/api/v1/auth/login", headers=headers)
     assert "access-control-allow-origin" not in r.headers
+
+
+async def test_login_limit_per_email_ignores_ip(
+    client: AsyncClient, enable_rate_limits: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rotating source IPs must not allow unlimited guessing against one account."""
+    from itertools import count
+
+    import app.modules.auth.router as auth_router
+
+    ips = count()
+    monkeypatch.setattr(auth_router, "client_ip", lambda _request: f"10.0.0.{next(ips)}")
+    body = {"email": "victim@example.com", "password": "whatever1"}
+    for _ in range(10):
+        assert (await client.post("/api/v1/auth/login", json=body)).status_code == 401
+    r = await client.post("/api/v1/auth/login", json=body)
+    assert r.status_code == 429
