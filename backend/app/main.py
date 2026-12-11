@@ -5,7 +5,10 @@ from app.core.db import create_engine_from_settings, create_sessionmaker
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.request_id import RequestIdMiddleware
+from app.modules.auth.router import router as auth_router
 from app.modules.health.router import router as health_router
+
+API_PREFIX = "/api/v1"
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -18,4 +21,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_exception_handlers(app)
     app.add_middleware(RequestIdMiddleware)
     app.include_router(health_router)
+    app.include_router(auth_router, prefix=API_PREFIX)
     return app
