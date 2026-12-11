@@ -1,12 +1,42 @@
-from typing import Annotated
+from typing import Annotated, Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 
 class RequestModel(BaseModel):
     """Base for request bodies: unknown fields are rejected (blocks mass assignment)."""
 
     model_config = ConfigDict(extra="forbid")
+
+
+def _strip_null_from_schema(schema: dict[str, Any], model: type[BaseModel]) -> None:
+    nullable: frozenset[str] = getattr(model, "NULLABLE", frozenset())
+    for name, prop in schema.get("properties", {}).items():
+        options = prop.get("anyOf")
+        if name in nullable or not options:
+            continue
+        kept = [o for o in options if o.get("type") != "null"]
+        if len(kept) == 1:
+            del prop["anyOf"]
+            prop.update(kept[0])
+        else:
+            prop["anyOf"] = kept
+
+
+class PatchModel(RequestModel):
+    """Partial update body. Omitted fields are left alone; null is accepted only for the
+    fields listed in NULLABLE (it clears them) and rejected with 422 for all others."""
+
+    NULLABLE: ClassVar[frozenset[str]] = frozenset()
+
+    model_config = ConfigDict(extra="forbid", json_schema_extra=_strip_null_from_schema)
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _reject_null(cls, v: object, info: Any) -> object:
+        if v is None and info.field_name not in cls.NULLABLE:
+            raise ValueError("cannot be null")
+        return v
 
 
 class ResponseModel(BaseModel):

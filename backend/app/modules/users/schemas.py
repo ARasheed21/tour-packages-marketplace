@@ -1,9 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import field_validator
-
-from app.core.schemas import Name, Phone, RequestModel, ResponseModel
+from app.core.schemas import Name, PatchModel, Phone, ResponseModel
 from app.modules.users.models import ApprovalStatus, User, UserRole, UserStatus
 
 
@@ -38,15 +36,10 @@ class UserOut(ResponseModel):
         )
 
 
-class UpdateMeRequest(RequestModel):
+class UpdateMeRequest(PatchModel):
     """Partial update. `phone` may be cleared with null; `name` may not."""
+
+    NULLABLE = frozenset({"phone"})
 
     name: Name | None = None
     phone: Phone | None = None
-
-    @field_validator("name", mode="before")
-    @classmethod
-    def _name_not_null(cls, v: object) -> object:
-        if v is None:
-            raise ValueError("name cannot be null")
-        return v

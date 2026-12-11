@@ -10,7 +10,7 @@ from app.core.db import get_session
 from app.core.email import EmailSender
 from app.core.errors import ForbiddenError, UnauthenticatedError
 from app.core.security import decode_access_token
-from app.modules.users.models import User, UserRole, UserStatus
+from app.modules.users.models import ApprovalStatus, User, UserRole, UserStatus
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -59,3 +59,23 @@ def require_roles(*roles: UserRole) -> Callable[[User], Awaitable[User]]:
         return user
 
     return _guard
+
+
+AdminUser = Annotated[User, Depends(require_roles(UserRole.admin))]
+ProviderUser = Annotated[User, Depends(require_roles(UserRole.provider))]
+
+
+async def get_approved_provider(user: ProviderUser) -> User:
+    """A provider whose profile is approved; the gate for tour and booking actions."""
+    profile = user.provider_profile
+    status = profile.approval_status if profile else None
+    if status is ApprovalStatus.suspended:
+        raise ForbiddenError("PROVIDER_SUSPENDED", "This provider account is suspended.")
+    if status is not ApprovalStatus.approved:
+        raise ForbiddenError(
+            "PROVIDER_NOT_APPROVED", "The provider account has not been approved yet."
+        )
+    return user
+
+
+ApprovedProvider = Annotated[User, Depends(get_approved_provider)]

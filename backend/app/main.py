@@ -11,7 +11,11 @@ from app.core.openapi import install_openapi
 from app.core.rate_limit import RateLimiter
 from app.core.request_id import RequestIdMiddleware
 from app.modules.auth.router import router as auth_router
+from app.modules.catalog.router import admin_router as catalog_admin_router
+from app.modules.catalog.router import public_router as catalog_public_router
 from app.modules.health.router import router as health_router
+from app.modules.providers.router import admin_router as providers_admin_router
+from app.modules.providers.router import provider_router
 from app.modules.users.router import router as users_router
 
 API_PREFIX = "/api/v1"
@@ -49,5 +53,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health_router)
     app.include_router(auth_router, prefix=API_PREFIX)
     app.include_router(users_router, prefix=API_PREFIX)
+    app.include_router(catalog_public_router, prefix=API_PREFIX)
+    app.include_router(catalog_admin_router, prefix=API_PREFIX)
+    app.include_router(provider_router, prefix=API_PREFIX)
+    app.include_router(providers_admin_router, prefix=API_PREFIX)
     install_openapi(app)
     return app
