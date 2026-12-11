@@ -1,4 +1,7 @@
-"""Create the platform admin from ADMIN_EMAIL / ADMIN_PASSWORD / ADMIN_NAME. Idempotent."""
+"""Create the platform admin from ADMIN_EMAIL / ADMIN_PASSWORD / ADMIN_NAME. Idempotent.
+
+An existing admin is left untouched unless `--reset-password` is passed, which sets the
+password from ADMIN_PASSWORD and signs that admin out everywhere."""
 
 import sys as _sys
 from pathlib import Path as _Path
@@ -8,6 +11,7 @@ _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # allow `python 
 import asyncio
 import os
 import sys
+from datetime import UTC, datetime
 
 from email_validator import EmailNotValidError, validate_email
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,16 +21,28 @@ from app.modules.auth.repository import AuthRepository
 from app.modules.users.models import User, UserRole
 
 
+def wants_reset(argv: list[str]) -> bool:
+    return "--reset-password" in argv
+
+
 async def create_admin(
-    session: AsyncSession, email: str, password: str, name: str
+    session: AsyncSession, email: str, password: str, name: str, *, reset_password: bool = False
 ) -> tuple[User, bool]:
-    """Return (user, created). Never changes an existing account. Raises ValueError on bad email."""
+    """Return (user, created). An existing account is changed only with reset_password, and only
+    if it is an admin. Raises ValueError on a bad email or a non-admin account."""
     try:
         email = validate_email(email, check_deliverability=False).normalized
     except EmailNotValidError as exc:
         raise ValueError(f"Invalid admin email: {exc}") from exc
-    existing = await AuthRepository(session).get_user_by_email(email)
+    repo = AuthRepository(session)
+    existing = await repo.get_user_by_email(email)
     if existing is not None:
+        if reset_password:
+            if existing.role is not UserRole.admin:
+                raise ValueError(f"{existing.email} exists but is not an admin; not changing it.")
+            existing.password_hash = hash_password(password)
+            await repo.revoke_all_for_user(existing.id, datetime.now(UTC))
+            await session.commit()
         return existing, False
     user = User(
         name=name,
@@ -51,10 +67,22 @@ async def _run() -> int:
     engine = create_engine_from_settings(get_settings())
     try:
         async with create_sessionmaker(engine)() as session:
-            user, created = await create_admin(session, email, password, name)
+            reset = wants_reset(sys.argv[1:])
+            user, created = await create_admin(session, email, password, name, reset_password=reset)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     finally:
         await engine.dispose()
-    print(("Created admin " if created else "Admin already exists: ") + user.email)
+    if created:
+        print(f"Created admin {user.email}")
+    elif reset:
+        print(f"Password reset for admin {user.email}")
+    else:
+        print(
+            f"Admin {user.email} already exists; its password was NOT changed. "
+            "Run again with --reset-password to set it from ADMIN_PASSWORD."
+        )
     return 0
 
 
