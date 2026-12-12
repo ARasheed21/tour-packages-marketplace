@@ -21,6 +21,9 @@ FORGOT_PASSWORD_PER_EMAIL = parse("5/hour")  # any IP; going over it is not repo
 RESET_PASSWORD = parse("10/minute")
 REFRESH = parse("30/minute")
 BOOKING_CREATE = parse("10/minute")  # per user
+# Per person causing them, and per person getting them. Nobody may use up the day's emails, which
+# password resets need too. The booking itself goes through, only its email is left out.
+BOOKING_EMAILS = parse("50/day")
 IMAGE_UPLOAD = parse("20/minute")  # per user
 SEARCH = parse("120/minute")  # generous: a household or an office can share one address
 

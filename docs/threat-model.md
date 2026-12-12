@@ -90,7 +90,9 @@ none, and when hosted they must be `https`.
 ### Can the emails be used against strangers?
 
 Booking emails only go to the address of an account, never to the contact address typed into a
-booking. The provider's email does not contain the traveler's contact details.
+booking. The provider's email does not contain the traveler's contact details. A person can cause at
+most 50 booking emails a day, and get at most 50, so nobody can flood an inbox or use up the emails
+that password resets need.
 
 ### Can someone find out who has an account?
 

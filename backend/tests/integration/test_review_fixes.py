@@ -3,12 +3,13 @@
 from typing import Any
 
 import pytest
-from fastapi import FastAPI
+from fastapi import BackgroundTasks, FastAPI
 from httpx import AsyncClient
+from limits import parse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import alerts
+from app.core import alerts, rate_limit
 from app.core.alerts import ErrorAlerts
 from app.core.rate_limit import RateLimiter
 from app.modules.audit.models import AuditEvent
@@ -126,6 +127,34 @@ async def test_an_answer_is_emailed_to_the_traveler(
     assert word in subject and "Meet at the gate." in text
 
 
+async def test_booking_emails_have_a_daily_limit(
+    app: FastAPI,
+    client: AsyncClient,
+    outbox: Outbox,
+    traveler: User,
+    tour: Tour,
+    date: TourDate,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(rate_limit, "BOOKING_EMAILS", parse("2/day"))
+    app.state.rate_limiter = RateLimiter(enabled=True)
+    headers = auth_headers(traveler)
+    for _ in range(4):  # requesting and cancelling over and over
+        body = {
+            "tour_id": str(tour.id),
+            "tour_date_id": str(date.id),
+            "number_of_travelers": 1,
+            "contact_name": "Mona Adel",
+            "contact_email": "mona@example.com",
+            "contact_phone": "+201000000",
+        }
+        r = await client.post("/api/v1/bookings", headers=headers, json=body)
+        assert r.status_code == 201  # the booking itself always goes through
+        r = await client.post(f"/api/v1/bookings/{r.json()['id']}/cancel", headers=headers)
+        assert r.status_code == 200
+    assert len(outbox) == 2
+
+
 async def test_sending_holds_no_database_connection(
     app: FastAPI,
     client: AsyncClient,
@@ -181,6 +210,43 @@ async def test_no_alert_without_an_address_or_for_expected_errors(
     alerting.to = "owner@example.com"
     await client.get("/api/v1/me")
     assert outbox == []
+
+
+async def test_a_failed_alert_is_tried_again_sooner(
+    app_with_boom_route: FastAPI, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tries: list[str] = []
+
+    class Broken:
+        async def send(self, to: str, *_: str) -> None:
+            tries.append(to)
+            raise TimeoutError
+
+    app_with_boom_route.state.email_sender = Broken()
+    app_with_boom_route.state.error_alerts.to = "owner@example.com"
+    await client.get("/_test/boom")
+    await client.get("/_test/boom")
+    assert len(tries) == 1
+    later = alerts.time.monotonic() + alerts.RETRY_SECONDS + 1
+    monkeypatch.setattr(alerts.time, "monotonic", lambda: later)
+    await client.get("/_test/boom")
+    assert len(tries) == 2
+
+
+async def test_an_error_after_the_response_is_reported_too(
+    app: FastAPI, client: AsyncClient, outbox: Outbox
+) -> None:
+    @app.get("/_test/late")
+    async def late(tasks: BackgroundTasks) -> None:
+        async def fail() -> None:
+            raise RuntimeError("too late")
+
+        tasks.add_task(fail)
+
+    app.state.error_alerts.to = "owner@example.com"
+    assert (await client.get("/_test/late")).status_code == 200
+    [(_, _, text)] = outbox
+    assert "RuntimeError in GET /_test/late" in text
 
 
 # --- access tokens end with the session --------------------------------------------

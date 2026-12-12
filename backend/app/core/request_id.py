@@ -57,6 +57,7 @@ class RequestIdMiddleware:
         status = 500
         started = False
         failure: Exception | None = None
+        cut_off = False
 
         async def send_with_id(message: Message) -> None:
             nonlocal status, started
@@ -71,11 +72,11 @@ class RequestIdMiddleware:
         except Exception as exc:
             log.error("unhandled_exception", exc_info=exc)
             failure = exc
-            if started:
-                raise
-            from app.core.errors import internal_error_response
+            cut_off = started  # too late for an error response
+            if not cut_off:
+                from app.core.errors import internal_error_response
 
-            await internal_error_response()(scope, receive, send_with_id)
+                await internal_error_response()(scope, receive, send_with_id)
         finally:
             seconds = time.perf_counter() - start
             route = route_template(scope)
@@ -94,3 +95,5 @@ class RequestIdMiddleware:
             request_id_ctx.reset(token)
         if failure is not None:
             await self.alerts.unexpected_error(scope, failure, rid)
+            if cut_off:
+                raise failure

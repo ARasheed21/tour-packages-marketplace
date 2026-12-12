@@ -7,6 +7,7 @@ from starlette.types import Scope
 from app.core.email import Email, send_quietly
 
 COOLDOWN_SECONDS = 3600  # one broken route must not use up the day's emails
+RETRY_SECONDS = 300  # when the alert itself could not be sent
 
 
 class ErrorAlerts:
@@ -28,4 +29,5 @@ class ErrorAlerts:
             f"Request id: {request_id}\n\n"
             "Search the logs for the request id. For the next hour, other errors are only logged.",
         )
-        await send_quietly(scope["app"].state.email_sender, email)
+        if not await send_quietly(scope["app"].state.email_sender, email):
+            self._quiet_until = now + RETRY_SECONDS
