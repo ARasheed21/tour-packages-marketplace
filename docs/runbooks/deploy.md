@@ -1,11 +1,11 @@
 # Deploying
 
-One hosted environment, called `staging`: the API on Railway (Docker), the database and the image bucket on Neon (Frankfurt). Both are free and need no credit card, which is why it is not Render, Koyeb or Northflank. The service is set up by hand with the values below.
+One hosted environment, called `staging`, at https://tour-packages-marketplace-production.up.railway.app: the API on Railway (Docker), the database and the image bucket on Neon (Frankfurt). Both are free and need no credit card, which is why it is not Render, Koyeb or Northflank. The service is set up by hand with the values below.
 
 ## Every change
 
 1. Open a pull request. CI must be green.
-2. Merge it. CI runs again on `main`, and Railway deploys when it passes.
+2. Merge it only when CI is green. Railway deploys `main` right after the merge, without waiting for the second CI run.
 3. The container waits for the database, applies the migrations, and starts. Railway only switches over once `/health` answers.
 4. Check it:
    ```bash
@@ -19,19 +19,18 @@ Migrations must work with the version of the code that is still running: first a
 1. **Neon:** create a project in AWS Europe (Frankfurt), Postgres 17. In **Object storage**, create the bucket `tour-images` with access level `public_read` (it cannot be changed later).
 2. **Neon → Connect:** copy the connection string with *connection pooling off*. On the **Storage** tab, copy the endpoint, key id and secret.
 3. **Railway → New project → GitHub repository:** choose this repository, then in the service:
-   - Settings → Source: root directory `/backend`, branch `main`, **Wait for CI** on.
+   - Settings → Source: root directory `/backend`, branch `main`, auto deploy on. This needs Railway's GitHub app to have access to the repository. Turn **Wait for CI** on if it is offered.
    - Settings → Deploy: health check path `/health`. Not `/ready`: a sleeping database must not fail a deploy. Serverless on.
-   - Settings → Networking: generate a domain.
+   - Settings → Scale: EU West, close to the database.
+   - Settings → Networking: generate a domain for port `8000`, and set `PORT=8000` under Variables.
    - Variables: the settings in the next section. Choose the admin's email and password there.
 4. Log in as the admin, then delete `ADMIN_PASSWORD` in Railway.
 5. The trial ends after 30 days or $5. Then choose the **Free** plan on Railway's plans page, and redeploy.
 
-To set a new admin password later, run this on your own machine:
+To set a new admin password later, put it in `ADMIN_PASSWORD` in Railway, let it redeploy, and run this in the service's **Console** tab. It also signs that admin out everywhere. Then delete `ADMIN_PASSWORD` again.
 
 ```bash
-cd backend
-ENVIRONMENT=staging REFRESH_COOKIE_SECURE=true DATABASE_URL='<Neon address>' JWT_SECRET='<any 32+ characters>' \
-ADMIN_EMAIL=... ADMIN_PASSWORD=... uv run python scripts/create_admin.py --reset-password
+PATH=/app/.venv/bin:$PATH python scripts/create_admin.py --reset-password
 ```
 
 ## Settings
