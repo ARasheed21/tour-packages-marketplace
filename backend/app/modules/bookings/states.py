@@ -14,6 +14,7 @@ class BookingAction(StrEnum):
     reject = "reject"
     cancel = "cancel"
     complete = "complete"
+    expire = "expire"  # nobody answered in time
 
 
 _TRANSITIONS: dict[BookingAction, tuple[frozenset[BookingStatus], BookingStatus]] = {
@@ -21,6 +22,7 @@ _TRANSITIONS: dict[BookingAction, tuple[frozenset[BookingStatus], BookingStatus]
     BookingAction.reject: (frozenset({S.pending}), S.rejected),
     BookingAction.cancel: (frozenset({S.pending, S.accepted}), S.cancelled),
     BookingAction.complete: (frozenset({S.accepted}), S.completed),
+    BookingAction.expire: (frozenset({S.pending}), S.rejected),
 }
 
 

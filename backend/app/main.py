@@ -1,3 +1,7 @@
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, suppress
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -13,6 +17,7 @@ from app.core.rate_limit import RateLimiter
 from app.core.request_id import RequestIdMiddleware
 from app.core.storage import LocalStorage
 from app.modules.auth.router import router as auth_router
+from app.modules.bookings.closing import run_expiry_loop
 from app.modules.bookings.router import admin_router as bookings_admin_router
 from app.modules.bookings.router import provider_router as provider_bookings_router
 from app.modules.bookings.router import traveler_router as bookings_router
@@ -33,6 +38,23 @@ from app.modules.users.router import router as users_router
 API_PREFIX = "/api/v1"
 
 
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Close unanswered booking requests in the background while the API is up."""
+    interval = app.state.settings.booking_expiry_interval_seconds
+    loop = (
+        asyncio.create_task(run_expiry_loop(app.state.sessionmaker, interval))
+        if interval > 0
+        else None
+    )
+    yield
+    if loop is not None:
+        loop.cancel()
+        with suppress(asyncio.CancelledError):
+            await loop
+    await app.state.engine.dispose()
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
@@ -40,6 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="Tour Packages Marketplace API",
         version="0.1.0",
         description="Marketplace for tour packages: travelers, providers and admins.",
+        lifespan=_lifespan,
         responses={"default": {"model": ErrorEnvelope, "description": "Error"}},
     )
     app.state.settings = settings

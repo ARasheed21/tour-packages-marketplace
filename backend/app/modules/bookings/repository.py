@@ -96,6 +96,15 @@ class BookingRepository:
             stmt = stmt.where(Booking.id < before_id)
         return list((await self.session.execute(stmt.limit(limit + 1))).scalars())
 
+    async def pending_since(self, moment: dt.datetime) -> list[uuid.UUID]:
+        """Requests sent before this moment that still wait for an answer, oldest first."""
+        stmt = (
+            select(Booking.id)
+            .where(Booking.status == BookingStatus.pending, Booking.created_at < moment)
+            .order_by(Booking.created_at, Booking.id)
+        )
+        return list((await self.session.execute(stmt)).scalars())
+
     # --- locks: always provider, then tour, then date, then booking ------------------
 
     async def lock_public_tour(self, tour_id: uuid.UUID) -> Tour | None:

@@ -13,6 +13,7 @@ ALLOWED = {
     (S.pending, A.cancel): S.cancelled,
     (S.accepted, A.cancel): S.cancelled,
     (S.accepted, A.complete): S.completed,
+    (S.pending, A.expire): S.rejected,
 }
 
 
