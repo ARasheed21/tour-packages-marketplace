@@ -17,6 +17,7 @@ LOGIN_PER_EMAIL = parse("10/minute")  # per email, any IP
 LOGIN_PER_IP = parse("30/minute")  # any email, also when the body is invalid
 REGISTER = parse("5/minute")
 FORGOT_PASSWORD = parse("3/minute")
+FORGOT_PASSWORD_PER_EMAIL = parse("5/hour")  # any IP; going over it is not reported
 RESET_PASSWORD = parse("10/minute")
 REFRESH = parse("30/minute")
 BOOKING_CREATE = parse("10/minute")  # per user

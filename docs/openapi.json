@@ -8205,6 +8205,19 @@
               "RATE_LIMITED"
             ]
           },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `SERVER_BUSY`: Too many people sign in at once. Try again in some seconds.",
+            "x-error-codes": [
+              "SERVER_BUSY"
+            ]
+          },
           "default": {
             "content": {
               "application/json": {
@@ -8421,6 +8434,19 @@
               "RATE_LIMITED"
             ]
           },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `SERVER_BUSY`: Too many people sign in at once. Try again in some seconds.",
+            "x-error-codes": [
+              "SERVER_BUSY"
+            ]
+          },
           "default": {
             "content": {
               "application/json": {
@@ -8506,6 +8532,19 @@
             "description": "- `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds.",
             "x-error-codes": [
               "RATE_LIMITED"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `SERVER_BUSY`: Too many people sign in at once. Try again in some seconds.",
+            "x-error-codes": [
+              "SERVER_BUSY"
             ]
           },
           "default": {

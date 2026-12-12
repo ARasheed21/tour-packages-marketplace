@@ -81,7 +81,8 @@ class ClientIpMiddleware:
             except ValueError:
                 pass  # such as the host's own health check
             else:
-                scope = {**scope, "client": (address, 0)}
+                # In place: the middleware around this one reads what the router adds to it.
+                scope["client"] = (address, 0)
         await self.app(scope, receive, send)
 
 

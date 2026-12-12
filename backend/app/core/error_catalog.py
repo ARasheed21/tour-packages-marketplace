@@ -62,6 +62,7 @@ CATALOG = (
     ErrorInfo(429, "RATE_LIMITED", "Too many requests. Wait for `Retry-After` seconds."),
     ErrorInfo(500, "INTERNAL_ERROR", "Something broke. Report the `request_id`."),
     ErrorInfo(503, "DB_UNAVAILABLE", "The database cannot be reached."),
+    ErrorInfo(503, "SERVER_BUSY", "Too many people sign in at once. Try again in some seconds."),
 )
 _STATUSES: dict[str, list[int]] = {}
 for _error in CATALOG:

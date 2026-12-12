@@ -29,12 +29,12 @@ All 58 operations of the MVP file exist, 663 tests pass, and `uv audit` finds no
 | 11 | No limit on open booking requests per traveler | 6 |
 | 12 | Free Render has no shell, so `create_admin.py` cannot be run there | 4 |
 | 13 | CI does not check dependencies for known vulnerabilities | 7 |
-| 14 | No `render.yaml` and no runbooks | 7 |
+| 14 | No runbooks | 7 |
 
 ## Global constraints
 
 - Frankfurt for both Render and Neon. One process.
-- No secret in the repo. `render.yaml` uses `generateValue` or `sync: false`.
+- No secret in the repo. No `render.yaml`: Render asks for a credit card before it accepts one.
 - New error codes go to `app/core/error_catalog.py`; regenerate `docs/` afterwards.
 
 ## Review focus
@@ -53,5 +53,6 @@ All 58 operations of the MVP file exist, 663 tests pass, and `uv audit` finds no
 - [x] **4. Entry point and addresses.** `ClientIpMiddleware` uses the header named in `CLIENT_IP_HEADER` (Render: `cf-connecting-ip`, which Cloudflare always overwrites). Uvicorn runs with one worker and no access log. If `ADMIN_EMAIL` and `ADMIN_PASSWORD` are set, the container creates the admin.
 - [x] **5. Argon2 off the event loop**, on one thread, so memory stays bounded.
 - [x] **6. Open request limit.** Platform setting `max_open_requests_per_traveler`, default 10, 1 to 100. Over it: `409 TOO_MANY_OPEN_REQUESTS`. The traveler's row lock becomes exclusive so that simultaneous requests are counted correctly.
-- [x] **7. Delivery.** `uv audit` in CI, `render.yaml`, `docs/runbooks/{deploy,rollback,incidents}.md`, threat model and README updated.
+- [x] **7. Delivery.** `uv audit` in its own workflow, `docs/runbooks/{deploy,rollback,incidents}.md`, threat model and README updated.
+- [x] **Review points.** Route names were lost behind the proxy; password checks held database connections; an old password could open a session during a reset; reset emails had no limit per address; the admin reset command lacked a setting; a new vulnerability would have blocked deploys.
 - [ ] **8. Deploy**, check the live API, and rehearse a rollback.

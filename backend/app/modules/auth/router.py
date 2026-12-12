@@ -8,7 +8,7 @@ from app.core.config import Settings
 from app.core.deps import EmailSenderDep, SessionDep, SettingsDep
 from app.core.email import send_quietly
 from app.core.error_catalog import documents
-from app.core.rate_limit import RateLimiterDep, client_ip, limit_per_ip
+from app.core.rate_limit import RateLimitedError, RateLimiterDep, client_ip, limit_per_ip
 from app.modules.auth.schemas import (
     AcceptedResponse,
     ForgotPasswordRequest,
@@ -61,7 +61,7 @@ def _token_response(pair: TokenPair, response: Response, settings: Settings) -> 
 
 @router.post(
     "/register",
-    responses=documents("EMAIL_ALREADY_REGISTERED", "RATE_LIMITED"),
+    responses=documents("EMAIL_ALREADY_REGISTERED", "RATE_LIMITED", "SERVER_BUSY"),
     status_code=status.HTTP_201_CREATED,
     response_model=UserOut,
     dependencies=[Depends(limit_per_ip(rate_limit.REGISTER, "register"))],
@@ -77,7 +77,9 @@ async def register(
 
 @router.post(
     "/login",
-    responses=documents("INVALID_CREDENTIALS", (403, "ACCOUNT_SUSPENDED"), "RATE_LIMITED"),
+    responses=documents(
+        "INVALID_CREDENTIALS", (403, "ACCOUNT_SUSPENDED"), "RATE_LIMITED", "SERVER_BUSY"
+    ),
     response_model=TokenResponse,
     dependencies=[Depends(limit_per_ip(rate_limit.LOGIN_PER_IP, "login-ip"))],
 )
@@ -140,7 +142,12 @@ async def forgot_password(
     settings: SettingsDep,
     sender: EmailSenderDep,
     tasks: BackgroundTasks,
+    limiter: RateLimiterDep,
 ) -> AcceptedResponse:
+    try:
+        limiter.hit(rate_limit.FORGOT_PASSWORD_PER_EMAIL, "forgot-email", body.email.lower())
+    except RateLimitedError:
+        return AcceptedResponse()  # nobody's inbox can be flooded, and nobody learns why
     email = await AuthService(session, settings).forgot_password(body.email)
     if email is not None:
         # After the response, or its timing would show which accounts exist.
@@ -150,7 +157,7 @@ async def forgot_password(
 
 @router.post(
     "/reset-password",
-    responses=documents("INVALID_RESET_TOKEN", "RATE_LIMITED"),
+    responses=documents("INVALID_RESET_TOKEN", "RATE_LIMITED", "SERVER_BUSY"),
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(limit_per_ip(rate_limit.RESET_PASSWORD, "reset"))],
 )

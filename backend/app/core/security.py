@@ -2,8 +2,10 @@ import asyncio
 import hashlib
 import secrets
 import uuid
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from functools import partial
 
 import jwt
 from pwdlib import PasswordHash
@@ -12,7 +14,7 @@ from pydantic import BaseModel, ValidationError
 from uuid6 import uuid7
 
 from app.core.config import Settings
-from app.core.errors import UnauthenticatedError
+from app.core.errors import AppError, UnauthenticatedError
 from app.modules.users.models import UserRole
 
 _password_hash = PasswordHash((Argon2Hasher(),))
@@ -32,14 +34,29 @@ def verify_password(raw: str, hashed: str) -> bool:
 # Argon2 is slow and needs 64 MB on purpose. One at a time keeps the memory bounded, and a thread
 # keeps the API answering other requests meanwhile.
 _worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="passwords")
+MAX_WAITING = 8  # more would wait for many seconds, so tell them to come back instead
+_waiting = 0
+
+
+async def _in_worker[**P, T](func: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
+    """Do not hold a database connection while awaiting this: it can take seconds."""
+    global _waiting
+    if _waiting >= MAX_WAITING:
+        raise AppError("SERVER_BUSY", "Too many people are signing in. Please try again.", 503)
+    _waiting += 1
+    try:
+        call = partial(func, *args, **kwargs)
+        return await asyncio.get_running_loop().run_in_executor(_worker, call)
+    finally:
+        _waiting -= 1
 
 
 async def hash_password_async(raw: str) -> str:
-    return await asyncio.get_running_loop().run_in_executor(_worker, hash_password, raw)
+    return await _in_worker(hash_password, raw)
 
 
 async def verify_password_async(raw: str, hashed: str) -> bool:
-    return await asyncio.get_running_loop().run_in_executor(_worker, verify_password, raw, hashed)
+    return await _in_worker(verify_password, raw, hashed)
 
 
 # --- Access tokens -------------------------------------------------------------

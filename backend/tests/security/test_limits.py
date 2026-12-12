@@ -1,6 +1,6 @@
 import pytest
 from fastapi import FastAPI
-from httpx import AsyncClient
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.rate_limit import RateLimiter
@@ -128,3 +128,18 @@ async def test_login_limit_per_email_ignores_ip(
         assert (await client.post("/api/v1/auth/login", json=body)).status_code == 401
     r = await client.post("/api/v1/auth/login", json=body)
     assert r.status_code == 429
+
+
+async def test_nobody_can_flood_an_inbox(
+    app: FastAPI,
+    db_session: AsyncSession,
+    enable_rate_limits: None,
+    outbox: list[tuple[str, str, str]],
+) -> None:
+    await make_user(db_session, email="sara@example.com")
+    for i in range(8):
+        transport = ASGITransport(app=app, client=(f"10.0.0.{i}", 1))
+        async with AsyncClient(transport=transport, base_url="http://test") as c:
+            r = await c.post("/api/v1/auth/forgot-password", json={"email": "Sara@example.com"})
+        assert (r.status_code, r.json()) == (202, {"status": "accepted"})
+    assert len(outbox) == 5

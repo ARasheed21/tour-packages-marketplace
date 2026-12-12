@@ -38,3 +38,12 @@ async def test_metrics_are_private_when_hosted(environment: str) -> None:
     assert await get("s3cret") == 401
     assert await get("s3cret", Authorization="Bearer wrong") == 401
     assert await get("s3cret", Authorization="Bearer s3cret") == 200
+
+
+async def test_routes_are_known_behind_a_proxy() -> None:
+    settings = get_settings().model_copy(update={"client_ip_header": "cf-connecting-ip"})
+    transport = ASGITransport(app=create_app(settings))
+    async with AsyncClient(transport=transport, base_url="http://test") as c:
+        await c.get("/health", headers={"cf-connecting-ip": "203.0.113.7"})
+        text = (await c.get("/metrics")).text
+    assert 'http_requests_total{method="GET",route="/health",status="200"} 1.0' in text

@@ -46,6 +46,8 @@ other (`integration/test_suspension_race.py`, `integration/test_admin_users.py`)
 | JSON body | 1 MB, counted while it arrives |
 | Image | 5 MB, and 40 megapixels (JPEG) or 16 (PNG, WebP), checked before decoding. One at a time |
 | Lists | at most 100 items per page, with keyset cursors |
+| Forgotten passwords, per email | 5 per hour. More are ignored silently |
+| Login, register, reset password | at most 8 wait for the password check, then `503 SERVER_BUSY` |
 | Login | per minute: 5 per address and email, 10 per email, 30 per address |
 | Register, forgot password, reset password, refresh | per minute and address: 5, 3, 10, 30 |
 | Booking requests | 10 per minute and user, and 10 waiting for an answer at once (platform setting) |

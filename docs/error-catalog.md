@@ -58,3 +58,4 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 429 | `RATE_LIMITED` | Too many requests. Wait for `Retry-After` seconds. |
 | 500 | `INTERNAL_ERROR` | Something broke. Report the `request_id`. |
 | 503 | `DB_UNAVAILABLE` | The database cannot be reached. |
+| 503 | `SERVER_BUSY` | Too many people sign in at once. Try again in some seconds. |
