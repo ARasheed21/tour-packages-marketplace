@@ -1,0 +1,99 @@
+from collections.abc import Iterator
+from typing import Any
+
+import boto3
+import pytest
+from botocore.exceptions import ClientError
+from fastapi import FastAPI
+from httpx import AsyncClient
+from moto import mock_aws
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import get_settings
+from app.core.storage import LocalStorage, S3Storage, create_storage
+from app.main import create_app
+from app.modules.tours.models import TourImage
+from tests.factories import make_provider, make_tour
+from tests.helpers import auth_headers, image_bytes
+
+ENDPOINT = "https://storage.example.com"
+S3 = {
+    "s3_bucket": "images",
+    "s3_endpoint_url": ENDPOINT,
+    "s3_region": "eu-central-1",
+    "s3_access_key_id": "id",
+    "s3_secret_access_key": "secret",
+}
+
+
+@pytest.fixture
+def storage(monkeypatch: pytest.MonkeyPatch) -> Iterator[S3Storage]:
+    monkeypatch.setenv("MOTO_S3_CUSTOM_ENDPOINTS", ENDPOINT)
+    with mock_aws():
+        made = create_storage(_with(**S3))
+        assert isinstance(made, S3Storage)
+        yield made
+
+
+def _with(**values: Any) -> Any:
+    settings = get_settings()
+    return type(settings)(
+        _env_file=None,
+        database_url=settings.database_url,
+        jwt_secret=settings.jwt_secret,
+        **values,
+    )
+
+
+def _make_bucket(storage: S3Storage) -> None:
+    storage.client.create_bucket(
+        Bucket="images", CreateBucketConfiguration={"LocationConstraint": "eu-central-1"}
+    )
+
+
+def test_local_disk_without_a_bucket() -> None:
+    assert isinstance(create_storage(_with()), LocalStorage)
+
+
+def test_media_is_only_served_from_local_disk() -> None:
+    def served(app: FastAPI) -> bool:
+        return any(getattr(r, "name", None) == "media" for r in app.routes)
+
+    assert served(create_app(_with()))
+    assert not served(create_app(_with(**S3)))
+
+
+async def test_save_and_delete(storage: S3Storage) -> None:
+    _make_bucket(storage)
+    await storage.save("tours/1/a.webp", b"data")
+    saved = storage.client.get_object(Bucket="images", Key="tours/1/a.webp")
+    assert saved["Body"].read() == b"data"
+    assert saved["ContentType"] == "image/webp"
+    assert "immutable" in saved["CacheControl"]
+    assert storage.url("tours/1/a.webp") == f"{ENDPOINT}/images/tours/1/a.webp"
+
+    await storage.delete("tours/1/a.webp")
+    with pytest.raises(ClientError):
+        storage.client.head_object(Bucket="images", Key="tours/1/a.webp")
+    await storage.delete("tours/1/a.webp")  # already gone is fine
+
+
+def test_public_address_can_be_a_cdn() -> None:
+    storage = S3Storage(boto3.client("s3", region_name="us-east-1"), "b", "https://cdn.example/")
+    assert storage.url("k.webp") == "https://cdn.example/k.webp"
+
+
+async def test_failed_upload_leaves_no_image(
+    storage: S3Storage, app: FastAPI, client: AsyncClient, db_session: AsyncSession
+) -> None:
+    app.state.storage = storage  # and the bucket does not exist
+    provider = await make_provider(db_session)
+    tour = await make_tour(db_session, provider, with_image=False)
+    r = await client.post(
+        f"/api/v1/provider/tours/{tour.id}/images",
+        headers=auth_headers(provider),
+        files={"file": ("a.png", image_bytes(), "image/png")},
+    )
+    assert (r.status_code, r.json()["error"]["code"]) == (500, "INTERNAL_ERROR")
+    assert (await db_session.execute(select(func.count(TourImage.id)))).scalar_one() == 0

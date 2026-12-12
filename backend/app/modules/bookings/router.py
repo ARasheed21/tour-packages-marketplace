@@ -51,6 +51,7 @@ async def _limit_bookings(user: TravelerUser, limiter: RateLimiterDep) -> None:
         "NOT_FOUND",
         "IDEMPOTENCY_CONFLICT",
         "INSUFFICIENT_CAPACITY",
+        "TOO_MANY_OPEN_REQUESTS",
         "TOUR_DATE_UNAVAILABLE",
         "GROUP_TOO_LARGE",
         "RATE_LIMITED",

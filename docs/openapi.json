@@ -1878,6 +1878,14 @@
             "title": "Max Images Per Tour",
             "type": "integer"
           },
+          "max_open_requests_per_traveler": {
+            "default": 10,
+            "description": "How many booking requests a traveler can have waiting for an answer at once.",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Max Open Requests Per Traveler",
+            "type": "integer"
+          },
           "pending_booking_expiry_hours": {
             "default": 48,
             "description": "A booking request nobody answers is closed after this many hours.",
@@ -1896,6 +1904,7 @@
         "required": [
           "cancellation_cutoff_hours",
           "pending_booking_expiry_hours",
+          "max_open_requests_per_traveler",
           "max_images_per_tour",
           "show_provider_contact_to_travelers"
         ],
@@ -1917,6 +1926,13 @@
             "maximum": 30.0,
             "minimum": 1.0,
             "title": "Max Images Per Tour",
+            "type": "integer"
+          },
+          "max_open_requests_per_traveler": {
+            "description": "How many booking requests a traveler can have waiting for an answer at once.",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Max Open Requests Per Traveler",
             "type": "integer"
           },
           "pending_booking_expiry_hours": {
@@ -8189,6 +8205,19 @@
               "RATE_LIMITED"
             ]
           },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `SERVER_BUSY`: Too many people sign in at once. Try again in some seconds.",
+            "x-error-codes": [
+              "SERVER_BUSY"
+            ]
+          },
           "default": {
             "content": {
               "application/json": {
@@ -8405,6 +8434,19 @@
               "RATE_LIMITED"
             ]
           },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `SERVER_BUSY`: Too many people sign in at once. Try again in some seconds.",
+            "x-error-codes": [
+              "SERVER_BUSY"
+            ]
+          },
           "default": {
             "content": {
               "application/json": {
@@ -8490,6 +8532,19 @@
             "description": "- `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds.",
             "x-error-codes": [
               "RATE_LIMITED"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `SERVER_BUSY`: Too many people sign in at once. Try again in some seconds.",
+            "x-error-codes": [
+              "SERVER_BUSY"
             ]
           },
           "default": {
@@ -8618,10 +8673,11 @@
                 }
               }
             },
-            "description": "- `IDEMPOTENCY_CONFLICT`: The key was already used for a different booking.\n- `INSUFFICIENT_CAPACITY`: The tour date does not have enough places left.\n- `TOUR_DATE_UNAVAILABLE`: The tour date is closed, cancelled or in the past.",
+            "description": "- `IDEMPOTENCY_CONFLICT`: The key was already used for a different booking.\n- `INSUFFICIENT_CAPACITY`: The tour date does not have enough places left.\n- `TOO_MANY_OPEN_REQUESTS`: The traveler has as many open requests as allowed.\n- `TOUR_DATE_UNAVAILABLE`: The tour date is closed, cancelled or in the past.",
             "x-error-codes": [
               "IDEMPOTENCY_CONFLICT",
               "INSUFFICIENT_CAPACITY",
+              "TOO_MANY_OPEN_REQUESTS",
               "TOUR_DATE_UNAVAILABLE"
             ]
           },

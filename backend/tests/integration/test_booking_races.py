@@ -17,6 +17,7 @@ from app.modules.bookings.service import BookingService
 from app.modules.bookings.states import BookingAction
 from app.modules.bookings.workflow import apply_action
 from app.modules.providers.service import ProviderService
+from app.modules.settings.models import PlatformSetting
 from app.modules.tours.models import Tour, TourDate, TourStatus
 from app.modules.users.models import User, UserRole
 from tests.factories import make_provider, make_tour, make_tour_date, make_user
@@ -236,3 +237,15 @@ async def test_second_click_just_after_the_first(
                 select(TourDate).where(TourDate.id == date.id).with_for_update(nowait=True)
             )
     assert await assert_places_add_up(sessions, date) == 2
+
+
+async def test_open_request_limit_counts_simultaneous_requests(sessions: Sessions) -> None:
+    _, traveler, tour, dates = await _setup(sessions, dates=3)
+    async with sessions() as s:
+        s.add(PlatformSetting(key="max_open_requests_per_traveler", value=2))
+        await s.commit()
+    results = await asyncio.gather(
+        *(_book(sessions, traveler, _request(tour, d, 1)) for d in dates * 3)
+    )
+    codes = Counter(r if isinstance(r, str) else "booked" for r in results)
+    assert codes == {"booked": 2, "TOO_MANY_OPEN_REQUESTS": 7}

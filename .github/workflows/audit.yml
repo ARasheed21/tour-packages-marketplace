@@ -1,0 +1,22 @@
+# Separate from CI on purpose: Render only deploys when the checks of a commit on main pass, and
+# a newly published vulnerability must not stop an urgent fix from going out.
+name: Dependency audit
+
+on:
+  pull_request:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv audit --frozen --preview-features audit-command

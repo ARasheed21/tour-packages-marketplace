@@ -8,15 +8,19 @@ from fastapi.staticfiles import StaticFiles
 
 from app.core.config import Settings, get_settings
 from app.core.db import create_engine_from_settings, create_sessionmaker
-from app.core.email import LoggingEmailSender
+from app.core.email import create_email_sender
 from app.core.errors import ErrorEnvelope, register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.metrics import Metrics
-from app.core.middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware
+from app.core.middleware import (
+    BodySizeLimitMiddleware,
+    ClientIpMiddleware,
+    SecurityHeadersMiddleware,
+)
 from app.core.openapi import install_openapi
 from app.core.rate_limit import RateLimiter
 from app.core.request_id import RequestIdMiddleware
-from app.core.storage import LocalStorage
+from app.core.storage import create_storage
 from app.modules.audit.router import admin_router as audit_admin_router
 from app.modules.auth.router import router as auth_router
 from app.modules.bookings.closing import run_expiry_loop
@@ -72,9 +76,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = create_engine_from_settings(settings)
     app.state.sessionmaker = create_sessionmaker(app.state.engine)
     app.state.metrics = Metrics()
-    app.state.email_sender = LoggingEmailSender()
+    app.state.email_sender = create_email_sender(settings)
     app.state.rate_limiter = RateLimiter(enabled=settings.environment != "test")
-    app.state.storage = LocalStorage(settings.media_root, settings.media_base_url)
+    app.state.storage = create_storage(settings)
     register_exception_handlers(app)
     # Starlette runs the last-added middleware first: RequestId wraps everything.
     app.add_middleware(BodySizeLimitMiddleware)
@@ -86,9 +90,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["Authorization", "Content-Type", "X-Request-ID", "Idempotency-Key"],
         expose_headers=["X-Request-ID", "Retry-After"],
     )
-    app.add_middleware(
-        SecurityHeadersMiddleware, hsts=settings.environment in ("staging", "production")
-    )
+    app.add_middleware(SecurityHeadersMiddleware, hsts=settings.hosted)
+    if settings.client_ip_header:
+        app.add_middleware(ClientIpMiddleware, header=settings.client_ip_header)
     app.add_middleware(RequestIdMiddleware, metrics=app.state.metrics)
     app.include_router(health_router)
     app.include_router(auth_router, prefix=API_PREFIX)
@@ -109,6 +113,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(users_admin_router, prefix=API_PREFIX)
     app.include_router(settings_admin_router, prefix=API_PREFIX)
     app.include_router(audit_admin_router, prefix=API_PREFIX)
-    app.mount("/media", StaticFiles(directory=settings.media_root, check_dir=False), name="media")
+    if not settings.s3_bucket:
+        files = StaticFiles(directory=settings.media_root, check_dir=False)
+        app.mount("/media", files, name="media")
     install_openapi(app)
     return app

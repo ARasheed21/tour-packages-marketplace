@@ -45,7 +45,14 @@ class TimestampMixin(CreatedAtMixin):
 
 def create_engine_from_settings(settings: Settings) -> AsyncEngine:
     # hide_parameters: error messages end up in the logs, and the values are personal data.
-    return create_async_engine(settings.database_url, pool_pre_ping=True, hide_parameters=True)
+    return create_async_engine(
+        settings.database_url,
+        pool_pre_ping=True,
+        pool_timeout=10,
+        hide_parameters=True,
+        # Seconds. A database that hangs must not hold requests forever.
+        connect_args={"timeout": 10, "command_timeout": 30},
+    )
 
 
 def create_sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:

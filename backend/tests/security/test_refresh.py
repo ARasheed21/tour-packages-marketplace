@@ -130,3 +130,13 @@ async def test_concurrent_refresh_within_grace_is_not_theft(
     b = refresh_cookie_from(second.headers["set-cookie"])
     assert (await _post(client, REFRESH, a)).status_code == 200
     assert (await _post(client, REFRESH, b)).status_code == 200
+
+
+async def test_rotated_token_is_useless_after_logout(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    old = await _login(client, db_session)
+    new = refresh_cookie_from((await _post(client, REFRESH, old)).headers["set-cookie"])
+    assert (await _post(client, LOGOUT, new)).status_code == 204
+    # Still within the grace for simultaneous refreshes, but the session is over.
+    assert (await _post(client, REFRESH, old)).status_code == 401

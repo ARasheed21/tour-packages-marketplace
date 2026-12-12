@@ -46,9 +46,11 @@ other (`integration/test_suspension_race.py`, `integration/test_admin_users.py`)
 | JSON body | 1 MB, counted while it arrives |
 | Image | 5 MB, and 40 megapixels (JPEG) or 16 (PNG, WebP), checked before decoding. One at a time |
 | Lists | at most 100 items per page, with keyset cursors |
+| Forgotten passwords, per email | 5 per hour. More are ignored silently |
+| Login, register, reset password | at most 8 wait for the password check, then `503 SERVER_BUSY` |
 | Login | per minute: 5 per address and email, 10 per email, 30 per address |
 | Register, forgot password, reset password, refresh | per minute and address: 5, 3, 10, 30 |
-| Booking requests | 10 per minute and user |
+| Booking requests | 10 per minute and user, and 10 waiting for an answer at once (platform setting) |
 
 Requests with missing or wrong fields count too (`integration/test_hardening.py`). A body that is not
 JSON at all is refused before it is counted, and before any other work.
@@ -73,12 +75,13 @@ original bytes are never stored. Keys are random. Files are served with `nosniff
 
 Access tokens last 15 minutes. Refresh tokens are stored hashed, change on every use, and live in
 an `HttpOnly` cookie limited to `/api/v1/auth`. When an old one comes back, the whole session is
-revoked (`security/test_refresh.py`). Resetting a password revokes all sessions.
+revoked (`security/test_refresh.py`). Resetting a password revokes all sessions and
+every other reset code.
 
 ### Can someone find out who has an account?
 
 Login gives the same answer, in the same time, for an unknown email and a wrong password. Forgotten
-passwords always answer `202`. Registration does say that an email is taken. That is a
+passwords always answer `202`, and the email is sent after the answer, so its timing is the same. Registration does say that an email is taken. That is a
 deliberate trade for a usable form, slowed down by the rate limit.
 
 ### Can places be oversold, or a rating be faked?
@@ -112,9 +115,8 @@ suspend themselves, so the platform always keeps an active one.
 | Gap | What it means | Plan |
 | --- | --- | --- |
 | Rate limits are kept in memory | They restart with the server and are per instance | One instance for now. Use Redis when there are more |
-| The proxy's address is not configured yet | Behind a proxy, all visitors would share one limit | Set `FORWARDED_ALLOW_IPS` when deploying (plan 6) |
-| Emails are only logged | Reset codes reach nobody, so people cannot reset a password | Add a real sender before launch |
+| Emails are only logged until `BREVO_API_KEY` is set | Reset codes reach nobody, so people cannot reset a password | Set it before launch |
 | Email addresses are not verified | Someone can register with an address that is not theirs | After the MVP |
-| A traveler may have many open requests | They can hold places for up to 48 hours, at 10 requests a minute | Product decision: a limit per traveler |
-| An approved provider may rename their business | The new name is not reviewed | Product decision |
+| An approved provider may rename their business | The new name is not reviewed | Accepted by Ahmed on 2026-12-11. Admins can suspend |
+| Old sessions and reset codes stay in the database | The tables grow slowly. They hold hashes only | Delete expired rows on a schedule after the MVP |
 | Admins sign in with a password only | A stolen admin password is enough | Second factor after the MVP |

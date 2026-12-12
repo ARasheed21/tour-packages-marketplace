@@ -37,6 +37,7 @@ CATALOG = (
     ErrorInfo(409, "REVIEW_NOT_ALLOWED", "Only completed bookings can be reviewed."),
     ErrorInfo(409, "SLUG_TAKEN", "Another item has this slug."),
     ErrorInfo(409, "TOO_MANY_IMAGES", "The tour has as many images as it may have."),
+    ErrorInfo(409, "TOO_MANY_OPEN_REQUESTS", "The traveler has as many open requests as allowed."),
     ErrorInfo(409, "TOUR_CHANGED", "The tour was submitted again after the admin opened it."),
     ErrorInfo(409, "TOUR_DATE_EXISTS", "The tour already has this date."),
     ErrorInfo(409, "TOUR_DATE_NOT_REACHED", "A booking can be completed from its tour date on."),
@@ -61,6 +62,7 @@ CATALOG = (
     ErrorInfo(429, "RATE_LIMITED", "Too many requests. Wait for `Retry-After` seconds."),
     ErrorInfo(500, "INTERNAL_ERROR", "Something broke. Report the `request_id`."),
     ErrorInfo(503, "DB_UNAVAILABLE", "The database cannot be reached."),
+    ErrorInfo(503, "SERVER_BUSY", "Too many people sign in at once. Try again in some seconds."),
 )
 _STATUSES: dict[str, list[int]] = {}
 for _error in CATALOG:

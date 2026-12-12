@@ -6,7 +6,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.email import EmailSender
 from app.core.errors import (
     ConflictError,
     ForbiddenError,
@@ -17,8 +16,9 @@ from app.core.security import (
     create_access_token,
     hash_opaque_token,
     hash_password,
+    hash_password_async,
     new_opaque_token,
-    verify_password,
+    verify_password_async,
 )
 from app.modules.auth.models import PasswordResetToken, RefreshToken
 from app.modules.auth.repository import AuthRepository
@@ -39,8 +39,19 @@ class TokenPair:
     user: User
 
 
+@dataclass(frozen=True)
+class Email:
+    to: str
+    subject: str
+    body: str
+
+
 def _invalid_credentials() -> UnauthenticatedError:
     return UnauthenticatedError("INVALID_CREDENTIALS", "Email or password is incorrect.")
+
+
+def _invalid_reset_token() -> UnprocessableError:
+    return UnprocessableError("INVALID_RESET_TOKEN", "The reset code is invalid or has expired.")
 
 
 def _suspended() -> ForbiddenError:
@@ -66,12 +77,14 @@ class AuthService:
         email = data.email.lower()
         if await self.repo.get_user_by_email(email) is not None:
             raise _email_taken()
+        await self.session.commit()  # give the connection back while hashing
+        password_hash = await hash_password_async(data.password)
 
         is_provider = isinstance(data, ProviderRegister)
         user = User(
             name=data.name,
             email=email,
-            password_hash=hash_password(data.password),
+            password_hash=password_hash,
             role=UserRole.provider if is_provider else UserRole.traveler,
             phone=data.phone,
         )
@@ -95,11 +108,14 @@ class AuthService:
         return user
 
     async def login(self, email: str, password: str) -> TokenPair:
-        user = await self.repo.get_user_by_email(email)
-        if user is None:
-            verify_password(password, _DUMMY_HASH)
+        found = await self.repo.get_user_by_email(email)
+        await self.session.commit()  # give the connection back while hashing
+        checked = found.password_hash if found else _DUMMY_HASH
+        matches = await verify_password_async(password, checked)
+        if found is None or not matches:
             raise _invalid_credentials()
-        if not verify_password(password, user.password_hash):
+        user = await self.repo.lock_user(found.id)
+        if user is None or user.password_hash != checked:  # changed while we were checking
             raise _invalid_credentials()
         if user.status is UserStatus.suspended:
             raise _suspended()
@@ -136,13 +152,18 @@ class AuthService:
         if not raw:
             raise UnauthenticatedError()
         now = datetime.now(UTC)
-        token = await self.repo.get_refresh_for_update(hash_opaque_token(raw))
-        if token is None:
+        digest = hash_opaque_token(raw)
+        user_id = await self.repo.owner_of_refresh(digest)
+        user = await self.repo.lock_user(user_id) if user_id else None
+        token = await self.repo.get_refresh_for_update(digest)
+        if user is None or token is None:
             raise UnauthenticatedError()
         in_grace = (
             token.revoked_at is not None
             and token.replaced_by_id is not None
             and now - token.revoked_at <= REFRESH_REUSE_GRACE
+            # Not after a logout or a new password, which end the whole session.
+            and await self.repo.family_is_active(token.family_id)
         )
         if token.revoked_at is not None and not in_grace:
             # A rotated/revoked token came back: assume theft, kill the whole family.
@@ -152,9 +173,6 @@ class AuthService:
                 "REFRESH_TOKEN_REUSED", "This session is no longer valid. Please log in again."
             )
         if token.expires_at <= now:
-            raise UnauthenticatedError()
-        user = await self.repo.get_user(token.user_id)
-        if user is None:
             raise UnauthenticatedError()
         if user.status is UserStatus.suspended:
             raise _suspended()
@@ -169,7 +187,12 @@ class AuthService:
     async def logout(self, raw: str | None) -> None:
         if not raw:
             return
-        token = await self.repo.get_refresh_for_update(hash_opaque_token(raw))
+        digest = hash_opaque_token(raw)
+        user_id = await self.repo.owner_of_refresh(digest)
+        if user_id is None:
+            return
+        await self.repo.lock_user(user_id)
+        token = await self.repo.get_refresh_for_update(digest)
         if token is None:
             return
         await self.repo.revoke_family(token.family_id, datetime.now(UTC))
@@ -179,11 +202,11 @@ class AuthService:
         """Revoke every refresh token of a user. Caller commits."""
         await self.repo.revoke_all_for_user(user_id, datetime.now(UTC))
 
-    async def forgot_password(self, email: str, sender: EmailSender) -> None:
-        """Always succeeds from the caller's view, so it never reveals whether an email exists."""
+    async def forgot_password(self, email: str) -> Email | None:
+        """The email to send, if there is such an account. Never tell the caller which it was."""
         user = await self.repo.get_user_by_email(email)
         if user is None or user.status is UserStatus.suspended:
-            return
+            return None
         raw, digest = new_opaque_token()
         self.repo.add(
             PasswordResetToken(
@@ -193,25 +216,32 @@ class AuthService:
             )
         )
         await self.session.commit()
-        await sender.send(
-            user.email,
-            "Reset your password",
-            f"Use this code to reset your password: {raw}",
+        minutes = int(RESET_TOKEN_TTL.total_seconds() // 60)
+        return Email(
+            to=user.email,
+            subject="Reset your password",
+            body=f"If you did not ask for this, ignore this email. The code below works for "
+            f"{minutes} minutes.\n\nUse this code to reset your password: {raw}",
         )
 
     async def reset_password(self, token: str, new_password: str) -> None:
         now = datetime.now(UTC)
-        row = await self.repo.get_reset_for_update(hash_opaque_token(token))
-        if row is None or row.used_at is not None or row.expires_at <= now:
-            raise UnprocessableError(
-                "INVALID_RESET_TOKEN", "The reset code is invalid or has expired."
-            )
-        user = await self.repo.get_user(row.user_id)
-        if user is None or user.status is UserStatus.suspended:
-            raise UnprocessableError(
-                "INVALID_RESET_TOKEN", "The reset code is invalid or has expired."
-            )
-        user.password_hash = hash_password(new_password)
-        row.used_at = now
+        digest = hash_opaque_token(token)
+        if (user_id := await self.repo.owner_of_usable_reset(digest, now)) is None:
+            raise _invalid_reset_token()
+        await self.session.commit()  # give the connection back while hashing
+        password_hash = await hash_password_async(new_password)
+
+        user = await self.repo.lock_user(user_id)
+        # Again under the lock: a simultaneous request may have used the code meanwhile.
+        if (
+            user is None
+            or user.status is UserStatus.suspended
+            or await self.repo.owner_of_usable_reset(digest, now) is None
+        ):
+            raise _invalid_reset_token()
+        user.password_hash = password_hash
+        # All of them: a code from an earlier email must not work after this.
+        await self.repo.use_reset_tokens(user.id, now)
         await self.repo.revoke_all_for_user(user.id, now)
         await self.session.commit()

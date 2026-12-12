@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
+from fastapi import FastAPI
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -112,3 +113,29 @@ async def test_reset_rejected_for_suspended_user(
     r = await client.post(RESET, json={"token": _code(outbox), "new_password": NEW_PASSWORD})
     assert r.status_code == 422
     assert r.json()["error"]["code"] == "INVALID_RESET_TOKEN"
+
+
+async def test_using_a_code_ends_the_earlier_ones(
+    client: AsyncClient, db_session: AsyncSession, outbox: list[tuple[str, str, str]]
+) -> None:
+    await make_user(db_session, email="sara@example.com")
+    await client.post(FORGOT, json={"email": "sara@example.com"})
+    first = _code(outbox)
+    await client.post(FORGOT, json={"email": "sara@example.com"})
+    r = await client.post(RESET, json={"token": _code(outbox), "new_password": NEW_PASSWORD})
+    assert r.status_code == 204
+    r = await client.post(RESET, json={"token": first, "new_password": "0ther-Passw0rd!"})
+    assert r.json()["error"]["code"] == "INVALID_RESET_TOKEN"
+
+
+async def test_email_service_down_is_not_visible(
+    app: FastAPI, client: AsyncClient, db_session: AsyncSession
+) -> None:
+    class Broken:
+        async def send(self, to: str, subject: str, body: str) -> None:
+            raise OSError("no network")
+
+    app.state.email_sender = Broken()
+    await make_user(db_session, email="sara@example.com")
+    r = await client.post(FORGOT, json={"email": "sara@example.com"})
+    assert (r.status_code, r.json()) == (202, {"status": "accepted"})

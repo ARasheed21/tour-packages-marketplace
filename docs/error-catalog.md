@@ -33,6 +33,7 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 409 | `REVIEW_NOT_ALLOWED` | Only completed bookings can be reviewed. |
 | 409 | `SLUG_TAKEN` | Another item has this slug. |
 | 409 | `TOO_MANY_IMAGES` | The tour has as many images as it may have. |
+| 409 | `TOO_MANY_OPEN_REQUESTS` | The traveler has as many open requests as allowed. |
 | 409 | `TOUR_CHANGED` | The tour was submitted again after the admin opened it. |
 | 409 | `TOUR_DATE_EXISTS` | The tour already has this date. |
 | 409 | `TOUR_DATE_NOT_REACHED` | A booking can be completed from its tour date on. |
@@ -57,3 +58,4 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 429 | `RATE_LIMITED` | Too many requests. Wait for `Retry-After` seconds. |
 | 500 | `INTERNAL_ERROR` | Something broke. Report the `request_id`. |
 | 503 | `DB_UNAVAILABLE` | The database cannot be reached. |
+| 503 | `SERVER_BUSY` | Too many people sign in at once. Try again in some seconds. |

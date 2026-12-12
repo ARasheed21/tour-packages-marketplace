@@ -1,0 +1,74 @@
+from typing import Any
+
+import pytest
+from pydantic import ValidationError
+from sqlalchemy.dialects.postgresql.asyncpg import PGDialect_asyncpg
+from sqlalchemy.engine import make_url
+
+from app.core.config import Settings, normalise_database_url
+
+NEON = "postgresql://u:p%40ss@ep-x.eu-central-1.aws.neon.tech/db?sslmode=require&channel_binding=require"
+SECRET = "x" * 40
+
+
+def _settings(**values: Any) -> Settings:
+    defaults: dict[str, Any] = {"database_url": NEON, "jwt_secret": SECRET}
+    return Settings(_env_file=None, **(defaults | values))
+
+
+def test_neon_address_works_with_asyncpg() -> None:
+    url = make_url(normalise_database_url(NEON))
+    _, options = PGDialect_asyncpg().create_connect_args(url)
+    assert url.drivername == "postgresql+asyncpg"
+    assert options["ssl"] == "require"
+    assert options["password"] == "p@ss"
+    assert "sslmode" not in options and "channel_binding" not in options
+
+
+def test_local_address_is_unchanged() -> None:
+    url = "postgresql+asyncpg://tpm:tpm@localhost:5433/tpm"
+    assert normalise_database_url(url) == url
+
+
+def test_broken_address_does_not_repeat_the_password() -> None:
+    with pytest.raises(ValidationError) as caught:
+        _settings(database_url="postgresql//u:hunter2@host/db")
+    assert "DATABASE_URL" in str(caught.value) and "hunter2" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("values", "message"),
+    [
+        ({"jwt_secret": "change-me-to-a-long-random-string-of-48-chars"}, "JWT_SECRET"),
+        ({"refresh_cookie_secure": False}, "REFRESH_COOKIE_SECURE"),
+        ({"database_url": "postgresql://u:p@localhost/db"}, "DATABASE_URL"),
+    ],
+)
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_unsafe_settings_are_refused_when_hosted(
+    environment: str, values: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(ValidationError, match=message):
+        _settings(environment=environment, **values)
+    _settings(environment="local", **values)  # fine on a developer's machine
+
+
+def test_incomplete_services_are_refused() -> None:
+    with pytest.raises(ValidationError, match="S3_ENDPOINT_URL"):
+        _settings(s3_bucket="images")
+    with pytest.raises(ValidationError, match="EMAIL_FROM"):
+        _settings(brevo_api_key="key")
+
+
+def test_empty_variable_means_not_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("S3_BUCKET", "BREVO_API_KEY", "METRICS_TOKEN", "CLIENT_IP_HEADER"):
+        monkeypatch.setenv(name, "")
+    settings = _settings()
+    assert settings.s3_bucket is settings.brevo_api_key is settings.metrics_token is None
+    assert settings.client_ip_header is None
+
+
+def test_media_address_on_render() -> None:
+    render = {"render_external_url": "https://api.onrender.com"}
+    assert _settings(**render).media_base_url == "https://api.onrender.com/media"
+    assert _settings(**render, media_base_url="https://cdn/x").media_base_url == "https://cdn/x"
