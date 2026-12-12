@@ -10,6 +10,8 @@ from app.core import email
 from app.core.config import get_settings
 from app.core.email import (
     Email,
+    EmailRefusedError,
+    GmailScriptSender,
     LoggingEmailSender,
     MailjetEmailSender,
     create_email_sender,
@@ -68,6 +70,51 @@ async def test_a_refused_message_is_a_failure_whatever_the_status(
     assert "sara@" not in str(entry)
 
 
+SCRIPT = "https://script.google.com/macros/s/abc/exec"
+
+
+def _script_sender(answer: httpx.Response, seen: list[httpx.Request]) -> GmailScriptSender:
+    """Like Google: run the script, then redirect to a page with what it returned."""
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.method == "POST":
+            location = "https://script.googleusercontent.com/macros/echo?x=1"
+            return httpx.Response(302, headers={"location": location})
+        return answer
+
+    return GmailScriptSender(SCRIPT, "the-key", "Tours", httpx.MockTransport(respond))
+
+
+async def test_gmail_script_request() -> None:
+    seen: list[httpx.Request] = []
+    sender = _script_sender(httpx.Response(200, json={"ok": True, "error": None}), seen)
+    await sender.send("sara@example.com", "Hi", "Code: 123")
+    post, get = seen
+    assert (str(post.url), get.method, get.content) == (SCRIPT, "GET", b"")
+    assert json.loads(post.content) == {
+        "key": "the-key",
+        "to": "sara@example.com",
+        "subject": "Hi",
+        "body": "Code: 123",
+        "name": "Tours",
+    }
+
+
+@pytest.mark.parametrize(
+    ("answer", "code"),
+    [
+        (httpx.Response(200, json={"ok": False, "error": "daily_limit"}), "daily_limit"),
+        (httpx.Response(200, text="<html>Sign in</html>"), "no_script"),
+        (httpx.Response(404, text="<html>Not found</html>"), "no_script"),
+    ],
+)
+async def test_gmail_script_failures(answer: httpx.Response, code: str) -> None:
+    with pytest.raises(EmailRefusedError) as caught:
+        await _script_sender(answer, []).send("sara@example.com", "Hi", "Code: 123")
+    assert caught.value.code == code
+
+
 async def test_a_failure_is_logged_without_private_data(monkeypatch: pytest.MonkeyPatch) -> None:
     logs = structlog.testing.LogCapture()
     monkeypatch.setattr(email, "log", structlog.wrap_logger(None, processors=[logs]))
@@ -86,6 +133,9 @@ async def test_a_failure_is_logged_without_private_data(monkeypatch: pytest.Monk
 def test_sender_follows_the_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = get_settings()
     assert isinstance(create_email_sender(settings), LoggingEmailSender)
+    monkeypatch.setenv("EMAIL_SCRIPT_URL", SCRIPT)
+    monkeypatch.setenv("EMAIL_SCRIPT_KEY", "key")
+    assert isinstance(create_email_sender(type(settings)(_env_file=None)), GmailScriptSender)
     monkeypatch.setenv("MAILJET_API_KEY", "key")
     monkeypatch.setenv("MAILJET_SECRET_KEY", "secret")
     monkeypatch.setenv("EMAIL_FROM", "no-reply@x.com")

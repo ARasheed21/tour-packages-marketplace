@@ -48,19 +48,26 @@ PATH=/app/.venv/bin:$PATH python scripts/create_admin.py --reset-password
 | `S3_ENDPOINT_URL` | From Neon. Public: every image address starts with it |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Secret, from Neon. Without `S3_BUCKET`, images go to the server's disk and are lost at every restart |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first admin. Remove the password after the first login |
-| `MAILJET_API_KEY`, `MAILJET_SECRET_KEY`, `EMAIL_FROM` | Optional. Real emails: reset codes, booking requests and their answers, error alerts. Without them, emails are only logged. See [below](#turning-on-emails) |
-| `ALERT_EMAIL` | Optional, needs the ones above. Who gets an email about unexpected errors, at most once an hour |
+| `EMAIL_SCRIPT_URL`, `EMAIL_SCRIPT_KEY` | Secret. Real emails, sent from a Gmail account: reset codes, booking requests and their answers, error alerts. Without these or Mailjet's, emails are only logged. See [below](#turning-on-emails) |
+| `MAILJET_API_KEY`, `MAILJET_SECRET_KEY`, `EMAIL_FROM` | Instead of the script, once there is a domain. They win if both are set |
+| `ALERT_EMAIL` | Optional, needs one of the two above. Who gets an email about unexpected errors, at most once an hour |
 | `CORS_ORIGINS` | Later. JSON list of frontend addresses, such as `["https://app.example.com"]`. Without it, no website can call the API with a visitor's cookie |
 
 The API refuses to start when hosted with the example secret, insecure cookies, a local database or a `CORS_ORIGINS` address that is not `https`.
 
 ## Turning on emails
 
-1. Make a free account at [mailjet.com](https://www.mailjet.com). It sends 200 emails a day and needs no credit card. (Brevo was the first choice, but it asks for a phone code before it gives out a key.)
-2. Under **Senders & Domains**, check that your own email address is confirmed. A Gmail address works for testing, but such emails can end up in spam or not arrive. Real customers need a domain.
-3. Under **API Key Management**, copy the API key and the secret key.
-4. In Railway → Variables, set `MAILJET_API_KEY`, `MAILJET_SECRET_KEY`, `EMAIL_FROM` (the confirmed address) and `ALERT_EMAIL` (where alerts go).
+From a Gmail account, for testing. It needs no domain, and Google allows 100 recipients a day:
+
+1. At [script.google.com](https://script.google.com), create a project and replace its code with [gmail_sender.gs](../../backend/scripts/gmail_sender.gs).
+2. Run `setup` once and allow the script to send email as you. Google warns that the app is not verified, because it is your own. The execution log then shows the key.
+3. **Deploy → New deployment → Web app**, execute as **Me**, access for **Anyone**. The API has no Google account, so the key is what keeps others out. Copy the web app's address.
+4. In Railway → Variables, set `EMAIL_SCRIPT_URL`, `EMAIL_SCRIPT_KEY` and `ALERT_EMAIL` (where alerts go).
 5. Ask for a password reset for an account with your address. If nothing arrives, see [incidents](incidents.md).
+
+Whoever has both the address and the key can send emails as that Gmail account, but cannot read it. If they leak, run `setup` again and update Railway. To stop it completely, archive the deployment.
+
+For real customers, use a domain and [Mailjet](https://www.mailjet.com): confirm the sender under **Senders & Domains**, and set `MAILJET_API_KEY`, `MAILJET_SECRET_KEY` and `EMAIL_FROM`. The Mailjet connection has not been used with a real account yet.
 
 ## Limits of the free plans
 

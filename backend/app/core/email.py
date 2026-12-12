@@ -30,7 +30,7 @@ class LoggingEmailSender:
 
 
 class EmailRefusedError(Exception):
-    """Holds Mailjet's status and error code only: its messages can quote the email."""
+    """Holds the service's status and error code only: its messages can quote the email."""
 
     def __init__(self, status: int, code: str | None) -> None:
         super().__init__(code)
@@ -80,12 +80,57 @@ def _error_code(response: httpx.Response) -> str | None:
     return found[1] if found else None
 
 
+class GmailScriptSender:
+    """Sends through scripts/gmail_sender.gs, which runs in somebody's Google account.
+
+    For testing without a domain: Gmail allows 100 recipients a day."""
+
+    def __init__(
+        self,
+        url: str,
+        key: str,
+        sender_name: str,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self.url = url
+        self.key = key
+        self.sender_name = sender_name
+        self.transport = transport
+
+    async def send(self, to: str, subject: str, body: str) -> None:
+        message = {
+            "key": self.key,
+            "to": to,
+            "subject": subject,
+            "body": body,
+            "name": self.sender_name,
+        }
+        # Google runs the script first, and then redirects to its answer.
+        async with httpx.AsyncClient(
+            timeout=30, follow_redirects=True, transport=self.transport
+        ) as client:
+            response = await client.post(self.url, json=message)
+        try:
+            answer = response.json()
+        except ValueError:  # one of Google's own pages: the script is off, or not open to anyone
+            answer = {"error": "no_script"}
+        if not (response.is_success and answer.get("ok") is True):
+            raise EmailRefusedError(response.status_code, str(answer.get("error")))
+        log.info("email_sent", to=mask_email(to), subject=subject)
+
+
 def create_email_sender(settings: Settings) -> EmailSender:
     if settings.mailjet_api_key and settings.mailjet_secret_key and settings.email_from:
         return MailjetEmailSender(
             settings.mailjet_api_key.get_secret_value(),
             settings.mailjet_secret_key.get_secret_value(),
             settings.email_from,
+            settings.email_from_name,
+        )
+    if settings.email_script_url and settings.email_script_key:
+        return GmailScriptSender(
+            settings.email_script_url.get_secret_value(),
+            settings.email_script_key.get_secret_value(),
             settings.email_from_name,
         )
     return LoggingEmailSender()

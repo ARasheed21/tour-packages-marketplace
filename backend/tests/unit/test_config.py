@@ -69,6 +69,13 @@ def test_incomplete_services_are_refused() -> None:
         _settings(mailjet_api_key="key", mailjet_secret_key="secret")
     with pytest.raises(ValidationError, match="MAILJET_SECRET_KEY"):
         _settings(mailjet_api_key="key", email_from="no-reply@x.com")
+    script = "https://script.google.com/macros/s/abc/exec"
+    for values in ({"email_script_url": script}, {"email_script_key": "key"}):
+        with pytest.raises(ValidationError, match="together"):
+            _settings(**values)
+    with pytest.raises(ValidationError, match="EMAIL_SCRIPT_URL"):
+        _settings(email_script_url="https://evil.example/exec", email_script_key="key")
+    _settings(email_script_url=script, email_script_key="key")
 
 
 def test_empty_variable_means_not_set(monkeypatch: pytest.MonkeyPatch) -> None:

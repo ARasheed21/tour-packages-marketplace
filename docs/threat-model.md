@@ -132,7 +132,7 @@ suspend themselves, so the platform always keeps an active one.
 | Gap | What it means | Plan |
 | --- | --- | --- |
 | Rate limits are kept in memory | They restart with the server and are per instance | One instance for now. Use Redis when there are more |
-| Emails are only logged until the Mailjet keys are set | Reset codes, booking emails and error alerts reach nobody | Set it before launch |
+| Emails come from a personal Gmail account, through a script anyone can call | The script only acts with the right key, and can only send. With a leaked key, someone could send emails as that account. There are 100 a day | Use a domain and Mailjet before launch |
 | Emails are sent once, after the response | One that fails, or is cut off by a restart, is only logged | Queue them in the database when they matter more |
 | Email addresses are not verified | Someone can register with an address that is not theirs | After the MVP |
 | An approved provider may rename their business | The new name is not reviewed, but the audit log keeps the old one | Accepted by Ahmed on 2026-12-11. Admins can suspend |
