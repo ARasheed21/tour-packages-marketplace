@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from typing import Any
 
 import structlog
@@ -106,11 +107,28 @@ async def _app_error(_: Request, exc: Exception) -> JSONResponse:
     return error_response(exc.status_code, exc.code, exc.message, exc.details, headers=headers)
 
 
+def _field_path(loc: Sequence[int | str], body: Any) -> Sequence[int | str]:
+    """Where the field is in the request, without "body" or "query" in front.
+
+    For a body with several variants, Pydantic puts the variant's name first, as in
+    ("body", "cancelled", "reason") for {"status": "cancelled"}. Clients did not send that."""
+    path = loc[1:]
+    if (
+        len(path) > 1
+        and loc[0] == "body"
+        and isinstance(body, dict)
+        and path[0] not in body
+        and path[0] in body.values()
+    ):
+        return path[1:]
+    return path
+
+
 async def _validation_error(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, RequestValidationError)
     details = [
         {
-            "field": ".".join(str(p) for p in err.get("loc", ())[1:]),
+            "field": ".".join(str(p) for p in _field_path(err.get("loc", ()), exc.body)),
             "reason": err.get("msg", "invalid"),
         }
         for err in exc.errors()

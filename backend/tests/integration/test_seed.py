@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.storage import LocalStorage
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.catalog.models import Category
+from app.modules.reviews.models import Review
 from app.modules.tours.models import Tour, TourDate, TourStatus
 from app.modules.users.models import ApprovalStatus, ProviderProfile
 from scripts.seed import PENDING_PROVIDER, PROVIDER, TRAVELER, refuse_reason, seed
@@ -75,11 +76,12 @@ async def test_seed_adds_sample_bookings(
     storage = LocalStorage(str(media_root), "http://test/media")
     await seed(db_session, storage, "Passw0rd!")
     # A database that was seeded before bookings existed gets them on the next run.
+    await db_session.execute(delete(Review))
     await db_session.execute(delete(Booking))
     await db_session.execute(update(TourDate).values(reserved_capacity=0))
     await db_session.execute(update(Tour).values(booking_count=0))
     added = await seed(db_session, storage, "Passw0rd!")
-    assert {k: v for k, v in added.items() if v} == {"bookings": 3}
+    assert {k: v for k, v in added.items() if v} == {"bookings": 3, "reviews": 1}
     assert (await seed(db_session, storage, "Passw0rd!"))["bookings"] == 0
 
     r = await client.post(LOGIN, json={"email": TRAVELER, "password": "Passw0rd!"})

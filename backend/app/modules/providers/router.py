@@ -31,8 +31,10 @@ async def update_profile(
 
 
 @provider_router.post("/profile/resubmit", response_model=ProviderProfileOut)
-async def resubmit_profile(user: ProviderUser, session: SessionDep) -> ProviderProfileOut:
-    profile = await ProviderService(session).resubmit(user)
+async def resubmit_profile(
+    user: ProviderUser, session: SessionDep, request: Request
+) -> ProviderProfileOut:
+    profile = await ProviderService(session).resubmit(user, request)
     return ProviderProfileOut.model_validate(profile)
 
 

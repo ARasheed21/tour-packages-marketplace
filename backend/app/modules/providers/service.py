@@ -56,7 +56,7 @@ class ProviderService:
         await self.session.refresh(profile)
         return profile
 
-    async def resubmit(self, user: User) -> ProviderProfile:
+    async def resubmit(self, user: User, request: Request | None) -> ProviderProfile:
         profile = _own_profile(user)
         self._check(profile, A.pending)
         profile.approval_status = A.pending
@@ -68,6 +68,7 @@ class ProviderService:
             entity_type="provider",
             entity_id=profile.id,
             metadata={"from": A.rejected.value, "to": A.pending.value},
+            request=request,
         )
         await self.session.commit()
         await self.session.refresh(profile)

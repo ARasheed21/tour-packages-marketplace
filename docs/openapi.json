@@ -737,6 +737,18 @@
           "status": {
             "$ref": "#/components/schemas/TourStatus"
           },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -770,6 +782,7 @@
           "average_rating",
           "review_count",
           "booking_count",
+          "submitted_at",
           "published_at",
           "created_at",
           "updated_at",
@@ -2859,6 +2872,26 @@
         "title": "TokenResponse",
         "type": "object"
       },
+      "TourApproveRequest": {
+        "additionalProperties": false,
+        "description": "Send the `submitted_at` of the tour you reviewed. If the provider has submitted it again\nsince, it is not approved, and you get 409 TOUR_CHANGED.",
+        "properties": {
+          "submitted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          }
+        },
+        "title": "TourApproveRequest",
+        "type": "object"
+      },
       "TourCardOut": {
         "description": "One tour in the public list.",
         "properties": {
@@ -3412,6 +3445,18 @@
           "status": {
             "$ref": "#/components/schemas/TourStatus"
           },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -3445,6 +3490,7 @@
           "average_rating",
           "review_count",
           "booking_count",
+          "submitted_at",
           "published_at",
           "created_at",
           "updated_at"
@@ -5361,6 +5407,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TourApproveRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {

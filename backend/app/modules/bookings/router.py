@@ -2,7 +2,7 @@ import datetime as dt
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Header, Query, Request, status
+from fastapi import APIRouter, Depends, Header, Query, Request, status
 
 from app.core import rate_limit
 from app.core.deps import AdminUser, ApprovedProvider, ProviderUser, SessionDep, TravelerUser
@@ -40,16 +40,23 @@ IdempotencyKey = Annotated[
 ]
 
 
-@traveler_router.post("/bookings", status_code=status.HTTP_201_CREATED, response_model=BookingOut)
+async def _limit_bookings(user: TravelerUser, limiter: RateLimiterDep) -> None:
+    limiter.hit(rate_limit.BOOKING_CREATE, "booking", str(user.id))
+
+
+@traveler_router.post(
+    "/bookings",
+    status_code=status.HTTP_201_CREATED,
+    response_model=BookingOut,
+    dependencies=[Depends(_limit_bookings)],
+)
 async def create_booking(
     body: BookingCreate,
     user: TravelerUser,
     session: SessionDep,
-    limiter: RateLimiterDep,
     request: Request,
     idempotency_key: IdempotencyKey = None,
 ) -> BookingOut:
-    limiter.hit(rate_limit.BOOKING_CREATE, "booking", str(user.id))
     booking = await BookingService(session).create(user, body, request, idempotency_key)
     return BookingOut.build(booking, await load_settings(session))
 

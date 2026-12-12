@@ -24,7 +24,7 @@ _SUFFIX_BYTES = 3  # 6 hex characters
 
 
 def make_slug(title: str) -> str:
-    """A readable slug with a random suffix, so equal titles never collide."""
+    """A readable slug with a random suffix, so equal titles can share the readable part."""
     try:
         base = slugify(title)
     except ValueError:  # no ASCII letters or digits, e.g. an Arabic title
@@ -53,7 +53,8 @@ class TourService:
     async def create(self, user: User, data: TourCreate) -> Tour:
         values = data.model_dump()
         await self._check_catalog(values)
-        tour = Tour(provider_id=provider_id_of(user), slug=make_slug(data.title), **values)
+        slug = await self._free_slug(data.title)
+        tour = Tour(provider_id=provider_id_of(user), slug=slug, **values)
         self.session.add(tour)
         await self.session.commit()
         return await self._reload(tour)
@@ -80,7 +81,7 @@ class TourService:
         values = data.model_dump(exclude_unset=True)
         await self._check_catalog(values)
         if "title" in values and values["title"] != tour.title and tour.published_at is None:
-            tour.slug = make_slug(values["title"])
+            tour.slug = await self._free_slug(values["title"])
         for field, value in values.items():
             setattr(tour, field, value)
         await self.session.commit()
@@ -188,6 +189,11 @@ class TourService:
                 {"status": tour.status.value},
             )
         return tour
+
+    async def _free_slug(self, title: str) -> str:
+        while await self.repo.slug_exists(slug := make_slug(title)):
+            pass
+        return slug
 
     async def _check_catalog(self, values: dict[str, Any]) -> None:
         catalog = CatalogService(self.session)

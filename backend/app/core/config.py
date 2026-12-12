@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     refresh_cookie_secure: bool = True
     refresh_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
     log_level: str = "INFO"
+    # Needed to read /metrics anywhere but on a developer's machine.
+    metrics_token: SecretStr | None = None
     # How often unanswered booking requests are looked for and closed. 0 turns it off.
     booking_expiry_interval_seconds: int = 300
     # Uploaded images, stored on local disk and served at /media.

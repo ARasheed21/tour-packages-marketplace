@@ -93,7 +93,8 @@ async def test_suspend_and_reactivate(
     r = await client.get("/api/v1/me", headers=auth_headers(user))
     assert (r.status_code, r.json()["error"]["code"]) == (403, "ACCOUNT_SUSPENDED")
     assert (await client.post("/api/v1/auth/login", json=login)).status_code == 403
-    assert (await client.post("/api/v1/auth/refresh")).status_code == 401
+    r = await client.post("/api/v1/auth/refresh")
+    assert r.json()["error"]["code"] == "REFRESH_TOKEN_REUSED"
     r = await _set(client, admin, user, "suspended")
     assert (r.status_code, r.json()["error"]["code"]) == (409, "INVALID_STATE_TRANSITION")
 

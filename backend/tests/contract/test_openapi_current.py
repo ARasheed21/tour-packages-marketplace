@@ -38,3 +38,9 @@ def test_validation_errors_use_our_envelope() -> None:
         if "422" in op["responses"]:
             ref = op["responses"]["422"]["content"]["application/json"]["schema"]["$ref"]
             assert ref.endswith("/ErrorEnvelope")
+
+
+def test_page_info_fields_are_always_present() -> None:
+    schemas = build_openapi()["components"]["schemas"]
+    assert set(schemas["PageInfo"]["required"]) == {"limit", "next_cursor", "prev_cursor"}
+    assert "total" in schemas["AdminPageInfo"]["required"]

@@ -35,6 +35,7 @@ EmailSenderDep = Annotated[EmailSender, Depends(get_email_sender)]
 
 
 async def get_current_user(
+    request: Request,
     session: SessionDep,
     settings: SettingsDep,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
@@ -45,6 +46,7 @@ async def get_current_user(
     user = await session.get(User, claims.sub)
     if user is None:
         raise UnauthenticatedError()
+    request.state.user_id = user.id  # for the access log
     if user.status is UserStatus.suspended:
         raise ForbiddenError("ACCOUNT_SUSPENDED", "This account is suspended.")
     return user

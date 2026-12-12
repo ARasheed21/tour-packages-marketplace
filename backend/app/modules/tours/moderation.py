@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,7 +9,7 @@ from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.modules.audit.service import record_audit
 from app.modules.tours.models import Tour, TourStatus
 from app.modules.tours.repository import TourRepository
-from app.modules.tours.states import TourAction
+from app.modules.tours.states import TourAction, next_status
 from app.modules.tours.workflow import apply_action
 from app.modules.users.models import ApprovalStatus, User
 
@@ -37,13 +38,28 @@ class TourModerationService:
             raise NotFoundError("Tour not found.")
         return tour
 
-    async def approve(self, tour_id: uuid.UUID, admin: User, request: Request | None) -> Tour:
+    async def approve(
+        self,
+        tour_id: uuid.UUID,
+        admin: User,
+        request: Request | None,
+        seen: datetime | None = None,
+    ) -> Tour:
+        """With `seen`, the submitted_at the admin looked at, only that version is approved."""
         # Provider row first, then the tour: the same order as suspending a provider. So a
         # suspension either finishes first and is seen here, or waits and then unpublishes.
         if await self.repo.lock_provider_status(tour_id) is not ApprovalStatus.approved:
             await self.get(tour_id)  # 404 when there is no such tour at all
             raise ConflictError(
                 "PROVIDER_NOT_APPROVED", "The provider of this tour is not approved."
+            )
+        tour = await self.get(tour_id, for_update=True)
+        next_status(tour.status, TourAction.approve)  # report a wrong state first
+        if seen is not None and seen != tour.submitted_at:
+            raise ConflictError(
+                "TOUR_CHANGED",
+                "The provider changed this tour after you opened it. Please review it again.",
+                {"submitted_at": tour.submitted_at.isoformat() if tour.submitted_at else None},
             )
         return await self.act(tour_id, TourAction.approve, admin, request)
 

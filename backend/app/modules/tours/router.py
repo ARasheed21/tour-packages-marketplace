@@ -17,6 +17,7 @@ from app.modules.tours.schemas import (
     ImageOrder,
     PublicTourDateOut,
     PublicTourOut,
+    TourApproveRequest,
     TourCardOut,
     TourCreate,
     TourDateCreate,
@@ -238,8 +239,10 @@ async def approve_tour(
     session: SessionDep,
     storage: StorageDep,
     request: Request,
+    body: TourApproveRequest | None = None,
 ) -> AdminTourOut:
-    tour = await TourModerationService(session).approve(tour_id, admin, request)
+    seen = body.submitted_at if body else None
+    tour = await TourModerationService(session).approve(tour_id, admin, request, seen)
     return AdminTourOut.build(tour, storage)
 
 

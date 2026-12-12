@@ -38,10 +38,22 @@ async def test_provider_route_rejects_other_roles(
 @pytest.mark.parametrize(
     ("method", "path"), [r for r in PROVIDER_ROUTES if r[0] != "GET" and "/profile" not in r[1]]
 )
-async def test_suspended_provider_cannot_act(
-    client: AsyncClient, db_session: AsyncSession, method: str, path: str
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        (ApprovalStatus.suspended, "PROVIDER_SUSPENDED"),
+        (ApprovalStatus.pending, "PROVIDER_NOT_APPROVED"),
+        (ApprovalStatus.rejected, "PROVIDER_NOT_APPROVED"),
+    ],
+)
+async def test_only_approved_providers_can_act(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    method: str,
+    path: str,
+    status: ApprovalStatus,
+    code: str,
 ) -> None:
-    user = await make_provider(db_session, approval_status=ApprovalStatus.suspended)
+    user = await make_provider(db_session, approval_status=status)
     r = await client.request(method, path, headers=auth_headers(user), json={})
-    assert r.status_code == 403
-    assert r.json()["error"]["code"] == "PROVIDER_SUSPENDED"
+    assert (r.status_code, r.json()["error"]["code"]) == (403, code)

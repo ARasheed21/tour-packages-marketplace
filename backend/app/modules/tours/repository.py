@@ -71,6 +71,10 @@ class TourRepository:
     async def count(self, provider_id: uuid.UUID | None, status: TourStatus | None) -> int:
         return await count_rows(self.session, _filtered(provider_id, status))
 
+    async def slug_exists(self, slug: str) -> bool:
+        stmt = select(Tour.id).where(Tour.slug == slug)
+        return (await self.session.execute(stmt)).first() is not None
+
     async def lock_provider_status(self, tour_id: uuid.UUID) -> ApprovalStatus | None:
         """Hold the tour's provider in its current approval status until commit."""
         stmt = (
