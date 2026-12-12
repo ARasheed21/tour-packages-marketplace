@@ -3,7 +3,7 @@
 # Set FORWARDED_ALLOW_IPS to the hosting proxy's address(es); never "*" (clients could spoof IPs).
 set -e
 python scripts/wait_for_db.py
-alembic upgrade head
+python scripts/migrate.py
 # So that a new environment starts with an admin. It never changes an existing account, and a bad
 # value must not keep the API down.
 if [ -n "$ADMIN_EMAIL" ] && [ -n "$ADMIN_PASSWORD" ]; then
