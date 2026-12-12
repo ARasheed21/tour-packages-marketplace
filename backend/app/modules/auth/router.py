@@ -1,11 +1,12 @@
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Depends, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Request, Response, status
 
 from app.core import rate_limit
 from app.core.config import Settings
 from app.core.deps import EmailSenderDep, SessionDep, SettingsDep
+from app.core.email import send_quietly
 from app.core.error_catalog import documents
 from app.core.rate_limit import RateLimiterDep, client_ip, limit_per_ip
 from app.modules.auth.schemas import (
@@ -138,8 +139,12 @@ async def forgot_password(
     session: SessionDep,
     settings: SettingsDep,
     sender: EmailSenderDep,
+    tasks: BackgroundTasks,
 ) -> AcceptedResponse:
-    await AuthService(session, settings).forgot_password(body.email, sender)
+    email = await AuthService(session, settings).forgot_password(body.email)
+    if email is not None:
+        # After the response, or its timing would show which accounts exist.
+        tasks.add_task(send_quietly, sender, email.to, email.subject, email.body)
     return AcceptedResponse()
 
 

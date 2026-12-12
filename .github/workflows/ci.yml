@@ -32,6 +32,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: uv sync --frozen
+      - name: No dependency has a known vulnerability
+        run: uv audit --frozen --preview-features audit-command
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy

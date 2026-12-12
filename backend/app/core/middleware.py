@@ -1,4 +1,5 @@
 import re
+from ipaddress import ip_address
 
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -59,6 +60,29 @@ class BodySizeLimitMiddleware:
     async def _reject(scope: Scope, receive: Receive, send: Send) -> None:
         response = error_response(413, "PAYLOAD_TOO_LARGE", "The request body is too large.")
         await response(scope, receive, send)
+
+
+class ClientIpMiddleware:
+    """Take the visitor's address from the header the hosting proxy puts it in.
+
+    Rate limits and the audit log use this address."""
+
+    def __init__(self, app: ASGIApp, header: str) -> None:
+        self.app = app
+        self.header = header.lower().encode("latin-1")
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            values = [v for k, v in scope["headers"] if k == self.header]
+            try:
+                # Exactly one: with more, there is no telling which one the proxy wrote.
+                (value,) = values
+                address = str(ip_address(value.decode("latin-1").strip()))
+            except ValueError:
+                pass  # such as the host's own health check
+            else:
+                scope = {**scope, "client": (address, 0)}
+        await self.app(scope, receive, send)
 
 
 class SecurityHeadersMiddleware:

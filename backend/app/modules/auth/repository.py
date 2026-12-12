@@ -47,3 +47,10 @@ class AuthRepository:
             .with_for_update()
         )
         return (await self.session.execute(stmt)).scalar_one_or_none()
+
+    async def use_reset_tokens(self, user_id: uuid.UUID, at: datetime) -> None:
+        await self.session.execute(
+            update(PasswordResetToken)
+            .where(PasswordResetToken.user_id == user_id, PasswordResetToken.used_at.is_(None))
+            .values(used_at=at)
+        )

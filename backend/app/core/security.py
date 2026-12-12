@@ -1,6 +1,8 @@
+import asyncio
 import hashlib
 import secrets
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 import jwt
@@ -25,6 +27,19 @@ def verify_password(raw: str, hashed: str) -> bool:
         return _password_hash.verify(raw, hashed)
     except Exception:
         return False
+
+
+# Argon2 is slow and needs 64 MB on purpose. One at a time keeps the memory bounded, and a thread
+# keeps the API answering other requests meanwhile.
+_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="passwords")
+
+
+async def hash_password_async(raw: str) -> str:
+    return await asyncio.get_running_loop().run_in_executor(_worker, hash_password, raw)
+
+
+async def verify_password_async(raw: str, hashed: str) -> bool:
+    return await asyncio.get_running_loop().run_in_executor(_worker, verify_password, raw, hashed)
 
 
 # --- Access tokens -------------------------------------------------------------

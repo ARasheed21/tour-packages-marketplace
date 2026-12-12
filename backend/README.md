@@ -59,7 +59,7 @@ CI runs all of these on every pull request against a fresh Postgres 16, then bui
 
 - A provider creates a draft, adds at least one image, and submits it. An admin approves or rejects it. Only published tours of approved providers are public.
 - Allowed status changes live in one table: `app/modules/tours/states.py`.
-- Uploaded images are re-encoded to WebP. Locally they are stored in `uploads/` and served at `/media`.
+- Uploaded images are re-encoded to WebP. Locally they are stored in `uploads/` and served at `/media`. With `S3_BUCKET` set, they go to a public S3-compatible bucket instead.
 
 ## Bookings in short
 
@@ -78,7 +78,7 @@ CI runs all of these on every pull request against a fresh Postgres 16, then bui
 
 ## Administration in short
 
-- `GET` and `PATCH /admin/settings`: cancellation cutoff, hours until an unanswered request closes, images per tour, and whether travelers see a provider's contact details. Changes work at once.
+- `GET` and `PATCH /admin/settings`: cancellation cutoff, hours until an unanswered request closes, open requests per traveler, images per tour, and whether travelers see a provider's contact details. Changes work at once.
 - `PATCH /admin/users/{user_id}/status` suspends or reactivates an account. Suspending signs the person out everywhere, closes their open requests, and takes a provider's tours offline. Reactivating a provider's account does not approve the provider again: do that separately.
 - `GET /admin/audit-events` shows who did what and when.
 - Admin lists have a `total`.
@@ -87,4 +87,5 @@ CI runs all of these on every pull request against a fresh Postgres 16, then bui
 ## Operations in short
 
 - `/health` says the process runs, `/ready` says the database answers, and `/metrics` has request counts and timings for Prometheus. When hosted, `/metrics` needs `METRICS_TOKEN`.
+- Deploying, rolling back and fixing problems: [`docs/runbooks`](../docs/runbooks/deploy.md).
 - Every request is one JSON log line with the route, status, duration, user id and request id.

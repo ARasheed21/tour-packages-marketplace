@@ -1,0 +1,48 @@
+# Render blueprint: https://render.com/docs/blueprint-spec
+# The first setup is described in docs/runbooks/deploy.md. No secret belongs in this file.
+services:
+  - type: web
+    name: tour-packages-api
+    runtime: docker
+    plan: free
+    region: frankfurt # next to the Neon project
+    branch: main
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeployTrigger: checksPass # only after CI is green
+    healthCheckPath: /health # not /ready: a sleeping database must not fail a deploy
+    envVars:
+      - key: ENVIRONMENT
+        value: staging
+      - key: DATABASE_URL # Neon's direct address (without "-pooler")
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: METRICS_TOKEN
+        generateValue: true
+      # Cloudflare stands in front of every Render service and always sets this header itself.
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      # Render's proxies reach the service from private addresses.
+      - key: FORWARDED_ALLOW_IPS
+        value: 10.0.0.0/8
+      # Not more often: every check wakes the database up, and Neon's free hours are limited.
+      - key: BOOKING_EXPIRY_INTERVAL_SECONDS
+        value: "900"
+      - key: S3_BUCKET
+        value: tour-images
+      - key: S3_REGION
+        value: eu-central-1
+      - key: S3_ENDPOINT_URL
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      # The first admin. Remove ADMIN_PASSWORD after the first login.
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      # Optional, added by hand later: BREVO_API_KEY, EMAIL_FROM, CORS_ORIGINS.

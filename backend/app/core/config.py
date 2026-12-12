@@ -1,13 +1,39 @@
 import os
 from functools import lru_cache
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
+
+_LOCAL_HOSTS = frozenset({None, "", "localhost", "127.0.0.1", "::1"})
+
+
+def normalise_database_url(url: str) -> str:
+    """Accept the address as hosts such as Neon show it, which is meant for libpq.
+
+    asyncpg calls `sslmode` `ssl` and does not know `channel_binding`."""
+    try:
+        parsed = make_url(url)
+    except ArgumentError:
+        # Not the original error: it repeats the address, which holds the password.
+        raise ValueError("DATABASE_URL is not a database address") from None
+    if parsed.drivername in ("postgres", "postgresql"):
+        parsed = parsed.set(drivername="postgresql+asyncpg")
+    query = dict(parsed.query)
+    query.pop("channel_binding", None)
+    if (mode := query.pop("sslmode", None)) is not None:
+        query.setdefault("ssl", mode)
+    return parsed.set(query=query).render_as_string(hide_password=False)
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # A variable that is set but empty counts as not set.
+    # hide_input: a startup error must not print secrets into the host's logs.
+    model_config = SettingsConfigDict(
+        env_file=".env", extra="ignore", env_ignore_empty=True, hide_input_in_errors=True
+    )
 
     environment: Literal["local", "test", "staging", "production"] = "local"
     database_url: str
@@ -18,13 +44,40 @@ class Settings(BaseSettings):
     refresh_cookie_secure: bool = True
     refresh_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
     log_level: str = "INFO"
+    # The header in which the hosting proxy puts the visitor's address. Only set this when the
+    # proxy always overwrites it, or visitors can choose their own address.
+    client_ip_header: str | None = None
     # Needed to read /metrics anywhere but on a developer's machine.
     metrics_token: SecretStr | None = None
     # How often unanswered booking requests are looked for and closed. 0 turns it off.
     booking_expiry_interval_seconds: int = 300
-    # Uploaded images, stored on local disk and served at /media.
+
+    # Uploaded images: a public S3-compatible bucket if one is named, else local disk at /media.
+    s3_bucket: str | None = None
+    s3_endpoint_url: str | None = None
+    s3_region: str = "auto"
+    s3_access_key_id: SecretStr | None = None
+    s3_secret_access_key: SecretStr | None = None
+    s3_public_url: str | None = None  # default: the bucket's own address
     media_root: str = "uploads"
     media_base_url: str = "http://localhost:8000/media"
+
+    # Emails are sent through Brevo if there is a key, else they are only logged.
+    brevo_api_key: SecretStr | None = None
+    email_from: str | None = None
+    email_from_name: str = "Tour Packages Marketplace"
+
+    # Render tells every service its own address.
+    render_external_url: str | None = Field(default=None, exclude=True)
+
+    @property
+    def hosted(self) -> bool:
+        return self.environment in ("staging", "production")
+
+    @field_validator("database_url")
+    @classmethod
+    def _asyncpg_url(cls, v: str) -> str:
+        return normalise_database_url(v)
 
     @field_validator("jwt_secret")
     @classmethod
@@ -32,6 +85,32 @@ class Settings(BaseSettings):
         if len(v.get_secret_value().encode()) < 32:
             raise ValueError("JWT_SECRET must be at least 32 bytes")
         return v
+
+    @model_validator(mode="after")
+    def _complete(self) -> Self:
+        if self.s3_bucket and not (
+            self.s3_endpoint_url and self.s3_access_key_id and self.s3_secret_access_key
+        ):
+            raise ValueError(
+                "S3_BUCKET also needs S3_ENDPOINT_URL, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY"
+            )
+        if self.brevo_api_key and not self.email_from:
+            raise ValueError("BREVO_API_KEY also needs EMAIL_FROM")
+        if self.render_external_url and "media_base_url" not in self.model_fields_set:
+            self.media_base_url = f"{self.render_external_url.rstrip('/')}/media"
+        return self
+
+    @model_validator(mode="after")
+    def _safe_when_hosted(self) -> Self:
+        if not self.hosted:
+            return self
+        if self.jwt_secret.get_secret_value().startswith("change-me"):
+            raise ValueError("JWT_SECRET still has the example value")
+        if not self.refresh_cookie_secure:
+            raise ValueError("REFRESH_COOKIE_SECURE must be on when hosted")
+        if make_url(self.database_url).host in _LOCAL_HOSTS:
+            raise ValueError("DATABASE_URL points to this machine")
+        return self
 
 
 @lru_cache

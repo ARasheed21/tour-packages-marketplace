@@ -22,6 +22,7 @@ URL = "/api/v1/admin/settings"
 DEFAULTS = {
     "cancellation_cutoff_hours": 24,
     "pending_booking_expiry_hours": 48,
+    "max_open_requests_per_traveler": 10,
     "max_images_per_tour": 10,
     "show_provider_contact_to_travelers": False,
 }
@@ -71,6 +72,7 @@ async def test_defaults_then_changes(
         {"cancellation_cutoff_hours": True},
         {"cancellation_cutoff_hours": "24"},
         {"pending_booking_expiry_hours": 0},
+        {"max_open_requests_per_traveler": 0},
         {"max_images_per_tour": 0},
         {"max_images_per_tour": 31},
         {"show_provider_contact_to_travelers": 1},

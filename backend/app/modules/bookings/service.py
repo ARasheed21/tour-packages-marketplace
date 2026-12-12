@@ -75,6 +75,7 @@ class BookingService:
         if date is None:
             raise NotFoundError("Tour date not found.")
         _check_bookable(tour, date, data.number_of_travelers)
+        await self._check_open_requests(traveler_id)
         assert tour.price_per_person is not None
         date.reserved_capacity += data.number_of_travelers
         booking = Booking(
@@ -105,6 +106,17 @@ class BookingService:
         )
         await self.session.commit()
         return await self._get(booking.id)
+
+    async def _check_open_requests(self, traveler_id: uuid.UUID) -> None:
+        """Requests hold places, so nobody may pile them up. Needs the traveler's lock."""
+        limit = (await load_settings(self.session)).max_open_requests_per_traveler
+        if len(await self.repo.pending_of_traveler(traveler_id)) >= limit:
+            raise ConflictError(
+                "TOO_MANY_OPEN_REQUESTS",
+                "You have too many requests waiting for an answer. "
+                "Wait for an answer or cancel one first.",
+                {"limit": limit},
+            )
 
     async def _replay(
         self, traveler_id: uuid.UUID, key: str | None, data: BookingCreate

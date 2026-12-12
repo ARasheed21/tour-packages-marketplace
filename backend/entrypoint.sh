@@ -4,6 +4,13 @@
 set -e
 python scripts/wait_for_db.py
 alembic upgrade head
+# Free hosting has no shell to run this by hand. It never changes an existing account, and a bad
+# value must not keep the API down.
+if [ -n "$ADMIN_EMAIL" ] && [ -n "$ADMIN_PASSWORD" ]; then
+  python scripts/create_admin.py || echo "The admin account was not created, see above." >&2
+fi
+# One worker: the rate limits are kept in memory, and hosts may set WEB_CONCURRENCY.
+# No access log: it would print query strings. The API writes its own, without them.
 exec uvicorn app.main:create_app --factory \
   --host 0.0.0.0 --port "${PORT:-8000}" \
-  --proxy-headers
+  --workers 1 --no-access-log --proxy-headers

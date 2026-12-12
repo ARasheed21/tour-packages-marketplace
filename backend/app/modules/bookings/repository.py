@@ -56,8 +56,9 @@ class BookingRepository:
         self.session = session
 
     async def lock_traveler_status(self, traveler_id: uuid.UUID) -> UserStatus:
-        """Nobody can suspend the account until this transaction ends. Take it before any tour."""
-        stmt = select(User.status).where(User.id == traveler_id).with_for_update(read=True)
+        """Until this transaction ends, nobody can suspend the account and it cannot make another
+        booking. Take it before any tour."""
+        stmt = select(User.status).where(User.id == traveler_id).with_for_update(key_share=True)
         return (await self.session.execute(stmt)).scalar_one()
 
     async def get(
