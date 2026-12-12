@@ -13,6 +13,7 @@ from app.core.rate_limit import RateLimiter
 from app.core.request_id import RequestIdMiddleware
 from app.core.storage import LocalStorage
 from app.modules.auth.router import router as auth_router
+from app.modules.bookings.router import traveler_router as bookings_router
 from app.modules.catalog.router import admin_router as catalog_admin_router
 from app.modules.catalog.router import public_router as catalog_public_router
 from app.modules.health.router import router as health_router
@@ -66,6 +67,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(tours_public_router, prefix=API_PREFIX)
     app.include_router(provider_tours_router, prefix=API_PREFIX)
     app.include_router(tours_admin_router, prefix=API_PREFIX)
+    app.include_router(bookings_router, prefix=API_PREFIX)
     app.mount("/media", StaticFiles(directory=settings.media_root, check_dir=False), name="media")
     install_openapi(app)
     return app

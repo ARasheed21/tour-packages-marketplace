@@ -7,6 +7,7 @@ from uuid6 import uuid7
 
 from app.core.clock import utc_today
 from app.core.security import hash_password
+from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.catalog.models import Category, Destination
 from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourImage, TourStatus
 from app.modules.users.models import ApprovalStatus, ProviderProfile, User, UserRole, UserStatus
@@ -132,3 +133,41 @@ async def make_tour_date(
     session.add(item)
     await session.flush()
     return item
+
+
+async def make_booking(
+    session: AsyncSession,
+    traveler: User,
+    tour: Tour,
+    date: TourDate,
+    *,
+    status: BookingStatus = BookingStatus.pending,
+    travelers: int = 2,
+    **fields: Any,
+) -> Booking:
+    """A booking in any state, with the date's places and the tour's counter kept right."""
+    assert tour.price_per_person is not None
+    values: dict[str, Any] = {
+        "contact_name": "Mona Adel",
+        "contact_email": "mona@example.com",
+        "contact_phone": "+201000000",
+        "cancelled_at": datetime.now(UTC) if status is BookingStatus.cancelled else None,
+    }
+    values.update(fields)
+    booking = Booking(
+        tour_id=tour.id,
+        tour_date_id=date.id,
+        traveler_id=traveler.id,
+        number_of_travelers=travelers,
+        unit_price=tour.price_per_person,
+        total_price=tour.price_per_person * travelers,
+        status=status,
+        **values,
+    )
+    session.add(booking)
+    if status not in (BookingStatus.rejected, BookingStatus.cancelled):
+        date.reserved_capacity += travelers
+    if status in (BookingStatus.accepted, BookingStatus.completed):
+        tour.booking_count += 1
+    await session.flush()
+    return booking

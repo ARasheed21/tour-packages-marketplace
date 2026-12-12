@@ -3,6 +3,7 @@
 from app.core.db import Base
 from app.modules.audit import models as audit_models
 from app.modules.auth import models as auth_models
+from app.modules.bookings import models as bookings_models
 from app.modules.catalog import models as catalog_models
 from app.modules.tours import models as tours_models
 from app.modules.users import models as users_models
@@ -11,6 +12,7 @@ __all__ = [
     "Base",
     "audit_models",
     "auth_models",
+    "bookings_models",
     "catalog_models",
     "tours_models",
     "users_models",

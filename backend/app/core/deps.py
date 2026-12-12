@@ -62,6 +62,7 @@ def require_roles(*roles: UserRole) -> Callable[[User], Awaitable[User]]:
 
 
 AdminUser = Annotated[User, Depends(require_roles(UserRole.admin))]
+TravelerUser = Annotated[User, Depends(require_roles(UserRole.traveler))]
 ProviderUser = Annotated[User, Depends(require_roles(UserRole.provider))]
 
 

@@ -1,8 +1,11 @@
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.rate_limit import RateLimiter
+from tests.factories import make_user
+from tests.helpers import auth_headers
 
 
 @pytest.fixture
@@ -35,6 +38,27 @@ async def test_forgot_password_limit(client: AsyncClient, enable_rate_limits: No
         assert r.status_code == 202
     r = await client.post("/api/v1/auth/forgot-password", json={"email": "a@x.com"})
     assert r.status_code == 429
+
+
+async def test_booking_limit_is_per_user(
+    client: AsyncClient, db_session: AsyncSession, enable_rate_limits: None
+) -> None:
+    missing = "01a26690-0000-7000-8000-000000000000"
+    body = {
+        "tour_id": missing,
+        "tour_date_id": missing,
+        "number_of_travelers": 1,
+        "contact_name": "A",
+        "contact_email": "a@example.com",
+    }
+    first, second = await make_user(db_session), await make_user(db_session)
+    for _ in range(10):
+        r = await client.post("/api/v1/bookings", json=body, headers=auth_headers(first))
+        assert r.status_code == 404
+    r = await client.post("/api/v1/bookings", json=body, headers=auth_headers(first))
+    assert r.status_code == 429
+    r = await client.post("/api/v1/bookings", json=body, headers=auth_headers(second))
+    assert r.status_code == 404
 
 
 async def test_limits_disabled_by_default_in_tests(client: AsyncClient) -> None:

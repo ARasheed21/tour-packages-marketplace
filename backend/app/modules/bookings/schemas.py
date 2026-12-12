@@ -1,0 +1,62 @@
+import datetime as dt
+import uuid
+from datetime import datetime
+from decimal import Decimal
+from typing import Annotated
+
+from pydantic import EmailStr, Field, StringConstraints
+
+from app.core.schemas import Name, Phone, RequestModel, ResponseModel
+from app.modules.bookings.models import BookingStatus
+
+Note = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class BookingCreate(RequestModel):
+    """Ask for places on one date of a tour. They are held until the provider answers."""
+
+    tour_id: uuid.UUID
+    tour_date_id: uuid.UUID
+    number_of_travelers: Annotated[int, Field(ge=1, le=1000)]
+    contact_name: Name
+    contact_email: EmailStr
+    contact_phone: Phone | None = None
+    traveler_note: Note | None = None
+
+
+class BookingTourRef(ResponseModel):
+    id: uuid.UUID
+    title: str
+    slug: str
+
+
+class BookingProviderRef(ResponseModel):
+    id: uuid.UUID
+    business_name: str
+
+
+class _BookingBase(ResponseModel):
+    id: uuid.UUID
+    status: BookingStatus
+    tour: BookingTourRef
+    tour_date_id: uuid.UUID
+    date: dt.date
+    number_of_travelers: int
+    unit_price: Decimal
+    total_price: Decimal
+    currency: str
+    contact_name: str
+    traveler_note: str | None
+    provider_note: str | None
+    cancelled_at: datetime | None
+    cancellation_reason: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class BookingOut(_BookingBase):
+    """A booking as its traveler sees it. Provider contact details are not included."""
+
+    provider: BookingProviderRef
+    contact_email: str
+    contact_phone: str | None
