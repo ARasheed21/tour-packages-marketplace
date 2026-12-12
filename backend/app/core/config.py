@@ -63,8 +63,9 @@ class Settings(BaseSettings):
     media_root: str = "uploads"
     media_base_url: str = "http://localhost:8000/media"
 
-    # Emails are sent through Brevo if there is a key, else they are only logged.
-    brevo_api_key: SecretStr | None = None
+    # Emails are sent through Mailjet if there are keys, else they are only logged.
+    mailjet_api_key: SecretStr | None = None
+    mailjet_secret_key: SecretStr | None = None
     email_from: str | None = None
     email_from_name: str = "Tour Packages Marketplace"
     # Who hears about unexpected errors, at most once an hour.
@@ -94,8 +95,12 @@ class Settings(BaseSettings):
             raise ValueError(
                 "S3_BUCKET also needs S3_ENDPOINT_URL, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY"
             )
-        if self.brevo_api_key and not self.email_from:
-            raise ValueError("BREVO_API_KEY also needs EMAIL_FROM")
+        if (self.mailjet_api_key or self.mailjet_secret_key) and not (
+            self.mailjet_api_key and self.mailjet_secret_key and self.email_from
+        ):
+            raise ValueError(
+                "Emails need MAILJET_API_KEY, MAILJET_SECRET_KEY and EMAIL_FROM together"
+            )
         return self
 
     @model_validator(mode="after")
