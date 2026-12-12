@@ -2,7 +2,7 @@ import os
 from functools import lru_cache
 from typing import Literal, Self
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
@@ -67,9 +67,6 @@ class Settings(BaseSettings):
     email_from: str | None = None
     email_from_name: str = "Tour Packages Marketplace"
 
-    # Render tells every service its own address.
-    render_external_url: str | None = Field(default=None, exclude=True)
-
     @property
     def hosted(self) -> bool:
         return self.environment in ("staging", "production")
@@ -96,8 +93,6 @@ class Settings(BaseSettings):
             )
         if self.brevo_api_key and not self.email_from:
             raise ValueError("BREVO_API_KEY also needs EMAIL_FROM")
-        if self.render_external_url and "media_base_url" not in self.model_fields_set:
-            self.media_base_url = f"{self.render_external_url.rstrip('/')}/media"
         return self
 
     @model_validator(mode="after")

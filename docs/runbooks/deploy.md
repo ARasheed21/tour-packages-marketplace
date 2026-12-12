@@ -1,15 +1,15 @@
 # Deploying
 
-One hosted environment, called `staging`: the API on Render (free, Docker, Frankfurt), the database and the image bucket on Neon (free, Frankfurt). Render blueprints (`render.yaml`) need a credit card, so the service is set up by hand with the values below.
+One hosted environment, called `staging`: the API on Railway (Docker), the database and the image bucket on Neon (Frankfurt). Both are free and need no credit card, which is why it is not Render, Koyeb or Northflank. The service is set up by hand with the values below.
 
 ## Every change
 
 1. Open a pull request. CI must be green.
-2. Merge it. CI runs again on `main`, and Render deploys when it passes.
-3. The container waits for the database, applies the migrations, and starts. Render only switches over once `/health` answers.
+2. Merge it. CI runs again on `main`, and Railway deploys when it passes.
+3. The container waits for the database, applies the migrations, and starts. Railway only switches over once `/health` answers.
 4. Check it:
    ```bash
-   curl https://<service>.onrender.com/ready
+   curl https://<service>.up.railway.app/ready
    ```
 
 Migrations must work with the version of the code that is still running: first add, and remove in a later release. Otherwise a rollback breaks.
@@ -18,12 +18,13 @@ Migrations must work with the version of the code that is still running: first a
 
 1. **Neon:** create a project in AWS Europe (Frankfurt), Postgres 17. In **Object storage**, create the bucket `tour-images` with access level `public_read` (it cannot be changed later).
 2. **Neon → Connect:** copy the connection string with *connection pooling off*. On the **Storage** tab, copy the endpoint, key id and secret.
-3. **Render → New → Web Service:** choose this repository, then:
-   - Language Docker, branch `main`, region Frankfurt, root directory `backend`, instance type Free.
-   - Health check path `/health`. Not `/ready`: a sleeping database must not fail a deploy.
-   - Auto-deploy: after CI checks pass.
-   - The settings in the next section. Choose the admin's email and password there.
-4. Log in as the admin, then delete `ADMIN_PASSWORD` in Render.
+3. **Railway → New project → GitHub repository:** choose this repository, then in the service:
+   - Settings → Source: root directory `/backend`, branch `main`, **Wait for CI** on.
+   - Settings → Deploy: health check path `/health`. Not `/ready`: a sleeping database must not fail a deploy. Serverless on.
+   - Settings → Networking: generate a domain.
+   - Variables: the settings in the next section. Choose the admin's email and password there.
+4. Log in as the admin, then delete `ADMIN_PASSWORD` in Railway.
+5. The trial ends after 30 days or $5. Then choose the **Free** plan on Railway's plans page, and redeploy.
 
 To set a new admin password later, run this on your own machine:
 
@@ -39,10 +40,10 @@ ADMIN_EMAIL=... ADMIN_PASSWORD=... uv run python scripts/create_admin.py --reset
 | --- | --- |
 | `ENVIRONMENT` | `staging` |
 | `DATABASE_URL` | Secret. Neon's address as shown there. `sslmode` and `channel_binding` are translated |
-| `JWT_SECRET` | Secret. Let Render generate it. Changing it ends every access token; people stay signed in through their refresh cookie |
-| `METRICS_TOKEN` | Secret. Let Render generate it. Send it as a bearer token to read `/metrics` |
-| `CLIENT_IP_HEADER` | `cf-connecting-ip`. Where the visitor's address is. Only safe while every request comes through Cloudflare |
-| `FORWARDED_ALLOW_IPS` | `10.0.0.0/8`. The proxies whose `X-Forwarded-Proto` is believed |
+| `JWT_SECRET` | Secret, 32 characters or more: `openssl rand -hex 32`. Changing it ends every access token; people stay signed in through their refresh cookie |
+| `METRICS_TOKEN` | Secret, made the same way. Send it as a bearer token to read `/metrics` |
+| `CLIENT_IP_HEADER` | `x-real-ip`. Where the visitor's address is. Railway's edge overwrites it. Only safe while no other service runs in the same Railway project |
+| `FORWARDED_ALLOW_IPS` | `100.64.0.0/10`. The proxies whose `X-Forwarded-Proto` is believed |
 | `BOOKING_EXPIRY_INTERVAL_SECONDS` | `900`. Every check wakes the database, and its free hours are limited |
 | `S3_BUCKET`, `S3_REGION` | `tour-images`, `eu-central-1` |
 | `S3_ENDPOINT_URL` | From Neon. Public: every image address starts with it |
@@ -55,6 +56,7 @@ The API refuses to start when hosted with the example secret, insecure cookies o
 
 ## Limits of the free plans
 
-- The API sleeps after 15 minutes without visitors. The next request takes about a minute.
+- Railway: $5 of usage a month. When it is used up, the API stops until the next month. Nothing is billed.
+- The API sleeps after 5 to 10 idle minutes. The next request is slow, and may even get a `502` once.
 - While it sleeps, unanswered booking requests are not closed. It catches up as soon as it wakes.
 - Neon: 1 GB database, 5 GB images, 100 compute hours a month, and a restore window of 6 hours.

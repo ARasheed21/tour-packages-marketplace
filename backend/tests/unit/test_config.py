@@ -66,9 +66,3 @@ def test_empty_variable_means_not_set(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = _settings()
     assert settings.s3_bucket is settings.brevo_api_key is settings.metrics_token is None
     assert settings.client_ip_header is None
-
-
-def test_media_address_on_render() -> None:
-    render = {"render_external_url": "https://api.onrender.com"}
-    assert _settings(**render).media_base_url == "https://api.onrender.com/media"
-    assert _settings(**render, media_base_url="https://cdn/x").media_base_url == "https://cdn/x"
