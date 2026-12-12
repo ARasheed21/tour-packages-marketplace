@@ -20,6 +20,8 @@ def _hide_row_values(_: WrappedLogger, __: str, event: EventDict) -> EventDict:
 def configure_logging(level: str = "INFO") -> None:
     """Configure structlog to emit JSON lines with ISO UTC timestamps."""
     logging.basicConfig(format="%(message)s", stream=sys.stdout, level=level.upper())
+    # It logs every address it calls, and the address of the email script is better kept private.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     structlog.configure(
         processors=[
             structlog.contextvars.merge_contextvars,

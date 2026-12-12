@@ -63,10 +63,13 @@ class Settings(BaseSettings):
     media_root: str = "uploads"
     media_base_url: str = "http://localhost:8000/media"
 
-    # Emails are sent through Mailjet if there are keys, else they are only logged.
+    # Emails are sent through Mailjet if it has keys, else through a script in a Google account
+    # (scripts/gmail_sender.gs) if that is named, else they are only logged.
     mailjet_api_key: SecretStr | None = None
     mailjet_secret_key: SecretStr | None = None
-    email_from: str | None = None
+    email_from: str | None = None  # for Mailjet. The script uses its owner's address
+    email_script_url: SecretStr | None = None
+    email_script_key: SecretStr | None = None
     email_from_name: str = "Tour Packages Marketplace"
     # Who hears about unexpected errors, at most once an hour.
     alert_email: str | None = None
@@ -101,6 +104,12 @@ class Settings(BaseSettings):
             raise ValueError(
                 "Emails need MAILJET_API_KEY, MAILJET_SECRET_KEY and EMAIL_FROM together"
             )
+        if bool(self.email_script_url) != bool(self.email_script_key):
+            raise ValueError("EMAIL_SCRIPT_URL and EMAIL_SCRIPT_KEY are needed together")
+        if self.email_script_url and not self.email_script_url.get_secret_value().startswith(
+            "https://script.google.com/macros/s/"
+        ):
+            raise ValueError("EMAIL_SCRIPT_URL is not the address of a deployed Google script")
         return self
 
     @model_validator(mode="after")
