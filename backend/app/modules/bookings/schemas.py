@@ -1,0 +1,118 @@
+import datetime as dt
+import uuid
+from datetime import datetime
+from decimal import Decimal
+from typing import Annotated, Literal, Self
+
+from pydantic import EmailStr, Field, StringConstraints
+
+from app.core.schemas import Name, Phone, RequestModel, ResponseModel
+from app.modules.bookings.models import Booking, BookingStatus
+
+Note = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class BookingCreate(RequestModel):
+    """Ask for places on one date of a tour. They are held until the provider answers."""
+
+    tour_id: uuid.UUID
+    tour_date_id: uuid.UUID
+    number_of_travelers: Annotated[int, Field(ge=1, le=1000)]
+    contact_name: Name
+    contact_email: EmailStr
+    contact_phone: Phone | None = None
+    traveler_note: Note | None = None
+
+
+class BookingTourRef(ResponseModel):
+    id: uuid.UUID
+    title: str
+    slug: str
+
+
+class BookingProviderRef(ResponseModel):
+    id: uuid.UUID
+    business_name: str
+
+
+class _BookingBase(ResponseModel):
+    id: uuid.UUID
+    status: BookingStatus
+    tour: BookingTourRef
+    tour_date_id: uuid.UUID
+    date: dt.date
+    number_of_travelers: int
+    unit_price: Decimal
+    total_price: Decimal
+    currency: str
+    contact_name: str
+    traveler_note: str | None
+    provider_note: str | None
+    cancelled_at: datetime | None
+    cancellation_reason: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class BookingOut(_BookingBase):
+    """A booking without the provider's contact details, which travelers must not see."""
+
+    provider: BookingProviderRef
+    contact_email: str
+    contact_phone: str | None
+
+
+class ProviderBookingOut(_BookingBase):
+    """A booking as the tour's provider sees it.
+
+    Email and phone are null until the booking is accepted."""
+
+    contact_email: str | None
+    contact_phone: str | None
+
+    @classmethod
+    def build(cls, booking: Booking) -> Self:
+        out = cls.model_validate(booking)
+        if booking.status not in (BookingStatus.accepted, BookingStatus.completed):
+            out.contact_email = out.contact_phone = None
+        return out
+
+
+class BookingAccept(RequestModel):
+    note: Note | None = None
+
+
+class BookingReject(RequestModel):
+    note: Note
+
+
+class BookingCancel(RequestModel):
+    reason: Note | None = None
+
+
+class BookingTravelerRef(ResponseModel):
+    id: uuid.UUID
+    name: str
+    email: str
+
+
+class AdminBookingOut(BookingOut):
+    traveler: BookingTravelerRef
+
+
+class AdminBookingCancel(RequestModel):
+    """Cancel a pending or accepted booking. The 24-hour rule does not apply to admins."""
+
+    status: Literal["cancelled"]
+    reason: Note
+
+
+class AdminBookingComplete(RequestModel):
+    """Complete an accepted booking, from its tour date on."""
+
+    status: Literal["completed"]
+
+
+AdminBookingUpdate = Annotated[
+    AdminBookingCancel | AdminBookingComplete, Field(discriminator="status")
+]

@@ -13,6 +13,7 @@ _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # allow `python 
 import asyncio
 import os
 import sys
+import uuid
 from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
@@ -30,6 +31,7 @@ from app.core.security import hash_password
 from app.core.slugs import slugify
 from app.core.storage import LocalStorage, Storage
 from app.modules.auth.repository import AuthRepository
+from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.catalog.models import Category, Destination
 from app.modules.tours.models import Tour, TourDate, TourImage, TourStatus
 from app.modules.tours.service import make_slug
@@ -72,6 +74,13 @@ TOURS = [
     _Sample("Dubai Yacht Evening", "Water Sports", "Dubai", 1, "199.00", S.rejected,
             reason="Please add what is included in the price."),
 ]  # fmt: skip
+
+# (status, travelers, days from today)
+BOOKINGS = [
+    (BookingStatus.pending, 2, 20),
+    (BookingStatus.accepted, 3, 25),
+    (BookingStatus.completed, 1, -10),
+]
 
 
 def refuse_reason(environment: str, database_url: str) -> str | None:
@@ -127,7 +136,7 @@ async def _account(
 
 async def seed(session: AsyncSession, storage: Storage, password: str) -> dict[str, int]:
     """Add whatever sample data is missing and return how much was added."""
-    added = {"categories": 0, "destinations": 0, "accounts": 0, "tours": 0}
+    added = {"categories": 0, "destinations": 0, "accounts": 0, "tours": 0, "bookings": 0}
 
     categories: dict[str, Category] = {}
     for name in CATEGORIES:
@@ -161,7 +170,7 @@ async def seed(session: AsyncSession, storage: Storage, password: str) -> dict[s
         ("Waiting For Approval Tours", ApprovalStatus.pending),
     )  # fmt: skip
     added["accounts"] += created
-    _, created = await _account(
+    traveler, created = await _account(
         session, TRAVELER, "Seed Traveler", UserRole.traveler, password_hash
     )
     added["accounts"] += created
@@ -173,14 +182,58 @@ async def seed(session: AsyncSession, storage: Storage, password: str) -> dict[s
         for index, sample in enumerate(TOURS):
             await _add_tour(session, storage, provider_id, index, sample, categories, destinations)
             added["tours"] += 1
+        await session.flush()
+    has_bookings = select(Booking.id).where(Booking.traveler_id == traveler.id).limit(1)
+    if (await session.execute(has_bookings)).first() is None:
+        added["bookings"] = await _add_bookings(session, provider_id, traveler)
     await session.commit()
     return added
+
+
+async def _add_bookings(session: AsyncSession, provider_id: uuid.UUID, traveler: User) -> int:
+    """One pending, one accepted and one completed booking, each on its own tour."""
+    stmt = (
+        select(Tour)
+        .where(Tour.provider_id == provider_id, Tour.status == TourStatus.published)
+        .order_by(Tour.id)
+        .limit(len(BOOKINGS))
+    )
+    tours = list((await session.execute(stmt)).scalars())
+    for tour, (status, travelers, days) in zip(tours, BOOKINGS, strict=False):
+        assert tour.price_per_person is not None
+        day = utc_today() + timedelta(days=days)
+        stmt_date = select(TourDate).where(TourDate.tour_id == tour.id, TourDate.date == day)
+        date = (await session.execute(stmt_date.with_for_update())).scalar_one_or_none()
+        if date is None:
+            date = TourDate(tour_id=tour.id, date=day, capacity=12, reserved_capacity=0)
+            session.add(date)
+            await session.flush()
+        date.capacity = max(date.capacity, date.reserved_capacity + travelers)
+        date.reserved_capacity += travelers
+        if status is not BookingStatus.pending:
+            tour.booking_count += 1
+        session.add(
+            Booking(
+                tour_id=tour.id,
+                tour_date_id=date.id,
+                traveler_id=traveler.id,
+                number_of_travelers=travelers,
+                unit_price=tour.price_per_person,
+                total_price=tour.price_per_person * travelers,
+                status=status,
+                contact_name=traveler.name,
+                contact_email=traveler.email,
+                traveler_note="Sample booking created by the seed script.",
+            )
+        )
+    await session.flush()
+    return len(tours)
 
 
 async def _add_tour(
     session: AsyncSession,
     storage: Storage,
-    provider_id: object,
+    provider_id: uuid.UUID,
     index: int,
     sample: _Sample,
     categories: dict[str, Category],

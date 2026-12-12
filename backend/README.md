@@ -24,7 +24,7 @@ cp .env.example .env                 # then set JWT_SECRET to a long random valu
 uv sync
 uv run alembic upgrade head
 ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD='choose-a-password' uv run python scripts/create_admin.py
-uv run python scripts/seed.py        # optional: sample categories, accounts and tours
+uv run python scripts/seed.py        # optional: sample categories, accounts, tours and bookings
 uv run uvicorn app.main:create_app --factory --reload
 ```
 
@@ -59,3 +59,11 @@ CI runs all of these on every pull request against a fresh Postgres 16, then bui
 - A provider creates a draft, adds at least one image, and submits it. An admin approves or rejects it. Only published tours of approved providers are public.
 - Allowed status changes live in one table: `app/modules/tours/states.py`.
 - Uploaded images are re-encoded to WebP. Locally they are stored in `uploads/` and served at `/media`.
+
+## Bookings in short
+
+- Places are reserved when a traveler sends the request, and released when it is rejected or cancelled. A row lock on the tour date makes overselling impossible, and `tests/integration/test_booking_races.py` proves it with simultaneous requests.
+- Allowed status changes live in `app/modules/bookings/states.py`. `workflow.py` applies them.
+- Locks are always taken in this order: provider, tour, tour date, booking.
+- Send an `Idempotency-Key` header with `POST /bookings`, so a double click or a retry can't book twice.
+- Suspending a provider rejects their pending bookings. Accepted ones stay for an admin to resolve.

@@ -2,12 +2,13 @@ from pathlib import Path
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.storage import LocalStorage
+from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.catalog.models import Category
-from app.modules.tours.models import Tour, TourStatus
+from app.modules.tours.models import Tour, TourDate, TourStatus
 from app.modules.users.models import ApprovalStatus, ProviderProfile
 from scripts.seed import PENDING_PROVIDER, PROVIDER, TRAVELER, refuse_reason, seed
 
@@ -66,6 +67,33 @@ async def test_seeded_draft_can_be_submitted(
     draft = (await client.get(mine, headers=h, params={"status": "draft"})).json()["items"][0]
     r = await client.post(f"{mine}/{draft['id']}/submit-review", headers=h)
     assert (r.status_code, r.json().get("status")) == (200, "pending_review")
+
+
+async def test_seed_adds_sample_bookings(
+    client: AsyncClient, db_session: AsyncSession, media_root: Path
+) -> None:
+    storage = LocalStorage(str(media_root), "http://test/media")
+    await seed(db_session, storage, "Passw0rd!")
+    # A database that was seeded before bookings existed gets them on the next run.
+    await db_session.execute(delete(Booking))
+    await db_session.execute(update(TourDate).values(reserved_capacity=0))
+    await db_session.execute(update(Tour).values(booking_count=0))
+    added = await seed(db_session, storage, "Passw0rd!")
+    assert {k: v for k, v in added.items() if v} == {"bookings": 3}
+    assert (await seed(db_session, storage, "Passw0rd!"))["bookings"] == 0
+
+    r = await client.post(LOGIN, json={"email": TRAVELER, "password": "Passw0rd!"})
+    h = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    items = (await client.get("/api/v1/me/bookings", headers=h)).json()["items"]
+    assert sorted(b["status"] for b in items) == ["accepted", "completed", "pending"]
+    reserved = (await db_session.execute(select(func.sum(TourDate.reserved_capacity)))).scalar()
+    assert reserved == sum(b["number_of_travelers"] for b in items)
+    assert (await db_session.execute(select(func.sum(Tour.booking_count)))).scalar() == 2
+    r = await client.post(LOGIN, json={"email": PROVIDER, "password": "Passw0rd!"})
+    h = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    pending = next(b["id"] for b in items if b["status"] == BookingStatus.pending)
+    r = await client.post(f"/api/v1/provider/bookings/{pending}/accept", headers=h)
+    assert r.status_code == 200
 
 
 @pytest.mark.parametrize(

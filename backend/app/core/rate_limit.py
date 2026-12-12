@@ -16,6 +16,7 @@ LOGIN_PER_EMAIL = parse("10/minute")  # per email, any IP
 REGISTER = parse("5/minute")
 FORGOT_PASSWORD = parse("3/minute")
 REFRESH = parse("30/minute")
+BOOKING_CREATE = parse("10/minute")  # per user
 
 
 class RateLimitedError(AppError):

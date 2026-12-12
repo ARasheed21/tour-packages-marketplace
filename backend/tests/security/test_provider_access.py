@@ -36,9 +36,9 @@ async def test_provider_route_rejects_other_roles(
 
 
 @pytest.mark.parametrize(
-    ("method", "path"), [r for r in PROVIDER_ROUTES if r[0] != "GET" and "/tour" in r[1]]
+    ("method", "path"), [r for r in PROVIDER_ROUTES if r[0] != "GET" and "/profile" not in r[1]]
 )
-async def test_suspended_provider_cannot_change_tours(
+async def test_suspended_provider_cannot_act(
     client: AsyncClient, db_session: AsyncSession, method: str, path: str
 ) -> None:
     user = await make_provider(db_session, approval_status=ApprovalStatus.suspended)

@@ -1,0 +1,42 @@
+"""Booking lifecycle rules (design doc §8). Every status change goes through this table."""
+
+import datetime as dt
+from enum import StrEnum
+
+from app.core.errors import ConflictError
+from app.modules.bookings.models import BookingStatus
+
+S = BookingStatus
+
+CANCELLATION_CUTOFF = dt.timedelta(hours=24)
+
+
+class BookingAction(StrEnum):
+    accept = "accept"
+    reject = "reject"
+    cancel = "cancel"
+    complete = "complete"
+
+
+_TRANSITIONS: dict[BookingAction, tuple[frozenset[BookingStatus], BookingStatus]] = {
+    BookingAction.accept: (frozenset({S.pending}), S.accepted),
+    BookingAction.reject: (frozenset({S.pending}), S.rejected),
+    BookingAction.cancel: (frozenset({S.pending, S.accepted}), S.cancelled),
+    BookingAction.complete: (frozenset({S.accepted}), S.completed),
+}
+
+
+def next_status(current: BookingStatus, action: BookingAction) -> BookingStatus:
+    allowed_from, target = _TRANSITIONS[action]
+    if current not in allowed_from:
+        raise ConflictError(
+            "INVALID_STATE_TRANSITION",
+            f"Cannot {action.value} a booking that is {current.value}.",
+            {"from": current.value, "action": action.value},
+        )
+    return target
+
+
+def cancellation_deadline(date: dt.date) -> dt.datetime:
+    """The last moment a traveler can cancel an accepted booking. Tour dates start at 00:00 UTC."""
+    return dt.datetime.combine(date, dt.time(), dt.UTC) - CANCELLATION_CUTOFF

@@ -1,0 +1,173 @@
+import datetime as dt
+import uuid
+from dataclasses import dataclass
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+from sqlalchemy.orm.interfaces import ORMOption
+
+from app.modules.bookings.models import Booking, BookingStatus
+from app.modules.tours.models import Tour, TourDate, TourStatus
+from app.modules.users.models import ApprovalStatus, ProviderProfile
+
+_WITH_RELATIONS: tuple[ORMOption, ...] = (
+    selectinload(Booking.tour).selectinload(Tour.provider),
+    selectinload(Booking.tour_date),
+    selectinload(Booking.traveler),
+)
+
+
+@dataclass(frozen=True)
+class BookingFilters:
+    status: BookingStatus | None = None
+    traveler_id: uuid.UUID | None = None
+    provider_id: uuid.UUID | None = None
+    tour_id: uuid.UUID | None = None
+    date_from: dt.date | None = None
+    date_to: dt.date | None = None
+
+
+class BookingRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def get(
+        self,
+        booking_id: uuid.UUID,
+        *,
+        traveler_id: uuid.UUID | None = None,
+        provider_id: uuid.UUID | None = None,
+    ) -> Booking | None:
+        """Load a booking with its relations, always from the database.
+
+        With an owner id, someone else's booking is reported as missing."""
+        stmt = (
+            select(Booking)
+            .where(Booking.id == booking_id)
+            .options(*_WITH_RELATIONS)
+            .execution_options(populate_existing=True)
+        )
+        if traveler_id is not None:
+            stmt = stmt.where(Booking.traveler_id == traveler_id)
+        if provider_id is not None:
+            stmt = stmt.join(Tour, Tour.id == Booking.tour_id).where(
+                Tour.provider_id == provider_id
+            )
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
+    async def get_by_key(self, traveler_id: uuid.UUID, key: str) -> Booking | None:
+        stmt = (
+            select(Booking)
+            .where(Booking.traveler_id == traveler_id, Booking.idempotency_key == key)
+            .options(*_WITH_RELATIONS)
+            .execution_options(populate_existing=True)
+        )
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
+    async def list_page(
+        self, filters: BookingFilters, limit: int, before_id: uuid.UUID | None
+    ) -> list[Booking]:
+        """Newest first, keyset on id. Fetches limit + 1."""
+        stmt = select(Booking).options(*_WITH_RELATIONS).order_by(Booking.id.desc())
+        if filters.status is not None:
+            stmt = stmt.where(Booking.status == filters.status)
+        if filters.traveler_id is not None:
+            stmt = stmt.where(Booking.traveler_id == filters.traveler_id)
+        if filters.tour_id is not None:
+            stmt = stmt.where(Booking.tour_id == filters.tour_id)
+        if filters.provider_id is not None:
+            stmt = stmt.join(Tour, Tour.id == Booking.tour_id).where(
+                Tour.provider_id == filters.provider_id
+            )
+        if filters.date_from is not None or filters.date_to is not None:
+            stmt = stmt.join(TourDate, TourDate.id == Booking.tour_date_id)
+            if filters.date_from is not None:
+                stmt = stmt.where(TourDate.date >= filters.date_from)
+            if filters.date_to is not None:
+                stmt = stmt.where(TourDate.date <= filters.date_to)
+        if before_id is not None:
+            stmt = stmt.where(Booking.id < before_id)
+        return list((await self.session.execute(stmt.limit(limit + 1))).scalars())
+
+    # --- locks: always provider, then tour, then date, then booking ------------------
+
+    async def lock_public_tour(self, tour_id: uuid.UUID) -> Tour | None:
+        """Keep a tour bookable until commit, or None if the public cannot see it.
+
+        A shared lock: travelers do not wait for each other here, but unpublishing the
+        tour or suspending its provider waits for them."""
+        stmt = (
+            select(Tour)
+            .join(ProviderProfile, ProviderProfile.id == Tour.provider_id)
+            .where(
+                Tour.id == tour_id,
+                Tour.status == TourStatus.published,
+                ProviderProfile.approval_status == ApprovalStatus.approved,
+            )
+            .with_for_update(of=Tour, read=True)
+            .execution_options(populate_existing=True)
+        )
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
+    async def lock_date(self, date_id: uuid.UUID, tour_id: uuid.UUID) -> TourDate | None:
+        """Whoever changes reserved_capacity must hold this lock."""
+        stmt = (
+            select(TourDate)
+            .where(TourDate.id == date_id, TourDate.tour_id == tour_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
+    async def lock_for_change(self, booking: Booking) -> tuple[Tour, TourDate, Booking]:
+        """Lock everything a status change can touch, and read it fresh."""
+        tour = (
+            await self.session.execute(
+                select(Tour)
+                .where(Tour.id == booking.tour_id)
+                .with_for_update(key_share=True)
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one()
+        date = await self.lock_date(booking.tour_date_id, booking.tour_id)
+        assert date is not None
+        fresh = (
+            await self.session.execute(
+                select(Booking)
+                .where(Booking.id == booking.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one()
+        return tour, date, fresh
+
+    async def lock_pending_of_provider(
+        self, provider_id: uuid.UUID
+    ) -> tuple[dict[uuid.UUID, TourDate], list[Booking]]:
+        """Lock every pending booking on a provider's tours, after the dates they are on."""
+        waiting = (
+            select(Booking.tour_date_id)
+            .join(Tour, Tour.id == Booking.tour_id)
+            .where(Tour.provider_id == provider_id, Booking.status == BookingStatus.pending)
+        )
+        dates = (
+            await self.session.execute(
+                select(TourDate)
+                .where(TourDate.id.in_(waiting))
+                .order_by(TourDate.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalars()
+        by_id = {d.id: d for d in dates}
+        bookings = (
+            await self.session.execute(
+                select(Booking)
+                .where(Booking.tour_date_id.in_(by_id), Booking.status == BookingStatus.pending)
+                .order_by(Booking.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalars()
+        return by_id, list(bookings)
