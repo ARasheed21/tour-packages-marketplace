@@ -1,0 +1,137 @@
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+from fastapi import Request
+from sqlalchemy import Select, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.db import contains_pattern, count_rows
+from app.core.errors import ConflictError, ForbiddenError, NotFoundError
+from app.core.pagination import PageParams, id_from_cursor, split_page
+from app.modules.audit.service import record_audit
+from app.modules.auth.repository import AuthRepository
+from app.modules.bookings.closing import close_pending
+from app.modules.bookings.repository import BookingRepository
+from app.modules.bookings.states import BookingAction
+from app.modules.providers.service import ProviderService
+from app.modules.users.models import User, UserRole, UserStatus
+
+_TRAVELER_UNAVAILABLE = "This traveler is no longer available, so the request was closed."
+
+
+@dataclass(frozen=True)
+class UserFilters:
+    role: UserRole | None = None
+    status: UserStatus | None = None
+    q: str | None = None
+
+
+def _filtered(filters: UserFilters) -> Select[User]:
+    stmt = select(User)
+    if filters.role is not None:
+        stmt = stmt.where(User.role == filters.role)
+    if filters.status is not None:
+        stmt = stmt.where(User.status == filters.status)
+    if filters.q:
+        pattern = contains_pattern(filters.q)
+        stmt = stmt.where(
+            or_(User.name.ilike(pattern, escape="\\"), User.email.ilike(pattern, escape="\\"))
+        )
+    return stmt
+
+
+class UserAdminService:
+    """What platform admins do to accounts."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def list_page(
+        self, filters: UserFilters, params: PageParams
+    ) -> tuple[list[User], str | None, int]:
+        stmt = _filtered(filters)
+        total = await count_rows(self.session, stmt)
+        if (before_id := id_from_cursor(params.cursor)) is not None:
+            stmt = stmt.where(User.id < before_id)
+        stmt = stmt.order_by(User.id.desc()).limit(params.limit + 1)
+        rows = list((await self.session.execute(stmt)).scalars())
+        return *split_page(rows, params.limit), total
+
+    async def get(self, user_id: uuid.UUID) -> User:
+        user = await self.session.get(User, user_id, populate_existing=True)
+        if user is None:
+            raise NotFoundError("User not found.")
+        return user
+
+    async def set_status(
+        self,
+        user_id: uuid.UUID,
+        target: UserStatus,
+        reason: str | None,
+        admin: User,
+        request: Request | None,
+    ) -> User:
+        admin_id = admin.id
+        if user_id == admin_id:
+            raise ConflictError(
+                "CANNOT_CHANGE_OWN_STATUS", "You cannot change the status of your own account."
+            )
+        user = await self._lock(user_id, admin_id)
+        previous = user.status
+        if previous is target:
+            raise ConflictError(
+                "INVALID_STATE_TRANSITION",
+                f"This account is already {target.value}.",
+                {"from": previous.value, "to": target.value},
+            )
+        user.status = target
+        if target is UserStatus.suspended:
+            await AuthRepository(self.session).revoke_all_for_user(user_id, datetime.now(UTC))
+            if user.provider_profile is not None:
+                # Nobody could answer their bookings, so their tours must not stay open.
+                await ProviderService(self.session).suspend_with_account(
+                    user.provider_profile.id, admin, request
+                )
+        metadata: dict[str, Any] = {"from": previous.value, "to": target.value}
+        if reason is not None:
+            metadata["reason"] = reason
+        await record_audit(
+            self.session,
+            actor_id=admin_id,
+            action="user.suspended" if target is UserStatus.suspended else "user.reactivated",
+            entity_type="user",
+            entity_id=user_id,
+            metadata=metadata,
+            request=request,
+        )
+        await self.session.commit()
+        if target is UserStatus.suspended:
+            # After the commit, when the traveler can no longer send new requests.
+            await close_pending(
+                self.session,
+                await BookingRepository(self.session).pending_of_traveler(user_id),
+                BookingAction.cancel,
+                actor_id=admin_id,
+                request=request,
+                audit_reason="traveler_suspended",
+                reason=_TRAVELER_UNAVAILABLE,
+            )
+        return await self.get(user_id)
+
+    async def _lock(self, user_id: uuid.UUID, admin_id: uuid.UUID) -> User:
+        """Lock both accounts, so that two admins cannot suspend each other at once."""
+        stmt = (
+            select(User)
+            .where(User.id.in_([user_id, admin_id]))
+            .order_by(User.id)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+        locked = {u.id: u for u in (await self.session.execute(stmt)).scalars()}
+        if locked[admin_id].status is UserStatus.suspended:
+            raise ForbiddenError("ACCOUNT_SUSPENDED", "This account is suspended.")
+        if user_id not in locked:
+            raise NotFoundError("User not found.")
+        return locked[user_id]

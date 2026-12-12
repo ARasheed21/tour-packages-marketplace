@@ -6,7 +6,7 @@ from fastapi import APIRouter, Header, Query, Request, status
 
 from app.core import rate_limit
 from app.core.deps import AdminUser, ApprovedProvider, ProviderUser, SessionDep, TravelerUser
-from app.core.pagination import Page, PageInfo, PageParamsDep
+from app.core.pagination import AdminPage, AdminPageInfo, Page, PageInfo, PageParamsDep
 from app.core.rate_limit import RateLimiterDep
 from app.modules.bookings.models import BookingStatus
 from app.modules.bookings.repository import BookingFilters
@@ -165,7 +165,7 @@ async def complete_booking(
 # --- admin ---------------------------------------------------------------------
 
 
-@admin_router.get("", response_model=Page[AdminBookingOut])
+@admin_router.get("", response_model=AdminPage[AdminBookingOut])
 async def list_bookings_for_admin(
     _: AdminUser,
     session: SessionDep,
@@ -176,7 +176,7 @@ async def list_bookings_for_admin(
     tour_id: uuid.UUID | None = None,
     date_from: DateFrom = None,
     date_to: DateTo = None,
-) -> Page[AdminBookingOut]:
+) -> AdminPage[AdminBookingOut]:
     filters = BookingFilters(
         status=status,
         provider_id=provider_id,
@@ -185,10 +185,12 @@ async def list_bookings_for_admin(
         date_from=date_from,
         date_to=date_to,
     )
-    rows, next_cursor = await BookingService(session).list_page(filters, page)
-    return Page[AdminBookingOut](
+    service = BookingService(session)
+    rows, next_cursor = await service.list_page(filters, page)
+    total = await service.repo.count(filters)
+    return AdminPage[AdminBookingOut](
         items=[AdminBookingOut.model_validate(b) for b in rows],
-        page=PageInfo(limit=page.limit, next_cursor=next_cursor),
+        page=AdminPageInfo(limit=page.limit, next_cursor=next_cursor, total=total),
     )
 
 

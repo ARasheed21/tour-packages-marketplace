@@ -1,0 +1,40 @@
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Query
+from pydantic import AfterValidator, AwareDatetime, StringConstraints
+
+from app.core.deps import AdminUser, SessionDep
+from app.core.pagination import AdminPage, AdminPageInfo, PageParamsDep, id_from_cursor, split_page
+from app.core.schemas import reject_nul
+from app.modules.audit.repository import AuditFilters, AuditRepository
+from app.modules.audit.schemas import AuditEventOut
+
+admin_router = APIRouter(prefix="/admin/audit-events", tags=["admin: audit log"])
+
+_Word = Annotated[str, StringConstraints(max_length=80), AfterValidator(reject_nul)]
+
+
+@admin_router.get("", response_model=AdminPage[AuditEventOut])
+async def list_audit_events(
+    _: AdminUser,
+    session: SessionDep,
+    page: PageParamsDep,
+    actor_id: uuid.UUID | None = None,
+    action: Annotated[_Word | None, Query(description='For example "tour.approved".')] = None,
+    entity_type: Annotated[_Word | None, Query(description='For example "tour".')] = None,
+    entity_id: uuid.UUID | None = None,
+    created_from: AwareDatetime | None = None,
+    created_to: AwareDatetime | None = None,
+) -> AdminPage[AuditEventOut]:
+    """Who changed what, newest first."""
+    filters = AuditFilters(actor_id, action, entity_type, entity_id, created_from, created_to)
+    repo = AuditRepository(session)
+    rows = await repo.list_page(filters, page.limit, id_from_cursor(page.cursor))
+    items, next_cursor = split_page(rows, page.limit)
+    actors = await repo.actors(items)
+    total = await repo.count(filters)
+    return AdminPage[AuditEventOut](
+        items=[AuditEventOut.build(e, actors) for e in items],
+        page=AdminPageInfo(limit=page.limit, next_cursor=next_cursor, total=total),
+    )

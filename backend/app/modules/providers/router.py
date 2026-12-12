@@ -3,7 +3,7 @@ import uuid
 from fastapi import APIRouter, Request
 
 from app.core.deps import AdminUser, ProviderUser, SessionDep
-from app.core.pagination import Page, PageInfo, PageParamsDep
+from app.core.pagination import AdminPage, AdminPageInfo, PageParamsDep
 from app.modules.providers.schemas import (
     AdminProviderOut,
     ProviderProfileOut,
@@ -36,17 +36,17 @@ async def resubmit_profile(user: ProviderUser, session: SessionDep) -> ProviderP
     return ProviderProfileOut.model_validate(profile)
 
 
-@admin_router.get("", response_model=Page[AdminProviderOut])
+@admin_router.get("", response_model=AdminPage[AdminProviderOut])
 async def list_providers(
     _: AdminUser,
     session: SessionDep,
     page: PageParamsDep,
     approval_status: ApprovalStatus | None = None,
-) -> Page[AdminProviderOut]:
-    rows, next_cursor = await ProviderService(session).list_page(approval_status, page)
-    return Page[AdminProviderOut](
+) -> AdminPage[AdminProviderOut]:
+    rows, next_cursor, total = await ProviderService(session).list_page(approval_status, page)
+    return AdminPage[AdminProviderOut](
         items=[AdminProviderOut.model_validate(r) for r in rows],
-        page=PageInfo(limit=page.limit, next_cursor=next_cursor),
+        page=AdminPageInfo(limit=page.limit, next_cursor=next_cursor, total=total),
     )
 
 

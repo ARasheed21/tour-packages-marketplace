@@ -24,7 +24,7 @@ Sessions = async_sessionmaker[AsyncSession]
 
 
 async def close_pending(
-    sessions: Sessions,
+    session: AsyncSession,
     booking_ids: Sequence[uuid.UUID],
     action: BookingAction,
     *,
@@ -35,31 +35,30 @@ async def close_pending(
 ) -> list[uuid.UUID]:
     """Apply an action to many requests and return the ones it closed.
 
-    Each gets its own short transaction. So this never holds locks on two tours at once, and
-    a request that someone answers first, or that fails, does not affect the others."""
+    Each gets its own short transaction, which this commits. So this never holds locks on two
+    tours at once, and a request that someone answers first, or that fails, does not affect
+    the others."""
     closed = []
     for booking_id in booking_ids:
-        async with sessions() as session:
-            try:
-                booking = await session.get(Booking, booking_id)
-                if booking is None:
-                    continue
-                await apply_action(
-                    session,
-                    booking,
-                    action,
-                    actor_id=actor_id,
-                    request=request,
-                    audit_reason=audit_reason,
-                    **texts,
-                )
-                await session.commit()
-            except ConflictError:
-                continue  # answered or cancelled a moment ago
-            except Exception as exc:
-                log.error("booking_close_failed", booking_id=str(booking_id), exc_info=exc)
-                continue
-        closed.append(booking_id)
+        try:
+            booking = await session.get_one(Booking, booking_id)
+            await apply_action(
+                session,
+                booking,
+                action,
+                actor_id=actor_id,
+                request=request,
+                audit_reason=audit_reason,
+                **texts,
+            )
+            await session.commit()
+        except ConflictError:  # answered or cancelled a moment ago
+            await session.rollback()
+        except Exception as exc:
+            await session.rollback()
+            log.error("booking_close_failed", booking_id=str(booking_id), exc_info=exc)
+        else:
+            closed.append(booking_id)
     return closed
 
 
@@ -68,15 +67,16 @@ async def close_unanswered(sessions: Sessions) -> list[uuid.UUID]:
     async with sessions() as session:
         hours = (await load_settings(session)).pending_booking_expiry_hours
         waiting = await BookingRepository(session).pending_since(utc_now() - timedelta(hours=hours))
-    closed = await close_pending(
-        sessions,
-        waiting,
-        BookingAction.expire,
-        actor_id=None,
-        audit_reason="no_answer",
-        note=f"The provider did not answer within {hours} {'hour' if hours == 1 else 'hours'}, "
-        "so this request was closed.",
-    )
+        await session.commit()
+        closed = await close_pending(
+            session,
+            waiting,
+            BookingAction.expire,
+            actor_id=None,
+            audit_reason="no_answer",
+            note=f"The provider did not answer within {hours} "
+            f"{'hour' if hours == 1 else 'hours'}, so this request was closed.",
+        )
     if closed:
         log.info("unanswered_bookings_closed", count=len(closed))
     return closed

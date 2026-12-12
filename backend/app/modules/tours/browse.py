@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
 from app.core.clock import utc_today
+from app.core.db import contains_pattern
 from app.core.errors import NotFoundError
 from app.core.pagination import decode_cursor, encode_cursor, invalid_cursor
 from app.modules.catalog.models import Category, Destination
@@ -62,11 +63,6 @@ _ORDERS = {
     TourSort.rating: _Order(Tour.average_rating, True, _to_decimal),
     TourSort.popularity: _Order(Tour.booking_count, True, _to_int, int),
 }
-
-
-def _like(text: str) -> str:
-    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    return f"%{escaped}%"
 
 
 def _visible(stmt: Select[Any]) -> Select[Any]:
@@ -123,7 +119,7 @@ class TourBrowser:
     @staticmethod
     def _filter(stmt: Select[Any], params: TourSearch) -> Select[Any]:
         if params.q:
-            pattern = _like(params.q)
+            pattern = contains_pattern(params.q)
             places = select(Destination.id).where(Destination.name.ilike(pattern, escape="\\"))
             stmt = stmt.where(
                 or_(Tour.title.ilike(pattern, escape="\\"), Tour.destination_id.in_(places))

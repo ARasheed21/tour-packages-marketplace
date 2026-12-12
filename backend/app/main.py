@@ -16,6 +16,7 @@ from app.core.openapi import install_openapi
 from app.core.rate_limit import RateLimiter
 from app.core.request_id import RequestIdMiddleware
 from app.core.storage import LocalStorage
+from app.modules.audit.router import admin_router as audit_admin_router
 from app.modules.auth.router import router as auth_router
 from app.modules.bookings.closing import run_expiry_loop
 from app.modules.bookings.router import admin_router as bookings_admin_router
@@ -33,6 +34,7 @@ from app.modules.settings.router import admin_router as settings_admin_router
 from app.modules.tours.router import admin_router as tours_admin_router
 from app.modules.tours.router import provider_router as provider_tours_router
 from app.modules.tours.router import public_router as tours_public_router
+from app.modules.users.router import admin_router as users_admin_router
 from app.modules.users.router import router as users_router
 
 API_PREFIX = "/api/v1"
@@ -102,7 +104,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(reviews_router, prefix=API_PREFIX)
     app.include_router(reviews_public_router, prefix=API_PREFIX)
     app.include_router(reviews_admin_router, prefix=API_PREFIX)
+    app.include_router(users_admin_router, prefix=API_PREFIX)
     app.include_router(settings_admin_router, prefix=API_PREFIX)
+    app.include_router(audit_admin_router, prefix=API_PREFIX)
     app.mount("/media", StaticFiles(directory=settings.media_root, check_dir=False), name="media")
     install_openapi(app)
     return app

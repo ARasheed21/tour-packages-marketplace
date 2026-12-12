@@ -1,10 +1,11 @@
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.db import count_rows
 from app.modules.reviews.models import Review, ReviewStatus
 from app.modules.tours.models import Tour
 
@@ -16,6 +17,17 @@ class ReviewFilters:
     status: ReviewStatus | None = None
     tour_id: uuid.UUID | None = None
     rating: int | None = None
+
+
+def _filtered(filters: ReviewFilters) -> Select[Review]:
+    stmt = select(Review)
+    if filters.status is not None:
+        stmt = stmt.where(Review.status == filters.status)
+    if filters.tour_id is not None:
+        stmt = stmt.where(Review.tour_id == filters.tour_id)
+    if filters.rating is not None:
+        stmt = stmt.where(Review.rating == filters.rating)
+    return stmt
 
 
 class ReviewRepository:
@@ -39,16 +51,13 @@ class ReviewRepository:
         self, filters: ReviewFilters, limit: int, before_id: uuid.UUID | None
     ) -> list[Review]:
         """Newest first, keyset on id. Fetches limit + 1."""
-        stmt = select(Review).options(*_WITH_RELATIONS).order_by(Review.id.desc())
-        if filters.status is not None:
-            stmt = stmt.where(Review.status == filters.status)
-        if filters.tour_id is not None:
-            stmt = stmt.where(Review.tour_id == filters.tour_id)
-        if filters.rating is not None:
-            stmt = stmt.where(Review.rating == filters.rating)
+        stmt = _filtered(filters).options(*_WITH_RELATIONS).order_by(Review.id.desc())
         if before_id is not None:
             stmt = stmt.where(Review.id < before_id)
         return list((await self.session.execute(stmt.limit(limit + 1))).scalars())
+
+    async def count(self, filters: ReviewFilters) -> int:
+        return await count_rows(self.session, _filtered(filters))
 
     async def lock_tour(self, tour_id: uuid.UUID) -> Tour:
         """Whoever changes a tour's reviews must hold this lock."""

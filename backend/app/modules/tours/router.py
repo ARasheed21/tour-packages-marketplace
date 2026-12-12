@@ -5,7 +5,7 @@ from fastapi import APIRouter, Form, Query, Request, UploadFile, status
 from pydantic import AfterValidator, StringConstraints
 
 from app.core.deps import AdminUser, ApprovedProvider, ProviderUser, SessionDep
-from app.core.pagination import Page, PageInfo, PageParamsDep
+from app.core.pagination import AdminPage, AdminPageInfo, Page, PageInfo, PageParamsDep
 from app.core.schemas import reject_nul
 from app.core.storage import StorageDep
 from app.modules.tours.browse import TourBrowser
@@ -207,7 +207,7 @@ async def unpublish_tour(
 # --- admin ---------------------------------------------------------------------
 
 
-@admin_router.get("", response_model=Page[AdminTourOut])
+@admin_router.get("", response_model=AdminPage[AdminTourOut])
 async def list_tours_for_admin(
     _: AdminUser,
     session: SessionDep,
@@ -215,11 +215,12 @@ async def list_tours_for_admin(
     page: PageParamsDep,
     status: TourStatus | None = None,
     provider_id: uuid.UUID | None = None,
-) -> Page[AdminTourOut]:
-    rows, next_cursor = await TourModerationService(session).list_page(status, provider_id, page)
-    return Page[AdminTourOut](
+) -> AdminPage[AdminTourOut]:
+    service = TourModerationService(session)
+    rows, next_cursor, total = await service.list_page(status, provider_id, page)
+    return AdminPage[AdminTourOut](
         items=[AdminTourOut.build(t, storage) for t in rows],
-        page=PageInfo(limit=page.limit, next_cursor=next_cursor),
+        page=AdminPageInfo(limit=page.limit, next_cursor=next_cursor, total=total),
     )
 
 

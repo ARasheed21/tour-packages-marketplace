@@ -1,7 +1,10 @@
 import uuid
 from datetime import datetime
+from typing import Annotated
 
-from app.core.schemas import Name, PatchModel, Phone, ResponseModel
+from pydantic import StringConstraints
+
+from app.core.schemas import Name, PatchModel, Phone, RequestModel, ResponseModel
 from app.modules.users.models import ApprovalStatus, User, UserRole, UserStatus
 
 
@@ -43,3 +46,15 @@ class UpdateMeRequest(PatchModel):
 
     name: Name | None = None
     phone: Phone | None = None
+
+
+StatusReason = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)
+]
+
+
+class UserStatusUpdate(RequestModel):
+    """The reason is kept in the audit log. The user does not see it."""
+
+    status: UserStatus
+    reason: StatusReason | None = None

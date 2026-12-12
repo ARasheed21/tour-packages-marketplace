@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request, status
 
 from app.core.deps import AdminUser, SessionDep, TravelerUser
-from app.core.pagination import Page, PageInfo, PageParamsDep
+from app.core.pagination import AdminPage, AdminPageInfo, Page, PageInfo, PageParamsDep
 from app.modules.reviews.models import ReviewStatus
 from app.modules.reviews.repository import ReviewFilters
 from app.modules.reviews.schemas import AdminReviewOut, PublicReviewOut, ReviewCreate, ReviewOut
@@ -37,7 +37,7 @@ async def list_tour_reviews(
     )
 
 
-@admin_router.get("", response_model=Page[AdminReviewOut])
+@admin_router.get("", response_model=AdminPage[AdminReviewOut])
 async def list_reviews_for_admin(
     _: AdminUser,
     session: SessionDep,
@@ -45,12 +45,14 @@ async def list_reviews_for_admin(
     status: ReviewStatus | None = None,
     tour_id: uuid.UUID | None = None,
     rating: Annotated[int | None, Query(ge=1, le=5)] = None,
-) -> Page[AdminReviewOut]:
+) -> AdminPage[AdminReviewOut]:
     filters = ReviewFilters(status=status, tour_id=tour_id, rating=rating)
-    rows, next_cursor = await ReviewService(session).list_page(filters, page)
-    return Page[AdminReviewOut](
+    service = ReviewService(session)
+    rows, next_cursor = await service.list_page(filters, page)
+    total = await service.repo.count(filters)
+    return AdminPage[AdminReviewOut](
         items=[AdminReviewOut.model_validate(r) for r in rows],
-        page=PageInfo(limit=page.limit, next_cursor=next_cursor),
+        page=AdminPageInfo(limit=page.limit, next_cursor=next_cursor, total=total),
     )
 
 

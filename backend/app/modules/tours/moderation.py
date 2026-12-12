@@ -22,14 +22,14 @@ class TourModerationService:
 
     async def list_page(
         self, status: TourStatus | None, provider_id: uuid.UUID | None, params: PageParams
-    ) -> tuple[list[Tour], str | None]:
+    ) -> tuple[list[Tour], str | None, int]:
         rows = await self.repo.list_page(
             provider_id=provider_id,
             status=status,
             limit=params.limit,
             before_id=id_from_cursor(params.cursor),
         )
-        return split_page(rows, params.limit)
+        return *split_page(rows, params.limit), await self.repo.count(provider_id, status)
 
     async def get(self, tour_id: uuid.UUID, *, for_update: bool = False) -> Tour:
         tour = await self.repo.get(tour_id, for_update=for_update)
