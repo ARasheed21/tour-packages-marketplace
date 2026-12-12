@@ -1,0 +1,54 @@
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.core.schemas import PatchModel
+
+CutoffHours = Annotated[
+    int,
+    Field(
+        strict=True,
+        ge=0,
+        le=720,
+        description="How many hours before the tour date a traveler can still cancel an "
+        "accepted booking.",
+    ),
+]
+ExpiryHours = Annotated[
+    int,
+    Field(
+        strict=True,
+        ge=1,
+        le=720,
+        description="A booking request nobody answers is closed after this many hours.",
+    ),
+]
+MaxImages = Annotated[int, Field(strict=True, ge=1, le=30)]
+ShowContact = Annotated[
+    bool,
+    Field(
+        strict=True,
+        description="Show travelers the provider's email and phone on their own accepted and "
+        "completed bookings.",
+    ),
+]
+
+
+class PlatformSettings(BaseModel):
+    """Every platform setting with its default."""
+
+    model_config = ConfigDict(frozen=True, json_schema_serialization_defaults_required=True)
+
+    cancellation_cutoff_hours: CutoffHours = 24
+    pending_booking_expiry_hours: ExpiryHours = 48
+    max_images_per_tour: MaxImages = 10
+    show_provider_contact_to_travelers: ShowContact = False
+
+
+class PlatformSettingsUpdate(PatchModel):
+    """Only the settings you send change. They apply to existing bookings too."""
+
+    cancellation_cutoff_hours: CutoffHours | None = None
+    pending_booking_expiry_hours: ExpiryHours | None = None
+    max_images_per_tour: MaxImages | None = None
+    show_provider_contact_to_travelers: ShowContact | None = None

@@ -148,7 +148,7 @@ async def test_exact_cancellation_deadline(
 ) -> None:
     booking = await _booking(db_session, traveler, tour, status=S.accepted)
     await db_session.refresh(booking, ["tour_date"])
-    deadline = cancellation_deadline(booking.date)
+    deadline = cancellation_deadline(booking.date, 24)
     monkeypatch.setattr(workflow, "utc_now", lambda: deadline + timedelta(seconds=seconds_late))
     r = await client.post(f"{MINE}/{booking.id}/cancel", headers=auth_headers(traveler))
     assert r.status_code == status

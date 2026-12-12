@@ -1,3 +1,7 @@
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, suppress
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -7,12 +11,15 @@ from app.core.db import create_engine_from_settings, create_sessionmaker
 from app.core.email import LoggingEmailSender
 from app.core.errors import ErrorEnvelope, register_exception_handlers
 from app.core.logging import configure_logging
+from app.core.metrics import Metrics
 from app.core.middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware
 from app.core.openapi import install_openapi
 from app.core.rate_limit import RateLimiter
 from app.core.request_id import RequestIdMiddleware
 from app.core.storage import LocalStorage
+from app.modules.audit.router import admin_router as audit_admin_router
 from app.modules.auth.router import router as auth_router
+from app.modules.bookings.closing import run_expiry_loop
 from app.modules.bookings.router import admin_router as bookings_admin_router
 from app.modules.bookings.router import provider_router as provider_bookings_router
 from app.modules.bookings.router import traveler_router as bookings_router
@@ -21,12 +28,34 @@ from app.modules.catalog.router import public_router as catalog_public_router
 from app.modules.health.router import router as health_router
 from app.modules.providers.router import admin_router as providers_admin_router
 from app.modules.providers.router import provider_router
+from app.modules.reviews.router import admin_router as reviews_admin_router
+from app.modules.reviews.router import public_router as reviews_public_router
+from app.modules.reviews.router import traveler_router as reviews_router
+from app.modules.settings.router import admin_router as settings_admin_router
 from app.modules.tours.router import admin_router as tours_admin_router
 from app.modules.tours.router import provider_router as provider_tours_router
 from app.modules.tours.router import public_router as tours_public_router
+from app.modules.users.router import admin_router as users_admin_router
 from app.modules.users.router import router as users_router
 
 API_PREFIX = "/api/v1"
+
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Close unanswered booking requests in the background while the API is up."""
+    interval = app.state.settings.booking_expiry_interval_seconds
+    loop = (
+        asyncio.create_task(run_expiry_loop(app.state.sessionmaker, interval))
+        if interval > 0
+        else None
+    )
+    yield
+    if loop is not None:
+        loop.cancel()
+        with suppress(asyncio.CancelledError):
+            await loop
+    await app.state.engine.dispose()
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -36,11 +65,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="Tour Packages Marketplace API",
         version="0.1.0",
         description="Marketplace for tour packages: travelers, providers and admins.",
+        lifespan=_lifespan,
         responses={"default": {"model": ErrorEnvelope, "description": "Error"}},
     )
     app.state.settings = settings
     app.state.engine = create_engine_from_settings(settings)
     app.state.sessionmaker = create_sessionmaker(app.state.engine)
+    app.state.metrics = Metrics()
     app.state.email_sender = LoggingEmailSender()
     app.state.rate_limiter = RateLimiter(enabled=settings.environment != "test")
     app.state.storage = LocalStorage(settings.media_root, settings.media_base_url)
@@ -58,7 +89,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(
         SecurityHeadersMiddleware, hsts=settings.environment in ("staging", "production")
     )
-    app.add_middleware(RequestIdMiddleware)
+    app.add_middleware(RequestIdMiddleware, metrics=app.state.metrics)
     app.include_router(health_router)
     app.include_router(auth_router, prefix=API_PREFIX)
     app.include_router(users_router, prefix=API_PREFIX)
@@ -72,6 +103,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(bookings_router, prefix=API_PREFIX)
     app.include_router(provider_bookings_router, prefix=API_PREFIX)
     app.include_router(bookings_admin_router, prefix=API_PREFIX)
+    app.include_router(reviews_router, prefix=API_PREFIX)
+    app.include_router(reviews_public_router, prefix=API_PREFIX)
+    app.include_router(reviews_admin_router, prefix=API_PREFIX)
+    app.include_router(users_admin_router, prefix=API_PREFIX)
+    app.include_router(settings_admin_router, prefix=API_PREFIX)
+    app.include_router(audit_admin_router, prefix=API_PREFIX)
     app.mount("/media", StaticFiles(directory=settings.media_root, check_dir=False), name="media")
     install_openapi(app)
     return app

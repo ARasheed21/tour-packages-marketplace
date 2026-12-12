@@ -13,6 +13,7 @@ ALLOWED = {
     (S.pending, A.cancel): S.cancelled,
     (S.accepted, A.cancel): S.cancelled,
     (S.accepted, A.complete): S.completed,
+    (S.pending, A.expire): S.rejected,
 }
 
 
@@ -28,5 +29,5 @@ def test_every_transition(status: S, action: A) -> None:
     assert exc.value.details == {"from": status.value, "action": action.value}
 
 
-def test_deadline_is_24_hours_before_the_date_starts() -> None:
-    assert cancellation_deadline(date(2027, 3, 1)) == datetime(2027, 2, 28, tzinfo=UTC)
+def test_deadline_counts_back_from_the_start_of_the_date() -> None:
+    assert cancellation_deadline(date(2027, 3, 1), 24) == datetime(2027, 2, 28, tzinfo=UTC)

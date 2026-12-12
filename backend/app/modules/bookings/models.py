@@ -13,10 +13,12 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base, TimestampMixin, UUIDPkMixin
+from app.modules.reviews.models import Review
 from app.modules.tours.models import Tour, TourDate
 from app.modules.users.models import ProviderProfile, User
 
@@ -62,6 +64,7 @@ class Booking(UUIDPkMixin, TimestampMixin, Base):
     tour: Mapped[Tour] = relationship(lazy="raise")
     tour_date: Mapped[TourDate] = relationship(lazy="raise")
     traveler: Mapped[User] = relationship(lazy="raise")
+    review: Mapped[Review | None] = relationship(lazy="raise", viewonly=True)
 
     @property
     def date(self) -> dt.date:
@@ -81,4 +84,9 @@ class Booking(UUIDPkMixin, TimestampMixin, Base):
         ),
         Index("ix_bookings_traveler_id_id", "traveler_id", "id"),
         Index("ix_bookings_tour_id_id", "tour_id", "id"),
+        Index(
+            "ix_bookings_pending_created_at",
+            "created_at",
+            postgresql_where=text("status = 'pending'"),
+        ),
     )

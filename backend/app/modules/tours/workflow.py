@@ -35,6 +35,7 @@ async def apply_action(
         tour.rejection_reason = reason
     elif action is TourAction.submit:
         tour.rejection_reason = None
+        tour.submitted_at = utc_now()
     if tour.status is TourStatus.published:
         # First publication only, so resubmitting can't bump a tour to the top of "newest".
         tour.published_at = tour.published_at or utc_now()

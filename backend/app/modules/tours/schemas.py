@@ -5,7 +5,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Self
 
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints
+from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, StringConstraints
 
 from app.core.pagination import DEFAULT_LIMIT, MAX_LIMIT
 from app.core.schemas import PatchModel, RequestModel, ResponseModel, reject_nul
@@ -146,6 +146,7 @@ class TourOut(ResponseModel):
     average_rating: Decimal
     review_count: int
     booking_count: int
+    submitted_at: datetime | None
     published_at: datetime | None
     created_at: datetime
     updated_at: datetime
@@ -189,6 +190,13 @@ class AdminProviderRef(ResponseModel):
 
 class AdminTourOut(TourOut):
     provider: AdminProviderRef
+
+
+class TourApproveRequest(RequestModel):
+    """Send the `submitted_at` of the tour you reviewed. If the provider has submitted it again
+    since, it is not approved, and you get 409 TOUR_CHANGED."""
+
+    submitted_at: AwareDatetime | None = None
 
 
 class TourRejectRequest(RequestModel):

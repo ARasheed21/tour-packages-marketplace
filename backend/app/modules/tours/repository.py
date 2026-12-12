@@ -1,11 +1,12 @@
 import datetime as dt
 import uuid
 
-from sqlalchemy import select, update
+from sqlalchemy import Select, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.interfaces import ORMOption
 
+from app.core.db import count_rows
 from app.modules.tours.models import Tour, TourDate, TourStatus
 from app.modules.users.models import ApprovalStatus, ProviderProfile
 
@@ -15,6 +16,15 @@ WITH_RELATIONS: tuple[ORMOption, ...] = (
     selectinload(Tour.provider),
     selectinload(Tour.images),
 )
+
+
+def _filtered(provider_id: uuid.UUID | None, status: TourStatus | None) -> Select[Tour]:
+    stmt = select(Tour)
+    if provider_id is not None:
+        stmt = stmt.where(Tour.provider_id == provider_id)
+    if status is not None:
+        stmt = stmt.where(Tour.status == status)
+    return stmt
 
 
 class TourRepository:
@@ -52,14 +62,18 @@ class TourRepository:
         before_id: uuid.UUID | None,
     ) -> list[Tour]:
         """Newest first, keyset on id. Fetches limit + 1."""
-        stmt = select(Tour).options(*WITH_RELATIONS).order_by(Tour.id.desc()).limit(limit + 1)
-        if provider_id is not None:
-            stmt = stmt.where(Tour.provider_id == provider_id)
-        if status is not None:
-            stmt = stmt.where(Tour.status == status)
+        stmt = _filtered(provider_id, status).options(*WITH_RELATIONS)
+        stmt = stmt.order_by(Tour.id.desc()).limit(limit + 1)
         if before_id is not None:
             stmt = stmt.where(Tour.id < before_id)
         return list((await self.session.execute(stmt)).scalars())
+
+    async def count(self, provider_id: uuid.UUID | None, status: TourStatus | None) -> int:
+        return await count_rows(self.session, _filtered(provider_id, status))
+
+    async def slug_exists(self, slug: str) -> bool:
+        stmt = select(Tour.id).where(Tour.slug == slug)
+        return (await self.session.execute(stmt)).first() is not None
 
     async def lock_provider_status(self, tour_id: uuid.UUID) -> ApprovalStatus | None:
         """Hold the tour's provider in its current approval status until commit."""

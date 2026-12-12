@@ -1,0 +1,59 @@
+<!-- Written by backend/scripts/export_docs.py. Do not edit by hand. -->
+
+# Error catalog
+
+Every error has the same shape: `{"error": {"code", "message", "details", "request_id"}}`.
+Decide on `code`. `message` is for people and its wording may change.
+The codes of each operation are in `x-error-codes` of the [API contract](openapi.json).
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| 400 | `BAD_REQUEST` | The body could not be read, for example a broken file upload. |
+| 401 | `INVALID_CREDENTIALS` | The email or the password is wrong. |
+| 401 | `REFRESH_TOKEN_REUSED` | An old refresh token came back. Log in again. |
+| 401 | `TOKEN_EXPIRED` | The access token has expired. Refresh it and try again. |
+| 401 | `UNAUTHENTICATED` | There is no valid access token or refresh cookie. |
+| 403 | `ACCOUNT_SUSPENDED` | An admin suspended this account. |
+| 403 | `FORBIDDEN` | Accounts with this role may not do this. |
+| 403 | `PROVIDER_NOT_APPROVED` | The provider profile is pending or rejected. |
+| 403 | `PROVIDER_SUSPENDED` | An admin suspended this provider. |
+| 404 | `NOT_FOUND` | It does not exist, or it belongs to somebody else. |
+| 405 | `METHOD_NOT_ALLOWED` | This address does not support this method. |
+| 409 | `ACCOUNT_SUSPENDED` | The provider's account is suspended. Reactivate it first. |
+| 409 | `CANCELLATION_WINDOW_CLOSED` | It is too late to cancel an accepted booking. |
+| 409 | `CANNOT_CHANGE_OWN_STATUS` | Admins cannot suspend or reactivate themselves. |
+| 409 | `CAPACITY_BELOW_RESERVED` | More places than that are already reserved. |
+| 409 | `EMAIL_ALREADY_REGISTERED` | There is already an account with this email. |
+| 409 | `IDEMPOTENCY_CONFLICT` | The key was already used for a different booking. |
+| 409 | `INSUFFICIENT_CAPACITY` | The tour date does not have enough places left. |
+| 409 | `INVALID_STATE_TRANSITION` | The current status does not allow this action. |
+| 409 | `NAME_TAKEN` | Another category has this name. |
+| 409 | `PROVIDER_NOT_APPROVED` | The provider of this tour is not approved. |
+| 409 | `REVIEW_ALREADY_EXISTS` | This booking already has a review. |
+| 409 | `REVIEW_NOT_ALLOWED` | Only completed bookings can be reviewed. |
+| 409 | `SLUG_TAKEN` | Another item has this slug. |
+| 409 | `TOO_MANY_IMAGES` | The tour has as many images as it may have. |
+| 409 | `TOUR_CHANGED` | The tour was submitted again after the admin opened it. |
+| 409 | `TOUR_DATE_EXISTS` | The tour already has this date. |
+| 409 | `TOUR_DATE_NOT_REACHED` | A booking can be completed from its tour date on. |
+| 409 | `TOUR_DATE_PASSED` | The tour date is in the past. |
+| 409 | `TOUR_DATE_UNAVAILABLE` | The tour date is closed, cancelled or in the past. |
+| 409 | `TOUR_NOT_DELETABLE` | Only draft tours can be deleted. |
+| 409 | `TOUR_NOT_EDITABLE` | The tour cannot be edited in its current status. |
+| 409 | `TOUR_NOT_PUBLISHED` | Only published tours can be featured. |
+| 413 | `PAYLOAD_TOO_LARGE` | The body is over 1 MB, or the image over 5 MB. |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | The file is not a JPEG, PNG or WebP image. |
+| 422 | `DATE_IN_PAST` | A tour date must be today or later, in UTC. |
+| 422 | `GROUP_TOO_LARGE` | The tour does not take groups of this size. |
+| 422 | `IMAGE_TOO_LARGE` | The image has too many pixels. |
+| 422 | `INVALID_CATEGORY` | The category does not exist or is inactive. |
+| 422 | `INVALID_CURSOR` | The cursor is damaged or belongs to another sort order. |
+| 422 | `INVALID_DESTINATION` | The destination does not exist or is inactive. |
+| 422 | `INVALID_IMAGE_ORDER` | The list must name every image of the tour once. |
+| 422 | `INVALID_RESET_TOKEN` | The reset code is wrong, used or expired. |
+| 422 | `INVALID_SLUG` | No slug can be made from this name. Send one. |
+| 422 | `TOUR_INCOMPLETE` | Required fields are missing. `details.missing` lists them. |
+| 422 | `VALIDATION_ERROR` | Fields are missing or wrong. `details` lists them. |
+| 429 | `RATE_LIMITED` | Too many requests. Wait for `Retry-After` seconds. |
+| 500 | `INTERNAL_ERROR` | Something broke. Report the `request_id`. |
+| 503 | `DB_UNAVAILABLE` | The database cannot be reached. |

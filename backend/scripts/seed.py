@@ -33,6 +33,8 @@ from app.core.storage import LocalStorage, Storage
 from app.modules.auth.repository import AuthRepository
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.catalog.models import Category, Destination
+from app.modules.reviews.models import Review
+from app.modules.reviews.repository import ReviewRepository
 from app.modules.tours.models import Tour, TourDate, TourImage, TourStatus
 from app.modules.tours.service import make_slug
 from app.modules.users.models import ApprovalStatus, ProviderProfile, User, UserRole
@@ -136,7 +138,14 @@ async def _account(
 
 async def seed(session: AsyncSession, storage: Storage, password: str) -> dict[str, int]:
     """Add whatever sample data is missing and return how much was added."""
-    added = {"categories": 0, "destinations": 0, "accounts": 0, "tours": 0, "bookings": 0}
+    added = {
+        "categories": 0,
+        "destinations": 0,
+        "accounts": 0,
+        "tours": 0,
+        "bookings": 0,
+        "reviews": 0,
+    }
 
     categories: dict[str, Category] = {}
     for name in CATEGORIES:
@@ -186,6 +195,7 @@ async def seed(session: AsyncSession, storage: Storage, password: str) -> dict[s
     has_bookings = select(Booking.id).where(Booking.traveler_id == traveler.id).limit(1)
     if (await session.execute(has_bookings)).first() is None:
         added["bookings"] = await _add_bookings(session, provider_id, traveler)
+    added["reviews"] = await _add_review(session, traveler)
     await session.commit()
     return added
 
@@ -197,6 +207,8 @@ async def _add_bookings(session: AsyncSession, provider_id: uuid.UUID, traveler:
         .where(Tour.provider_id == provider_id, Tour.status == TourStatus.published)
         .order_by(Tour.id)
         .limit(len(BOOKINGS))
+        .with_for_update(key_share=True)  # the API may be changing the same counters
+        .execution_options(populate_existing=True)
     )
     tours = list((await session.execute(stmt)).scalars())
     for tour, (status, travelers, days) in zip(tours, BOOKINGS, strict=False):
@@ -228,6 +240,36 @@ async def _add_bookings(session: AsyncSession, provider_id: uuid.UUID, traveler:
         )
     await session.flush()
     return len(tours)
+
+
+async def _add_review(session: AsyncSession, traveler: User) -> int:
+    """One review of the completed sample booking, unless the traveler has written one."""
+    written = select(Review.id).where(Review.traveler_id == traveler.id).exists()
+    stmt = (
+        select(Booking)
+        .where(
+            Booking.traveler_id == traveler.id,
+            Booking.status == BookingStatus.completed,
+            ~written,
+        )
+        .limit(1)
+    )
+    booking = (await session.execute(stmt)).scalar_one_or_none()
+    if booking is None:
+        return 0
+    repo = ReviewRepository(session)
+    tour = await repo.lock_tour(booking.tour_id)
+    session.add(
+        Review(
+            booking_id=booking.id,
+            tour_id=tour.id,
+            traveler_id=traveler.id,
+            rating=5,
+            comment="Sample review created by the seed script.",
+        )
+    )
+    await repo.recompute_rating(tour)
+    return 1
 
 
 async def _add_tour(

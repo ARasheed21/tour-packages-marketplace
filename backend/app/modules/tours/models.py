@@ -92,6 +92,7 @@ class Tour(UUIDPkMixin, TimestampMixin, Base):
     review_count: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     booking_count: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     published_at: Mapped[dt.datetime | None]
+    submitted_at: Mapped[dt.datetime | None]  # the last time it was sent for review
 
     provider: Mapped[ProviderProfile] = relationship(lazy="raise")
     category: Mapped[Category | None] = relationship(lazy="raise")

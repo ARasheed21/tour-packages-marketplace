@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from typing import Annotated, Any, Protocol
 
 from fastapi import Depends, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.errors import UnprocessableError
 
@@ -59,6 +59,8 @@ def split_page[R: _HasId](rows: Sequence[R], limit: int) -> tuple[list[R], str |
 
 
 class PageInfo(BaseModel):
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
     limit: int
     next_cursor: str | None
     prev_cursor: None = None
@@ -67,6 +69,15 @@ class PageInfo(BaseModel):
 class Page[T](BaseModel):
     items: list[T]
     page: PageInfo
+
+
+class AdminPageInfo(PageInfo):
+    total: Annotated[int, Field(description="Items matching the filters, on all pages together.")]
+
+
+class AdminPage[T](BaseModel):
+    items: list[T]
+    page: AdminPageInfo
 
 
 class PageParams(BaseModel):

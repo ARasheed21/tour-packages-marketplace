@@ -11,7 +11,7 @@ from app.modules.bookings.workflow import reject_pending_of_provider
 from app.modules.providers.repository import ProviderRepository
 from app.modules.providers.schemas import ProviderProfileUpdate
 from app.modules.tours.repository import TourRepository
-from app.modules.users.models import ApprovalStatus, ProviderProfile, User
+from app.modules.users.models import ApprovalStatus, ProviderProfile, User, UserStatus
 
 A = ApprovalStatus
 ALLOWED: dict[ApprovalStatus, set[ApprovalStatus]] = {
@@ -56,7 +56,7 @@ class ProviderService:
         await self.session.refresh(profile)
         return profile
 
-    async def resubmit(self, user: User) -> ProviderProfile:
+    async def resubmit(self, user: User, request: Request | None) -> ProviderProfile:
         profile = _own_profile(user)
         self._check(profile, A.pending)
         profile.approval_status = A.pending
@@ -68,6 +68,7 @@ class ProviderService:
             entity_type="provider",
             entity_id=profile.id,
             metadata={"from": A.rejected.value, "to": A.pending.value},
+            request=request,
         )
         await self.session.commit()
         await self.session.refresh(profile)
@@ -77,9 +78,9 @@ class ProviderService:
 
     async def list_page(
         self, status: ApprovalStatus | None, params: PageParams
-    ) -> tuple[list[ProviderProfile], str | None]:
+    ) -> tuple[list[ProviderProfile], str | None, int]:
         rows = await self.repo.list_page(status, params.limit, id_from_cursor(params.cursor))
-        return split_page(rows, params.limit)
+        return *split_page(rows, params.limit), await self.repo.count(status)
 
     async def approve(
         self, profile_id: uuid.UUID, admin: User, request: Request | None
@@ -97,6 +98,17 @@ class ProviderService:
         self, profile_id: uuid.UUID, admin: User, request: Request | None
     ) -> ProviderProfile:
         return await self._transition(profile_id, A.suspended, admin, request, "provider.suspended")
+
+    async def suspend_with_account(
+        self, profile_id: uuid.UUID, admin: User, request: Request | None
+    ) -> None:
+        """Suspend the profile behind an account that is being suspended, if it is approved.
+
+        Locks the profile either way, so an approval waits and then sees the account's new
+        status. The caller commits."""
+        profile = await self._lock(profile_id)
+        if profile.approval_status is A.approved:
+            await self._apply(profile, A.suspended, admin, request, "provider.suspended")
 
     async def _on_suspended(
         self, profile: ProviderProfile, admin: User, request: Request | None
@@ -128,10 +140,33 @@ class ProviderService:
         action: str,
         reason: str | None = None,
     ) -> ProviderProfile:
+        profile = await self._lock(profile_id)
+        self._check(profile, target)
+        if target is A.approved and profile.user.status is UserStatus.suspended:
+            raise ConflictError(
+                "ACCOUNT_SUSPENDED", "Reactivate this provider's user account first."
+            )
+        await self._apply(profile, target, admin, request, action, reason)
+        await self.session.commit()
+        await self.session.refresh(profile)
+        return profile
+
+    async def _lock(self, profile_id: uuid.UUID) -> ProviderProfile:
         profile = await self.repo.get(profile_id, for_update=True)
         if profile is None:
             raise NotFoundError("Provider not found.")
-        self._check(profile, target)
+        return profile
+
+    async def _apply(
+        self,
+        profile: ProviderProfile,
+        target: ApprovalStatus,
+        admin: User,
+        request: Request | None,
+        action: str,
+        reason: str | None = None,
+    ) -> None:
+        """Change a locked profile, with everything that follows from it. The caller commits."""
         previous = profile.approval_status
         profile.approval_status = target
         profile.rejection_reason = reason if target is A.rejected else None
@@ -149,6 +184,3 @@ class ProviderService:
             metadata=metadata,
             request=request,
         )
-        await self.session.commit()
-        await self.session.refresh(profile)
-        return profile

@@ -2,6 +2,8 @@
 
 import asyncio
 import mimetypes
+import os
+import secrets
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Annotated, Protocol
@@ -42,7 +44,14 @@ class LocalStorage:
     @staticmethod
     def _write(path: Path, data: bytes) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
+        # Write next to the target and swap it in, so nobody ever sees half a file.
+        partial = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
+        try:
+            partial.write_bytes(data)
+            os.replace(partial, path)
+        except BaseException:
+            partial.unlink(missing_ok=True)
+            raise
 
 
 async def delete_files(storage: Storage, keys: Iterable[str]) -> None:

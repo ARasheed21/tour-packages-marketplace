@@ -10,4 +10,8 @@ Monorepo:
 
 Current design: [docs/superpowers/specs/2026-12-11-backend-mvp-design.md](docs/superpowers/specs/2026-12-11-backend-mvp-design.md)
 
-API contract: [docs/openapi.json](docs/openapi.json)
+API contract: [docs/openapi.json](docs/openapi.json), with the [error codes](docs/error-catalog.md) and [who may call what](docs/authorization-matrix.md)
+
+Security: [docs/threat-model.md](docs/threat-model.md)
+
+Architecture decisions: [docs/adr](docs/adr/README.md)

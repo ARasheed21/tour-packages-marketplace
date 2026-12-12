@@ -8,6 +8,8 @@ from pydantic import EmailStr, Field, StringConstraints
 
 from app.core.schemas import Name, Phone, RequestModel, ResponseModel
 from app.modules.bookings.models import Booking, BookingStatus
+from app.modules.reviews.schemas import ReviewOut
+from app.modules.settings.schemas import PlatformSettings
 
 Note = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 
@@ -35,6 +37,13 @@ class BookingProviderRef(ResponseModel):
     business_name: str
 
 
+class TravelerProviderRef(BookingProviderRef):
+    """Email and phone are null unless the platform shows them for this booking."""
+
+    contact_email: str | None
+    phone: str | None
+
+
 class _BookingBase(ResponseModel):
     id: uuid.UUID
     status: BookingStatus
@@ -54,12 +63,24 @@ class _BookingBase(ResponseModel):
     updated_at: datetime
 
 
-class BookingOut(_BookingBase):
-    """A booking without the provider's contact details, which travelers must not see."""
+CONTACT_STATUSES = (BookingStatus.accepted, BookingStatus.completed)
 
-    provider: BookingProviderRef
+
+class BookingOut(_BookingBase):
+    """A booking as its traveler sees it."""
+
+    provider: TravelerProviderRef
     contact_email: str
     contact_phone: str | None
+    review: ReviewOut | None
+
+    @classmethod
+    def build(cls, booking: Booking, settings: PlatformSettings) -> Self:
+        out = cls.model_validate(booking)
+        allowed = settings.show_provider_contact_to_travelers
+        if not allowed or booking.status not in CONTACT_STATUSES:
+            out.provider.contact_email = out.provider.phone = None
+        return out
 
 
 class ProviderBookingOut(_BookingBase):
@@ -73,7 +94,7 @@ class ProviderBookingOut(_BookingBase):
     @classmethod
     def build(cls, booking: Booking) -> Self:
         out = cls.model_validate(booking)
-        if booking.status not in (BookingStatus.accepted, BookingStatus.completed):
+        if booking.status not in CONTACT_STATUSES:
             out.contact_email = out.contact_phone = None
         return out
 
@@ -96,12 +117,15 @@ class BookingTravelerRef(ResponseModel):
     email: str
 
 
-class AdminBookingOut(BookingOut):
+class AdminBookingOut(_BookingBase):
+    provider: BookingProviderRef
+    contact_email: str
+    contact_phone: str | None
     traveler: BookingTravelerRef
 
 
 class AdminBookingCancel(RequestModel):
-    """Cancel a pending or accepted booking. The 24-hour rule does not apply to admins."""
+    """Cancel a pending or accepted booking. The cancellation deadline does not apply to admins."""
 
     status: Literal["cancelled"]
     reason: Note

@@ -2,19 +2,21 @@ import datetime as dt
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.interfaces import ORMOption
 
+from app.core.db import count_rows
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.tours.models import Tour, TourDate, TourStatus
-from app.modules.users.models import ApprovalStatus, ProviderProfile
+from app.modules.users.models import ApprovalStatus, ProviderProfile, User, UserStatus
 
 _WITH_RELATIONS: tuple[ORMOption, ...] = (
     selectinload(Booking.tour).selectinload(Tour.provider),
     selectinload(Booking.tour_date),
     selectinload(Booking.traveler),
+    selectinload(Booking.review),
 )
 
 
@@ -28,9 +30,35 @@ class BookingFilters:
     date_to: dt.date | None = None
 
 
+def _filtered(filters: BookingFilters) -> Select[Booking]:
+    stmt = select(Booking)
+    if filters.status is not None:
+        stmt = stmt.where(Booking.status == filters.status)
+    if filters.traveler_id is not None:
+        stmt = stmt.where(Booking.traveler_id == filters.traveler_id)
+    if filters.tour_id is not None:
+        stmt = stmt.where(Booking.tour_id == filters.tour_id)
+    if filters.provider_id is not None:
+        stmt = stmt.join(Tour, Tour.id == Booking.tour_id).where(
+            Tour.provider_id == filters.provider_id
+        )
+    if filters.date_from is not None or filters.date_to is not None:
+        stmt = stmt.join(TourDate, TourDate.id == Booking.tour_date_id)
+        if filters.date_from is not None:
+            stmt = stmt.where(TourDate.date >= filters.date_from)
+        if filters.date_to is not None:
+            stmt = stmt.where(TourDate.date <= filters.date_to)
+    return stmt
+
+
 class BookingRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+
+    async def lock_traveler_status(self, traveler_id: uuid.UUID) -> UserStatus:
+        """Nobody can suspend the account until this transaction ends. Take it before any tour."""
+        stmt = select(User.status).where(User.id == traveler_id).with_for_update(read=True)
+        return (await self.session.execute(stmt)).scalar_one()
 
     async def get(
         self,
@@ -69,26 +97,35 @@ class BookingRepository:
         self, filters: BookingFilters, limit: int, before_id: uuid.UUID | None
     ) -> list[Booking]:
         """Newest first, keyset on id. Fetches limit + 1."""
-        stmt = select(Booking).options(*_WITH_RELATIONS).order_by(Booking.id.desc())
-        if filters.status is not None:
-            stmt = stmt.where(Booking.status == filters.status)
-        if filters.traveler_id is not None:
-            stmt = stmt.where(Booking.traveler_id == filters.traveler_id)
-        if filters.tour_id is not None:
-            stmt = stmt.where(Booking.tour_id == filters.tour_id)
-        if filters.provider_id is not None:
-            stmt = stmt.join(Tour, Tour.id == Booking.tour_id).where(
-                Tour.provider_id == filters.provider_id
-            )
-        if filters.date_from is not None or filters.date_to is not None:
-            stmt = stmt.join(TourDate, TourDate.id == Booking.tour_date_id)
-            if filters.date_from is not None:
-                stmt = stmt.where(TourDate.date >= filters.date_from)
-            if filters.date_to is not None:
-                stmt = stmt.where(TourDate.date <= filters.date_to)
+        stmt = (
+            _filtered(filters)
+            .options(*_WITH_RELATIONS)
+            .order_by(Booking.id.desc())
+            .execution_options(populate_existing=True)
+        )
         if before_id is not None:
             stmt = stmt.where(Booking.id < before_id)
         return list((await self.session.execute(stmt.limit(limit + 1))).scalars())
+
+    async def count(self, filters: BookingFilters) -> int:
+        return await count_rows(self.session, _filtered(filters))
+
+    async def pending_of_traveler(self, traveler_id: uuid.UUID) -> list[uuid.UUID]:
+        stmt = (
+            select(Booking.id)
+            .where(Booking.traveler_id == traveler_id, Booking.status == BookingStatus.pending)
+            .order_by(Booking.id)
+        )
+        return list((await self.session.execute(stmt)).scalars())
+
+    async def pending_since(self, moment: dt.datetime) -> list[uuid.UUID]:
+        """Requests sent before this moment that still wait for an answer, oldest first."""
+        stmt = (
+            select(Booking.id)
+            .where(Booking.status == BookingStatus.pending, Booking.created_at < moment)
+            .order_by(Booking.created_at, Booking.id)
+        )
+        return list((await self.session.execute(stmt)).scalars())
 
     # --- locks: always provider, then tour, then date, then booking ------------------
 

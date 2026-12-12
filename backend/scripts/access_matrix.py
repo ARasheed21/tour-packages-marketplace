@@ -1,0 +1,154 @@
+"""Who may call each operation. The tests call every operation as every kind of caller and
+compare, and docs/authorization-matrix.md is written from this table."""
+
+from enum import StrEnum
+
+
+class Caller(StrEnum):
+    anonymous = "Anonymous"
+    traveler = "Traveler"
+    pending = "Provider, pending"
+    rejected = "Provider, rejected"
+    suspended_provider = "Provider, suspended"
+    approved = "Provider, approved"
+    admin = "Admin"
+    suspended_user = "Suspended account"
+
+
+class Access(StrEnum):
+    public = "Anyone"
+    session = "Refresh cookie"
+    user = "Any signed-in user"
+    traveler = "Traveler"
+    provider = "Any provider"
+    profile_editor = "Provider, not suspended"
+    approved = "Approved provider"
+    admin = "Admin"
+
+
+_SIGNED_OUT = {
+    Caller.anonymous: "401 UNAUTHENTICATED",
+    Caller.suspended_user: "403 ACCOUNT_SUSPENDED",
+}
+_WRONG_ROLE = "403 FORBIDDEN"
+_PROVIDERS = (Caller.pending, Caller.rejected, Caller.suspended_provider, Caller.approved)
+_PROVIDER_ONLY = _SIGNED_OUT | {Caller.traveler: _WRONG_ROLE, Caller.admin: _WRONG_ROLE}
+_SUSPENDED = {Caller.suspended_provider: "403 PROVIDER_SUSPENDED"}
+
+# What each level answers to the callers it turns away. Everyone else gets in.
+REFUSED: dict[Access, dict[Caller, str]] = {
+    Access.public: {},
+    Access.session: dict.fromkeys(Caller, "401 UNAUTHENTICATED"),  # the cookie decides, not who
+    Access.user: _SIGNED_OUT,
+    Access.traveler: _SIGNED_OUT | dict.fromkeys((*_PROVIDERS, Caller.admin), _WRONG_ROLE),
+    Access.provider: _PROVIDER_ONLY,
+    Access.profile_editor: _PROVIDER_ONLY | _SUSPENDED,
+    Access.approved: _PROVIDER_ONLY
+    | _SUSPENDED
+    | dict.fromkeys((Caller.pending, Caller.rejected), "403 PROVIDER_NOT_APPROVED"),
+    Access.admin: _SIGNED_OUT | dict.fromkeys((*_PROVIDERS, Caller.traveler), _WRONG_ROLE),
+}
+
+_OPERATIONS: dict[Access, str] = {
+    Access.public: """
+        GET /health
+        GET /ready
+        POST /api/v1/auth/register
+        POST /api/v1/auth/login
+        POST /api/v1/auth/logout
+        POST /api/v1/auth/forgot-password
+        POST /api/v1/auth/reset-password
+        GET /api/v1/categories
+        GET /api/v1/destinations
+        GET /api/v1/tours
+        GET /api/v1/tours/{tour_id}
+        GET /api/v1/tours/{tour_id}/dates
+        GET /api/v1/tours/{tour_id}/reviews
+    """,
+    Access.session: """
+        POST /api/v1/auth/refresh
+    """,
+    Access.user: """
+        GET /api/v1/me
+        PATCH /api/v1/me
+    """,
+    Access.traveler: """
+        GET /api/v1/me/bookings
+        POST /api/v1/bookings
+        GET /api/v1/bookings/{booking_id}
+        POST /api/v1/bookings/{booking_id}/cancel
+        POST /api/v1/bookings/{booking_id}/reviews
+    """,
+    Access.provider: """
+        GET /api/v1/provider/profile
+        POST /api/v1/provider/profile/resubmit
+        GET /api/v1/provider/tours
+        GET /api/v1/provider/tours/{tour_id}
+        GET /api/v1/provider/tours/{tour_id}/dates
+        GET /api/v1/provider/bookings
+        GET /api/v1/provider/bookings/{booking_id}
+    """,
+    Access.profile_editor: """
+        PATCH /api/v1/provider/profile
+    """,
+    Access.approved: """
+        POST /api/v1/provider/tours
+        PATCH /api/v1/provider/tours/{tour_id}
+        DELETE /api/v1/provider/tours/{tour_id}
+        POST /api/v1/provider/tours/{tour_id}/submit-review
+        POST /api/v1/provider/tours/{tour_id}/unpublish
+        POST /api/v1/provider/tours/{tour_id}/dates
+        PATCH /api/v1/provider/tour-dates/{tour_date_id}
+        POST /api/v1/provider/tours/{tour_id}/images
+        PATCH /api/v1/provider/tours/{tour_id}/images/order
+        DELETE /api/v1/provider/tours/{tour_id}/images/{image_id}
+        POST /api/v1/provider/bookings/{booking_id}/accept
+        POST /api/v1/provider/bookings/{booking_id}/reject
+        POST /api/v1/provider/bookings/{booking_id}/complete
+    """,
+    Access.admin: """
+        GET /api/v1/admin/audit-events
+        GET /api/v1/admin/bookings
+        GET /api/v1/admin/bookings/{booking_id}
+        PATCH /api/v1/admin/bookings/{booking_id}
+        GET /api/v1/admin/categories
+        POST /api/v1/admin/categories
+        PATCH /api/v1/admin/categories/{category_id}
+        GET /api/v1/admin/destinations
+        POST /api/v1/admin/destinations
+        PATCH /api/v1/admin/destinations/{destination_id}
+        GET /api/v1/admin/providers
+        POST /api/v1/admin/providers/{provider_id}/approve
+        POST /api/v1/admin/providers/{provider_id}/reject
+        POST /api/v1/admin/providers/{provider_id}/suspend
+        GET /api/v1/admin/reviews
+        POST /api/v1/admin/reviews/{review_id}/hide
+        POST /api/v1/admin/reviews/{review_id}/restore
+        GET /api/v1/admin/settings
+        PATCH /api/v1/admin/settings
+        GET /api/v1/admin/tours
+        GET /api/v1/admin/tours/{tour_id}
+        POST /api/v1/admin/tours/{tour_id}/approve
+        POST /api/v1/admin/tours/{tour_id}/reject
+        POST /api/v1/admin/tours/{tour_id}/hide
+        POST /api/v1/admin/tours/{tour_id}/restore
+        POST /api/v1/admin/tours/{tour_id}/archive
+        POST /api/v1/admin/tours/{tour_id}/feature
+        POST /api/v1/admin/tours/{tour_id}/unfeature
+        GET /api/v1/admin/users
+        GET /api/v1/admin/users/{user_id}
+        PATCH /api/v1/admin/users/{user_id}/status
+    """,
+}
+ACCESS: dict[str, Access] = {
+    line.strip(): access
+    for access, lines in _OPERATIONS.items()
+    for line in lines.strip().splitlines()
+}
+
+_HAS_OWNER = (Access.traveler, Access.provider, Access.approved)
+
+
+def is_owned(operation: str) -> bool:
+    """The operation names an object of one traveler or provider. Others get 404 for it."""
+    return "{" in operation and ACCESS[operation] in _HAS_OWNER

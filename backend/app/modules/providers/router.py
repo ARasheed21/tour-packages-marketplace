@@ -3,7 +3,8 @@ import uuid
 from fastapi import APIRouter, Request
 
 from app.core.deps import AdminUser, ProviderUser, SessionDep
-from app.core.pagination import Page, PageInfo, PageParamsDep
+from app.core.error_catalog import documents
+from app.core.pagination import AdminPage, AdminPageInfo, PageParamsDep
 from app.modules.providers.schemas import (
     AdminProviderOut,
     ProviderProfileOut,
@@ -22,7 +23,9 @@ async def get_profile(user: ProviderUser, session: SessionDep) -> ProviderProfil
     return ProviderProfileOut.model_validate(ProviderService(session).get_own(user))
 
 
-@provider_router.patch("/profile", response_model=ProviderProfileOut)
+@provider_router.patch(
+    "/profile", responses=documents("PROVIDER_SUSPENDED"), response_model=ProviderProfileOut
+)
 async def update_profile(
     body: ProviderProfileUpdate, user: ProviderUser, session: SessionDep
 ) -> ProviderProfileOut:
@@ -30,27 +33,37 @@ async def update_profile(
     return ProviderProfileOut.model_validate(profile)
 
 
-@provider_router.post("/profile/resubmit", response_model=ProviderProfileOut)
-async def resubmit_profile(user: ProviderUser, session: SessionDep) -> ProviderProfileOut:
-    profile = await ProviderService(session).resubmit(user)
+@provider_router.post(
+    "/profile/resubmit",
+    responses=documents("INVALID_STATE_TRANSITION"),
+    response_model=ProviderProfileOut,
+)
+async def resubmit_profile(
+    user: ProviderUser, session: SessionDep, request: Request
+) -> ProviderProfileOut:
+    profile = await ProviderService(session).resubmit(user, request)
     return ProviderProfileOut.model_validate(profile)
 
 
-@admin_router.get("", response_model=Page[AdminProviderOut])
+@admin_router.get("", response_model=AdminPage[AdminProviderOut])
 async def list_providers(
     _: AdminUser,
     session: SessionDep,
     page: PageParamsDep,
     approval_status: ApprovalStatus | None = None,
-) -> Page[AdminProviderOut]:
-    rows, next_cursor = await ProviderService(session).list_page(approval_status, page)
-    return Page[AdminProviderOut](
+) -> AdminPage[AdminProviderOut]:
+    rows, next_cursor, total = await ProviderService(session).list_page(approval_status, page)
+    return AdminPage[AdminProviderOut](
         items=[AdminProviderOut.model_validate(r) for r in rows],
-        page=PageInfo(limit=page.limit, next_cursor=next_cursor),
+        page=AdminPageInfo(limit=page.limit, next_cursor=next_cursor, total=total),
     )
 
 
-@admin_router.post("/{provider_id}/approve", response_model=AdminProviderOut)
+@admin_router.post(
+    "/{provider_id}/approve",
+    responses=documents("INVALID_STATE_TRANSITION", (409, "ACCOUNT_SUSPENDED")),
+    response_model=AdminProviderOut,
+)
 async def approve_provider(
     provider_id: uuid.UUID, admin: AdminUser, session: SessionDep, request: Request
 ) -> AdminProviderOut:
@@ -58,7 +71,11 @@ async def approve_provider(
     return AdminProviderOut.model_validate(profile)
 
 
-@admin_router.post("/{provider_id}/reject", response_model=AdminProviderOut)
+@admin_router.post(
+    "/{provider_id}/reject",
+    responses=documents("INVALID_STATE_TRANSITION"),
+    response_model=AdminProviderOut,
+)
 async def reject_provider(
     provider_id: uuid.UUID,
     body: RejectRequest,
@@ -70,7 +87,11 @@ async def reject_provider(
     return AdminProviderOut.model_validate(profile)
 
 
-@admin_router.post("/{provider_id}/suspend", response_model=AdminProviderOut)
+@admin_router.post(
+    "/{provider_id}/suspend",
+    responses=documents("INVALID_STATE_TRANSITION"),
+    response_model=AdminProviderOut,
+)
 async def suspend_provider(
     provider_id: uuid.UUID, admin: AdminUser, session: SessionDep, request: Request
 ) -> AdminProviderOut:

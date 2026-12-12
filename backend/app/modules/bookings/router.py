@@ -2,11 +2,12 @@ import datetime as dt
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Header, Query, Request, status
+from fastapi import APIRouter, Depends, Header, Query, Request, status
 
 from app.core import rate_limit
 from app.core.deps import AdminUser, ApprovedProvider, ProviderUser, SessionDep, TravelerUser
-from app.core.pagination import Page, PageInfo, PageParamsDep
+from app.core.error_catalog import UNAPPROVED, documents
+from app.core.pagination import AdminPage, AdminPageInfo, Page, PageInfo, PageParamsDep
 from app.core.rate_limit import RateLimiterDep
 from app.modules.bookings.models import BookingStatus
 from app.modules.bookings.repository import BookingFilters
@@ -21,6 +22,7 @@ from app.modules.bookings.schemas import (
     ProviderBookingOut,
 )
 from app.modules.bookings.service import BookingService
+from app.modules.settings.service import load_settings
 from app.modules.tours.service import provider_id_of
 
 traveler_router = APIRouter(tags=["bookings"])
@@ -39,18 +41,33 @@ IdempotencyKey = Annotated[
 ]
 
 
-@traveler_router.post("/bookings", status_code=status.HTTP_201_CREATED, response_model=BookingOut)
+async def _limit_bookings(user: TravelerUser, limiter: RateLimiterDep) -> None:
+    limiter.hit(rate_limit.BOOKING_CREATE, "booking", str(user.id))
+
+
+@traveler_router.post(
+    "/bookings",
+    responses=documents(
+        "NOT_FOUND",
+        "IDEMPOTENCY_CONFLICT",
+        "INSUFFICIENT_CAPACITY",
+        "TOUR_DATE_UNAVAILABLE",
+        "GROUP_TOO_LARGE",
+        "RATE_LIMITED",
+    ),
+    status_code=status.HTTP_201_CREATED,
+    response_model=BookingOut,
+    dependencies=[Depends(_limit_bookings)],
+)
 async def create_booking(
     body: BookingCreate,
     user: TravelerUser,
     session: SessionDep,
-    limiter: RateLimiterDep,
     request: Request,
     idempotency_key: IdempotencyKey = None,
 ) -> BookingOut:
-    limiter.hit(rate_limit.BOOKING_CREATE, "booking", str(user.id))
     booking = await BookingService(session).create(user, body, request, idempotency_key)
-    return BookingOut.model_validate(booking)
+    return BookingOut.build(booking, await load_settings(session))
 
 
 @traveler_router.get("/me/bookings", response_model=Page[BookingOut])
@@ -62,8 +79,9 @@ async def list_my_bookings(
 ) -> Page[BookingOut]:
     filters = BookingFilters(traveler_id=user.id, status=status)
     rows, next_cursor = await BookingService(session).list_page(filters, page)
+    settings = await load_settings(session)
     return Page[BookingOut](
-        items=[BookingOut.model_validate(b) for b in rows],
+        items=[BookingOut.build(b, settings) for b in rows],
         page=PageInfo(limit=page.limit, next_cursor=next_cursor),
     )
 
@@ -73,10 +91,14 @@ async def get_my_booking(
     booking_id: uuid.UUID, user: TravelerUser, session: SessionDep
 ) -> BookingOut:
     booking = await BookingService(session).get_for_traveler(user, booking_id)
-    return BookingOut.model_validate(booking)
+    return BookingOut.build(booking, await load_settings(session))
 
 
-@traveler_router.post("/bookings/{booking_id}/cancel", response_model=BookingOut)
+@traveler_router.post(
+    "/bookings/{booking_id}/cancel",
+    responses=documents("CANCELLATION_WINDOW_CLOSED", "INVALID_STATE_TRANSITION"),
+    response_model=BookingOut,
+)
 async def cancel_my_booking(
     booking_id: uuid.UUID,
     user: TravelerUser,
@@ -86,7 +108,7 @@ async def cancel_my_booking(
 ) -> BookingOut:
     reason = body.reason if body else None
     booking = await BookingService(session).cancel_own(user, booking_id, reason, request)
-    return BookingOut.model_validate(booking)
+    return BookingOut.build(booking, await load_settings(session))
 
 
 # --- provider ------------------------------------------------------------------
@@ -127,7 +149,11 @@ async def get_provider_booking(
     return ProviderBookingOut.build(booking)
 
 
-@provider_router.post("/{booking_id}/accept", response_model=ProviderBookingOut)
+@provider_router.post(
+    "/{booking_id}/accept",
+    responses=documents(*UNAPPROVED, "INVALID_STATE_TRANSITION", "TOUR_DATE_PASSED"),
+    response_model=ProviderBookingOut,
+)
 async def accept_booking(
     booking_id: uuid.UUID,
     user: ApprovedProvider,
@@ -140,7 +166,11 @@ async def accept_booking(
     return ProviderBookingOut.build(booking)
 
 
-@provider_router.post("/{booking_id}/reject", response_model=ProviderBookingOut)
+@provider_router.post(
+    "/{booking_id}/reject",
+    responses=documents(*UNAPPROVED, "INVALID_STATE_TRANSITION"),
+    response_model=ProviderBookingOut,
+)
 async def reject_booking(
     booking_id: uuid.UUID,
     body: BookingReject,
@@ -152,7 +182,11 @@ async def reject_booking(
     return ProviderBookingOut.build(booking)
 
 
-@provider_router.post("/{booking_id}/complete", response_model=ProviderBookingOut)
+@provider_router.post(
+    "/{booking_id}/complete",
+    responses=documents(*UNAPPROVED, "INVALID_STATE_TRANSITION", "TOUR_DATE_NOT_REACHED"),
+    response_model=ProviderBookingOut,
+)
 async def complete_booking(
     booking_id: uuid.UUID, user: ApprovedProvider, session: SessionDep, request: Request
 ) -> ProviderBookingOut:
@@ -163,7 +197,7 @@ async def complete_booking(
 # --- admin ---------------------------------------------------------------------
 
 
-@admin_router.get("", response_model=Page[AdminBookingOut])
+@admin_router.get("", response_model=AdminPage[AdminBookingOut])
 async def list_bookings_for_admin(
     _: AdminUser,
     session: SessionDep,
@@ -174,7 +208,7 @@ async def list_bookings_for_admin(
     tour_id: uuid.UUID | None = None,
     date_from: DateFrom = None,
     date_to: DateTo = None,
-) -> Page[AdminBookingOut]:
+) -> AdminPage[AdminBookingOut]:
     filters = BookingFilters(
         status=status,
         provider_id=provider_id,
@@ -183,10 +217,12 @@ async def list_bookings_for_admin(
         date_from=date_from,
         date_to=date_to,
     )
-    rows, next_cursor = await BookingService(session).list_page(filters, page)
-    return Page[AdminBookingOut](
+    service = BookingService(session)
+    rows, next_cursor = await service.list_page(filters, page)
+    total = await service.repo.count(filters)
+    return AdminPage[AdminBookingOut](
         items=[AdminBookingOut.model_validate(b) for b in rows],
-        page=PageInfo(limit=page.limit, next_cursor=next_cursor),
+        page=AdminPageInfo(limit=page.limit, next_cursor=next_cursor, total=total),
     )
 
 
@@ -197,7 +233,11 @@ async def get_booking_for_admin(
     return AdminBookingOut.model_validate(await BookingService(session).get_for_admin(booking_id))
 
 
-@admin_router.patch("/{booking_id}", response_model=AdminBookingOut)
+@admin_router.patch(
+    "/{booking_id}",
+    responses=documents("INVALID_STATE_TRANSITION", "TOUR_DATE_NOT_REACHED"),
+    response_model=AdminBookingOut,
+)
 async def update_booking_as_admin(
     booking_id: uuid.UUID,
     body: AdminBookingUpdate,

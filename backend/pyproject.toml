@@ -10,6 +10,7 @@ dependencies = [
     "fastapi>=0.167.0",
     "limits>=5.8.0",
     "pillow>=13.0.0",
+    "prometheus-client>=0.26.0",
     "pwdlib[argon2]>=0.4.2",
     "pydantic-settings>=2.16.4",
     "pyjwt>=2.15.1",
@@ -28,6 +29,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "ruff>=0.17.7",
+    "schemathesis>=4.35.3",
 ]
 
 [tool.uv]

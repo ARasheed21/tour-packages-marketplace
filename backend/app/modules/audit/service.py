@@ -14,7 +14,7 @@ async def record_audit(
     actor_id: uuid.UUID | None,
     action: str,
     entity_type: str,
-    entity_id: uuid.UUID,
+    entity_id: uuid.UUID | None,
     metadata: dict[str, Any] | None = None,
     request: Request | None = None,
 ) -> AuditEvent:

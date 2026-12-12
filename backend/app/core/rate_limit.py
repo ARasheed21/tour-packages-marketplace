@@ -2,6 +2,7 @@
 
 import math
 import time
+from collections.abc import Awaitable, Callable
 from typing import Annotated
 
 from fastapi import Depends, Request
@@ -13,8 +14,10 @@ from app.core.errors import AppError
 
 LOGIN = parse("5/minute")  # per IP + email
 LOGIN_PER_EMAIL = parse("10/minute")  # per email, any IP
+LOGIN_PER_IP = parse("30/minute")  # any email, also when the body is invalid
 REGISTER = parse("5/minute")
 FORGOT_PASSWORD = parse("3/minute")
+RESET_PASSWORD = parse("10/minute")
 REFRESH = parse("30/minute")
 BOOKING_CREATE = parse("10/minute")  # per user
 
@@ -49,3 +52,13 @@ def get_rate_limiter(request: Request) -> RateLimiter:
 
 
 RateLimiterDep = Annotated[RateLimiter, Depends(get_rate_limiter)]
+
+
+def limit_per_ip(item: RateLimitItem, name: str) -> Callable[..., Awaitable[None]]:
+    """A route dependency. Dependencies run before the body is validated, so requests
+    with missing or wrong fields count too. Only a body that is not JSON at all does not."""
+
+    async def _limit(request: Request, limiter: RateLimiterDep) -> None:
+        limiter.hit(item, name, client_ip(request))
+
+    return _limit

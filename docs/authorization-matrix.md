@@ -1,0 +1,106 @@
+<!-- Written by backend/scripts/export_docs.py. Do not edit by hand. -->
+
+# Authorization matrix
+
+Who may call what. `backend/tests/security/test_access_matrix.py` calls every operation as every
+kind of caller and compares the answers with these tables.
+
+## Levels
+
+| Level | Anonymous | Traveler | Provider, pending | Provider, rejected | Provider, suspended | Provider, approved | Admin | Suspended account |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Anyone** | yes | yes | yes | yes | yes | yes | yes | yes |
+| **Refresh cookie** | 401 UNAUTHENTICATED | 401 UNAUTHENTICATED | 401 UNAUTHENTICATED | 401 UNAUTHENTICATED | 401 UNAUTHENTICATED | 401 UNAUTHENTICATED | 401 UNAUTHENTICATED | 401 UNAUTHENTICATED |
+| **Any signed-in user** | 401 UNAUTHENTICATED | yes | yes | yes | yes | yes | yes | 403 ACCOUNT_SUSPENDED |
+| **Traveler** | 401 UNAUTHENTICATED | yes | 403 FORBIDDEN | 403 FORBIDDEN | 403 FORBIDDEN | 403 FORBIDDEN | 403 FORBIDDEN | 403 ACCOUNT_SUSPENDED |
+| **Any provider** | 401 UNAUTHENTICATED | 403 FORBIDDEN | yes | yes | yes | yes | 403 FORBIDDEN | 403 ACCOUNT_SUSPENDED |
+| **Provider, not suspended** | 401 UNAUTHENTICATED | 403 FORBIDDEN | yes | yes | 403 PROVIDER_SUSPENDED | yes | 403 FORBIDDEN | 403 ACCOUNT_SUSPENDED |
+| **Approved provider** | 401 UNAUTHENTICATED | 403 FORBIDDEN | 403 PROVIDER_NOT_APPROVED | 403 PROVIDER_NOT_APPROVED | 403 PROVIDER_SUSPENDED | yes | 403 FORBIDDEN | 403 ACCOUNT_SUSPENDED |
+| **Admin** | 401 UNAUTHENTICATED | 403 FORBIDDEN | 403 FORBIDDEN | 403 FORBIDDEN | 403 FORBIDDEN | 403 FORBIDDEN | yes | 403 ACCOUNT_SUSPENDED |
+
+A refresh cookie is checked instead of an access token, so who the caller is does not matter there.
+A suspended account is refused on its next request, even while its access token is still valid.
+
+## Operations
+
+"Only their own" means the operation answers `404 NOT_FOUND` for an object that belongs to somebody
+else, exactly as if it did not exist. Lists only ever contain the caller's own objects.
+
+| Operation | Level | Only their own |
+| --- | --- | --- |
+| `GET /health` | Anyone |  |
+| `GET /ready` | Anyone |  |
+| `POST /api/v1/auth/register` | Anyone |  |
+| `POST /api/v1/auth/login` | Anyone |  |
+| `POST /api/v1/auth/logout` | Anyone |  |
+| `POST /api/v1/auth/forgot-password` | Anyone |  |
+| `POST /api/v1/auth/reset-password` | Anyone |  |
+| `GET /api/v1/categories` | Anyone |  |
+| `GET /api/v1/destinations` | Anyone |  |
+| `GET /api/v1/tours` | Anyone |  |
+| `GET /api/v1/tours/{tour_id}` | Anyone |  |
+| `GET /api/v1/tours/{tour_id}/dates` | Anyone |  |
+| `GET /api/v1/tours/{tour_id}/reviews` | Anyone |  |
+| `POST /api/v1/auth/refresh` | Refresh cookie |  |
+| `GET /api/v1/me` | Any signed-in user |  |
+| `PATCH /api/v1/me` | Any signed-in user |  |
+| `GET /api/v1/me/bookings` | Traveler |  |
+| `POST /api/v1/bookings` | Traveler |  |
+| `GET /api/v1/bookings/{booking_id}` | Traveler | yes |
+| `POST /api/v1/bookings/{booking_id}/cancel` | Traveler | yes |
+| `POST /api/v1/bookings/{booking_id}/reviews` | Traveler | yes |
+| `GET /api/v1/provider/profile` | Any provider |  |
+| `POST /api/v1/provider/profile/resubmit` | Any provider |  |
+| `GET /api/v1/provider/tours` | Any provider |  |
+| `GET /api/v1/provider/tours/{tour_id}` | Any provider | yes |
+| `GET /api/v1/provider/tours/{tour_id}/dates` | Any provider | yes |
+| `GET /api/v1/provider/bookings` | Any provider |  |
+| `GET /api/v1/provider/bookings/{booking_id}` | Any provider | yes |
+| `PATCH /api/v1/provider/profile` | Provider, not suspended |  |
+| `POST /api/v1/provider/tours` | Approved provider |  |
+| `PATCH /api/v1/provider/tours/{tour_id}` | Approved provider | yes |
+| `DELETE /api/v1/provider/tours/{tour_id}` | Approved provider | yes |
+| `POST /api/v1/provider/tours/{tour_id}/submit-review` | Approved provider | yes |
+| `POST /api/v1/provider/tours/{tour_id}/unpublish` | Approved provider | yes |
+| `POST /api/v1/provider/tours/{tour_id}/dates` | Approved provider | yes |
+| `PATCH /api/v1/provider/tour-dates/{tour_date_id}` | Approved provider | yes |
+| `POST /api/v1/provider/tours/{tour_id}/images` | Approved provider | yes |
+| `PATCH /api/v1/provider/tours/{tour_id}/images/order` | Approved provider | yes |
+| `DELETE /api/v1/provider/tours/{tour_id}/images/{image_id}` | Approved provider | yes |
+| `POST /api/v1/provider/bookings/{booking_id}/accept` | Approved provider | yes |
+| `POST /api/v1/provider/bookings/{booking_id}/reject` | Approved provider | yes |
+| `POST /api/v1/provider/bookings/{booking_id}/complete` | Approved provider | yes |
+| `GET /api/v1/admin/audit-events` | Admin |  |
+| `GET /api/v1/admin/bookings` | Admin |  |
+| `GET /api/v1/admin/bookings/{booking_id}` | Admin |  |
+| `PATCH /api/v1/admin/bookings/{booking_id}` | Admin |  |
+| `GET /api/v1/admin/categories` | Admin |  |
+| `POST /api/v1/admin/categories` | Admin |  |
+| `PATCH /api/v1/admin/categories/{category_id}` | Admin |  |
+| `GET /api/v1/admin/destinations` | Admin |  |
+| `POST /api/v1/admin/destinations` | Admin |  |
+| `PATCH /api/v1/admin/destinations/{destination_id}` | Admin |  |
+| `GET /api/v1/admin/providers` | Admin |  |
+| `POST /api/v1/admin/providers/{provider_id}/approve` | Admin |  |
+| `POST /api/v1/admin/providers/{provider_id}/reject` | Admin |  |
+| `POST /api/v1/admin/providers/{provider_id}/suspend` | Admin |  |
+| `GET /api/v1/admin/reviews` | Admin |  |
+| `POST /api/v1/admin/reviews/{review_id}/hide` | Admin |  |
+| `POST /api/v1/admin/reviews/{review_id}/restore` | Admin |  |
+| `GET /api/v1/admin/settings` | Admin |  |
+| `PATCH /api/v1/admin/settings` | Admin |  |
+| `GET /api/v1/admin/tours` | Admin |  |
+| `GET /api/v1/admin/tours/{tour_id}` | Admin |  |
+| `POST /api/v1/admin/tours/{tour_id}/approve` | Admin |  |
+| `POST /api/v1/admin/tours/{tour_id}/reject` | Admin |  |
+| `POST /api/v1/admin/tours/{tour_id}/hide` | Admin |  |
+| `POST /api/v1/admin/tours/{tour_id}/restore` | Admin |  |
+| `POST /api/v1/admin/tours/{tour_id}/archive` | Admin |  |
+| `POST /api/v1/admin/tours/{tour_id}/feature` | Admin |  |
+| `POST /api/v1/admin/tours/{tour_id}/unfeature` | Admin |  |
+| `GET /api/v1/admin/users` | Admin |  |
+| `GET /api/v1/admin/users/{user_id}` | Admin |  |
+| `PATCH /api/v1/admin/users/{user_id}/status` | Admin |  |
+
+`GET /metrics` is not part of the API contract. It is open on a developer's machine. When hosted it
+needs the token in `METRICS_TOKEN`, and without that setting it answers 404.

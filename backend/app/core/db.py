@@ -1,9 +1,10 @@
 import uuid
 from collections.abc import AsyncIterator
 from datetime import datetime
+from typing import Any
 
 from fastapi import Request
-from sqlalchemy import DateTime, MetaData, func
+from sqlalchemy import DateTime, MetaData, Select, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -43,7 +44,8 @@ class TimestampMixin(CreatedAtMixin):
 
 
 def create_engine_from_settings(settings: Settings) -> AsyncEngine:
-    return create_async_engine(settings.database_url, pool_pre_ping=True)
+    # hide_parameters: error messages end up in the logs, and the values are personal data.
+    return create_async_engine(settings.database_url, pool_pre_ping=True, hide_parameters=True)
 
 
 def create_sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
@@ -60,3 +62,15 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
 def violated_constraint(exc: IntegrityError) -> str | None:
     """The name of the database constraint behind an IntegrityError, if the driver gives one."""
     return getattr(exc.orig.__cause__, "constraint_name", None) if exc.orig else None
+
+
+def contains_pattern(text: str) -> str:
+    """An ILIKE pattern that finds this text literally. Use it with a backslash as escape."""
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+async def count_rows(session: AsyncSession, stmt: Select[Any]) -> int:
+    """How many rows a statement would return."""
+    counted = select(func.count()).select_from(stmt.order_by(None).subquery())
+    return (await session.execute(counted)).scalar_one()

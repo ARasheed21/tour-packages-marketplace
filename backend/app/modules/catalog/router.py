@@ -3,6 +3,7 @@ import uuid
 from fastapi import APIRouter, Request, status
 
 from app.core.deps import AdminUser, SessionDep
+from app.core.error_catalog import documents
 from app.modules.catalog.models import CatalogStatus
 from app.modules.catalog.schemas import (
     CategoryCreate,
@@ -38,7 +39,12 @@ async def admin_list_categories(
     return [CategoryOut.model_validate(i) for i in items]
 
 
-@admin_router.post("/categories", status_code=status.HTTP_201_CREATED, response_model=CategoryOut)
+@admin_router.post(
+    "/categories",
+    responses=documents("NAME_TAKEN", "SLUG_TAKEN", "INVALID_SLUG"),
+    status_code=status.HTTP_201_CREATED,
+    response_model=CategoryOut,
+)
 async def create_category(
     body: CategoryCreate, admin: AdminUser, session: SessionDep, request: Request
 ) -> CategoryOut:
@@ -46,7 +52,11 @@ async def create_category(
     return CategoryOut.model_validate(item)
 
 
-@admin_router.patch("/categories/{category_id}", response_model=CategoryOut)
+@admin_router.patch(
+    "/categories/{category_id}",
+    responses=documents("NAME_TAKEN", "SLUG_TAKEN"),
+    response_model=CategoryOut,
+)
 async def update_category(
     category_id: uuid.UUID,
     body: CategoryUpdate,
@@ -67,7 +77,10 @@ async def admin_list_destinations(
 
 
 @admin_router.post(
-    "/destinations", status_code=status.HTTP_201_CREATED, response_model=DestinationOut
+    "/destinations",
+    responses=documents("SLUG_TAKEN", "INVALID_SLUG"),
+    status_code=status.HTTP_201_CREATED,
+    response_model=DestinationOut,
 )
 async def create_destination(
     body: DestinationCreate, admin: AdminUser, session: SessionDep, request: Request
@@ -76,7 +89,11 @@ async def create_destination(
     return DestinationOut.model_validate(item)
 
 
-@admin_router.patch("/destinations/{destination_id}", response_model=DestinationOut)
+@admin_router.patch(
+    "/destinations/{destination_id}",
+    responses=documents("SLUG_TAKEN"),
+    response_model=DestinationOut,
+)
 async def update_destination(
     destination_id: uuid.UUID,
     body: DestinationUpdate,
