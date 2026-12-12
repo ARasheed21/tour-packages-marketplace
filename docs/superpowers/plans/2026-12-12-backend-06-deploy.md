@@ -56,4 +56,4 @@ All 58 operations of the MVP file exist, 663 tests pass, and `uv audit` finds no
 - [x] **7. Delivery.** `uv audit` in its own workflow, `docs/runbooks/{deploy,rollback,incidents}.md`, threat model and README updated.
 - [x] **Review points.** Route names were lost behind the proxy; password checks held database connections; an old password could open a session during a reset; reset emails had no limit per address; the admin reset command lacked a setting; a new vulnerability would have blocked deploys.
 - [x] **Change of host.** Render asks for a card even for a free service, so the API goes to Railway. The variables for it are in `docs/runbooks/deploy.md`.
-- [ ] **8. Deploy**, check the live API, and rehearse a rollback.
+- [x] **8. Deploy**, check the live API, and rehearse a rollback. Done on 2026-12-12: sign-up, login, the image bucket and the rate limits work live, forged address headers are ignored, and a rollback took under a minute without downtime.
