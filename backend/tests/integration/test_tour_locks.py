@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errors import AppError
 from app.core.storage import LocalStorage
-from app.modules.tours.images import MAX_IMAGES, TourImageService
+from app.modules.tours.images import TourImageService
 from app.modules.tours.models import Tour, TourDate, TourImage, TourStatus
 from app.modules.tours.schemas import TourDateCreate, TourDateUpdate, TourUpdate
 from app.modules.tours.service import TourService
@@ -58,7 +58,7 @@ async def test_image_limit_is_rechecked_under_the_lock(sessions: Sessions, tmp_p
     storage = LocalStorage(str(tmp_path), "http://test")
     async with sessions() as first, sessions() as second:
         await TourService(first).get_own(provider, tour.id, for_update=True)
-        for i in range(MAX_IMAGES):
+        for i in range(10):
             first.add(TourImage(tour_id=tour.id, storage_key=f"k{i}", sort_order=i))
         await first.flush()
         upload = TourImageService(second, storage).add(provider, tour.id, image_bytes(), None)

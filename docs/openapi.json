@@ -15,7 +15,7 @@
       },
       "AdminBookingCancel": {
         "additionalProperties": false,
-        "description": "Cancel a pending or accepted booking. The 24-hour rule does not apply to admins.",
+        "description": "Cancel a pending or accepted booking. The cancellation deadline does not apply to admins.",
         "properties": {
           "reason": {
             "maxLength": 2000,
@@ -696,7 +696,7 @@
         "type": "object"
       },
       "BookingOut": {
-        "description": "A booking without the provider's contact details, which travelers must not see.",
+        "description": "A booking as its traveler sees it.",
         "properties": {
           "cancellation_reason": {
             "anyOf": [
@@ -764,7 +764,7 @@
             "type": "integer"
           },
           "provider": {
-            "$ref": "#/components/schemas/BookingProviderRef"
+            "$ref": "#/components/schemas/TravelerProviderRef"
           },
           "provider_note": {
             "anyOf": [
@@ -1520,6 +1520,81 @@
           "page"
         ],
         "title": "Page[TourOut]",
+        "type": "object"
+      },
+      "PlatformSettings": {
+        "description": "Every platform setting with its default.",
+        "properties": {
+          "cancellation_cutoff_hours": {
+            "default": 24,
+            "description": "How many hours before the tour date a traveler can still cancel an accepted booking.",
+            "maximum": 720.0,
+            "minimum": 0.0,
+            "title": "Cancellation Cutoff Hours",
+            "type": "integer"
+          },
+          "max_images_per_tour": {
+            "default": 10,
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Max Images Per Tour",
+            "type": "integer"
+          },
+          "pending_booking_expiry_hours": {
+            "default": 48,
+            "description": "A booking request nobody answers is closed after this many hours.",
+            "maximum": 720.0,
+            "minimum": 1.0,
+            "title": "Pending Booking Expiry Hours",
+            "type": "integer"
+          },
+          "show_provider_contact_to_travelers": {
+            "default": false,
+            "description": "Show travelers the provider's email and phone on their own accepted and completed bookings.",
+            "title": "Show Provider Contact To Travelers",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cancellation_cutoff_hours",
+          "pending_booking_expiry_hours",
+          "max_images_per_tour",
+          "show_provider_contact_to_travelers"
+        ],
+        "title": "PlatformSettings",
+        "type": "object"
+      },
+      "PlatformSettingsUpdate": {
+        "additionalProperties": false,
+        "description": "Only the settings you send change. They apply to existing bookings too.",
+        "properties": {
+          "cancellation_cutoff_hours": {
+            "description": "How many hours before the tour date a traveler can still cancel an accepted booking.",
+            "maximum": 720.0,
+            "minimum": 0.0,
+            "title": "Cancellation Cutoff Hours",
+            "type": "integer"
+          },
+          "max_images_per_tour": {
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Max Images Per Tour",
+            "type": "integer"
+          },
+          "pending_booking_expiry_hours": {
+            "description": "A booking request nobody answers is closed after this many hours.",
+            "maximum": 720.0,
+            "minimum": 1.0,
+            "title": "Pending Booking Expiry Hours",
+            "type": "integer"
+          },
+          "show_provider_contact_to_travelers": {
+            "description": "Show travelers the provider's email and phone on their own accepted and completed bookings.",
+            "title": "Show Provider Contact To Travelers",
+            "type": "boolean"
+          }
+        },
+        "title": "PlatformSettingsUpdate",
         "type": "object"
       },
       "ProviderBookingOut": {
@@ -3060,6 +3135,50 @@
         "title": "TourUpdate",
         "type": "object"
       },
+      "TravelerProviderRef": {
+        "description": "Email and phone are null unless the platform shows them for this booking.",
+        "properties": {
+          "business_name": {
+            "title": "Business Name",
+            "type": "string"
+          },
+          "contact_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Email"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          }
+        },
+        "required": [
+          "id",
+          "business_name",
+          "contact_email",
+          "phone"
+        ],
+        "title": "TravelerProviderRef",
+        "type": "object"
+      },
       "TravelerRegister": {
         "additionalProperties": false,
         "properties": {
@@ -4073,6 +4192,86 @@
         "summary": "Suspend Provider",
         "tags": [
           "admin: providers"
+        ]
+      }
+    },
+    "/api/v1/admin/settings": {
+      "get": {
+        "operationId": "get_platform_settings_api_v1_admin_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Platform Settings",
+        "tags": [
+          "admin: settings"
+        ]
+      },
+      "patch": {
+        "operationId": "update_platform_settings_api_v1_admin_settings_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Platform Settings",
+        "tags": [
+          "admin: settings"
         ]
       }
     },

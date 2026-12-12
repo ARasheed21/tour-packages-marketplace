@@ -15,6 +15,7 @@ from app.modules.bookings.repository import BookingFilters, BookingRepository
 from app.modules.bookings.schemas import AdminBookingCancel, AdminBookingComplete, BookingCreate
 from app.modules.bookings.states import BookingAction
 from app.modules.bookings.workflow import apply_action
+from app.modules.settings.service import load_settings
 from app.modules.tours.models import Tour, TourDate, TourDateStatus
 from app.modules.tours.service import provider_id_of
 from app.modules.users.models import User
@@ -124,7 +125,12 @@ class BookingService:
     ) -> Booking:
         booking = await self.get_for_traveler(user, booking_id)
         return await self._act(
-            booking, BookingAction.cancel, user, request, reason=reason, enforce_cutoff=True
+            booking,
+            BookingAction.cancel,
+            user,
+            request,
+            reason=reason,
+            cutoff_hours=(await load_settings(self.session)).cancellation_cutoff_hours,
         )
 
     # --- provider --------------------------------------------------------------------

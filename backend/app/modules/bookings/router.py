@@ -21,6 +21,7 @@ from app.modules.bookings.schemas import (
     ProviderBookingOut,
 )
 from app.modules.bookings.service import BookingService
+from app.modules.settings.service import load_settings
 from app.modules.tours.service import provider_id_of
 
 traveler_router = APIRouter(tags=["bookings"])
@@ -50,7 +51,7 @@ async def create_booking(
 ) -> BookingOut:
     limiter.hit(rate_limit.BOOKING_CREATE, "booking", str(user.id))
     booking = await BookingService(session).create(user, body, request, idempotency_key)
-    return BookingOut.model_validate(booking)
+    return BookingOut.build(booking, await load_settings(session))
 
 
 @traveler_router.get("/me/bookings", response_model=Page[BookingOut])
@@ -62,8 +63,9 @@ async def list_my_bookings(
 ) -> Page[BookingOut]:
     filters = BookingFilters(traveler_id=user.id, status=status)
     rows, next_cursor = await BookingService(session).list_page(filters, page)
+    settings = await load_settings(session)
     return Page[BookingOut](
-        items=[BookingOut.model_validate(b) for b in rows],
+        items=[BookingOut.build(b, settings) for b in rows],
         page=PageInfo(limit=page.limit, next_cursor=next_cursor),
     )
 
@@ -73,7 +75,7 @@ async def get_my_booking(
     booking_id: uuid.UUID, user: TravelerUser, session: SessionDep
 ) -> BookingOut:
     booking = await BookingService(session).get_for_traveler(user, booking_id)
-    return BookingOut.model_validate(booking)
+    return BookingOut.build(booking, await load_settings(session))
 
 
 @traveler_router.post("/bookings/{booking_id}/cancel", response_model=BookingOut)
@@ -86,7 +88,7 @@ async def cancel_my_booking(
 ) -> BookingOut:
     reason = body.reason if body else None
     booking = await BookingService(session).cancel_own(user, booking_id, reason, request)
-    return BookingOut.model_validate(booking)
+    return BookingOut.build(booking, await load_settings(session))
 
 
 # --- provider ------------------------------------------------------------------

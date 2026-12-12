@@ -6,11 +6,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError, ConflictError, NotFoundError, UnprocessableError
 from app.core.images import process_upload
 from app.core.storage import Storage, delete_files
+from app.modules.settings.service import load_settings
 from app.modules.tours.models import Tour, TourImage
 from app.modules.tours.service import TourService
 from app.modules.users.models import User
 
-MAX_IMAGES = 10
 MAX_FILE_BYTES = 5 * 1_048_576
 
 
@@ -26,14 +26,15 @@ class TourImageService:
         self, user: User, tour_id: uuid.UUID, data: bytes, alt_text: str | None
     ) -> TourImage:
         # Check before the slow decoding, then again under the lock.
-        self._check_room(await self.tours.get_editable(user, tour_id, for_update=False))
+        limit = (await load_settings(self.session)).max_images_per_tour
+        self._check_room(await self.tours.get_editable(user, tour_id, for_update=False), limit)
         if len(data) > MAX_FILE_BYTES:
             raise AppError("PAYLOAD_TOO_LARGE", "The image is larger than 5 MB.", 413)
         await self.session.commit()  # give the connection back while the image is decoded
         processed = await process_upload(data)
 
         tour = await self.tours.get_editable(user, tour_id)
-        self._check_room(tour)
+        self._check_room(tour, limit)
         key = f"tours/{tour_id}/{secrets.token_hex(16)}.webp"
         image = TourImage(
             tour_id=tour_id,
@@ -75,6 +76,10 @@ class TourImageService:
         return [by_id[i] for i in image_ids]
 
     @staticmethod
-    def _check_room(tour: Tour) -> None:
-        if len(tour.images) >= MAX_IMAGES:
-            raise ConflictError("TOO_MANY_IMAGES", f"A tour can have at most {MAX_IMAGES} images.")
+    def _check_room(tour: Tour, limit: int) -> None:
+        if len(tour.images) >= limit:
+            raise ConflictError(
+                "TOO_MANY_IMAGES",
+                f"A tour can have at most {limit} {'image' if limit == 1 else 'images'}.",
+                {"limit": limit},
+            )

@@ -17,7 +17,7 @@ _PROVIDER_UNAVAILABLE = "This provider is no longer available, so the request wa
 
 
 def _check_dates(
-    booking: Booking, date: TourDate, action: BookingAction, *, enforce_cutoff: bool
+    booking: Booking, date: TourDate, action: BookingAction, cutoff_hours: int | None
 ) -> None:
     now = utc_now()
     if action is BookingAction.accept and date.date < now.date():
@@ -26,12 +26,12 @@ def _check_dates(
         raise ConflictError(
             "TOUR_DATE_NOT_REACHED", "A booking can be completed from its tour date on."
         )
-    if action is BookingAction.cancel and enforce_cutoff and booking.status is S.accepted:
-        deadline = cancellation_deadline(date.date)
+    if action is BookingAction.cancel and cutoff_hours is not None and booking.status is S.accepted:
+        deadline = cancellation_deadline(date.date, cutoff_hours)
         if now > deadline:
             raise ConflictError(
                 "CANCELLATION_WINDOW_CLOSED",
-                "Accepted bookings can be cancelled until 24 hours before the tour date.",
+                f"Accepted bookings can be cancelled until {cutoff_hours} hours before the date.",
                 {"deadline": deadline.strftime("%Y-%m-%dT%H:%M:%SZ")},
             )
 
@@ -41,20 +41,22 @@ async def apply_action(
     booking: Booking,
     action: BookingAction,
     *,
-    actor_id: uuid.UUID,
+    actor_id: uuid.UUID | None,
     request: Request | None,
     note: str | None = None,
     reason: str | None = None,
-    enforce_cutoff: bool = False,
+    audit_reason: str | None = None,
+    cutoff_hours: int | None = None,
 ) -> None:
     """Move a booking to its next status, with everything that follows from it.
 
     Takes the tour, date and booking locks itself, so the booking passed in may be stale.
+    With cutoff_hours, an accepted booking can only be cancelled that long before its date.
     The caller has checked who may do this, and commits."""
     tour, date, booking = await BookingRepository(session).lock_for_change(booking)
     previous = booking.status
     target = next_status(previous, action)
-    _check_dates(booking, date, action, enforce_cutoff=enforce_cutoff)
+    _check_dates(booking, date, action, cutoff_hours)
 
     booking.status = target
     if target in (S.rejected, S.cancelled):
@@ -69,6 +71,9 @@ async def apply_action(
     elif note is not None:
         booking.provider_note = note
 
+    metadata = {"from": previous.value, "to": target.value}
+    if audit_reason is not None:
+        metadata["reason"] = audit_reason
     await record_audit(
         session,
         actor_id=actor_id,
@@ -76,7 +81,7 @@ async def apply_action(
         entity_type="booking",
         entity_id=booking.id,
         # Not the note or reason: people type phone numbers there. Both are on the booking.
-        metadata={"from": previous.value, "to": target.value},
+        metadata=metadata,
         request=request,
     )
 

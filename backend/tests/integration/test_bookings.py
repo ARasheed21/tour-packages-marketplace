@@ -66,7 +66,12 @@ async def test_create_reserves_places_and_keeps_the_price(
     assert (body["unit_price"], body["total_price"], body["currency"]) == ("50.00", "150.00", "USD")
     assert body["date"] == date.date.isoformat()
     assert body["tour"] == {"id": str(tour.id), "title": tour.title, "slug": tour.slug}
-    assert body["provider"] == {"id": str(tour.provider_id), "business_name": "Nile Tours"}
+    assert body["provider"] == {
+        "id": str(tour.provider_id),
+        "business_name": "Nile Tours",
+        "contact_email": None,
+        "phone": None,
+    }
     assert body["traveler_note"] == "One vegetarian, please."
     assert "idempotency_key" not in body
     assert await _reserved(db_session, date) == 3

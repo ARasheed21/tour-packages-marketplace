@@ -8,8 +8,6 @@ from app.modules.bookings.models import BookingStatus
 
 S = BookingStatus
 
-CANCELLATION_CUTOFF = dt.timedelta(hours=24)
-
 
 class BookingAction(StrEnum):
     accept = "accept"
@@ -37,6 +35,6 @@ def next_status(current: BookingStatus, action: BookingAction) -> BookingStatus:
     return target
 
 
-def cancellation_deadline(date: dt.date) -> dt.datetime:
+def cancellation_deadline(date: dt.date, cutoff_hours: int) -> dt.datetime:
     """The last moment a traveler can cancel an accepted booking. Tour dates start at 00:00 UTC."""
-    return dt.datetime.combine(date, dt.time(), dt.UTC) - CANCELLATION_CUTOFF
+    return dt.datetime.combine(date, dt.time(), dt.UTC) - dt.timedelta(hours=cutoff_hours)
