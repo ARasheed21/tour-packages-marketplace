@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errors import AppError
@@ -63,7 +64,24 @@ async def test_image_limit_is_rechecked_under_the_lock(sessions: Sessions, tmp_p
         await first.flush()
         upload = TourImageService(second, storage).add(provider, tour.id, image_bytes(), None)
         assert await _refused_after(first, upload) == "TOO_MANY_IMAGES"
-    assert not any(tmp_path.iterdir())  # noqa: ASYNC240
+    assert not [p for p in tmp_path.rglob("*") if p.is_file()]  # noqa: ASYNC240
+
+
+async def test_saving_an_image_holds_no_lock(sessions: Sessions, tmp_path: Path) -> None:
+    provider, tour, _ = await _setup(sessions)
+
+    class SlowStorage(LocalStorage):
+        async def save(self, key: str, data: bytes) -> None:
+            async with sessions() as other:  # fails at once if the upload holds the tour
+                await other.execute(
+                    select(Tour).where(Tour.id == tour.id).with_for_update(nowait=True)
+                )
+            await super().save(key, data)
+
+    async with sessions() as s:
+        storage = SlowStorage(str(tmp_path), "http://test")
+        image = await TourImageService(s, storage).add(provider, tour.id, image_bytes(), None)
+    assert (tmp_path / image.storage_key).is_file()
 
 
 async def test_capacity_change_waits_for_a_reservation(sessions: Sessions) -> None:

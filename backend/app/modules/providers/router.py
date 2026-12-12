@@ -27,9 +27,9 @@ async def get_profile(user: ProviderUser, session: SessionDep) -> ProviderProfil
     "/profile", responses=documents("PROVIDER_SUSPENDED"), response_model=ProviderProfileOut
 )
 async def update_profile(
-    body: ProviderProfileUpdate, user: ProviderUser, session: SessionDep
+    body: ProviderProfileUpdate, user: ProviderUser, session: SessionDep, request: Request
 ) -> ProviderProfileOut:
-    profile = await ProviderService(session).update_own(user, body)
+    profile = await ProviderService(session).update_own(user, body, request)
     return ProviderProfileOut.model_validate(profile)
 
 

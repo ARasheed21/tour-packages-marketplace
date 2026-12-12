@@ -2,10 +2,12 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from fastapi import Request
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.core.email import Email
 from app.core.errors import (
     ConflictError,
     ForbiddenError,
@@ -20,6 +22,7 @@ from app.core.security import (
     new_opaque_token,
     verify_password_async,
 )
+from app.modules.audit.service import record_audit
 from app.modules.auth.models import PasswordResetToken, RefreshToken
 from app.modules.auth.repository import AuthRepository
 from app.modules.auth.schemas import ProviderRegister, TravelerRegister
@@ -37,13 +40,6 @@ class TokenPair:
     refresh_expires_at: datetime
     refresh_id: uuid.UUID
     user: User
-
-
-@dataclass(frozen=True)
-class Email:
-    to: str
-    subject: str
-    body: str
 
 
 def _invalid_credentials() -> UnauthenticatedError:
@@ -107,7 +103,7 @@ class AuthService:
         await self.session.refresh(user)
         return user
 
-    async def login(self, email: str, password: str) -> TokenPair:
+    async def login(self, email: str, password: str, request: Request | None = None) -> TokenPair:
         found = await self.repo.get_user_by_email(email)
         await self.session.commit()  # give the connection back while hashing
         checked = found.password_hash if found else _DUMMY_HASH
@@ -120,8 +116,19 @@ class AuthService:
         if user.status is UserStatus.suspended:
             raise _suspended()
         pair = await self._issue_tokens(user, family_id=None)
+        await self._audit(user, "user.logged_in", request)
         await self.session.commit()
         return pair
+
+    async def _audit(self, user: User, action: str, request: Request | None) -> None:
+        await record_audit(
+            self.session,
+            actor_id=user.id,
+            action=action,
+            entity_type="user",
+            entity_id=user.id,
+            request=request,
+        )
 
     async def _issue_refresh(
         self, user: User, family_id: uuid.UUID | None
@@ -140,7 +147,9 @@ class AuthService:
     async def _issue_tokens(self, user: User, family_id: uuid.UUID | None) -> TokenPair:
         raw, token = await self._issue_refresh(user, family_id)
         return TokenPair(
-            access_token=create_access_token(user.id, user.role, settings=self.settings),
+            access_token=create_access_token(
+                user.id, user.role, settings=self.settings, version=user.token_version
+            ),
             expires_in=self.settings.access_token_ttl_minutes * 60,
             refresh_raw=raw,
             refresh_expires_at=token.expires_at,
@@ -224,7 +233,9 @@ class AuthService:
             f"{minutes} minutes.\n\nUse this code to reset your password: {raw}",
         )
 
-    async def reset_password(self, token: str, new_password: str) -> None:
+    async def reset_password(
+        self, token: str, new_password: str, request: Request | None = None
+    ) -> None:
         now = datetime.now(UTC)
         digest = hash_opaque_token(token)
         if (user_id := await self.repo.owner_of_usable_reset(digest, now)) is None:
@@ -244,4 +255,5 @@ class AuthService:
         # All of them: a code from an earlier email must not work after this.
         await self.repo.use_reset_tokens(user.id, now)
         await self.repo.revoke_all_for_user(user.id, now)
+        await self._audit(user, "user.password_reset", request)
         await self.session.commit()

@@ -104,7 +104,11 @@ async def test_suspend_and_reactivate(
 
     assert (await _set(client, admin, user, "active")).json()["status"] == "active"
     assert (await client.post("/api/v1/auth/login", json=login)).status_code == 200
-    stmt = select(AuditEvent).where(AuditEvent.entity_id == user.id).order_by(AuditEvent.id)
+    stmt = (
+        select(AuditEvent)
+        .where(AuditEvent.entity_id == user.id, AuditEvent.action != "user.logged_in")
+        .order_by(AuditEvent.id)
+    )
     events = [(e.action, e.actor_id, e.metadata_) for e in (await db_session.scalars(stmt)).all()]
     assert events == [
         (

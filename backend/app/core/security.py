@@ -67,6 +67,7 @@ _ALGORITHM = "HS256"
 class AccessClaims(BaseModel):
     sub: uuid.UUID
     role: UserRole
+    ver: int = 0  # tokens from before this claim existed
 
 
 def create_access_token(
@@ -74,12 +75,14 @@ def create_access_token(
     role: UserRole,
     *,
     settings: Settings,
+    version: int = 0,
     now: datetime | None = None,
 ) -> str:
     issued = now or datetime.now(UTC)
     payload = {
         "sub": str(user_id),
         "role": role.value,
+        "ver": version,
         "type": "access",
         "iat": issued,
         "exp": issued + timedelta(minutes=settings.access_token_ttl_minutes),

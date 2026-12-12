@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from typing import Protocol
 
 import httpx
@@ -7,6 +8,13 @@ from app.core.config import Settings
 from app.core.logging import mask_email
 
 log = structlog.get_logger("email")
+
+
+@dataclass(frozen=True)
+class Email:
+    to: str
+    subject: str
+    body: str
 
 
 class EmailSender(Protocol):
@@ -59,11 +67,19 @@ def create_email_sender(settings: Settings) -> EmailSender:
     return LoggingEmailSender()
 
 
-async def send_quietly(sender: EmailSender, to: str, subject: str, body: str) -> None:
-    """For use after the response: nobody is left to tell about a failure, so log it."""
-    try:
-        await sender.send(to, subject, body)
-    except Exception as exc:
-        # Not the traceback: it may quote the request.
-        status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
-        log.error("email_failed", to=mask_email(to), error=type(exc).__name__, status=status)
+async def send_quietly(sender: EmailSender, *emails: Email) -> bool:
+    """For use after the response: nobody is left to tell about a failure, so log it.
+
+    Returns whether all of them were sent."""
+    sent = True
+    for email in emails:
+        try:
+            await sender.send(email.to, email.subject, email.body)
+        except Exception as exc:
+            sent = False
+            # Not the traceback: it may quote the request.
+            status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+            log.error(
+                "email_failed", to=mask_email(email.to), error=type(exc).__name__, status=status
+            )
+    return sent

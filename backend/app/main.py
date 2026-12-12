@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from app.core.alerts import ErrorAlerts
 from app.core.config import Settings, get_settings
 from app.core.db import create_engine_from_settings, create_sessionmaker
 from app.core.email import create_email_sender
@@ -50,7 +51,9 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Close unanswered booking requests in the background while the API is up."""
     interval = app.state.settings.booking_expiry_interval_seconds
     loop = (
-        asyncio.create_task(run_expiry_loop(app.state.sessionmaker, interval))
+        asyncio.create_task(
+            run_expiry_loop(app.state.sessionmaker, interval, app.state.email_sender)
+        )
         if interval > 0
         else None
     )
@@ -77,6 +80,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.sessionmaker = create_sessionmaker(app.state.engine)
     app.state.metrics = Metrics()
     app.state.email_sender = create_email_sender(settings)
+    app.state.error_alerts = ErrorAlerts(settings.alert_email)
     app.state.rate_limiter = RateLimiter(enabled=settings.environment != "test")
     app.state.storage = create_storage(settings)
     register_exception_handlers(app)
@@ -93,7 +97,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(SecurityHeadersMiddleware, hsts=settings.hosted)
     if settings.client_ip_header:
         app.add_middleware(ClientIpMiddleware, header=settings.client_ip_header)
-    app.add_middleware(RequestIdMiddleware, metrics=app.state.metrics)
+    app.add_middleware(
+        RequestIdMiddleware, metrics=app.state.metrics, alerts=app.state.error_alerts
+    )
     app.include_router(health_router)
     app.include_router(auth_router, prefix=API_PREFIX)
     app.include_router(users_router, prefix=API_PREFIX)

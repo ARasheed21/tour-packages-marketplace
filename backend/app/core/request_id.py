@@ -7,6 +7,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from uuid6 import uuid7
 
+from app.core.alerts import ErrorAlerts
 from app.core.metrics import Metrics
 
 request_id_ctx: ContextVar[str | None] = ContextVar("request_id", default=None)
@@ -38,9 +39,10 @@ class RequestIdMiddleware:
     ServerErrorMiddleware would bypass this middleware's header injection).
     """
 
-    def __init__(self, app: ASGIApp, metrics: Metrics) -> None:
+    def __init__(self, app: ASGIApp, metrics: Metrics, alerts: ErrorAlerts) -> None:
         self.app = app
         self.metrics = metrics
+        self.alerts = alerts
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -54,6 +56,8 @@ class RequestIdMiddleware:
         start = time.perf_counter()
         status = 500
         started = False
+        failure: Exception | None = None
+        cut_off = False
 
         async def send_with_id(message: Message) -> None:
             nonlocal status, started
@@ -67,11 +71,12 @@ class RequestIdMiddleware:
             await self.app(scope, receive, send_with_id)
         except Exception as exc:
             log.error("unhandled_exception", exc_info=exc)
-            if started:
-                raise
-            from app.core.errors import internal_error_response
+            failure = exc
+            cut_off = started  # too late for an error response
+            if not cut_off:
+                from app.core.errors import internal_error_response
 
-            await internal_error_response()(scope, receive, send_with_id)
+                await internal_error_response()(scope, receive, send_with_id)
         finally:
             seconds = time.perf_counter() - start
             route = route_template(scope)
@@ -88,3 +93,7 @@ class RequestIdMiddleware:
             )
             structlog.contextvars.unbind_contextvars("request_id")
             request_id_ctx.reset(token)
+        if failure is not None:
+            await self.alerts.unexpected_error(scope, failure, rid)
+            if cut_off:
+                raise failure
