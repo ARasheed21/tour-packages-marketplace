@@ -9,6 +9,7 @@ from app.core.clock import utc_today
 from app.core.security import hash_password
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.catalog.models import Category, Destination
+from app.modules.reviews.models import Review, ReviewStatus
 from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourImage, TourStatus
 from app.modules.users.models import ApprovalStatus, ProviderProfile, User, UserRole, UserStatus
 
@@ -171,3 +172,25 @@ async def make_booking(
         tour.booking_count += 1
     await session.flush()
     return booking
+
+
+async def make_review(
+    session: AsyncSession,
+    booking: Booking,
+    *,
+    rating: int = 5,
+    comment: str | None = "Great day",
+    status: ReviewStatus = ReviewStatus.visible,
+) -> Review:
+    """A review as it is stored. It does not touch the tour's rating."""
+    review = Review(
+        booking_id=booking.id,
+        tour_id=booking.tour_id,
+        traveler_id=booking.traveler_id,
+        rating=rating,
+        comment=comment,
+        status=status,
+    )
+    session.add(review)
+    await session.flush()
+    return review

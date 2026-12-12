@@ -15,6 +15,7 @@ _WITH_RELATIONS: tuple[ORMOption, ...] = (
     selectinload(Booking.tour).selectinload(Tour.provider),
     selectinload(Booking.tour_date),
     selectinload(Booking.traveler),
+    selectinload(Booking.review),
 )
 
 
@@ -69,7 +70,12 @@ class BookingRepository:
         self, filters: BookingFilters, limit: int, before_id: uuid.UUID | None
     ) -> list[Booking]:
         """Newest first, keyset on id. Fetches limit + 1."""
-        stmt = select(Booking).options(*_WITH_RELATIONS).order_by(Booking.id.desc())
+        stmt = (
+            select(Booking)
+            .options(*_WITH_RELATIONS)
+            .order_by(Booking.id.desc())
+            .execution_options(populate_existing=True)
+        )
         if filters.status is not None:
             stmt = stmt.where(Booking.status == filters.status)
         if filters.traveler_id is not None:

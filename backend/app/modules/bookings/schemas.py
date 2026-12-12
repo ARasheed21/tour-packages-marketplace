@@ -8,6 +8,7 @@ from pydantic import EmailStr, Field, StringConstraints
 
 from app.core.schemas import Name, Phone, RequestModel, ResponseModel
 from app.modules.bookings.models import Booking, BookingStatus
+from app.modules.reviews.schemas import ReviewOut
 from app.modules.settings.schemas import PlatformSettings
 
 Note = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
@@ -71,6 +72,7 @@ class BookingOut(_BookingBase):
     provider: TravelerProviderRef
     contact_email: str
     contact_phone: str | None
+    review: ReviewOut | None
 
     @classmethod
     def build(cls, booking: Booking, settings: PlatformSettings) -> Self:

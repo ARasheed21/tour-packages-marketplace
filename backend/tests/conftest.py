@@ -30,6 +30,8 @@ from app.main import create_app  # noqa: E402
 from app.modules.audit.models import AuditEvent  # noqa: E402
 from app.modules.bookings.models import Booking  # noqa: E402
 from app.modules.catalog.models import Category, Destination  # noqa: E402
+from app.modules.reviews.models import Review  # noqa: E402
+from app.modules.settings.models import PlatformSetting  # noqa: E402
 from app.modules.tours.models import Tour  # noqa: E402
 from app.modules.users.models import User  # noqa: E402
 
@@ -81,7 +83,16 @@ async def sessions(engine: AsyncEngine) -> AsyncIterator[async_sessionmaker[Asyn
     maker = async_sessionmaker(engine, expire_on_commit=False)
     yield maker
     async with maker() as s:
-        for model in (Booking, Tour, Category, Destination, AuditEvent, User):
+        for model in (
+            Review,
+            Booking,
+            Tour,
+            Category,
+            Destination,
+            AuditEvent,
+            PlatformSetting,
+            User,
+        ):
             await s.execute(delete(model))
         await s.commit()
 
