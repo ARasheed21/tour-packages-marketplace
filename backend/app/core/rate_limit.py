@@ -55,8 +55,8 @@ RateLimiterDep = Annotated[RateLimiter, Depends(get_rate_limiter)]
 
 
 def limit_per_ip(item: RateLimitItem, name: str) -> Callable[..., Awaitable[None]]:
-    """A route dependency. Dependencies run before the body is validated, so requests with
-    an invalid body count as well."""
+    """A route dependency. Dependencies run before the body is validated, so requests
+    with missing or wrong fields count too. Only a body that is not JSON at all does not."""
 
     async def _limit(request: Request, limiter: RateLimiterDep) -> None:
         limiter.hit(item, name, client_ip(request))

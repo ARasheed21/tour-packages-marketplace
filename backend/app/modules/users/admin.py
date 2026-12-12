@@ -87,13 +87,13 @@ class UserAdminService:
                 {"from": previous.value, "to": target.value},
             )
         user.status = target
-        if target is UserStatus.suspended:
-            await AuthRepository(self.session).revoke_all_for_user(user_id, datetime.now(UTC))
-            if user.provider_profile is not None:
-                # Nobody could answer their bookings, so their tours must not stay open.
-                await ProviderService(self.session).suspend_with_account(
-                    user.provider_profile.id, admin, request
-                )
+        # Also when reactivating: a refresh during the suspension may have left a new token.
+        await AuthRepository(self.session).revoke_all_for_user(user_id, datetime.now(UTC))
+        if target is UserStatus.suspended and user.provider_profile is not None:
+            # Nobody could answer their bookings, so their tours must not stay open.
+            await ProviderService(self.session).suspend_with_account(
+                user.provider_profile.id, admin, request
+            )
         metadata: dict[str, Any] = {"from": previous.value, "to": target.value}
         if reason is not None:
             metadata["reason"] = reason
@@ -108,7 +108,7 @@ class UserAdminService:
         )
         await self.session.commit()
         if target is UserStatus.suspended:
-            # After the commit, when the traveler can no longer send new requests.
+            # After the commit: creating a booking locks the account, so none can follow.
             await close_pending(
                 self.session,
                 await BookingRepository(self.session).pending_of_traveler(user_id),

@@ -1,15 +1,18 @@
+import asyncio
 from datetime import timedelta
 from typing import Any
 
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.modules.audit.models import AuditEvent
 from app.modules.bookings import workflow
 from app.modules.bookings.models import BookingStatus
 from app.modules.bookings.states import cancellation_deadline
+from app.modules.settings.schemas import PlatformSettingsUpdate
+from app.modules.settings.service import update_settings
 from app.modules.tours.models import TourStatus
 from app.modules.users.models import User, UserRole
 from tests.factories import make_booking, make_provider, make_tour, make_tour_date, make_user
@@ -141,3 +144,24 @@ async def test_provider_contact_follows_the_setting(
                 assert contact == (("desk@nile.example", "+20123456") if shown else (None, None))
     public = await client.get(f"/api/v1/tours/{tour.id}")
     assert "desk@nile.example" not in public.text and "+20123456" not in public.text
+
+
+async def test_simultaneous_changes_are_audited_one_after_the_other(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    async with sessions() as s:
+        admin = await make_user(s, role=UserRole.admin)
+        await s.commit()
+
+    async def change(images: int) -> None:
+        async with sessions() as s:
+            await update_settings(
+                s, PlatformSettingsUpdate(max_images_per_tour=images), admin, None
+            )
+
+    await asyncio.gather(*(change(n) for n in range(1, 7)))
+    async with sessions() as s:
+        events = (await s.execute(select(AuditEvent.metadata_))).scalars()
+        changes = [e["changes"]["max_images_per_tour"] for e in events]
+    # Each change starts where another one ended, so no old value appears twice.
+    assert len({old for old, _ in changes}) == 6

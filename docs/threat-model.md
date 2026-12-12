@@ -50,7 +50,8 @@ other (`integration/test_suspension_race.py`, `integration/test_admin_users.py`)
 | Register, forgot password, reset password, refresh | per minute and address: 5, 3, 10, 30 |
 | Booking requests | 10 per minute and user |
 
-Requests with an invalid body count too (`integration/test_hardening.py`).
+Requests with missing or wrong fields count too (`integration/test_hardening.py`). A body that is not
+JSON at all is refused before it is counted, and before any other work.
 Passwords have a maximum length, so hashing cannot be made slow.
 
 ### Can input reach SQL, a shell, a template or a URL?
@@ -90,7 +91,8 @@ tested with simultaneous requests (`integration/test_booking_races.py`,
 ### Can errors, logs or metrics reveal something?
 
 Unexpected errors answer `500 INTERNAL_ERROR` with a request id and nothing else. Logs have no
-bodies, tokens or full emails. `/metrics` needs a token when hosted. It has counts per route only.
+bodies, tokens or full emails, and the values in database errors are removed
+(`integration/test_errors.py`). `/metrics` needs a token when hosted. It has counts per route only.
 Reviews show a first name and an initial. Providers see a traveler's email and phone number only
 after they accept, and travelers see the provider's only if the platform setting allows it.
 

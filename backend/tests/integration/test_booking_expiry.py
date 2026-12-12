@@ -133,13 +133,14 @@ async def test_one_failure_does_not_stop_the_rest(
     real = closing.apply_action
 
     async def fails_once(session: AsyncSession, booking: Booking, *args: Any, **kw: Any) -> None:
-        if booking.id == ids[0]:
-            raise RuntimeError("boom")
         await real(session, booking, *args, **kw)
+        if booking.id == ids[0]:
+            raise RuntimeError("boom")  # halfway: nothing of it may be saved with the next one
 
     monkeypatch.setattr(closing, "apply_action", fails_once)
     assert await close_unanswered(sessions) == ids[1:]
     assert (await world.get(ids[0])).status is S.pending
+    assert await world.reserved() == 2
 
 
 async def test_the_loop_survives_a_failing_sweep(

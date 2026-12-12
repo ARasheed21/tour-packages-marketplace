@@ -1,4 +1,5 @@
 import uuid
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Query
@@ -15,6 +16,16 @@ admin_router = APIRouter(prefix="/admin/audit-events", tags=["admin: audit log"]
 _Word = Annotated[str, StringConstraints(max_length=80), AfterValidator(reject_nul)]
 
 
+def _in_utc(value: datetime) -> datetime:
+    try:
+        return value.astimezone(UTC)
+    except OverflowError:
+        raise ValueError("The time is out of range.") from None
+
+
+_Time = Annotated[AwareDatetime, AfterValidator(_in_utc)]
+
+
 @admin_router.get("", response_model=AdminPage[AuditEventOut])
 async def list_audit_events(
     _: AdminUser,
@@ -24,8 +35,8 @@ async def list_audit_events(
     action: Annotated[_Word | None, Query(description='For example "tour.approved".')] = None,
     entity_type: Annotated[_Word | None, Query(description='For example "tour".')] = None,
     entity_id: uuid.UUID | None = None,
-    created_from: AwareDatetime | None = None,
-    created_to: AwareDatetime | None = None,
+    created_from: _Time | None = None,
+    created_to: _Time | None = None,
 ) -> AdminPage[AuditEventOut]:
     """Who changed what, newest first."""
     filters = AuditFilters(actor_id, action, entity_type, entity_id, created_from, created_to)

@@ -44,7 +44,8 @@ class TimestampMixin(CreatedAtMixin):
 
 
 def create_engine_from_settings(settings: Settings) -> AsyncEngine:
-    return create_async_engine(settings.database_url, pool_pre_ping=True)
+    # hide_parameters: error messages end up in the logs, and the values are personal data.
+    return create_async_engine(settings.database_url, pool_pre_ping=True, hide_parameters=True)
 
 
 def create_sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:

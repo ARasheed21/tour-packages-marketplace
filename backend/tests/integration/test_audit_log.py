@@ -87,6 +87,8 @@ async def test_filters_pages_and_total(
     [
         {"created_from": "2026-01-01T00:00:00"},  # no time zone: whose midnight is it?
         {"created_from": "yesterday"},
+        {"created_from": "0001-01-01T00:00:00+14:00"},  # before the year 1 in UTC
+        {"created_to": "9999-12-31T23:59:59-14:00"},
         {"action": "a\x00b"},
         {"entity_id": "7"},
         {"cursor": "???"},

@@ -1,6 +1,7 @@
 import asyncio
 import contextlib
 from collections import Counter
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -9,14 +10,17 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from uuid6 import uuid7
 
+from app.core.clock import utc_now
 from app.core.errors import AppError
+from app.core.security import new_opaque_token
 from app.modules.audit.models import AuditEvent
+from app.modules.auth.models import RefreshToken
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.bookings.schemas import BookingCreate
 from app.modules.bookings.service import BookingService
 from app.modules.tours.models import Tour, TourStatus
 from app.modules.users.admin import UserAdminService
-from app.modules.users.models import ApprovalStatus, User, UserRole, UserStatus
+from app.modules.users.models import ApprovalStatus, ProviderProfile, User, UserRole, UserStatus
 from tests.factories import (
     DEFAULT_PASSWORD,
     make_booking,
@@ -242,3 +246,80 @@ async def test_account_suspension_against_everything_else(sessions: Sessions) ->
             for d in dates:
                 await s.refresh(fresh := await s.merge(d))
                 assert fresh.reserved_capacity == 0
+
+
+async def _suspend(sessions: Sessions, user: User, admin: User) -> None:
+    async with sessions() as s:
+        await UserAdminService(s).set_status(user.id, UserStatus.suspended, None, admin, None)
+
+
+async def test_a_travelers_own_request_in_flight(sessions: Sessions) -> None:
+    """It passed the account check before the suspension and is saved during it."""
+    async with sessions() as s:
+        admin, traveler = await make_user(s, role=UserRole.admin), await make_user(s)
+        tour = await make_tour(s, await make_provider(s), status=TourStatus.published)
+        date = await make_tour_date(s, tour)
+        await s.commit()
+    body = BookingCreate(
+        tour_id=tour.id, tour_date_id=date.id, number_of_travelers=2,
+        contact_name="M", contact_email="m@example.com",
+    )  # fmt: skip
+
+    async def book() -> None:
+        async with sessions() as s:
+            await BookingService(s).create(traveler, body, None)
+
+    async with sessions() as holding:  # keeps the booking waiting after it has begun
+        await holding.get(Tour, tour.id, with_for_update=True)
+        booking = asyncio.create_task(book())
+        await asyncio.sleep(0.3)
+        suspension = asyncio.create_task(_suspend(sessions, traveler, admin))
+        await asyncio.sleep(0.3)
+        assert not booking.done()
+        await holding.commit()
+    await asyncio.wait_for(asyncio.gather(booking, suspension), 10)
+    async with sessions() as s:
+        assert list((await s.execute(select(Booking.status))).scalars()) == [
+            BookingStatus.cancelled
+        ]
+    with pytest.raises(AppError) as exc:  # and one that arrives a moment later is refused
+        await book()
+    assert exc.value.code == "ACCOUNT_SUSPENDED"
+
+
+async def test_a_provider_approved_during_the_suspension(sessions: Sessions) -> None:
+    async with sessions() as s:
+        admin = await make_user(s, role=UserRole.admin)
+        provider = await make_provider(s, approval_status=ApprovalStatus.pending)
+        await s.commit()
+    assert provider.provider_profile is not None
+    profile_id = provider.provider_profile.id
+    async with sessions() as approving:
+        profile = await approving.get(ProviderProfile, profile_id, with_for_update=True)
+        assert profile is not None
+        profile.approval_status = ApprovalStatus.approved
+        await approving.flush()
+        task = asyncio.create_task(_suspend(sessions, provider, admin))
+        await asyncio.sleep(0.3)
+        assert not task.done()
+        await approving.commit()
+        await task
+    async with sessions() as s:
+        profile = await s.get(ProviderProfile, profile_id)
+        assert profile is not None and profile.approval_status is ApprovalStatus.suspended
+
+
+async def test_no_session_comes_back_with_the_account(
+    client: AsyncClient, db_session: AsyncSession, admin: User
+) -> None:
+    """A refresh during the suspension can leave a token that was never revoked."""
+    user = await make_user(db_session, status=UserStatus.suspended)
+    raw, digest = new_opaque_token()
+    expires = utc_now() + timedelta(days=1)
+    db_session.add(
+        RefreshToken(user_id=user.id, token_hash=digest, family_id=uuid7(), expires_at=expires)
+    )
+    await db_session.flush()
+    assert (await _set(client, admin, user, "active")).status_code == 200
+    r = await client.post("/api/v1/auth/refresh", headers={"Cookie": f"refresh_token={raw}"})
+    assert r.status_code == 401

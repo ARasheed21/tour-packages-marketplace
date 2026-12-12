@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import utc_today
 from app.core.db import violated_constraint
-from app.core.errors import ConflictError, NotFoundError, UnprocessableError
+from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
 from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.modules.audit.service import record_audit
 from app.modules.bookings.models import IDEMPOTENCY_CONSTRAINT, Booking, BookingStatus
@@ -19,7 +19,7 @@ from app.modules.settings.service import load_settings
 from app.modules.tours.models import Tour, TourDate, TourDateStatus
 from app.modules.tours.repository import TourRepository
 from app.modules.tours.service import provider_id_of
-from app.modules.users.models import User
+from app.modules.users.models import User, UserStatus
 from app.modules.users.policies import require_approved
 
 
@@ -59,6 +59,10 @@ class BookingService:
         traveler_id = user.id
         if found := await self._replay(traveler_id, idempotency_key, data):
             return found
+        # A suspension of this traveler either finished first and is seen here, or waits for
+        # this request and then closes it.
+        if await self.repo.lock_traveler_status(traveler_id) is UserStatus.suspended:
+            raise ForbiddenError("ACCOUNT_SUSPENDED", "This account is suspended.")
         tour = await self.repo.lock_public_tour(data.tour_id)
         date = await self.repo.lock_date(data.tour_date_id, tour.id) if tour else None
         # Look again now that we hold the locks: a simultaneous request with this key may have

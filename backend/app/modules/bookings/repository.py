@@ -10,7 +10,7 @@ from sqlalchemy.orm.interfaces import ORMOption
 from app.core.db import count_rows
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.tours.models import Tour, TourDate, TourStatus
-from app.modules.users.models import ApprovalStatus, ProviderProfile
+from app.modules.users.models import ApprovalStatus, ProviderProfile, User, UserStatus
 
 _WITH_RELATIONS: tuple[ORMOption, ...] = (
     selectinload(Booking.tour).selectinload(Tour.provider),
@@ -54,6 +54,11 @@ def _filtered(filters: BookingFilters) -> Select[Booking]:
 class BookingRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+
+    async def lock_traveler_status(self, traveler_id: uuid.UUID) -> UserStatus:
+        """Nobody can suspend the account until this transaction ends. Take it before any tour."""
+        stmt = select(User.status).where(User.id == traveler_id).with_for_update(read=True)
+        return (await self.session.execute(stmt)).scalar_one()
 
     async def get(
         self,
