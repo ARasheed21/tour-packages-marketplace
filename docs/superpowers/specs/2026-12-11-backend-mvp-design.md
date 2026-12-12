@@ -44,7 +44,7 @@ The backend comes first and publishes an OpenAPI contract that the React app wil
 | Time | All timestamps stored and returned in UTC (ISO 8601 with `Z`) | Ahmed |
 | Cancellation | Traveler may cancel a `pending` booking any time, or an `accepted` booking up to 24h before the tour date | Ahmed |
 | Capacity rule | Reserve capacity when the request is created; release on reject/cancel | MVP spec (recommended rule) |
-| Hosting | Render free web service (Docker) + Neon free Postgres + GitHub Actions CI | Claude, accepted by Ahmed |
+| Hosting | Railway free plan (Docker) + Neon free Postgres and object storage + GitHub Actions CI. Render was the first choice, but it needs a credit card | Claude, accepted by Ahmed |
 | Auth | Self-built JWT access tokens + rotating refresh tokens | Option A |
 
 ## 4. Approaches considered
@@ -105,7 +105,6 @@ tour-packages-marketplace/
 │   ├── openapi.json               # exported from the app, checked in CI
 │   └── runbooks/
 ├── docker-compose.yml             # postgres + api for local dev
-├── render.yaml                    # Render blueprint
 └── .github/workflows/ci.yml
 ```
 
@@ -261,7 +260,7 @@ Codes are stable, so the frontend can translate messages later (globalization).
 - **Access log:** one structured log line per request with method, route template, status, latency, user ID and request ID.
 - **Metrics:** Prometheus `/metrics` with request counts and latency histograms.
 - **Health checks:** `/health` (process up) and `/ready` (DB reachable).
-- **Monitoring:** Render's log viewer for now. Alerts and dashboards are a post-MVP step and documented as such in the runbook.
+- **Monitoring:** Railway's log viewer for now. Alerts and dashboards are a post-MVP step and documented as such in the runbook.
 
 ## 15. Testing strategy (TDD per task)
 
@@ -288,11 +287,11 @@ Codes are stable, so the frontend can translate messages later (globalization).
 
 ## 17. Deployment and rollback
 
-- **One hosted environment now, called `staging`** **[call]**: a Render free web service built from the Dockerfile, plus a Neon free Postgres project. It's promoted to "production" when the business launches; a second environment can be added later as a second Render service + Neon branch.
-- **CI** (GitHub Actions on PRs and pushes to `main`): ruff, mypy, pytest against Postgres, the OpenAPI freshness check, then a Docker build. Render auto-deploys `main` only after the CI checks pass.
+- **One hosted environment now, called `staging`** **[call]**: a Railway free service built from the Dockerfile, plus a Neon free Postgres project. It's promoted to "production" when the business launches; a second environment can be added later as a second Railway service + Neon branch.
+- **CI** (GitHub Actions on PRs and pushes to `main`): ruff, mypy, pytest against Postgres, the OpenAPI freshness check, then a Docker build. Railway auto-deploys `main` only after the CI checks pass.
 - **Migrations:** run `alembic upgrade head` at container start, before Uvicorn starts. Migrations must be backward compatible (expand, then contract) so a rollback to the previous image still works.
-- **Rollback:** use Render's "rollback to previous deploy". For data, use Neon point-in-time restore within the free plan's window. Steps go in `docs/runbooks/rollback.md`.
-- **Image storage in production:** an S3-compatible bucket. Which provider is decided at deploy time; the code doesn't care. Until a bucket is configured, hosted uploads go to local disk, which is ephemeral on Render free. That's acceptable for staging only, and it's documented.
+- **Rollback:** use Railway's rollback. For data, use Neon point-in-time restore within the free plan's window. Steps go in `docs/runbooks/rollback.md`.
+- **Image storage in production:** an S3-compatible bucket. Which provider is decided at deploy time; the code doesn't care. Until a bucket is configured, hosted uploads go to local disk, which is ephemeral on the free plan. That's acceptable for staging only, and it's documented.
 - **Free-tier caveats** (documented):
   - the API sleeps after ~15 min idle, and the first request takes ~1 min
   - Neon free gives 1 GB of storage
@@ -310,7 +309,7 @@ Codes are stable, so the frontend can translate messages later (globalization).
 9. Reviews: create, denormalized rating, admin hide/restore.
 10. Admin users, audit log viewer, platform settings.
 11. Contract tests, authorization-matrix test, threat model, error catalog, runbooks, seed data.
-12. Deploy: render.yaml, Neon setup, first deploy, smoke test, rollback rehearsal.
+12. Deploy: Railway and Neon setup, first deploy, smoke test, rollback rehearsal.
 
 ## 19. Clarifications from the builder review
 
@@ -335,7 +334,7 @@ Codes are stable, so the frontend can translate messages later (globalization).
 9. **Neon cold start.**
    - The container start script retries the DB connection with backoff for up to 60s, then runs `alembic upgrade head`, then starts Uvicorn.
    - `/ready` checks the DB with a 2s timeout.
-   - Render's health check points at `/health`, not `/ready`, so a sleeping DB doesn't fail deploys.
+   - Railway's health check points at `/health`, not `/ready`, so a sleeping DB doesn't fail deploys.
 10. **Image storage.** Both implementations are in scope for the build: local, and S3-compatible via boto3, tested with `moto`. Creating a real bucket happens at deploy time (§17).
 
 ## 20. Left to the builder

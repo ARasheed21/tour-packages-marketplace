@@ -2,8 +2,8 @@
 
 ## The new version is broken
 
-1. Render → the service → **Events** → the last good deploy → **Rollback**. It reuses the old image, so it takes about a minute. The free plan keeps the two deploys before the current one.
-2. Render turns automatic deploys off after a rollback. Turn them on again after the fix is merged.
+1. Railway → the service → **Deployments** → the last good one → **⋮** → **Rollback**. It reuses the old image. The free plan only offers this for 24 hours after a deployment was replaced. Later, revert the change on GitHub instead.
+2. A rollback also brings back the variables of that time. If a secret was replaced since, set it again.
 3. Check `/ready`, then log in.
 
 This works without touching the database, because migrations only add things in the release that introduces them. Do not run `alembic downgrade` on the hosted database: it deletes data.
@@ -12,9 +12,9 @@ This works without touching the database, because migrations only add things in 
 
 Neon can go back 6 hours on the free plan.
 
-1. Stop writes: Render → the service → **Suspend**.
+1. Stop writes: Railway → the service → the active deployment → **⋮** → **Remove**.
 2. Neon → **Backup & Restore** → choose a moment before the damage → restore. Neon keeps the old state as a separate branch.
-3. Resume the service and check `/ready`.
+3. Redeploy the service and check `/ready`.
 
 Everything people did after that moment is lost, and images are not restored: deleted ones stay deleted. For anything smaller, create a branch from the past moment, and copy the missing rows from it.
 

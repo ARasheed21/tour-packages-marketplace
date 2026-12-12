@@ -1,4 +1,4 @@
-# Separate from CI on purpose: Render only deploys when the checks of a commit on main pass, and
+# Separate from CI on purpose: the host only deploys when the checks of a commit on main pass, and
 # a newly published vulnerability must not stop an urgent fix from going out.
 name: Dependency audit
 
