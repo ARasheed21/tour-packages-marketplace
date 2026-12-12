@@ -7,9 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import utc_today
 from app.core.db import violated_constraint
+from app.core.email import Email
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
 from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.modules.audit.service import record_audit
+from app.modules.bookings.emails import answer_email, request_email
 from app.modules.bookings.models import IDEMPOTENCY_CONSTRAINT, Booking, BookingStatus
 from app.modules.bookings.repository import BookingFilters, BookingRepository
 from app.modules.bookings.schemas import AdminBookingCancel, AdminBookingComplete, BookingCreate
@@ -45,6 +47,8 @@ class BookingService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
         self.repo = BookingRepository(session)
+        # About changes that are saved. The caller sends them after its response.
+        self.emails: list[Email] = []
 
     async def create(
         self,
@@ -105,7 +109,9 @@ class BookingService:
             request=request,
         )
         await self.session.commit()
-        return await self._get(booking.id)
+        booking = await self._get(booking.id)
+        self.emails.append(await request_email(self.session, booking))
+        return booking
 
     async def _check_open_requests(self, traveler_id: uuid.UUID) -> None:
         """Requests hold places, so nobody may pile them up. Needs the traveler's lock."""
@@ -167,13 +173,25 @@ class BookingService:
         self, user: User, booking_id: uuid.UUID, note: str | None, request: Request | None
     ) -> Booking:
         booking = await self._lock_for_answer(user, booking_id)
-        return await self._act(booking, BookingAction.accept, user, request, note=note)
+        return await self._answer(booking, BookingAction.accept, user, note, request)
 
     async def reject(
         self, user: User, booking_id: uuid.UUID, note: str, request: Request | None
     ) -> Booking:
         booking = await self._lock_for_answer(user, booking_id)
-        return await self._act(booking, BookingAction.reject, user, request, note=note)
+        return await self._answer(booking, BookingAction.reject, user, note, request)
+
+    async def _answer(
+        self,
+        booking: Booking,
+        action: BookingAction,
+        user: User,
+        note: str | None,
+        request: Request | None,
+    ) -> Booking:
+        booking = await self._act(booking, action, user, request, note=note)
+        self.emails.append(answer_email(booking))
+        return booking
 
     async def complete(self, user: User, booking_id: uuid.UUID, request: Request | None) -> Booking:
         booking = await self._lock_for_answer(user, booking_id)

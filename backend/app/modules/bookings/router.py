@@ -2,10 +2,18 @@ import datetime as dt
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query, Request, status
 
 from app.core import rate_limit
-from app.core.deps import AdminUser, ApprovedProvider, ProviderUser, SessionDep, TravelerUser
+from app.core.deps import (
+    AdminUser,
+    ApprovedProvider,
+    EmailSenderDep,
+    ProviderUser,
+    SessionDep,
+    TravelerUser,
+)
+from app.core.email import EmailSender, send_quietly
 from app.core.error_catalog import UNAPPROVED, documents
 from app.core.pagination import AdminPage, AdminPageInfo, Page, PageInfo, PageParamsDep
 from app.core.rate_limit import RateLimiterDep
@@ -41,6 +49,14 @@ IdempotencyKey = Annotated[
 ]
 
 
+def _send_later(tasks: BackgroundTasks, service: BookingService, sender: EmailSender) -> None:
+    """After the response, because an email can take seconds."""
+    if service.emails:
+        # The session stays open until these tasks are done, so first give its connection back.
+        tasks.add_task(service.session.commit)
+        tasks.add_task(send_quietly, sender, *service.emails)
+
+
 async def _limit_bookings(user: TravelerUser, limiter: RateLimiterDep) -> None:
     limiter.hit(rate_limit.BOOKING_CREATE, "booking", str(user.id))
 
@@ -65,9 +81,13 @@ async def create_booking(
     user: TravelerUser,
     session: SessionDep,
     request: Request,
+    sender: EmailSenderDep,
+    tasks: BackgroundTasks,
     idempotency_key: IdempotencyKey = None,
 ) -> BookingOut:
-    booking = await BookingService(session).create(user, body, request, idempotency_key)
+    service = BookingService(session)
+    booking = await service.create(user, body, request, idempotency_key)
+    _send_later(tasks, service, sender)
     return BookingOut.build(booking, await load_settings(session))
 
 
@@ -160,10 +180,14 @@ async def accept_booking(
     user: ApprovedProvider,
     session: SessionDep,
     request: Request,
+    sender: EmailSenderDep,
+    tasks: BackgroundTasks,
     body: BookingAccept | None = None,
 ) -> ProviderBookingOut:
     note = body.note if body else None
-    booking = await BookingService(session).accept(user, booking_id, note, request)
+    service = BookingService(session)
+    booking = await service.accept(user, booking_id, note, request)
+    _send_later(tasks, service, sender)
     return ProviderBookingOut.build(booking)
 
 
@@ -178,8 +202,12 @@ async def reject_booking(
     user: ApprovedProvider,
     session: SessionDep,
     request: Request,
+    sender: EmailSenderDep,
+    tasks: BackgroundTasks,
 ) -> ProviderBookingOut:
-    booking = await BookingService(session).reject(user, booking_id, body.note, request)
+    service = BookingService(session)
+    booking = await service.reject(user, booking_id, body.note, request)
+    _send_later(tasks, service, sender)
     return ProviderBookingOut.build(booking)
 
 

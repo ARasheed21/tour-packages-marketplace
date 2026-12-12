@@ -49,6 +49,8 @@ async def get_current_user(
     request.state.user_id = user.id  # for the access log
     if user.status is UserStatus.suspended:
         raise ForbiddenError("ACCOUNT_SUSPENDED", "This account is suspended.")
+    if claims.ver != user.token_version:  # a new password or a suspension ended this session
+        raise UnauthenticatedError()
     return user
 
 

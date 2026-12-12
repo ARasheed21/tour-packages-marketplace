@@ -21,6 +21,8 @@ FORGOT_PASSWORD_PER_EMAIL = parse("5/hour")  # any IP; going over it is not repo
 RESET_PASSWORD = parse("10/minute")
 REFRESH = parse("30/minute")
 BOOKING_CREATE = parse("10/minute")  # per user
+IMAGE_UPLOAD = parse("20/minute")  # per user
+SEARCH = parse("120/minute")  # generous: a household or an office can share one address
 
 
 class RateLimitedError(AppError):

@@ -9,7 +9,7 @@ Every answer has an `X-Request-ID` header, and errors repeat it as `request_id`.
 | The deploy never gets healthy | A migration or a setting | Read the deploy log. A wrong setting is named there. [Roll back](rollback.md) |
 | `500 INTERNAL_ERROR` | A bug, or the image bucket refuses | Search the logs for the request id |
 | Railway says the service is stopped | The month's $5 is used up, or the 30-day trial ended | Railway → Usage. After the trial, choose the Free plan and redeploy |
-| Nobody gets reset emails | `email_failed` in the logs has the status | 401: the Brevo key. 400: the sender is not verified |
+| Nobody gets emails | `email_failed` in the logs has the status | 401: the Brevo key. 400: the sender is not verified |
 | Many `429` for everybody | All visitors share one address | Check `CLIENT_IP_HEADER`, and `ip_address` in the audit log |
 | Requests are not closed after 48 hours | `booking_expiry_failed` or `booking_close_failed` in the logs | Read the traceback |
 
@@ -22,4 +22,9 @@ Every answer has an `X-Request-ID` header, and errors repeat it as `request_id`.
 
 ## Watching it
 
-`/metrics` has request counts and timings for Prometheus. There are no alerts yet: add an uptime check on `/ready` and alerts on `5xx` answers before real customers arrive. A check every few minutes keeps the free server awake, which also uses Neon's hours.
+`/metrics` has request counts and timings for Prometheus. Two things report problems by themselves:
+
+- **The API or its database is down:** the [Uptime](../../.github/workflows/uptime.yml) workflow asks `/ready` every 3 hours, and GitHub emails the person who last changed its schedule when that fails. It is not more often because each check wakes the free server and uses Neon's hours. GitHub turns the schedule off after 60 days without activity in the repository: turn it on again under **Actions**.
+- **A request ended in an unexpected error:** the API emails `ALERT_EMAIL` with the request id, at most once an hour. This needs [emails](deploy.md#turning-on-emails) to be on. The hour starts again when the server restarts.
+
+Before real customers arrive, use a monitoring service that checks every minute, on a plan that does not sleep.

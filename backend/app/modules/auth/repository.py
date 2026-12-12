@@ -60,6 +60,10 @@ class AuthRepository:
         )
 
     async def revoke_all_for_user(self, user_id: uuid.UUID, at: datetime) -> None:
+        """End every session at once: the refresh tokens, and the access tokens still running."""
+        await self.session.execute(
+            update(User).where(User.id == user_id).values(token_version=User.token_version + 1)
+        )
         await self.session.execute(
             update(RefreshToken)
             .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))

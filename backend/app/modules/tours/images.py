@@ -25,28 +25,28 @@ class TourImageService:
     async def add(
         self, user: User, tour_id: uuid.UUID, data: bytes, alt_text: str | None
     ) -> TourImage:
-        # Check before the slow decoding, then again under the lock.
+        # Check before the slow decoding and saving, then again under the lock.
         limit = (await load_settings(self.session)).max_images_per_tour
         self._check_room(await self.tours.get_editable(user, tour_id, for_update=False), limit)
         if len(data) > MAX_FILE_BYTES:
             raise AppError("PAYLOAD_TOO_LARGE", "The image is larger than 5 MB.", 413)
-        await self.session.commit()  # give the connection back while the image is decoded
+        await self.session.commit()  # give the connection back while the image is decoded and saved
         processed = await process_upload(data)
-
-        tour = await self.tours.get_editable(user, tour_id)
-        self._check_room(tour, limit)
         key = f"tours/{tour_id}/{secrets.token_hex(16)}.webp"
-        image = TourImage(
-            tour_id=tour_id,
-            storage_key=key,
-            alt_text=alt_text,
-            sort_order=max((i.sort_order for i in tour.images), default=-1) + 1,
-        )
         await self.storage.save(key, processed)
         try:
+            tour = await self.tours.get_editable(user, tour_id)
+            self._check_room(tour, limit)
+            image = TourImage(
+                tour_id=tour_id,
+                storage_key=key,
+                alt_text=alt_text,
+                sort_order=max((i.sort_order for i in tour.images), default=-1) + 1,
+            )
             self.session.add(image)
             await self.session.commit()
         except Exception:
+            await self.session.rollback()  # not holding the lock while the file is removed
             await delete_files(self.storage, [key])
             raise
         return image

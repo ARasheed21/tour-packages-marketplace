@@ -40,7 +40,8 @@ class Settings(BaseSettings):
     jwt_secret: SecretStr
     access_token_ttl_minutes: int = 15
     refresh_token_ttl_days: int = 30
-    cors_origins: list[str] = ["http://localhost:5173"]
+    # The websites whose pages may call the API with the visitor's cookie. None unless named.
+    cors_origins: list[str] = []
     refresh_cookie_secure: bool = True
     refresh_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
     log_level: str = "INFO"
@@ -66,6 +67,8 @@ class Settings(BaseSettings):
     brevo_api_key: SecretStr | None = None
     email_from: str | None = None
     email_from_name: str = "Tour Packages Marketplace"
+    # Who hears about unexpected errors, at most once an hour.
+    alert_email: str | None = None
 
     @property
     def hosted(self) -> bool:
@@ -105,6 +108,8 @@ class Settings(BaseSettings):
             raise ValueError("REFRESH_COOKIE_SECURE must be on when hosted")
         if make_url(self.database_url).host in _LOCAL_HOSTS:
             raise ValueError("DATABASE_URL points to this machine")
+        if not all(origin.startswith("https://") for origin in self.cors_origins):
+            raise ValueError("CORS_ORIGINS must only hold https addresses when hosted")
         return self
 
 

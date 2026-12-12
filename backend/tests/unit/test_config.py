@@ -42,6 +42,8 @@ def test_broken_address_does_not_repeat_the_password() -> None:
         ({"jwt_secret": "change-me-to-a-long-random-string-of-48-chars"}, "JWT_SECRET"),
         ({"refresh_cookie_secure": False}, "REFRESH_COOKIE_SECURE"),
         ({"database_url": "postgresql://u:p@localhost/db"}, "DATABASE_URL"),
+        ({"cors_origins": ["http://localhost:5173"]}, "CORS_ORIGINS"),
+        ({"cors_origins": ["*"]}, "CORS_ORIGINS"),
     ],
 )
 @pytest.mark.parametrize("environment", ["staging", "production"])
@@ -51,6 +53,13 @@ def test_unsafe_settings_are_refused_when_hosted(
     with pytest.raises(ValidationError, match=message):
         _settings(environment=environment, **values)
     _settings(environment="local", **values)  # fine on a developer's machine
+
+
+def test_no_website_may_call_the_api_unless_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("CORS_ORIGINS")
+    assert _settings(environment="staging").cors_origins == []
+    named = _settings(environment="staging", cors_origins=["https://app.example.com"])
+    assert named.cors_origins == ["https://app.example.com"]
 
 
 def test_incomplete_services_are_refused() -> None:

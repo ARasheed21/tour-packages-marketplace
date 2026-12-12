@@ -94,7 +94,7 @@ async def login(
     email = body.email.lower()
     limiter.hit(rate_limit.LOGIN, "login", client_ip(request), email)
     limiter.hit(rate_limit.LOGIN_PER_EMAIL, "login-email", email)
-    pair = await AuthService(session, settings).login(body.email, body.password)
+    pair = await AuthService(session, settings).login(body.email, body.password, request)
     return _token_response(pair, response, settings)
 
 
@@ -151,7 +151,7 @@ async def forgot_password(
     email = await AuthService(session, settings).forgot_password(body.email)
     if email is not None:
         # After the response, or its timing would show which accounts exist.
-        tasks.add_task(send_quietly, sender, email.to, email.subject, email.body)
+        tasks.add_task(send_quietly, sender, email)
     return AcceptedResponse()
 
 
@@ -162,7 +162,7 @@ async def forgot_password(
     dependencies=[Depends(limit_per_ip(rate_limit.RESET_PASSWORD, "reset"))],
 )
 async def reset_password(
-    body: ResetPasswordRequest, session: SessionDep, settings: SettingsDep
+    body: ResetPasswordRequest, request: Request, session: SessionDep, settings: SettingsDep
 ) -> Response:
-    await AuthService(session, settings).reset_password(body.token, body.new_password)
+    await AuthService(session, settings).reset_password(body.token, body.new_password, request)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

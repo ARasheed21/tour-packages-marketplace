@@ -46,12 +46,34 @@ class ProviderService:
     def get_own(self, user: User) -> ProviderProfile:
         return _own_profile(user)
 
-    async def update_own(self, user: User, data: ProviderProfileUpdate) -> ProviderProfile:
+    async def update_own(
+        self, user: User, data: ProviderProfileUpdate, request: Request | None
+    ) -> ProviderProfile:
         profile = _own_profile(user)
         if profile.approval_status is A.suspended:
             raise ForbiddenError("PROVIDER_SUSPENDED", "This provider account is suspended.")
-        for field, value in data.model_dump(exclude_unset=True, mode="json").items():
-            setattr(profile, field, value)
+        sent = data.model_dump(exclude_unset=True, mode="json")
+        changes = {k: v for k, v in sent.items() if getattr(profile, k) != v}
+        if changes:
+            # Names only, because the rest can be personal. A rename is kept in full: nobody
+            # reviews the new name, so an admin must be able to see the old one.
+            metadata: dict[str, Any] = {"fields": sorted(changes)}
+            if "business_name" in changes:
+                metadata["business_name"] = {
+                    "from": profile.business_name,
+                    "to": changes["business_name"],
+                }
+            for field, value in changes.items():
+                setattr(profile, field, value)
+            await record_audit(
+                self.session,
+                actor_id=user.id,
+                action="provider.profile_updated",
+                entity_type="provider",
+                entity_id=profile.id,
+                metadata=metadata,
+                request=request,
+            )
         await self.session.commit()
         await self.session.refresh(profile)
         return profile

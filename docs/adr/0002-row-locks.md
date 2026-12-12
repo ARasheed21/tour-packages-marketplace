@@ -8,4 +8,4 @@ that is being suspended is locked before all of them.
 then see the truth. Checks in the database (`reserved_capacity <= capacity`) are the last line of defence.
 
 **Consequences.** New code must keep the order, or requests can deadlock. Work that is slow, such as
-decoding an image, happens before the lock is taken.
+decoding and storing an image, happens before the lock is taken.

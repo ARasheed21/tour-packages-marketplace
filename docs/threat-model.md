@@ -35,7 +35,7 @@ is a `422`. Prices of a booking are copied from the tour by the server.
 ### Can a suspended account or provider still act?
 
 A suspended account is refused on its next request, even with a valid access token, and its
-refresh tokens are revoked. Suspending a provider takes the tours offline and closes pending
+sessions are ended for good: after a reactivation the person signs in again. Suspending a provider takes the tours offline and closes pending
 requests in one transaction. Answers and suspensions lock the same row, so neither slips past the
 other (`integration/test_suspension_race.py`, `integration/test_admin_users.py`).
 
@@ -50,6 +50,8 @@ other (`integration/test_suspension_race.py`, `integration/test_admin_users.py`)
 | Login, register, reset password | at most 8 wait for the password check, then `503 SERVER_BUSY` |
 | Login | per minute: 5 per address and email, 10 per email, 30 per address |
 | Register, forgot password, reset password, refresh | per minute and address: 5, 3, 10, 30 |
+| Searching tours | 120 per minute and address |
+| Image uploads | 20 per minute and user |
 | Booking requests | 10 per minute and user, and 10 waiting for an answer at once (platform setting) |
 
 Requests with missing or wrong fields count too (`integration/test_hardening.py`). A body that is not
@@ -75,8 +77,20 @@ original bytes are never stored. Keys are random. Files are served with `nosniff
 
 Access tokens last 15 minutes. Refresh tokens are stored hashed, change on every use, and live in
 an `HttpOnly` cookie limited to `/api/v1/auth`. When an old one comes back, the whole session is
-revoked (`security/test_refresh.py`). Resetting a password revokes all sessions and
-every other reset code.
+revoked (`security/test_refresh.py`). Resetting a password ends all sessions at
+once, including access tokens that have not expired, and every other reset code
+(`integration/test_review_fixes.py`). Logging out ends the refresh token, while the access token runs
+out by itself.
+
+### Can another website use a visitor's session?
+
+Only the addresses in `CORS_ORIGINS` may call the API with cookies. Without the setting there are
+none, and when hosted they must be `https`.
+
+### Can the emails be used against strangers?
+
+Booking emails only go to the address of an account, never to the contact address typed into a
+booking. The provider's email does not contain the traveler's contact details.
 
 ### Can someone find out who has an account?
 
@@ -107,7 +121,8 @@ on purpose: they describe the API and contain no data.
 ### Can an admin do damage without a trace?
 
 Every change by an admin is written to the audit log in the same transaction, with the person, the
-time, the address and the request id. The API cannot change or delete audit events. Admins cannot
+time, the address and the request id. The API cannot change or delete audit events. Logins,
+password resets and changes of a provider's profile are recorded too. Admins cannot
 suspend themselves, so the platform always keeps an active one.
 
 ## Known gaps
@@ -115,8 +130,9 @@ suspend themselves, so the platform always keeps an active one.
 | Gap | What it means | Plan |
 | --- | --- | --- |
 | Rate limits are kept in memory | They restart with the server and are per instance | One instance for now. Use Redis when there are more |
-| Emails are only logged until `BREVO_API_KEY` is set | Reset codes reach nobody, so people cannot reset a password | Set it before launch |
+| Emails are only logged until `BREVO_API_KEY` is set | Reset codes, booking emails and error alerts reach nobody | Set it before launch |
+| Emails are sent once, after the response | One that fails, or is cut off by a restart, is only logged | Queue them in the database when they matter more |
 | Email addresses are not verified | Someone can register with an address that is not theirs | After the MVP |
-| An approved provider may rename their business | The new name is not reviewed | Accepted by Ahmed on 2026-12-11. Admins can suspend |
+| An approved provider may rename their business | The new name is not reviewed, but the audit log keeps the old one | Accepted by Ahmed on 2026-12-11. Admins can suspend |
 | Old sessions and reset codes stay in the database | The tables grow slowly. They hold hashes only | Delete expired rows on a schedule after the MVP |
 | Admins sign in with a password only | A stolen admin password is enough | Second factor after the MVP |

@@ -9,7 +9,9 @@ from app.modules.users.models import User
 
 
 def auth_headers(user: User) -> dict[str, str]:
-    token = create_access_token(user.id, user.role, settings=get_settings())
+    token = create_access_token(
+        user.id, user.role, settings=get_settings(), version=user.token_version
+    )
     return {"Authorization": f"Bearer {token}"}
 
 

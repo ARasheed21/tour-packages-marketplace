@@ -23,6 +23,7 @@ from app.modules.providers.service import ProviderService
 from app.modules.settings.models import PlatformSetting
 from app.modules.tours.models import Tour, TourDate, TourStatus
 from app.modules.users.models import User, UserRole
+from tests.conftest import FakeEmailSender
 from tests.factories import make_booking, make_provider, make_tour, make_tour_date, make_user
 
 Sessions = async_sessionmaker[AsyncSession]
@@ -148,12 +149,12 @@ async def test_the_loop_survives_a_failing_sweep(
 ) -> None:
     calls = asyncio.Queue[int]()
 
-    async def sweep(_: Sessions) -> list[uuid.UUID]:
+    async def sweep(*_: Any) -> list[uuid.UUID]:
         calls.put_nowait(1)
         raise ConnectionError("the database is asleep")
 
     monkeypatch.setattr(closing, "close_unanswered", sweep)
-    task = asyncio.create_task(run_expiry_loop(sessions, 0.01))
+    task = asyncio.create_task(run_expiry_loop(sessions, 0.01, FakeEmailSender()))
     for _ in range(3):
         await asyncio.wait_for(calls.get(), 5)
     task.cancel()
@@ -164,6 +165,7 @@ async def test_the_loop_survives_a_failing_sweep(
 async def test_the_app_runs_the_loop_while_it_is_up(world: World) -> None:
     booking = await world.booking(hours_old=49)
     app = create_app(get_settings().model_copy(update={"booking_expiry_interval_seconds": 3600}))
+    sender = app.state.email_sender = FakeEmailSender()
     before = asyncio.all_tasks()
     async with app.router.lifespan_context(app):
         assert len(asyncio.all_tasks() - before) >= 1
@@ -172,6 +174,12 @@ async def test_the_app_runs_the_loop_while_it_is_up(world: World) -> None:
                 break
             await asyncio.sleep(0.05)
         assert (await world.get(booking)).status is S.rejected
+        for _ in range(100):
+            if sender.sent:
+                break
+            await asyncio.sleep(0.05)
+    [(to, _, body)] = sender.sent
+    assert to == world.traveler.email and "did not answer within 48 hours" in body
     assert not [t for t in asyncio.all_tasks() - before if not t.done()]
 
 

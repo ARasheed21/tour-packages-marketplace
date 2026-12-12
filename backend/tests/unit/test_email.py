@@ -8,6 +8,7 @@ from app.core import email
 from app.core.config import get_settings
 from app.core.email import (
     BrevoEmailSender,
+    Email,
     LoggingEmailSender,
     create_email_sender,
     send_quietly,
@@ -39,8 +40,13 @@ async def test_brevo_request() -> None:
 async def test_a_failure_is_logged_without_private_data(monkeypatch: pytest.MonkeyPatch) -> None:
     logs = structlog.testing.LogCapture()
     monkeypatch.setattr(email, "log", structlog.wrap_logger(None, processors=[logs]))
-    await send_quietly(_sender(401, []), "sara@example.com", "Hi", "Code: 123")
-    [entry] = logs.entries
+    await send_quietly(
+        _sender(401, []),
+        Email("sara@example.com", "Hi", "Code: 123"),
+        Email("omar@example.com", "Hi", "Code: 456"),
+    )
+    entry, other = logs.entries  # the first failure does not stop the second email
+    assert other["event"] == "email_failed"
     assert (entry["event"], entry["status"]) == ("email_failed", 401)
     text = str(entry)
     assert "sara@" not in text and "123" not in text and "the-key" not in text

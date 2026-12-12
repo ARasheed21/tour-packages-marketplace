@@ -40,6 +40,8 @@ class User(UUIDPkMixin, TimestampMixin, Base):
         _pg_enum(UserStatus, "user_status"), default=UserStatus.active
     )
     phone: Mapped[str | None] = mapped_column(String(32))
+    # Access tokens carry this number. Raising it ends all of them at once.
+    token_version: Mapped[int] = mapped_column(default=0, server_default="0")
 
     provider_profile: Mapped["ProviderProfile | None"] = relationship(
         back_populates="user", uselist=False, lazy="selectin"

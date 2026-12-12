@@ -14,6 +14,8 @@ os.environ.setdefault(
     os.environ.get("TEST_DATABASE_URL", "postgresql+asyncpg://tpm:tpm@localhost:5433/tpm_test"),
 )
 
+os.environ.setdefault("CORS_ORIGINS", '["http://localhost:5173"]')
+
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from sqlalchemy import delete  # noqa: E402

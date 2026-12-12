@@ -1,12 +1,14 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Form, Query, Request, UploadFile, status
+from fastapi import APIRouter, Depends, Form, Query, Request, UploadFile, status
 from pydantic import AfterValidator, StringConstraints
 
+from app.core import rate_limit
 from app.core.deps import AdminUser, ApprovedProvider, ProviderUser, SessionDep
 from app.core.error_catalog import UNAPPROVED, documents
 from app.core.pagination import AdminPage, AdminPageInfo, Page, PageInfo, PageParamsDep
+from app.core.rate_limit import RateLimiterDep, limit_per_ip
 from app.core.schemas import reject_nul
 from app.core.storage import StorageDep
 from app.modules.tours.browse import TourBrowser
@@ -38,7 +40,12 @@ provider_router = APIRouter(prefix="/provider", tags=["provider: tours"])
 admin_router = APIRouter(prefix="/admin/tours", tags=["admin: tours"])
 
 
-@public_router.get("", response_model=Page[TourCardOut])
+@public_router.get(
+    "",
+    responses=documents("RATE_LIMITED"),
+    response_model=Page[TourCardOut],
+    dependencies=[Depends(limit_per_ip(rate_limit.SEARCH, "search"))],
+)
 async def browse_tours(
     params: Annotated[TourSearch, Query()], session: SessionDep, storage: StorageDep
 ) -> Page[TourCardOut]:
@@ -157,6 +164,10 @@ async def update_tour_date(
     return TourDateOut.model_validate(item)
 
 
+async def _limit_uploads(user: ApprovedProvider, limiter: RateLimiterDep) -> None:
+    limiter.hit(rate_limit.IMAGE_UPLOAD, "upload", str(user.id))
+
+
 AltText = Annotated[
     str,
     StringConstraints(strip_whitespace=True, max_length=200),
@@ -173,9 +184,11 @@ AltText = Annotated[
         "TOUR_NOT_EDITABLE",
         "UNSUPPORTED_MEDIA_TYPE",
         "IMAGE_TOO_LARGE",
+        "RATE_LIMITED",
     ),
     status_code=status.HTTP_201_CREATED,
     response_model=TourImageOut,
+    dependencies=[Depends(_limit_uploads)],
 )
 async def upload_tour_image(
     tour_id: uuid.UUID,
