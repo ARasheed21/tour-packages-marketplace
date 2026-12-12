@@ -1,18 +1,28 @@
+import datetime as dt
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Header, Request, status
+from fastapi import APIRouter, Header, Query, Request, status
 
 from app.core import rate_limit
-from app.core.deps import SessionDep, TravelerUser
+from app.core.deps import ApprovedProvider, ProviderUser, SessionDep, TravelerUser
 from app.core.pagination import Page, PageInfo, PageParamsDep
 from app.core.rate_limit import RateLimiterDep
 from app.modules.bookings.models import BookingStatus
 from app.modules.bookings.repository import BookingFilters
-from app.modules.bookings.schemas import BookingCreate, BookingOut
+from app.modules.bookings.schemas import (
+    BookingAccept,
+    BookingCancel,
+    BookingCreate,
+    BookingOut,
+    BookingReject,
+    ProviderBookingOut,
+)
 from app.modules.bookings.service import BookingService
+from app.modules.tours.service import provider_id_of
 
 traveler_router = APIRouter(tags=["bookings"])
+provider_router = APIRouter(prefix="/provider/bookings", tags=["provider: bookings"])
 
 IdempotencyKey = Annotated[
     str | None,
@@ -61,3 +71,87 @@ async def get_my_booking(
 ) -> BookingOut:
     booking = await BookingService(session).get_for_traveler(user, booking_id)
     return BookingOut.model_validate(booking)
+
+
+@traveler_router.post("/bookings/{booking_id}/cancel", response_model=BookingOut)
+async def cancel_my_booking(
+    booking_id: uuid.UUID,
+    user: TravelerUser,
+    session: SessionDep,
+    request: Request,
+    body: BookingCancel | None = None,
+) -> BookingOut:
+    reason = body.reason if body else None
+    booking = await BookingService(session).cancel_own(user, booking_id, reason, request)
+    return BookingOut.model_validate(booking)
+
+
+# --- provider ------------------------------------------------------------------
+
+DateFrom = Annotated[dt.date | None, Query(description="Tour date, first day included.")]
+DateTo = Annotated[dt.date | None, Query(description="Tour date, last day included.")]
+
+
+@provider_router.get("", response_model=Page[ProviderBookingOut])
+async def list_provider_bookings(
+    user: ProviderUser,
+    session: SessionDep,
+    page: PageParamsDep,
+    status: BookingStatus | None = None,
+    tour_id: uuid.UUID | None = None,
+    date_from: DateFrom = None,
+    date_to: DateTo = None,
+) -> Page[ProviderBookingOut]:
+    filters = BookingFilters(
+        provider_id=provider_id_of(user),
+        status=status,
+        tour_id=tour_id,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    rows, next_cursor = await BookingService(session).list_page(filters, page)
+    return Page[ProviderBookingOut](
+        items=[ProviderBookingOut.build(b) for b in rows],
+        page=PageInfo(limit=page.limit, next_cursor=next_cursor),
+    )
+
+
+@provider_router.get("/{booking_id}", response_model=ProviderBookingOut)
+async def get_provider_booking(
+    booking_id: uuid.UUID, user: ProviderUser, session: SessionDep
+) -> ProviderBookingOut:
+    booking = await BookingService(session).get_for_provider(user, booking_id)
+    return ProviderBookingOut.build(booking)
+
+
+@provider_router.post("/{booking_id}/accept", response_model=ProviderBookingOut)
+async def accept_booking(
+    booking_id: uuid.UUID,
+    user: ApprovedProvider,
+    session: SessionDep,
+    request: Request,
+    body: BookingAccept | None = None,
+) -> ProviderBookingOut:
+    note = body.note if body else None
+    booking = await BookingService(session).accept(user, booking_id, note, request)
+    return ProviderBookingOut.build(booking)
+
+
+@provider_router.post("/{booking_id}/reject", response_model=ProviderBookingOut)
+async def reject_booking(
+    booking_id: uuid.UUID,
+    body: BookingReject,
+    user: ApprovedProvider,
+    session: SessionDep,
+    request: Request,
+) -> ProviderBookingOut:
+    booking = await BookingService(session).reject(user, booking_id, body.note, request)
+    return ProviderBookingOut.build(booking)
+
+
+@provider_router.post("/{booking_id}/complete", response_model=ProviderBookingOut)
+async def complete_booking(
+    booking_id: uuid.UUID, user: ApprovedProvider, session: SessionDep, request: Request
+) -> ProviderBookingOut:
+    booking = await BookingService(session).complete(user, booking_id, request)
+    return ProviderBookingOut.build(booking)

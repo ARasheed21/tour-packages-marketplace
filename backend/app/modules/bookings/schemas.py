@@ -2,12 +2,12 @@ import datetime as dt
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Self
 
 from pydantic import EmailStr, Field, StringConstraints
 
 from app.core.schemas import Name, Phone, RequestModel, ResponseModel
-from app.modules.bookings.models import BookingStatus
+from app.modules.bookings.models import Booking, BookingStatus
 
 Note = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 
@@ -60,3 +60,31 @@ class BookingOut(_BookingBase):
     provider: BookingProviderRef
     contact_email: str
     contact_phone: str | None
+
+
+class ProviderBookingOut(_BookingBase):
+    """A booking as the tour's provider sees it.
+
+    Email and phone are null until the booking is accepted."""
+
+    contact_email: str | None
+    contact_phone: str | None
+
+    @classmethod
+    def build(cls, booking: Booking) -> Self:
+        out = cls.model_validate(booking)
+        if booking.status not in (BookingStatus.accepted, BookingStatus.completed):
+            out.contact_email = out.contact_phone = None
+        return out
+
+
+class BookingAccept(RequestModel):
+    note: Note | None = None
+
+
+class BookingReject(RequestModel):
+    note: Note
+
+
+class BookingCancel(RequestModel):
+    reason: Note | None = None

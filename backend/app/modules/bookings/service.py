@@ -1,4 +1,5 @@
 import uuid
+from typing import Any
 
 from fastapi import Request
 from sqlalchemy.exc import IntegrityError
@@ -12,7 +13,10 @@ from app.modules.audit.service import record_audit
 from app.modules.bookings.models import IDEMPOTENCY_CONSTRAINT, Booking, BookingStatus
 from app.modules.bookings.repository import BookingFilters, BookingRepository
 from app.modules.bookings.schemas import BookingCreate
+from app.modules.bookings.states import BookingAction
+from app.modules.bookings.workflow import apply_action
 from app.modules.tours.models import Tour, TourDate, TourDateStatus
+from app.modules.tours.service import provider_id_of
 from app.modules.users.models import User
 
 
@@ -111,6 +115,51 @@ class BookingService:
 
     async def get_for_traveler(self, user: User, booking_id: uuid.UUID) -> Booking:
         return await self._get(booking_id, traveler_id=user.id)
+
+    async def cancel_own(
+        self, user: User, booking_id: uuid.UUID, reason: str | None, request: Request | None
+    ) -> Booking:
+        booking = await self.get_for_traveler(user, booking_id)
+        return await self._act(
+            booking, BookingAction.cancel, user, request, reason=reason, enforce_cutoff=True
+        )
+
+    # --- provider --------------------------------------------------------------------
+
+    async def get_for_provider(self, user: User, booking_id: uuid.UUID) -> Booking:
+        return await self._get(booking_id, provider_id=provider_id_of(user))
+
+    async def accept(
+        self, user: User, booking_id: uuid.UUID, note: str | None, request: Request | None
+    ) -> Booking:
+        booking = await self.get_for_provider(user, booking_id)
+        return await self._act(booking, BookingAction.accept, user, request, note=note)
+
+    async def reject(
+        self, user: User, booking_id: uuid.UUID, note: str, request: Request | None
+    ) -> Booking:
+        booking = await self.get_for_provider(user, booking_id)
+        return await self._act(booking, BookingAction.reject, user, request, note=note)
+
+    async def complete(self, user: User, booking_id: uuid.UUID, request: Request | None) -> Booking:
+        booking = await self.get_for_provider(user, booking_id)
+        return await self._act(booking, BookingAction.complete, user, request)
+
+    # --- helpers ---------------------------------------------------------------------
+
+    async def _act(
+        self,
+        booking: Booking,
+        action: BookingAction,
+        user: User,
+        request: Request | None,
+        **options: Any,
+    ) -> Booking:
+        await apply_action(
+            self.session, booking, action, actor_id=user.id, request=request, **options
+        )
+        await self.session.commit()
+        return await self._get(booking.id)
 
     async def _get(
         self,

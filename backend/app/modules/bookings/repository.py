@@ -119,3 +119,25 @@ class BookingRepository:
             .execution_options(populate_existing=True)
         )
         return (await self.session.execute(stmt)).scalar_one_or_none()
+
+    async def lock_for_change(self, booking: Booking) -> tuple[Tour, TourDate, Booking]:
+        """Lock everything a status change can touch, and read it fresh."""
+        tour = (
+            await self.session.execute(
+                select(Tour)
+                .where(Tour.id == booking.tour_id)
+                .with_for_update(key_share=True)
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one()
+        date = await self.lock_date(booking.tour_date_id, booking.tour_id)
+        assert date is not None
+        fresh = (
+            await self.session.execute(
+                select(Booking)
+                .where(Booking.id == booking.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one()
+        return tour, date, fresh

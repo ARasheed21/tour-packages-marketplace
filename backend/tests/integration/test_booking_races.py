@@ -93,3 +93,39 @@ async def test_one_key_for_two_dates_at_once(sessions: Sessions) -> None:
         assert kinds == {"booked": 1, "IDEMPOTENCY_CONFLICT": 1}
     totals = [await assert_places_add_up(sessions, d) for d in dates]
     assert sum(totals) == 5
+
+
+async def test_two_people_acting_on_one_booking(sessions: Sessions) -> None:
+    """Whoever comes second sees the new status, so places are never released twice."""
+    provider, traveler, tour, [date] = await _setup(sessions)
+
+    async def act(user: User, method: str, booking_id: uuid.UUID) -> str:
+        async with sessions() as s:
+            service = BookingService(s)
+            try:
+                if method == "cancel":
+                    await service.cancel_own(user, booking_id, None, None)
+                elif method == "accept":
+                    await service.accept(user, booking_id, None, None)
+                else:
+                    await service.reject(user, booking_id, "No", None)
+                return "ok"
+            except AppError as exc:
+                return exc.code
+
+    for attempt in range(12):
+        booking_id = await _book(sessions, traveler, _request(tour, date, 4))
+        assert isinstance(booking_id, uuid.UUID)
+        other = "reject" if attempt % 2 else "accept"
+        results = await asyncio.gather(
+            act(traveler, "cancel", booking_id), act(provider, other, booking_id)
+        )
+        # Cancelling works before and after an accept; everything else has one winner.
+        assert "ok" in results
+        assert set(results) <= {"ok", "INVALID_STATE_TRANSITION"}
+        async with sessions() as s:
+            booking, fresh = await s.get(Booking, booking_id), await s.get(Tour, tour.id)
+            assert booking and fresh
+            assert booking.status in (BookingStatus.cancelled, BookingStatus.rejected)
+            assert fresh.booking_count == 0
+        assert await assert_places_add_up(sessions, date) == 0
