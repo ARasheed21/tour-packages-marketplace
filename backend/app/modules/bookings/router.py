@@ -1,6 +1,7 @@
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Request, status
+from fastapi import APIRouter, Header, Request, status
 
 from app.core import rate_limit
 from app.core.deps import SessionDep, TravelerUser
@@ -13,6 +14,17 @@ from app.modules.bookings.service import BookingService
 
 traveler_router = APIRouter(tags=["bookings"])
 
+IdempotencyKey = Annotated[
+    str | None,
+    Header(
+        min_length=1,
+        max_length=255,
+        pattern=r"^[\x21-\x7e]+$",
+        description="A unique value per booking attempt, such as a UUID. Sending the same "
+        "request again with the same key returns the first booking instead of a second one.",
+    ),
+]
+
 
 @traveler_router.post("/bookings", status_code=status.HTTP_201_CREATED, response_model=BookingOut)
 async def create_booking(
@@ -21,9 +33,11 @@ async def create_booking(
     session: SessionDep,
     limiter: RateLimiterDep,
     request: Request,
+    idempotency_key: IdempotencyKey = None,
 ) -> BookingOut:
     limiter.hit(rate_limit.BOOKING_CREATE, "booking", str(user.id))
-    return BookingOut.model_validate(await BookingService(session).create(user, body, request))
+    booking = await BookingService(session).create(user, body, request, idempotency_key)
+    return BookingOut.model_validate(booking)
 
 
 @traveler_router.get("/me/bookings", response_model=Page[BookingOut])

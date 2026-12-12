@@ -56,6 +56,15 @@ class BookingRepository:
             )
         return (await self.session.execute(stmt)).scalar_one_or_none()
 
+    async def get_by_key(self, traveler_id: uuid.UUID, key: str) -> Booking | None:
+        stmt = (
+            select(Booking)
+            .where(Booking.traveler_id == traveler_id, Booking.idempotency_key == key)
+            .options(*_WITH_RELATIONS)
+            .execution_options(populate_existing=True)
+        )
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
     async def list_page(
         self, filters: BookingFilters, limit: int, before_id: uuid.UUID | None
     ) -> list[Booking]:

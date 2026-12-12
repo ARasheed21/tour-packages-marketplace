@@ -207,3 +207,60 @@ async def test_travelers_see_only_their_own(
     assert [b["id"] for b in accepted["items"]] == [str(mine[1].id)]
     for booking_id in (foreign.id, uuid7()):
         assert (await client.get(f"{URL}/{booking_id}", headers=h)).status_code == 404
+
+
+async def test_idempotency_key_returns_the_first_booking(
+    client: AsyncClient, db_session: AsyncSession, traveler: User, tour: Tour, date: TourDate
+) -> None:
+    h = {**auth_headers(traveler), "Idempotency-Key": "click-1"}
+    first = await client.post(URL, headers=h, json=_body(tour, date))
+    assert first.status_code == 201
+    date.reserved_capacity = date.capacity  # full by now, and no longer public
+    tour.status = TourStatus.unpublished
+    await db_session.flush()
+    again = await client.post(URL, headers=h, json=_body(tour, date))
+    assert (again.status_code, again.json()) == (201, first.json())
+    count = (await db_session.execute(select(func.count()).select_from(Booking))).scalar_one()
+    assert count == 1
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"number_of_travelers": 2},
+        {"contact_email": "other@example.com"},
+        {"contact_phone": None},
+        {"traveler_note": "Something else"},
+        {"tour_date_id": str(uuid7())},
+        {"tour_id": str(uuid7())},
+    ],
+)
+async def test_idempotency_key_with_another_body(
+    client: AsyncClient, traveler: User, tour: Tour, date: TourDate, change: dict[str, Any]
+) -> None:
+    h = {**auth_headers(traveler), "Idempotency-Key": "click-1"}
+    assert (await client.post(URL, headers=h, json=_body(tour, date))).status_code == 201
+    r = await client.post(URL, headers=h, json=_body(tour, date, **change))
+    assert r.status_code == 409
+    assert r.json()["error"]["code"] == "IDEMPOTENCY_CONFLICT"
+
+
+async def test_idempotency_keys_belong_to_one_traveler(
+    client: AsyncClient, db_session: AsyncSession, traveler: User, tour: Tour, date: TourDate
+) -> None:
+    ids = set()
+    for user in (traveler, await make_user(db_session)):
+        h = {**auth_headers(user), "Idempotency-Key": "same"}
+        ids.add((await client.post(URL, headers=h, json=_body(tour, date))).json()["id"])
+    assert len(ids) == 2
+    assert await _reserved(db_session, date) == 6
+
+
+@pytest.mark.parametrize("key", ["", " ", "x" * 256, "é"])
+async def test_bad_idempotency_keys(
+    client: AsyncClient, traveler: User, tour: Tour, date: TourDate, key: str
+) -> None:
+    h = {**auth_headers(traveler), "Idempotency-Key": key}
+    raw = {k: v.encode("latin-1") for k, v in h.items()}
+    r = await client.post(URL, headers=raw, json=_body(tour, date))
+    assert r.status_code == 422, r.text

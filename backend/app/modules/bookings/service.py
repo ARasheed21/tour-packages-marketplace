@@ -1,13 +1,15 @@
 import uuid
 
 from fastapi import Request
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import utc_today
+from app.core.db import violated_constraint
 from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.modules.audit.service import record_audit
-from app.modules.bookings.models import Booking, BookingStatus
+from app.modules.bookings.models import IDEMPOTENCY_CONSTRAINT, Booking, BookingStatus
 from app.modules.bookings.repository import BookingFilters, BookingRepository
 from app.modules.bookings.schemas import BookingCreate
 from app.modules.tours.models import Tour, TourDate, TourDateStatus
@@ -37,28 +39,50 @@ class BookingService:
         self.session = session
         self.repo = BookingRepository(session)
 
-    async def create(self, user: User, data: BookingCreate, request: Request | None) -> Booking:
-        """Check and reserve under the date's row lock, so a date can never be oversold."""
+    async def create(
+        self,
+        user: User,
+        data: BookingCreate,
+        request: Request | None,
+        idempotency_key: str | None = None,
+    ) -> Booking:
+        """Check and reserve under the date's row lock, so a date can never be oversold.
+
+        Repeating a request with the same key returns the booking it made the first time."""
+        traveler_id = user.id
+        if found := await self._replay(traveler_id, idempotency_key, data):
+            return found
         tour = await self.repo.lock_public_tour(data.tour_id)
         if tour is None:
             raise NotFoundError("Tour not found.")
         date = await self.repo.lock_date(data.tour_date_id, tour.id)
         if date is None:
             raise NotFoundError("Tour date not found.")
+        if found := await self._replay(traveler_id, idempotency_key, data):
+            return found  # a simultaneous request with this key got here first
         _check_bookable(tour, date, data.number_of_travelers)
         assert tour.price_per_person is not None
         date.reserved_capacity += data.number_of_travelers
         booking = Booking(
             **data.model_dump(),
-            traveler_id=user.id,
+            traveler_id=traveler_id,
+            idempotency_key=idempotency_key,
             unit_price=tour.price_per_person,
             total_price=tour.price_per_person * data.number_of_travelers,
         )
         self.session.add(booking)
-        await self.session.flush()
+        try:
+            await self.session.flush()
+        except IntegrityError as exc:  # the key was used for another date at the same moment
+            await self.session.rollback()
+            if violated_constraint(exc) == IDEMPOTENCY_CONSTRAINT:
+                found = await self._replay(traveler_id, idempotency_key, data)
+                if found is not None:
+                    return found
+            raise
         await record_audit(
             self.session,
-            actor_id=user.id,
+            actor_id=traveler_id,
             action="booking.created",
             entity_type="booking",
             entity_id=booking.id,
@@ -67,6 +91,17 @@ class BookingService:
         )
         await self.session.commit()
         return await self._get(booking.id)
+
+    async def _replay(
+        self, traveler_id: uuid.UUID, key: str | None, data: BookingCreate
+    ) -> Booking | None:
+        booking = await self.repo.get_by_key(traveler_id, key) if key else None
+        if booking and any(getattr(booking, k) != v for k, v in data.model_dump().items()):
+            raise ConflictError(
+                "IDEMPOTENCY_CONFLICT",
+                "This Idempotency-Key was already used for a different booking request.",
+            )
+        return booking
 
     async def list_page(
         self, filters: BookingFilters, params: PageParams
