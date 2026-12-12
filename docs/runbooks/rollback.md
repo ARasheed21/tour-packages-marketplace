@@ -6,7 +6,7 @@
 2. A rollback also brings back the variables of that time. If a secret was replaced since, set it again.
 3. Check `/ready`, then log in.
 
-This works without touching the database, because migrations only add things in the release that introduces them. Do not run `alembic downgrade` on the hosted database: it deletes data.
+This works without touching the database, because migrations only add things in the release that introduces them. The older version sees that the database is ahead of it, says so in the deploy log, and starts anyway. Versions from before 2026-12-12 cannot do that: they refuse to start once a migration after `0006` is applied, so do not roll back past that day. Do not run `alembic downgrade` on the hosted database: it deletes data.
 
 ## The data is broken
 
