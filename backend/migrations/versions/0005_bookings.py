@@ -86,3 +86,6 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_bookings_tour_date_id"), table_name="bookings")
     op.drop_table("bookings")
     op.execute("DROP TYPE booking_status")
+    # These only count bookings, and there are none any more.
+    op.execute("UPDATE tour_dates SET reserved_capacity = 0")
+    op.execute("UPDATE tours SET booking_count = 0")

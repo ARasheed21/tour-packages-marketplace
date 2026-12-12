@@ -72,7 +72,7 @@ async def test_accept_then_complete(
     assert r.json()["provider_note"] == "See you at 8!"
     assert await _counts(db_session, booking) == (3, 1)
     assert await _audit(db_session, booking) == [
-        ("booking.accepted", {"from": "pending", "to": "accepted", "note": "See you at 8!"}),
+        ("booking.accepted", {"from": "pending", "to": "accepted"}),
         ("booking.completed", {"from": "accepted", "to": "completed"}),
     ]
 
@@ -132,7 +132,7 @@ async def test_traveler_cancels(
     assert (r.status_code, r.json()["cancellation_reason"]) == (200, "I am ill")
     assert await _counts(db_session, accepted) == (0, 0)
     assert await _audit(db_session, accepted) == [
-        ("booking.cancelled", {"from": "accepted", "to": "cancelled", "reason": "I am ill"})
+        ("booking.cancelled", {"from": "accepted", "to": "cancelled"})
     ]
 
 

@@ -99,7 +99,7 @@ async def test_admin_cancels_even_after_the_deadline(
     stmt = select(AuditEvent).where(AuditEvent.entity_id == booking.id)
     event = (await db_session.execute(stmt)).scalar_one()
     assert (event.action, event.actor_id) == ("booking.cancelled", admin.id)
-    assert event.metadata_ == {"from": "accepted", "to": "cancelled", "reason": "Sandstorm"}
+    assert event.metadata_ == {"from": "accepted", "to": "cancelled"}
 
 
 async def test_admin_completes_from_the_date_on(

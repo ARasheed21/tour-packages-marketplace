@@ -57,13 +57,16 @@ class BookingService:
         if found := await self._replay(traveler_id, idempotency_key, data):
             return found
         tour = await self.repo.lock_public_tour(data.tour_id)
+        date = await self.repo.lock_date(data.tour_date_id, tour.id) if tour else None
+        # Look again now that we hold the locks: a simultaneous request with this key may have
+        # got here first, whatever happened to the tour since.
+        if found := await self._replay(traveler_id, idempotency_key, data):
+            await self.session.commit()  # nothing to save, but this releases the locks
+            return found
         if tour is None:
             raise NotFoundError("Tour not found.")
-        date = await self.repo.lock_date(data.tour_date_id, tour.id)
         if date is None:
             raise NotFoundError("Tour date not found.")
-        if found := await self._replay(traveler_id, idempotency_key, data):
-            return found  # a simultaneous request with this key got here first
         _check_bookable(tour, date, data.number_of_travelers)
         assert tour.price_per_person is not None
         date.reserved_capacity += data.number_of_travelers

@@ -1,5 +1,4 @@
 import uuid
-from typing import Any
 
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -70,15 +69,14 @@ async def apply_action(
     elif note is not None:
         booking.provider_note = note
 
-    metadata: dict[str, Any] = {"from": previous.value, "to": target.value}
-    metadata |= {k: v for k, v in (("note", note), ("reason", reason)) if v is not None}
     await record_audit(
         session,
         actor_id=actor_id,
         action=f"booking.{target.value}",
         entity_type="booking",
         entity_id=booking.id,
-        metadata=metadata,
+        # Not the note or reason: people type phone numbers there. Both are on the booking.
+        metadata={"from": previous.value, "to": target.value},
         request=request,
     )
 

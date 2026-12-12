@@ -3,8 +3,10 @@
 import asyncio
 import uuid
 from collections import Counter
+from typing import Any
 
-from sqlalchemy import func, select
+import pytest
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errors import AppError
@@ -12,6 +14,8 @@ from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.schemas import BookingCreate
 from app.modules.bookings.service import BookingService
+from app.modules.bookings.states import BookingAction
+from app.modules.bookings.workflow import apply_action
 from app.modules.providers.service import ProviderService
 from app.modules.tours.models import Tour, TourDate, TourStatus
 from app.modules.users.models import User, UserRole
@@ -174,3 +178,61 @@ async def test_suspension_waits_for_a_booking_in_progress(sessions: Sessions) ->
         fresh = await s.get(Booking, created.id)
         assert fresh is not None and fresh.status is BookingStatus.rejected
     assert await assert_places_add_up(sessions, date) == 0
+
+
+async def test_suspension_and_cancellation_on_an_offline_tour(sessions: Sessions) -> None:
+    """No tour lock helps here, because only published tours are taken offline."""
+    provider, traveler, tour, [date] = await _setup(sessions)
+    assert provider.provider_profile is not None
+    ids = [await _book(sessions, traveler, _request(tour, date)) for _ in range(2)]
+    async with sessions() as s:
+        admin = await make_user(s, role=UserRole.admin)
+        await s.execute(update(Tour).values(status=TourStatus.unpublished))
+        await s.commit()
+    async with sessions() as cancelling, sessions() as suspending:
+        booking = await cancelling.get(Booking, ids[0])
+        assert booking is not None
+        await apply_action(
+            cancelling, booking, BookingAction.cancel, actor_id=traveler.id, request=None
+        )
+        await cancelling.flush()
+        task = asyncio.create_task(
+            ProviderService(suspending).suspend(provider.provider_profile.id, admin, None)
+        )
+        await asyncio.sleep(0.4)
+        assert not task.done()
+        await cancelling.commit()
+        await task
+    assert await assert_places_add_up(sessions, date) == 0
+
+
+async def test_second_click_just_after_the_first(
+    sessions: Sessions, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first click commits, and the tour goes offline, after the second click looked."""
+    _, traveler, tour, [date] = await _setup(sessions)
+    first = await _book(sessions, traveler, _request(tour, date), "k")
+    real, calls = BookingRepository.get_by_key, 0
+
+    async def miss_once(self: BookingRepository, *args: Any) -> Booking | None:
+        nonlocal calls
+        calls += 1
+        return None if calls == 1 else await real(self, *args)
+
+    for status in (TourStatus.published, TourStatus.unpublished):
+        calls = 0
+        async with sessions() as s:
+            await s.execute(update(Tour).values(status=status))
+            await s.commit()
+        async with sessions() as second, sessions() as other:
+            with monkeypatch.context() as patch:
+                patch.setattr(BookingRepository, "get_by_key", miss_once)
+                again = await BookingService(second).create(
+                    traveler, _request(tour, date), None, "k"
+                )
+            assert again.id == first
+            # It must not keep the date locked while the response is sent.
+            await other.execute(
+                select(TourDate).where(TourDate.id == date.id).with_for_update(nowait=True)
+            )
+    assert await assert_places_add_up(sessions, date) == 2
