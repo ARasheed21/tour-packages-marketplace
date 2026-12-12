@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -28,39 +29,62 @@ class LoggingEmailSender:
         log.info("email_simulated", to=mask_email(to), subject=subject)
 
 
-class BrevoEmailSender:
-    """Sends through Brevo's web API, because free hosting often blocks the SMTP ports."""
+class EmailRefusedError(Exception):
+    """Holds Mailjet's status and error code only: its messages can quote the email."""
 
-    URL = "https://api.brevo.com/v3/smtp/email"
+    def __init__(self, status: int, code: str | None) -> None:
+        super().__init__(code)
+        self.status = status
+        self.code = code
+
+
+class MailjetEmailSender:
+    """Sends through Mailjet's web API, because free hosting often blocks the SMTP ports."""
+
+    URL = "https://api.mailjet.com/v3.1/send"
 
     def __init__(
         self,
         api_key: str,
+        secret_key: str,
         sender: str,
         sender_name: str,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
-        self.api_key = api_key
-        self.sender = {"email": sender, "name": sender_name}
+        self.auth = httpx.BasicAuth(api_key, secret_key)
+        self.sender = {"Email": sender, "Name": sender_name}
         self.transport = transport
 
     async def send(self, to: str, subject: str, body: str) -> None:
-        payload = {
-            "sender": self.sender,
-            "to": [{"email": to}],
-            "subject": subject,
-            "textContent": body,
+        message = {
+            "From": self.sender,
+            "To": [{"Email": to}],
+            "Subject": subject,
+            "TextPart": body,
         }
         async with httpx.AsyncClient(timeout=10, transport=self.transport) as client:
-            response = await client.post(self.URL, json=payload, headers={"api-key": self.api_key})
-            response.raise_for_status()
+            response = await client.post(self.URL, json={"Messages": [message]}, auth=self.auth)
+        if not (response.is_success and _accepted(response)):
+            raise EmailRefusedError(response.status_code, _error_code(response))
         log.info("email_sent", to=mask_email(to), subject=subject)
 
 
+def _accepted(response: httpx.Response) -> bool:
+    """Mailjet judges each message by itself, so a good status alone does not mean it was taken."""
+    return bool(response.json()["Messages"][0]["Status"] == "success")
+
+
+def _error_code(response: httpx.Response) -> str | None:
+    """Such as "send-0008". In the message's errors, or at the top if all of it was refused."""
+    found = re.search(r'"ErrorCode"\s*:\s*"([\w-]{1,20})"', response.text)
+    return found[1] if found else None
+
+
 def create_email_sender(settings: Settings) -> EmailSender:
-    if settings.brevo_api_key and settings.email_from:
-        return BrevoEmailSender(
-            settings.brevo_api_key.get_secret_value(),
+    if settings.mailjet_api_key and settings.mailjet_secret_key and settings.email_from:
+        return MailjetEmailSender(
+            settings.mailjet_api_key.get_secret_value(),
+            settings.mailjet_secret_key.get_secret_value(),
             settings.email_from,
             settings.email_from_name,
         )
@@ -78,8 +102,12 @@ async def send_quietly(sender: EmailSender, *emails: Email) -> bool:
         except Exception as exc:
             sent = False
             # Not the traceback: it may quote the request.
-            status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+            refused = exc if isinstance(exc, EmailRefusedError) else None
             log.error(
-                "email_failed", to=mask_email(email.to), error=type(exc).__name__, status=status
+                "email_failed",
+                to=mask_email(email.to),
+                error=type(exc).__name__,
+                status=refused and refused.status,
+                code=refused and refused.code,
             )
     return sent

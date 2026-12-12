@@ -9,7 +9,7 @@ Every answer has an `X-Request-ID` header, and errors repeat it as `request_id`.
 | The deploy never gets healthy | A migration or a setting | Read the deploy log. A wrong setting is named there. [Roll back](rollback.md) |
 | `500 INTERNAL_ERROR` | A bug, or the image bucket refuses | Search the logs for the request id |
 | Railway says the service is stopped | The month's $5 is used up, or the 30-day trial ended | Railway → Usage. After the trial, choose the Free plan and redeploy |
-| Nobody gets emails | `email_failed` in the logs has the status | 401: the Brevo key. 400: the sender is not verified |
+| Nobody gets emails | `email_failed` in the logs has the status and Mailjet's error code | `401`: the keys, or a suspended account. `send-0008`: the sender is not confirmed. If the log says `email_sent`, look in the spam folder and in Mailjet's statistics |
 | Many `429` for everybody | All visitors share one address | Check `CLIENT_IP_HEADER`, and `ip_address` in the audit log |
 | Requests are not closed after 48 hours | `booking_expiry_failed` or `booking_close_failed` in the logs | Read the traceback |
 

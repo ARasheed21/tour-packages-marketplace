@@ -66,12 +66,14 @@ def test_incomplete_services_are_refused() -> None:
     with pytest.raises(ValidationError, match="S3_ENDPOINT_URL"):
         _settings(s3_bucket="images")
     with pytest.raises(ValidationError, match="EMAIL_FROM"):
-        _settings(brevo_api_key="key")
+        _settings(mailjet_api_key="key", mailjet_secret_key="secret")
+    with pytest.raises(ValidationError, match="MAILJET_SECRET_KEY"):
+        _settings(mailjet_api_key="key", email_from="no-reply@x.com")
 
 
 def test_empty_variable_means_not_set(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("S3_BUCKET", "BREVO_API_KEY", "METRICS_TOKEN", "CLIENT_IP_HEADER"):
+    for name in ("S3_BUCKET", "MAILJET_API_KEY", "METRICS_TOKEN", "CLIENT_IP_HEADER"):
         monkeypatch.setenv(name, "")
     settings = _settings()
-    assert settings.s3_bucket is settings.brevo_api_key is settings.metrics_token is None
+    assert settings.s3_bucket is settings.mailjet_api_key is settings.metrics_token is None
     assert settings.client_ip_header is None
