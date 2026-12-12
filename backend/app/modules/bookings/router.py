@@ -5,12 +5,14 @@ from typing import Annotated
 from fastapi import APIRouter, Header, Query, Request, status
 
 from app.core import rate_limit
-from app.core.deps import ApprovedProvider, ProviderUser, SessionDep, TravelerUser
+from app.core.deps import AdminUser, ApprovedProvider, ProviderUser, SessionDep, TravelerUser
 from app.core.pagination import Page, PageInfo, PageParamsDep
 from app.core.rate_limit import RateLimiterDep
 from app.modules.bookings.models import BookingStatus
 from app.modules.bookings.repository import BookingFilters
 from app.modules.bookings.schemas import (
+    AdminBookingOut,
+    AdminBookingUpdate,
     BookingAccept,
     BookingCancel,
     BookingCreate,
@@ -23,6 +25,7 @@ from app.modules.tours.service import provider_id_of
 
 traveler_router = APIRouter(tags=["bookings"])
 provider_router = APIRouter(prefix="/provider/bookings", tags=["provider: bookings"])
+admin_router = APIRouter(prefix="/admin/bookings", tags=["admin: bookings"])
 
 IdempotencyKey = Annotated[
     str | None,
@@ -155,3 +158,52 @@ async def complete_booking(
 ) -> ProviderBookingOut:
     booking = await BookingService(session).complete(user, booking_id, request)
     return ProviderBookingOut.build(booking)
+
+
+# --- admin ---------------------------------------------------------------------
+
+
+@admin_router.get("", response_model=Page[AdminBookingOut])
+async def list_bookings_for_admin(
+    _: AdminUser,
+    session: SessionDep,
+    page: PageParamsDep,
+    status: BookingStatus | None = None,
+    provider_id: uuid.UUID | None = None,
+    traveler_id: uuid.UUID | None = None,
+    tour_id: uuid.UUID | None = None,
+    date_from: DateFrom = None,
+    date_to: DateTo = None,
+) -> Page[AdminBookingOut]:
+    filters = BookingFilters(
+        status=status,
+        provider_id=provider_id,
+        traveler_id=traveler_id,
+        tour_id=tour_id,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    rows, next_cursor = await BookingService(session).list_page(filters, page)
+    return Page[AdminBookingOut](
+        items=[AdminBookingOut.model_validate(b) for b in rows],
+        page=PageInfo(limit=page.limit, next_cursor=next_cursor),
+    )
+
+
+@admin_router.get("/{booking_id}", response_model=AdminBookingOut)
+async def get_booking_for_admin(
+    booking_id: uuid.UUID, _: AdminUser, session: SessionDep
+) -> AdminBookingOut:
+    return AdminBookingOut.model_validate(await BookingService(session).get_for_admin(booking_id))
+
+
+@admin_router.patch("/{booking_id}", response_model=AdminBookingOut)
+async def update_booking_as_admin(
+    booking_id: uuid.UUID,
+    body: AdminBookingUpdate,
+    admin: AdminUser,
+    session: SessionDep,
+    request: Request,
+) -> AdminBookingOut:
+    booking = await BookingService(session).update_as_admin(admin, booking_id, body, request)
+    return AdminBookingOut.model_validate(booking)

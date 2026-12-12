@@ -141,3 +141,33 @@ class BookingRepository:
             )
         ).scalar_one()
         return tour, date, fresh
+
+    async def lock_pending_of_provider(
+        self, provider_id: uuid.UUID
+    ) -> tuple[dict[uuid.UUID, TourDate], list[Booking]]:
+        """Lock every pending booking on a provider's tours, after the dates they are on."""
+        waiting = (
+            select(Booking.tour_date_id)
+            .join(Tour, Tour.id == Booking.tour_id)
+            .where(Tour.provider_id == provider_id, Booking.status == BookingStatus.pending)
+        )
+        dates = (
+            await self.session.execute(
+                select(TourDate)
+                .where(TourDate.id.in_(waiting))
+                .order_by(TourDate.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalars()
+        by_id = {d.id: d for d in dates}
+        bookings = (
+            await self.session.execute(
+                select(Booking)
+                .where(Booking.tour_date_id.in_(by_id), Booking.status == BookingStatus.pending)
+                .order_by(Booking.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalars()
+        return by_id, list(bookings)

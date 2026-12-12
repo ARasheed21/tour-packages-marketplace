@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError
 from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.modules.audit.service import record_audit
+from app.modules.bookings.workflow import reject_pending_of_provider
 from app.modules.providers.repository import ProviderRepository
 from app.modules.providers.schemas import ProviderProfileUpdate
 from app.modules.tours.repository import TourRepository
@@ -97,12 +98,19 @@ class ProviderService:
     ) -> ProviderProfile:
         return await self._transition(profile_id, A.suspended, admin, request, "provider.suspended")
 
-    async def _on_suspended(self, profile: ProviderProfile) -> dict[str, Any]:
-        """Take the provider's tours offline in the same transaction.
-
-        Plan 4 adds the auto-rejection of their pending bookings here."""
+    async def _on_suspended(
+        self, profile: ProviderProfile, admin: User, request: Request | None
+    ) -> dict[str, Any]:
+        """Take the provider's tours offline and close their open booking requests, in the
+        same transaction. Tours go first: that stops new requests."""
         tour_ids = await TourRepository(self.session).unpublish_all(profile.id)
-        return {"unpublished_tour_ids": [str(tour_id) for tour_id in tour_ids]}
+        booking_ids = await reject_pending_of_provider(
+            self.session, profile.id, actor_id=admin.id, request=request
+        )
+        return {
+            "unpublished_tour_ids": [str(i) for i in tour_ids],
+            "rejected_booking_ids": [str(i) for i in booking_ids],
+        }
 
     # --- helpers ---------------------------------------------------------------
 
@@ -131,7 +139,7 @@ class ProviderService:
         if reason is not None:
             metadata["reason"] = reason
         if target is A.suspended:
-            metadata |= await self._on_suspended(profile)
+            metadata |= await self._on_suspended(profile, admin, request)
         await record_audit(
             self.session,
             actor_id=admin.id,

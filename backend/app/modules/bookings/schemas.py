@@ -2,7 +2,7 @@ import datetime as dt
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import EmailStr, Field, StringConstraints
 
@@ -55,7 +55,7 @@ class _BookingBase(ResponseModel):
 
 
 class BookingOut(_BookingBase):
-    """A booking as its traveler sees it. Provider contact details are not included."""
+    """A booking without the provider's contact details, which travelers must not see."""
 
     provider: BookingProviderRef
     contact_email: str
@@ -88,3 +88,31 @@ class BookingReject(RequestModel):
 
 class BookingCancel(RequestModel):
     reason: Note | None = None
+
+
+class BookingTravelerRef(ResponseModel):
+    id: uuid.UUID
+    name: str
+    email: str
+
+
+class AdminBookingOut(BookingOut):
+    traveler: BookingTravelerRef
+
+
+class AdminBookingCancel(RequestModel):
+    """Cancel a pending or accepted booking. The 24-hour rule does not apply to admins."""
+
+    status: Literal["cancelled"]
+    reason: Note
+
+
+class AdminBookingComplete(RequestModel):
+    """Complete an accepted booking, from its tour date on."""
+
+    status: Literal["completed"]
+
+
+AdminBookingUpdate = Annotated[
+    AdminBookingCancel | AdminBookingComplete, Field(discriminator="status")
+]

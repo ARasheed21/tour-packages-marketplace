@@ -9,10 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errors import AppError
 from app.modules.bookings.models import Booking, BookingStatus
+from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.schemas import BookingCreate
 from app.modules.bookings.service import BookingService
+from app.modules.providers.service import ProviderService
 from app.modules.tours.models import Tour, TourDate, TourStatus
-from app.modules.users.models import User
+from app.modules.users.models import User, UserRole
 from tests.factories import make_provider, make_tour, make_tour_date, make_user
 
 Sessions = async_sessionmaker[AsyncSession]
@@ -129,3 +131,46 @@ async def test_two_people_acting_on_one_booking(sessions: Sessions) -> None:
             assert booking.status in (BookingStatus.cancelled, BookingStatus.rejected)
             assert fresh.booking_count == 0
         assert await assert_places_add_up(sessions, date) == 0
+
+
+async def test_booking_while_the_provider_is_suspended(sessions: Sessions) -> None:
+    async with sessions() as s:
+        admin = await make_user(s, role=UserRole.admin)
+        await s.commit()
+
+    async def suspend(provider: User) -> None:
+        assert provider.provider_profile is not None
+        async with sessions() as s:
+            await ProviderService(s).suspend(provider.provider_profile.id, admin, None)
+
+    for _ in range(8):
+        provider, traveler, tour, [date] = await _setup(sessions)
+        results = await asyncio.gather(
+            *(_book(sessions, traveler, _request(tour, date)) for _ in range(3)), suspend(provider)
+        )
+        assert {r for r in results if isinstance(r, str)} <= {"NOT_FOUND"}
+        async with sessions() as s:
+            stmt = select(Booking.status).where(Booking.tour_id == tour.id)
+            assert set((await s.execute(stmt)).scalars()) <= {BookingStatus.rejected}
+        assert await assert_places_add_up(sessions, date) == 0
+
+
+async def test_suspension_waits_for_a_booking_in_progress(sessions: Sessions) -> None:
+    provider, traveler, tour, [date] = await _setup(sessions)
+    assert provider.provider_profile is not None
+    async with sessions() as s:
+        admin = await make_user(s, role=UserRole.admin)
+        await s.commit()
+    async with sessions() as booking, sessions() as suspending:
+        assert await BookingRepository(booking).lock_public_tour(tour.id) is not None
+        task = asyncio.create_task(
+            ProviderService(suspending).suspend(provider.provider_profile.id, admin, None)
+        )
+        await asyncio.sleep(0.4)
+        assert not task.done()
+        created = await BookingService(booking).create(traveler, _request(tour, date), None)
+        await task
+    async with sessions() as s:
+        fresh = await s.get(Booking, created.id)
+        assert fresh is not None and fresh.status is BookingStatus.rejected
+    assert await assert_places_add_up(sessions, date) == 0

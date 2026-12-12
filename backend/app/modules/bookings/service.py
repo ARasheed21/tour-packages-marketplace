@@ -12,7 +12,7 @@ from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.modules.audit.service import record_audit
 from app.modules.bookings.models import IDEMPOTENCY_CONSTRAINT, Booking, BookingStatus
 from app.modules.bookings.repository import BookingFilters, BookingRepository
-from app.modules.bookings.schemas import BookingCreate
+from app.modules.bookings.schemas import AdminBookingCancel, AdminBookingComplete, BookingCreate
 from app.modules.bookings.states import BookingAction
 from app.modules.bookings.workflow import apply_action
 from app.modules.tours.models import Tour, TourDate, TourDateStatus
@@ -144,6 +144,25 @@ class BookingService:
     async def complete(self, user: User, booking_id: uuid.UUID, request: Request | None) -> Booking:
         booking = await self.get_for_provider(user, booking_id)
         return await self._act(booking, BookingAction.complete, user, request)
+
+    # --- admin -----------------------------------------------------------------------
+
+    async def get_for_admin(self, booking_id: uuid.UUID) -> Booking:
+        return await self._get(booking_id)
+
+    async def update_as_admin(
+        self,
+        admin: User,
+        booking_id: uuid.UUID,
+        data: AdminBookingCancel | AdminBookingComplete,
+        request: Request | None,
+    ) -> Booking:
+        booking = await self._get(booking_id)
+        if isinstance(data, AdminBookingCancel):
+            return await self._act(
+                booking, BookingAction.cancel, admin, request, reason=data.reason
+            )
+        return await self._act(booking, BookingAction.complete, admin, request)
 
     # --- helpers ---------------------------------------------------------------------
 

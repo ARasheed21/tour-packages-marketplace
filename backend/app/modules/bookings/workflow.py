@@ -14,6 +14,8 @@ from app.modules.tours.models import TourDate
 
 S = BookingStatus
 
+_PROVIDER_UNAVAILABLE = "This provider is no longer available, so the request was closed."
+
 
 def _check_dates(
     booking: Booking, date: TourDate, action: BookingAction, *, enforce_cutoff: bool
@@ -79,3 +81,35 @@ async def apply_action(
         metadata=metadata,
         request=request,
     )
+
+
+async def reject_pending_of_provider(
+    session: AsyncSession,
+    provider_id: uuid.UUID,
+    *,
+    actor_id: uuid.UUID,
+    request: Request | None,
+) -> list[uuid.UUID]:
+    """Close the requests a suspended provider can no longer answer. The caller commits.
+
+    Call it after their tours are offline and the provider row is locked, so no new
+    request can appear. Accepted bookings stay for an admin to resolve."""
+    dates, bookings = await BookingRepository(session).lock_pending_of_provider(provider_id)
+    for booking in bookings:
+        booking.status = S.rejected
+        booking.provider_note = _PROVIDER_UNAVAILABLE
+        dates[booking.tour_date_id].reserved_capacity -= booking.number_of_travelers
+        await record_audit(
+            session,
+            actor_id=actor_id,
+            action="booking.rejected",
+            entity_type="booking",
+            entity_id=booking.id,
+            metadata={
+                "from": S.pending.value,
+                "to": S.rejected.value,
+                "reason": "provider_suspended",
+            },
+            request=request,
+        )
+    return [booking.id for booking in bookings]
