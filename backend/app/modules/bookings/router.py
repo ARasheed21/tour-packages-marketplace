@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Header, Query, Request, status
 
 from app.core import rate_limit
 from app.core.deps import AdminUser, ApprovedProvider, ProviderUser, SessionDep, TravelerUser
+from app.core.error_catalog import UNAPPROVED, documents
 from app.core.pagination import AdminPage, AdminPageInfo, Page, PageInfo, PageParamsDep
 from app.core.rate_limit import RateLimiterDep
 from app.modules.bookings.models import BookingStatus
@@ -46,6 +47,14 @@ async def _limit_bookings(user: TravelerUser, limiter: RateLimiterDep) -> None:
 
 @traveler_router.post(
     "/bookings",
+    responses=documents(
+        "NOT_FOUND",
+        "IDEMPOTENCY_CONFLICT",
+        "INSUFFICIENT_CAPACITY",
+        "TOUR_DATE_UNAVAILABLE",
+        "GROUP_TOO_LARGE",
+        "RATE_LIMITED",
+    ),
     status_code=status.HTTP_201_CREATED,
     response_model=BookingOut,
     dependencies=[Depends(_limit_bookings)],
@@ -85,7 +94,11 @@ async def get_my_booking(
     return BookingOut.build(booking, await load_settings(session))
 
 
-@traveler_router.post("/bookings/{booking_id}/cancel", response_model=BookingOut)
+@traveler_router.post(
+    "/bookings/{booking_id}/cancel",
+    responses=documents("CANCELLATION_WINDOW_CLOSED", "INVALID_STATE_TRANSITION"),
+    response_model=BookingOut,
+)
 async def cancel_my_booking(
     booking_id: uuid.UUID,
     user: TravelerUser,
@@ -136,7 +149,11 @@ async def get_provider_booking(
     return ProviderBookingOut.build(booking)
 
 
-@provider_router.post("/{booking_id}/accept", response_model=ProviderBookingOut)
+@provider_router.post(
+    "/{booking_id}/accept",
+    responses=documents(*UNAPPROVED, "INVALID_STATE_TRANSITION", "TOUR_DATE_PASSED"),
+    response_model=ProviderBookingOut,
+)
 async def accept_booking(
     booking_id: uuid.UUID,
     user: ApprovedProvider,
@@ -149,7 +166,11 @@ async def accept_booking(
     return ProviderBookingOut.build(booking)
 
 
-@provider_router.post("/{booking_id}/reject", response_model=ProviderBookingOut)
+@provider_router.post(
+    "/{booking_id}/reject",
+    responses=documents(*UNAPPROVED, "INVALID_STATE_TRANSITION"),
+    response_model=ProviderBookingOut,
+)
 async def reject_booking(
     booking_id: uuid.UUID,
     body: BookingReject,
@@ -161,7 +182,11 @@ async def reject_booking(
     return ProviderBookingOut.build(booking)
 
 
-@provider_router.post("/{booking_id}/complete", response_model=ProviderBookingOut)
+@provider_router.post(
+    "/{booking_id}/complete",
+    responses=documents(*UNAPPROVED, "INVALID_STATE_TRANSITION", "TOUR_DATE_NOT_REACHED"),
+    response_model=ProviderBookingOut,
+)
 async def complete_booking(
     booking_id: uuid.UUID, user: ApprovedProvider, session: SessionDep, request: Request
 ) -> ProviderBookingOut:
@@ -208,7 +233,11 @@ async def get_booking_for_admin(
     return AdminBookingOut.model_validate(await BookingService(session).get_for_admin(booking_id))
 
 
-@admin_router.patch("/{booking_id}", response_model=AdminBookingOut)
+@admin_router.patch(
+    "/{booking_id}",
+    responses=documents("INVALID_STATE_TRANSITION", "TOUR_DATE_NOT_REACHED"),
+    response_model=AdminBookingOut,
+)
 async def update_booking_as_admin(
     booking_id: uuid.UUID,
     body: AdminBookingUpdate,

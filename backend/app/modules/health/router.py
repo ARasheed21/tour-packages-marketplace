@@ -7,6 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.config import Settings
+from app.core.error_catalog import documents
 from app.core.errors import AppError, NotFoundError, UnauthenticatedError
 from app.core.metrics import Metrics
 
@@ -18,7 +19,7 @@ async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@router.get("/ready")
+@router.get("/ready", responses=documents("DB_UNAVAILABLE"))
 async def ready(request: Request) -> dict[str, str]:
     engine: AsyncEngine = request.app.state.engine
     try:

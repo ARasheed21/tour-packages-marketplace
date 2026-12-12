@@ -97,7 +97,7 @@ def error_response(
     )
 
 
-_HTTP_CODES = {404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED"}
+_HTTP_CODES = {400: "BAD_REQUEST", 404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED"}
 
 
 async def _app_error(_: Request, exc: Exception) -> JSONResponse:

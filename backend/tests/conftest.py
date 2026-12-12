@@ -34,6 +34,7 @@ from app.modules.reviews.models import Review  # noqa: E402
 from app.modules.settings.models import PlatformSetting  # noqa: E402
 from app.modules.tours.models import Tour  # noqa: E402
 from app.modules.users.models import User  # noqa: E402
+from tests.contract.checks import check_documented  # noqa: E402
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
@@ -77,24 +78,28 @@ async def db_session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
             await trans.rollback()
 
 
+async def delete_everything(session: AsyncSession) -> None:
+    for model in (
+        Review,
+        Booking,
+        Tour,
+        Category,
+        Destination,
+        AuditEvent,
+        PlatformSetting,
+        User,
+    ):
+        await session.execute(delete(model))
+    await session.commit()
+
+
 @pytest.fixture
 async def sessions(engine: AsyncEngine) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
     """Real, separate connections that really commit: for tests about locks and races."""
     maker = async_sessionmaker(engine, expire_on_commit=False)
     yield maker
     async with maker() as s:
-        for model in (
-            Review,
-            Booking,
-            Tour,
-            Category,
-            Destination,
-            AuditEvent,
-            PlatformSetting,
-            User,
-        ):
-            await s.execute(delete(model))
-        await s.commit()
+        await delete_everything(s)
 
 
 @pytest.fixture
@@ -120,7 +125,9 @@ def app(db_session: AsyncSession, media_root: Path) -> FastAPI:
 @pytest.fixture
 async def client(app: FastAPI) -> AsyncIterator[AsyncClient]:
     transport = ASGITransport(app=app, raise_app_exceptions=False)
-    async with AsyncClient(transport=transport, base_url="http://test") as c:
+    # Every error any test sees through this client must be in the API documentation.
+    hooks = {"response": [check_documented]}
+    async with AsyncClient(transport=transport, base_url="http://test", event_hooks=hooks) as c:
         yield c
 
 

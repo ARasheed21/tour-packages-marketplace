@@ -38,6 +38,8 @@ jobs:
       - run: uv run pytest -q
       - name: OpenAPI contract is current
         run: uv run python scripts/export_openapi.py --check
+      - name: Error catalog and authorization matrix are current
+        run: uv run python scripts/export_docs.py --check
 
   docker:
     runs-on: ubuntu-latest

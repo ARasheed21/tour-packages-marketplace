@@ -1,0 +1,165 @@
+"""Odd requests, valid and invalid ones, to every operation, through a real server and database.
+
+Whatever comes in, the answer is never a 500, and it is always one that docs/openapi.json
+describes: the status, the error code and the shape of the body."""
+
+import asyncio
+import threading
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+import schemathesis
+import uvicorn
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
+from schemathesis import GenerationMode
+from schemathesis.checks import not_a_server_error
+from schemathesis.specs.openapi.checks import (
+    content_type_conformance,
+    response_schema_conformance,
+    status_code_conformance,
+)
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+from app.core.config import get_settings
+from app.main import create_app
+from app.modules.bookings.models import BookingStatus
+from app.modules.tours.models import TourStatus
+from app.modules.users.models import UserRole
+from scripts.access_matrix import ACCESS, Access
+from scripts.export_openapi import build_openapi
+from tests.conftest import delete_everything
+from tests.contract.checks import undocumented
+from tests.factories import (
+    make_booking,
+    make_catalog,
+    make_provider,
+    make_review,
+    make_tour,
+    make_tour_date,
+    make_user,
+)
+from tests.helpers import auth_headers
+
+SCHEMA = schemathesis.openapi.from_dict(build_openapi())
+CHECKS = [
+    not_a_server_error,
+    status_code_conformance,
+    content_type_conformance,
+    response_schema_conformance,
+]
+
+
+async def _rows(session: AsyncSession) -> tuple[dict[Access, dict[str, str]], dict[str, str]]:
+    """Accounts to call as, and ids of real objects, under the names the API gives them."""
+    admin = await make_user(session, role=UserRole.admin)
+    traveler, provider = await make_user(session), await make_provider(session)
+    spare = await make_provider(session)  # for admins to suspend, so the others keep working
+    category, destination = await make_catalog(session)
+    tour = await make_tour(
+        session, provider, status=TourStatus.published, category=category, destination=destination
+    )
+    await session.refresh(tour, ["images"])
+    draft = await make_tour(session, provider, category=category, destination=destination)
+    date = await make_tour_date(session, tour)
+    past = await make_tour_date(session, tour, days_from_now=-3)
+    booking = await make_booking(session, traveler, tour, date)
+    done = await make_booking(session, traveler, tour, past, status=BookingStatus.completed)
+    review = await make_review(session, done)
+    await session.commit()
+    assert spare.provider_profile is not None
+    p = auth_headers(provider)
+    accounts = {
+        Access.public: {},
+        Access.session: {},
+        Access.user: auth_headers(traveler),
+        Access.traveler: auth_headers(traveler),
+        Access.provider: p,
+        Access.profile_editor: p,
+        Access.approved: p,
+        Access.admin: auth_headers(admin),
+    }
+    ids = {
+        "user_id": spare.id,
+        "provider_id": spare.provider_profile.id,
+        "category_id": category.id,
+        "destination_id": destination.id,
+        "tour_id": tour.id,
+        "draft_id": draft.id,
+        "tour_date_id": date.id,
+        "image_id": tour.images[0].id,
+        "booking_id": booking.id,
+        "review_id": review.id,
+    }
+    return accounts, {name: str(value) for name, value in ids.items()}
+
+
+def _with_session(url: str, work: Any) -> Any:
+    async def run() -> Any:
+        engine = create_async_engine(url)
+        try:
+            async with async_sessionmaker(engine, expire_on_commit=False)() as session:
+                return await work(session)
+        finally:
+            await engine.dispose()
+
+    return asyncio.run(run())
+
+
+@pytest.fixture(scope="module")
+def server(migrated_db: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    media: Path = tmp_path_factory.mktemp("media")
+    app = create_app(get_settings().model_copy(update={"media_root": str(media)}))
+    config = uvicorn.Config(app, host="127.0.0.1", port=0, log_config=None, lifespan="off")
+    api = uvicorn.Server(config)
+    thread = threading.Thread(target=api.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10
+    while not api.started and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert api.started
+    yield f"http://127.0.0.1:{api.servers[0].sockets[0].getsockname()[1]}"
+    api.should_exit = True
+    thread.join(timeout=10)
+
+
+@pytest.fixture
+def world(server: str, migrated_db: str) -> Iterator[Any]:
+    yield _with_session(migrated_db, _rows)
+    _with_session(migrated_db, delete_everything)
+
+
+@pytest.mark.parametrize("operation", ACCESS)
+def test_odd_input_is_handled(server: str, world: Any, operation: str) -> None:
+    method, path = operation.split()
+    access = ACCESS[operation]
+    accounts, ids = world
+    if access is Access.approved:
+        ids = ids | {"tour_id": ids["draft_id"]}  # the one that can be edited
+    target = SCHEMA[path][method]
+    cases = target.as_strategy()
+    if target.definition.raw.get("parameters") or target.body:
+        cases = cases | target.as_strategy(GenerationMode.NEGATIVE)
+
+    @given(case=cases, use_real_ids=st.sampled_from([True, True, True, False]))
+    @settings(
+        max_examples=30,
+        deadline=None,
+        derandomize=True,
+        database=None,
+        suppress_health_check=list(HealthCheck),
+    )
+    def check(case: schemathesis.Case, use_real_ids: bool) -> None:
+        if use_real_ids:
+            case.path_parameters = {name: ids[name] for name in case.path_parameters or {}}
+            if isinstance(case.body, dict):
+                case.body |= {name: ids[name] for name in case.body.keys() & ids.keys()}
+        response = case.call(base_url=server, headers=accounts[access])
+        case.validate_response(response, checks=CHECKS)
+        sent = case.formatted_path
+        assert undocumented(method, sent, response.status_code, response.json) is None
+
+    check()

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Query, Request
 from pydantic import AfterValidator, StringConstraints
 
 from app.core.deps import AdminUser, CurrentUser, SessionDep
+from app.core.error_catalog import documents
 from app.core.pagination import AdminPage, AdminPageInfo, PageParamsDep
 from app.core.schemas import reject_nul
 from app.modules.users.admin import UserAdminService, UserFilters
@@ -59,7 +60,11 @@ async def get_user(user_id: uuid.UUID, _: AdminUser, session: SessionDep) -> Use
     return UserOut.from_user(await UserAdminService(session).get(user_id))
 
 
-@admin_router.patch("/{user_id}/status", response_model=UserOut)
+@admin_router.patch(
+    "/{user_id}/status",
+    responses=documents("CANNOT_CHANGE_OWN_STATUS", "INVALID_STATE_TRANSITION"),
+    response_model=UserOut,
+)
 async def set_user_status(
     user_id: uuid.UUID,
     body: UserStatusUpdate,

@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request, status
 
 from app.core.deps import AdminUser, SessionDep, TravelerUser
+from app.core.error_catalog import documents
 from app.core.pagination import AdminPage, AdminPageInfo, Page, PageInfo, PageParamsDep
 from app.modules.reviews.models import ReviewStatus
 from app.modules.reviews.repository import ReviewFilters
@@ -17,6 +18,7 @@ admin_router = APIRouter(prefix="/admin/reviews", tags=["admin: reviews"])
 
 @traveler_router.post(
     "/bookings/{booking_id}/reviews",
+    responses=documents("REVIEW_ALREADY_EXISTS", "REVIEW_NOT_ALLOWED"),
     status_code=status.HTTP_201_CREATED,
     response_model=ReviewOut,
 )
@@ -56,7 +58,11 @@ async def list_reviews_for_admin(
     )
 
 
-@admin_router.post("/{review_id}/hide", response_model=AdminReviewOut)
+@admin_router.post(
+    "/{review_id}/hide",
+    responses=documents("INVALID_STATE_TRANSITION"),
+    response_model=AdminReviewOut,
+)
 async def hide_review(
     review_id: uuid.UUID, admin: AdminUser, session: SessionDep, request: Request
 ) -> AdminReviewOut:
@@ -65,7 +71,11 @@ async def hide_review(
     return AdminReviewOut.model_validate(review)
 
 
-@admin_router.post("/{review_id}/restore", response_model=AdminReviewOut)
+@admin_router.post(
+    "/{review_id}/restore",
+    responses=documents("INVALID_STATE_TRANSITION"),
+    response_model=AdminReviewOut,
+)
 async def restore_review(
     review_id: uuid.UUID, admin: AdminUser, session: SessionDep, request: Request
 ) -> AdminReviewOut:

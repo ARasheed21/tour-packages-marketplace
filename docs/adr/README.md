@@ -1,0 +1,11 @@
+# Architecture decisions
+
+One short page per decision that would be expensive to change. The full design is in the
+[spec](../superpowers/specs/2026-12-11-backend-mvp-design.md).
+
+1. [A modular monolith with layers](0001-modular-monolith.md)
+2. [Row locks for places and statuses](0002-row-locks.md)
+3. [Short access tokens and rotating refresh cookies](0003-tokens.md)
+4. [Keyset pagination](0004-keyset-pagination.md)
+5. [Background work inside the API process](0005-background-loop.md)
+6. [The contract and the access rules are generated and tested](0006-generated-contract.md)

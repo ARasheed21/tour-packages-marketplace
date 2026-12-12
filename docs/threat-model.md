@@ -1,0 +1,118 @@
+# Threat model
+
+How this API could be abused, what stops it, and which test proves it. The questions come from
+section G of the [playbook](reference/API_Development_Practical_Playbook.md). Test paths are below
+`backend/tests/`. Update this file when a new kind of operation or input is added.
+
+## What is worth protecting
+
+- Accounts: passwords, access tokens, refresh tokens, reset codes.
+- Personal data: emails and phone numbers of travelers and providers, notes on bookings.
+- Trust in the marketplace: only approved providers sell, places are never oversold, ratings are real.
+- The service itself: one small server and one small database.
+
+## The questions
+
+### Can someone change an id and reach another user's record?
+
+Services load bookings and tours together with the owner's id, so someone else's object is a
+`404`, exactly as if it did not exist. Every operation that takes such an id is called by the owner
+and by a stranger in `security/test_access_matrix.py`. Ids are UUIDs, but nothing relies on them
+being hard to guess.
+
+### Can a normal user call an administrative function?
+
+Roles are checked before anything else, on the account in the database and not on the role inside
+the token. All callers times all operations are tested in `security/test_access_matrix.py`, and a new
+operation fails that test until it is added to the [matrix](authorization-matrix.md). Admins are only
+created with `scripts/create_admin.py`, and registration cannot ask for the role.
+
+### Can a client set fields it should only read?
+
+Request models reject unknown fields, so `status`, `total_price`, `role` or `average_rating` in a body
+is a `422`. Prices of a booking are copied from the tour by the server.
+
+### Can a suspended account or provider still act?
+
+A suspended account is refused on its next request, even with a valid access token, and its
+refresh tokens are revoked. Suspending a provider takes the tours offline and closes pending
+requests in one transaction. Answers and suspensions lock the same row, so neither slips past the
+other (`integration/test_suspension_race.py`, `integration/test_admin_users.py`).
+
+### Can an attacker send an expensive request?
+
+| Input | Limit |
+| --- | --- |
+| JSON body | 1 MB, counted while it arrives |
+| Image | 5 MB, and 40 megapixels (JPEG) or 16 (PNG, WebP), checked before decoding. One at a time |
+| Lists | at most 100 items per page, with keyset cursors |
+| Login | per minute: 5 per address and email, 10 per email, 30 per address |
+| Register, forgot password, reset password, refresh | per minute and address: 5, 3, 10, 30 |
+| Booking requests | 10 per minute and user |
+
+Requests with an invalid body count too (`integration/test_hardening.py`).
+Passwords have a maximum length, so hashing cannot be made slow.
+
+### Can input reach SQL, a shell, a template or a URL?
+
+All SQL goes through SQLAlchemy with bound parameters, and `%` and `_` in searches are escaped. There
+are no templates and no shell commands, and file names of uploads are never used. Stored text
+is returned as JSON, so **the frontend has to escape it** like any other text.
+
+### Can the server be made to call an internal address?
+
+It makes no requests to addresses that users send. `logo_url` is only stored and returned.
+
+### Can uploads carry something harmful?
+
+Images are recognised by their content, decoded, and written again as WebP without metadata. The
+original bytes are never stored. Keys are random. Files are served with `nosniff`.
+
+### Can someone stay signed in with a stolen token?
+
+Access tokens last 15 minutes. Refresh tokens are stored hashed, change on every use, and live in
+an `HttpOnly` cookie limited to `/api/v1/auth`. When an old one comes back, the whole session is
+revoked (`security/test_refresh.py`). Resetting a password revokes all sessions.
+
+### Can someone find out who has an account?
+
+Login gives the same answer, in the same time, for an unknown email and a wrong password. Forgotten
+passwords always answer `202`. Registration does say that an email is taken. That is a
+deliberate trade for a usable form, slowed down by the rate limit.
+
+### Can places be oversold, or a rating be faked?
+
+Bookings, cancellations and the automatic closing lock the tour date, and the database checks the
+result. A review needs a completed booking of one's own, and there is one per booking. Both are
+tested with simultaneous requests (`integration/test_booking_races.py`,
+`integration/test_review_races.py`).
+
+### Can errors, logs or metrics reveal something?
+
+Unexpected errors answer `500 INTERNAL_ERROR` with a request id and nothing else. Logs have no
+bodies, tokens or full emails. `/metrics` needs a token when hosted. It has counts per route only.
+Reviews show a first name and an initial. Providers see a traveler's email and phone number only
+after they accept, and travelers see the provider's only if the platform setting allows it.
+
+### Are there forgotten or debug endpoints?
+
+Every operation must be in the matrix, or the tests fail. `/docs` and `/openapi.json` are public
+on purpose: they describe the API and contain no data.
+
+### Can an admin do damage without a trace?
+
+Every change by an admin is written to the audit log in the same transaction, with the person, the
+time, the address and the request id. The API cannot change or delete audit events. Admins cannot
+suspend themselves, so the platform always keeps an active one.
+
+## Known gaps
+
+| Gap | What it means | Plan |
+| --- | --- | --- |
+| Rate limits are kept in memory | They restart with the server and are per instance | One instance for now. Use Redis when there are more |
+| The proxy's address is not configured yet | Behind a proxy, all visitors would share one limit | Set `FORWARDED_ALLOW_IPS` when deploying (plan 6) |
+| Emails are only logged | Reset codes reach nobody, so people cannot reset a password | Add a real sender before launch |
+| Email addresses are not verified | Someone can register with an address that is not theirs | After the MVP |
+| A traveler may have many open requests | They can hold places for up to 48 hours, at 10 requests a minute | Product decision: a limit per traveler |
+| An approved provider may rename their business | The new name is not reviewed | Product decision |
+| Admins sign in with a password only | A stolen admin password is enough | Second factor after the MVP |

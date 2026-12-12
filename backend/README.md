@@ -24,7 +24,7 @@ cp .env.example .env                 # then set JWT_SECRET to a long random valu
 uv sync
 uv run alembic upgrade head
 ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD='choose-a-password' uv run python scripts/create_admin.py
-uv run python scripts/seed.py        # optional: sample categories, accounts, tours and bookings
+uv run python scripts/seed.py        # optional: sample categories, accounts, tours, bookings and a review
 uv run uvicorn app.main:create_app --factory --reload
 ```
 
@@ -37,6 +37,7 @@ uv run pytest -q                              # uses tpm_test on localhost:5433 
 uv run ruff check . && uv run ruff format --check .
 uv run mypy
 uv run python scripts/export_openapi.py       # regenerate docs/openapi.json after API changes
+uv run python scripts/export_docs.py          # regenerate the error catalog and the authorization matrix
 ```
 
 CI runs all of these on every pull request against a fresh Postgres 16, then builds the Docker image.
@@ -64,6 +65,26 @@ CI runs all of these on every pull request against a fresh Postgres 16, then bui
 
 - Places are reserved when a traveler sends the request, and released when it is rejected or cancelled. A row lock on the tour date makes overselling impossible, and `tests/integration/test_booking_races.py` proves it with simultaneous requests.
 - Allowed status changes live in `app/modules/bookings/states.py`. `workflow.py` applies them.
-- Locks are always taken in this order: provider, tour, tour date, booking.
+- Locks are always taken in this order: provider, tour, tour date, booking, review.
 - Send an `Idempotency-Key` header with `POST /bookings`, so a double click or a retry can't book twice.
 - Suspending a provider rejects their pending bookings. Accepted ones stay for an admin to resolve.
+- A request nobody answers is closed after 48 hours, and its places are free again. `closing.py` checks every 5 minutes while the API runs (`BOOKING_EXPIRY_INTERVAL_SECONDS`, 0 turns it off).
+
+## Reviews in short
+
+- A traveler can review a completed booking once, with 1 to 5 stars. The public sees the reviewer as "Mona H.".
+- The tour's `average_rating` and `review_count` are recalculated under the tour's lock, so they always match the visible reviews.
+- Admins can hide and restore reviews. A hidden review no longer counts.
+
+## Administration in short
+
+- `GET` and `PATCH /admin/settings`: cancellation cutoff, hours until an unanswered request closes, images per tour, and whether travelers see a provider's contact details. Changes work at once.
+- `PATCH /admin/users/{user_id}/status` suspends or reactivates an account. Suspending signs the person out everywhere, closes their open requests, and takes a provider's tours offline. Reactivating a provider's account does not approve the provider again: do that separately.
+- `GET /admin/audit-events` shows who did what and when.
+- Admin lists have a `total`.
+- When approving a tour, send the `submitted_at` you saw. If the provider has changed the tour since, you get `409 TOUR_CHANGED` instead of approving something you never read.
+
+## Operations in short
+
+- `/health` says the process runs, `/ready` says the database answers, and `/metrics` has request counts and timings for Prometheus. When hosted, `/metrics` needs `METRICS_TOKEN`.
+- Every request is one JSON log line with the route, status, duration, user id and request id.

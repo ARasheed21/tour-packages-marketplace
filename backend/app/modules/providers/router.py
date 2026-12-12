@@ -3,6 +3,7 @@ import uuid
 from fastapi import APIRouter, Request
 
 from app.core.deps import AdminUser, ProviderUser, SessionDep
+from app.core.error_catalog import documents
 from app.core.pagination import AdminPage, AdminPageInfo, PageParamsDep
 from app.modules.providers.schemas import (
     AdminProviderOut,
@@ -22,7 +23,9 @@ async def get_profile(user: ProviderUser, session: SessionDep) -> ProviderProfil
     return ProviderProfileOut.model_validate(ProviderService(session).get_own(user))
 
 
-@provider_router.patch("/profile", response_model=ProviderProfileOut)
+@provider_router.patch(
+    "/profile", responses=documents("PROVIDER_SUSPENDED"), response_model=ProviderProfileOut
+)
 async def update_profile(
     body: ProviderProfileUpdate, user: ProviderUser, session: SessionDep
 ) -> ProviderProfileOut:
@@ -30,7 +33,11 @@ async def update_profile(
     return ProviderProfileOut.model_validate(profile)
 
 
-@provider_router.post("/profile/resubmit", response_model=ProviderProfileOut)
+@provider_router.post(
+    "/profile/resubmit",
+    responses=documents("INVALID_STATE_TRANSITION"),
+    response_model=ProviderProfileOut,
+)
 async def resubmit_profile(
     user: ProviderUser, session: SessionDep, request: Request
 ) -> ProviderProfileOut:
@@ -52,7 +59,11 @@ async def list_providers(
     )
 
 
-@admin_router.post("/{provider_id}/approve", response_model=AdminProviderOut)
+@admin_router.post(
+    "/{provider_id}/approve",
+    responses=documents("INVALID_STATE_TRANSITION", (409, "ACCOUNT_SUSPENDED")),
+    response_model=AdminProviderOut,
+)
 async def approve_provider(
     provider_id: uuid.UUID, admin: AdminUser, session: SessionDep, request: Request
 ) -> AdminProviderOut:
@@ -60,7 +71,11 @@ async def approve_provider(
     return AdminProviderOut.model_validate(profile)
 
 
-@admin_router.post("/{provider_id}/reject", response_model=AdminProviderOut)
+@admin_router.post(
+    "/{provider_id}/reject",
+    responses=documents("INVALID_STATE_TRANSITION"),
+    response_model=AdminProviderOut,
+)
 async def reject_provider(
     provider_id: uuid.UUID,
     body: RejectRequest,
@@ -72,7 +87,11 @@ async def reject_provider(
     return AdminProviderOut.model_validate(profile)
 
 
-@admin_router.post("/{provider_id}/suspend", response_model=AdminProviderOut)
+@admin_router.post(
+    "/{provider_id}/suspend",
+    responses=documents("INVALID_STATE_TRANSITION"),
+    response_model=AdminProviderOut,
+)
 async def suspend_provider(
     provider_id: uuid.UUID, admin: AdminUser, session: SessionDep, request: Request
 ) -> AdminProviderOut:
