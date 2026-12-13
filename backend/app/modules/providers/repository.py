@@ -1,16 +1,31 @@
 import uuid
+from dataclasses import dataclass
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.core.db import count_rows
-from app.modules.users.models import ApprovalStatus, ProviderProfile
+from app.core.db import contains_pattern, count_rows
+from app.modules.users.models import ApprovalStatus, ProviderProfile, User
 
 
-def _filtered(status: ApprovalStatus | None) -> Select[ProviderProfile]:
+@dataclass(frozen=True)
+class ProviderFilters:
+    status: ApprovalStatus | None = None
+    q: str | None = None
+
+
+def _filtered(filters: ProviderFilters) -> Select[ProviderProfile]:
     stmt = select(ProviderProfile)
-    return stmt if status is None else stmt.where(ProviderProfile.approval_status == status)
+    if filters.status is not None:
+        stmt = stmt.where(ProviderProfile.approval_status == filters.status)
+    if filters.q:
+        pattern = contains_pattern(filters.q)
+        columns = (ProviderProfile.business_name, User.name, User.email)
+        stmt = stmt.join(ProviderProfile.user).where(
+            or_(*(column.ilike(pattern, escape="\\") for column in columns))
+        )
+    return stmt
 
 
 class ProviderRepository:
@@ -31,11 +46,11 @@ class ProviderRepository:
         return (await self.session.execute(stmt)).scalar_one_or_none()
 
     async def list_page(
-        self, status: ApprovalStatus | None, limit: int, before_id: uuid.UUID | None
+        self, filters: ProviderFilters, limit: int, before_id: uuid.UUID | None
     ) -> list[ProviderProfile]:
         """Newest first, keyset on id (UUIDv7 ids are time-ordered). Fetches limit + 1."""
         stmt = (
-            _filtered(status)
+            _filtered(filters)
             .options(selectinload(ProviderProfile.user))
             .order_by(ProviderProfile.id.desc())
             .limit(limit + 1)
@@ -44,5 +59,5 @@ class ProviderRepository:
             stmt = stmt.where(ProviderProfile.id < before_id)
         return list((await self.session.execute(stmt)).scalars())
 
-    async def count(self, status: ApprovalStatus | None) -> int:
-        return await count_rows(self.session, _filtered(status))
+    async def count(self, filters: ProviderFilters) -> int:
+        return await count_rows(self.session, _filtered(filters))

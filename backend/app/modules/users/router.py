@@ -2,12 +2,11 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
-from pydantic import AfterValidator, StringConstraints
 
 from app.core.deps import AdminUser, CurrentUser, SessionDep
 from app.core.error_catalog import documents
 from app.core.pagination import AdminPage, AdminPageInfo, PageParamsDep
-from app.core.schemas import reject_nul
+from app.core.schemas import SearchText
 from app.modules.users.admin import UserAdminService, UserFilters
 from app.modules.users.models import UserRole, UserStatus
 from app.modules.users.schemas import UpdateMeRequest, UserOut, UserStatusUpdate
@@ -30,12 +29,7 @@ async def update_me(body: UpdateMeRequest, user: CurrentUser, session: SessionDe
 
 # --- admin ---------------------------------------------------------------------
 
-Search = Annotated[
-    str | None,
-    StringConstraints(strip_whitespace=True, max_length=100),
-    AfterValidator(reject_nul),
-    Query(description="Matches part of the name or email."),
-]
+Search = Annotated[SearchText | None, Query(description="Matches part of the name or email.")]
 
 
 @admin_router.get("", response_model=AdminPage[UserOut])

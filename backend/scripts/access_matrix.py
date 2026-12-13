@@ -118,6 +118,7 @@ _OPERATIONS: dict[Access, str] = {
         POST /api/v1/admin/destinations
         PATCH /api/v1/admin/destinations/{destination_id}
         GET /api/v1/admin/providers
+        GET /api/v1/admin/providers/{provider_id}
         POST /api/v1/admin/providers/{provider_id}/approve
         POST /api/v1/admin/providers/{provider_id}/reject
         POST /api/v1/admin/providers/{provider_id}/suspend
