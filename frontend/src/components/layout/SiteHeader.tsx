@@ -1,10 +1,10 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Briefcase, Compass, Home, LogIn, LogOut, Menu, UserPlus, X } from "lucide-react";
 import { useState } from "react";
-import { Link, NavLink, useNavigate } from "react-router";
+import { Link, NavLink } from "react-router";
 
 import { useAuth } from "@/auth/AuthContext";
-import { logout } from "@/auth/api";
+import { useLogout } from "@/auth/use-logout";
 import { Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
@@ -29,15 +29,12 @@ const desktopLink =
 export function SiteHeader() {
   const { user, status } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const navigate = useNavigate();
+  const logout = useLogout();
   const links = mainLinks(Boolean(user));
 
   const onLogout = async () => {
     setDrawerOpen(false);
-    // Leave first: a protected page would otherwise send the signed-out person to log in, and
-    // remember itself for whoever logs in next.
-    await navigate("/", { replace: true });
-    await logout().catch(() => undefined);
+    await logout();
   };
 
   return (

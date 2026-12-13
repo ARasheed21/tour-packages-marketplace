@@ -1,0 +1,329 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+
+import { API, apiError, page } from "@/test/handlers";
+import { asProvider, catalog, makeOwnTour, makePhoto, nothingSold, TOUR_ID } from "@/test/provider";
+import { renderApp } from "@/test/render";
+import { server } from "@/test/server";
+
+type Tour = ReturnType<typeof makeOwnTour>;
+const PATH = `/provider/tours/${TOUR_ID}`;
+const TOUR_API = `${API}/provider/tours/${TOUR_ID}`;
+
+/** A tour that the test can change, as our team would. Keeps what the page sends. */
+function serveTour(overrides: Partial<Tour> = {}) {
+  const state = { tour: makeOwnTour(overrides), sent: [] as Record<string, unknown>[] };
+  server.use(
+    http.get(TOUR_API, () => HttpResponse.json(state.tour)),
+    http.patch(TOUR_API, async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>;
+      state.sent.push(body);
+      state.tour = { ...state.tour, ...body };
+      return HttpResponse.json(state.tour);
+    }),
+    http.post(`${TOUR_API}/submit-review`, () => {
+      state.tour = { ...state.tour, status: "pending_review" };
+      return HttpResponse.json(state.tour);
+    }),
+  );
+  return state;
+}
+
+beforeEach(() => server.use(...asProvider().handlers, ...catalog, ...nothingSold));
+
+describe("My tours", () => {
+  it("lists tours with their status, and filters them", async () => {
+    server.use(
+      http.get(`${API}/provider/tours`, ({ request }) =>
+        HttpResponse.json(
+          page(
+            new URL(request.url).searchParams.get("status")
+              ? []
+              : [makeOwnTour({ status: "published", price_per_person: null })],
+          ),
+        ),
+      ),
+    );
+    const { user } = renderApp("/provider/tours");
+    const row = await screen.findByRole("article");
+    for (const text of ["Valley of the Kings", "Live", "Luxor", "No price yet"])
+      expect(row).toHaveTextContent(text);
+    await user.click(screen.getByRole("link", { name: "Needs changes" }));
+    expect(await screen.findByRole("heading", { name: "No tours here" })).toBeInTheDocument();
+  });
+
+  it("creates a draft from a name and opens it", async () => {
+    serveTour({ title: "Nile by felucca" });
+    let body: unknown;
+    server.use(
+      http.post(`${API}/provider/tours`, async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(makeOwnTour({ title: "Nile by felucca" }), { status: 201 });
+      }),
+    );
+    const { user, router } = renderApp("/provider/tours/new");
+    await user.click(await screen.findByRole("button", { name: "Create draft" }));
+    expect(await screen.findByText("Give the tour a name.")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Name of the tour"), " Nile by felucca ");
+    await user.click(screen.getByRole("button", { name: "Create draft" }));
+    expect(await screen.findByRole("heading", { name: "Nile by felucca" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(PATH);
+    expect(body).toEqual({ title: "Nile by felucca" });
+  });
+
+  it("explains an address that is no tour, or someone else's", async () => {
+    server.use(http.get(TOUR_API, () => apiError(404, "NOT_FOUND")));
+    const first = renderApp(PATH);
+    expect(
+      await screen.findByRole("heading", { name: "We couldn't find this tour" }),
+    ).toBeInTheDocument();
+    first.unmount();
+    renderApp("/provider/tours/nonsense");
+    expect(
+      await screen.findByRole("heading", { name: "We couldn't find this tour" }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Tour editor", () => {
+  it("sends only what changed, in the form the API wants", async () => {
+    const state = serveTour();
+    const { user } = renderApp(PATH);
+    const included = await screen.findByLabelText(/^Included/);
+    await user.type(included, "{Enter}{Enter} Hotel pickup ");
+    await user.clear(screen.getByLabelText("Meeting point"));
+    await user.clear(screen.getByLabelText(/^Price per person/));
+    await user.type(screen.getByLabelText(/^Price per person/), "70.5");
+    expect(screen.getByText("You have unsaved changes.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("All changes are saved.")).toBeInTheDocument();
+    expect(state.sent).toEqual([
+      {
+        included_items: ["Lunch", "Hotel pickup"],
+        meeting_point: null,
+        price_per_person: "70.5",
+      },
+    ]);
+  });
+
+  it("explains wrong numbers without calling the API", async () => {
+    const state = serveTour();
+    const { user } = renderApp(PATH);
+    for (const [label, text] of [
+      [/^Price per person/, "12,50"],
+      [/^Length/, "1.5"],
+      [/^Largest group/, "0"],
+    ] as const) {
+      await user.clear(await screen.findByLabelText(label));
+      await user.type(screen.getByLabelText(label), text);
+    }
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText(/Enter a price above 0/)).toBeInTheDocument();
+    expect(screen.getByText(/days from 1 to 365/)).toBeInTheDocument();
+    expect(screen.getByText(/people from 1 to 1000/)).toBeInTheDocument();
+    expect(state.sent).toEqual([]);
+  });
+
+  it("keeps the typed text when saving fails", async () => {
+    serveTour();
+    server.use(http.patch(TOUR_API, () => HttpResponse.error()));
+    const { user } = renderApp(PATH);
+    const text = await screen.findByLabelText("Full description");
+    await user.type(text, " And stay long.");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach the server");
+    expect(text).toHaveValue("We leave early. And stay long.");
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
+  });
+
+  it("says what is missing, leads there, and sends once it is complete", async () => {
+    const state = serveTour({ meeting_point: null });
+    const { user } = renderApp(PATH);
+    const panel = within(await screen.findByRole("complementary", { name: "Send for review" }));
+    const send = panel.getByRole("button", { name: "Send for review" });
+    expect(panel.getByText("One thing is still missing.")).toBeInTheDocument();
+    expect(send).toBeDisabled();
+    await user.click(panel.getByRole("button", { name: /Meeting point/ }));
+    expect(screen.getByLabelText("Meeting point")).toHaveFocus();
+    await user.keyboard("Hotel lobby");
+    await user.click(send);
+
+    expect(await screen.findByText(/Our team is checking this tour/)).toBeInTheDocument();
+    expect(state.sent).toEqual([{ meeting_point: "Hotel lobby" }]);
+    expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+    // The details can still be read.
+    expect(screen.getByText("Hotel lobby")).toBeInTheDocument();
+  });
+
+  it("shows how the tour stands when our team changed it meanwhile", async () => {
+    const state = serveTour();
+    server.use(http.patch(TOUR_API, () => apiError(409, "TOUR_NOT_EDITABLE")));
+    const { user } = renderApp(PATH);
+    await user.type(await screen.findByLabelText("Name of the tour"), "!");
+    state.tour = { ...state.tour, status: "hidden" };
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText(/Our team has hidden this tour/)).toBeInTheDocument();
+  });
+
+  it("keeps a type that isn't offered any more, and explains when it is refused", async () => {
+    serveTour({ category: { id: "old", name: "Old type", slug: "old" } });
+    server.use(http.patch(TOUR_API, () => apiError(422, "INVALID_CATEGORY")));
+    const { user } = renderApp(PATH);
+    const select = await screen.findByLabelText("Type of tour");
+    expect(select).toHaveDisplayValue("Old type");
+    await waitFor(() => expect(within(select).getAllByRole("option")).toHaveLength(4));
+    await user.selectOptions(select, "Desert");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText(/This type of tour isn't offered any more/)).toBeInTheDocument();
+    expect(select).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("shows why a tour was sent back", async () => {
+    serveTour({ status: "rejected", rejection_reason: "The photos are too dark." });
+    renderApp(PATH);
+    expect(await screen.findByText("The photos are too dark.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send for review" })).toBeEnabled();
+  });
+
+  it("locks a live tour until it is taken offline", async () => {
+    const state = serveTour({ status: "published" });
+    server.use(
+      http.post(`${TOUR_API}/unpublish`, () => {
+        state.tour = { ...state.tour, status: "unpublished" };
+        return HttpResponse.json(state.tour);
+      }),
+    );
+    const { user } = renderApp(PATH);
+    expect(await screen.findByText(/take it offline first/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Name of the tour")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Take offline" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("until our team has approved it again");
+    await user.click(within(dialog).getByRole("button", { name: "Take offline" }));
+    expect(await screen.findByLabelText("Name of the tour")).toBeInTheDocument();
+  });
+
+  it("deletes a draft without asking about unsaved changes", async () => {
+    serveTour();
+    let deleted = false;
+    server.use(
+      http.delete(TOUR_API, () => {
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user, router } = renderApp(PATH);
+    await user.type(await screen.findByLabelText("Name of the tour"), "!");
+    await user.click(screen.getByRole("button", { name: "Delete draft" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete draft" }),
+    );
+    expect(await screen.findByRole("heading", { name: "No tours yet" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/provider/tours");
+    expect(deleted).toBe(true);
+  });
+});
+
+describe("Photos", () => {
+  // Vitest can't read jsdom's files to send them, so Node's own form sends their names instead.
+  beforeEach(async () => {
+    const form = await new Response(new URLSearchParams()).formData();
+    vi.stubGlobal("FormData", form.constructor);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const file = (name: string) => new File(["x"], name, { type: "image/jpeg" });
+
+  it("sends photos one by one, and explains the ones that don't work", async () => {
+    const state = serveTour({ images: [] });
+    let count = 0;
+    server.use(
+      http.post(`${TOUR_API}/images`, () => {
+        count += 1;
+        if (count === 2) return apiError(415, "UNSUPPORTED_MEDIA_TYPE");
+        const photo = makePhoto(`new-${count}`);
+        state.tour = { ...state.tour, images: [...state.tour.images, photo] };
+        return HttpResponse.json(photo, { status: 201 });
+      }),
+    );
+    const { user } = renderApp(PATH);
+    await user.upload(await screen.findByLabelText("Photo files"), [
+      file("one.jpg"),
+      file("two.jpg"),
+      file("three.jpg"),
+    ]);
+    expect(await screen.findByText("2 photos added.")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("1 photo was not added");
+    expect(screen.getByRole("alert")).toHaveTextContent("two.jpg");
+    expect(screen.getByText("Cover")).toBeInTheDocument();
+    expect(count).toBe(3);
+  });
+
+  it("stops at the limit, and can send the rest later", async () => {
+    const state = serveTour({ images: [] });
+    let full = true;
+    let count = 0;
+    server.use(
+      http.post(`${TOUR_API}/images`, () => {
+        count += 1;
+        if (full && count > 1) return apiError(409, "TOO_MANY_IMAGES", { limit: 10 });
+        const photo = makePhoto(`new-${count}`);
+        state.tour = { ...state.tour, images: [...state.tour.images, photo] };
+        return HttpResponse.json(photo, { status: 201 });
+      }),
+    );
+    const { user } = renderApp(PATH);
+    await user.upload(await screen.findByLabelText("Photo files"), [
+      file("one.jpg"),
+      file("two.jpg"),
+      file("three.jpg"),
+    ]);
+    expect(await screen.findByText("2 photos were not added")).toBeInTheDocument();
+    expect(count).toBe(2);
+    full = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("2 photos added.")).toBeInTheDocument();
+    expect(screen.queryByText(/not added/)).not.toBeInTheDocument();
+  });
+
+  it("changes the order, and puts it back when that fails", async () => {
+    const state = serveTour({ images: ["a", "b", "c"].map(makePhoto) });
+    const orders: unknown[] = [];
+    let works = true;
+    server.use(
+      http.patch(`${TOUR_API}/images/order`, async ({ request }) => {
+        const { image_ids } = (await request.json()) as { image_ids: string[] };
+        orders.push(image_ids);
+        if (!works) return HttpResponse.error();
+        state.tour = { ...state.tour, images: image_ids.map(makePhoto) };
+        return HttpResponse.json(state.tour.images);
+      }),
+    );
+    const { user } = renderApp(PATH);
+    await user.click(await screen.findByRole("button", { name: "Make photo 3 the cover" }));
+    await waitFor(() => expect(orders).toEqual([["c", "a", "b"]]));
+    const sources = () =>
+      within(screen.getByRole("region", { name: "Photos" }))
+        .getAllByRole("img")
+        .map((image) => image.getAttribute("src")?.at(-5));
+    await waitFor(() => expect(sources()).toEqual(["c", "a", "b"]));
+
+    works = false;
+    await user.click(screen.getByRole("button", { name: "Move photo 1 later" }));
+    expect(await screen.findByText(/The order was not saved/)).toBeInTheDocument();
+    await waitFor(() => expect(sources()).toEqual(["c", "a", "b"]));
+  });
+
+  it("removes a photo after asking", async () => {
+    serveTour({ images: [makePhoto("a")] });
+    server.use(http.delete(`${TOUR_API}/images/a`, () => new HttpResponse(null, { status: 204 })));
+    const { user } = renderApp(PATH);
+    await user.click(await screen.findByRole("button", { name: "Remove photo 1" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove photo" }),
+    );
+    expect(await screen.findByText(/No photos yet/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send for review" })).toBeDisabled();
+  });
+});

@@ -28,6 +28,19 @@ export function formatDate(date: string): string {
   return day.format(new Date(date));
 }
 
+/** A calendar day that exists, such as "2026-12-20", or null. */
+export function readDay(value: string | null): string | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(value);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value) ? value : null;
+}
+
+export function nextDay(value: string): string {
+  const date = new Date(value);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
 /**
  * A moment such as a deadline, in the visitor's own time with the zone named:
  * "Dec 19, 2026, 2:00 AM GMT+2".

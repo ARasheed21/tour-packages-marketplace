@@ -124,6 +124,7 @@ const MESSAGES: Record<string, string> = {
   TOUR_INCOMPLETE: "Some details are missing. Complete the list first.",
   INVALID_CATEGORY: "This type of tour isn't offered any more. Choose another one.",
   INVALID_DESTINATION: "This destination isn't offered any more. Choose another one.",
+  CAPACITY_BELOW_RESERVED: "More places than that are already taken.",
   TOUR_DATE_EXISTS: "This tour already has this date.",
   DATE_IN_PAST: "This day is over. Choose today or a later one.",
   TOUR_DATE_PASSED: "The tour date has passed, so this request can't be accepted any more.",

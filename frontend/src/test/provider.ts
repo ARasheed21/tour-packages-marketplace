@@ -1,0 +1,152 @@
+import { http, HttpResponse } from "msw";
+
+import type { components } from "@/api/schema";
+
+import { API, makeUser, page, signedInAs } from "./handlers";
+
+type Schemas = components["schemas"];
+type Profile = Schemas["ProviderProfileOut"];
+type OwnTour = Schemas["TourOut"];
+type OwnDate = Schemas["TourDateOut"];
+type ProviderBooking = Schemas["ProviderBookingOut"];
+
+export const TOUR_ID = "01a26763-cfcd-7502-80a1-227baac96ac5";
+export const OWN_BOOKING_ID = "01a26999-1111-7222-8333-444455556666";
+
+export function makeProfile(overrides: Partial<Profile> = {}): Profile {
+  return {
+    id: "p1",
+    business_name: "Nile Trips",
+    description: null,
+    location: "Luxor, Egypt",
+    contact_email: null,
+    phone: null,
+    logo_url: null,
+    approval_status: "approved",
+    rejection_reason: null,
+    created_at: "2026-12-01T10:00:00Z",
+    updated_at: "2026-12-01T10:00:00Z",
+    ...overrides,
+  };
+}
+
+export function makePhoto(id: string): OwnTour["images"][number] {
+  return { id, url: `https://photos.test/${id}.jpg`, alt_text: null, sort_order: 0 };
+}
+
+/** A draft with everything our team needs. */
+export function makeOwnTour(overrides: Partial<OwnTour> = {}): OwnTour {
+  return {
+    id: TOUR_ID,
+    title: "Valley of the Kings",
+    slug: "valley-of-the-kings",
+    status: "draft",
+    short_description: "Tombs by daylight.",
+    description: "We leave early.",
+    category: { id: "c1", name: "Culture", slug: "culture" },
+    destination: { id: "d1", name: "Luxor", slug: "luxor", country_code: "EG" },
+    duration_days: 1,
+    max_group_size: 12,
+    meeting_point: "Hotel lobby, 6 am",
+    price_per_person: "65.00",
+    currency: "USD",
+    included_items: ["Lunch"],
+    excluded_items: [],
+    cancellation_policy: null,
+    images: [makePhoto("a")],
+    average_rating: "0.00",
+    review_count: 0,
+    booking_count: 0,
+    is_featured: false,
+    rejection_reason: null,
+    submitted_at: null,
+    published_at: null,
+    created_at: "2026-12-01T10:00:00Z",
+    updated_at: "2026-12-01T10:00:00Z",
+    ...overrides,
+  };
+}
+
+export function makeOwnDate(overrides: Partial<OwnDate> = {}): OwnDate {
+  const capacity = overrides.capacity ?? 12;
+  const reserved = overrides.reserved_capacity ?? 3;
+  return {
+    id: "date-1",
+    tour_id: TOUR_ID,
+    date: "2099-12-20",
+    capacity,
+    reserved_capacity: reserved,
+    available_capacity: capacity - reserved,
+    status: "open",
+    ...overrides,
+  };
+}
+
+export function makeProviderBooking(overrides: Partial<ProviderBooking> = {}): ProviderBooking {
+  return {
+    id: OWN_BOOKING_ID,
+    status: "pending",
+    tour: { id: TOUR_ID, title: "Valley of the Kings", slug: "valley-of-the-kings" },
+    tour_date_id: "date-1",
+    date: "2099-12-20",
+    number_of_travelers: 2,
+    unit_price: "65.00",
+    total_price: "130.00",
+    currency: "USD",
+    contact_name: "Mona Hassan",
+    contact_email: null,
+    contact_phone: null,
+    traveler_note: null,
+    provider_note: null,
+    cancelled_at: null,
+    cancellation_reason: null,
+    created_at: "2026-12-13T10:00:00Z",
+    updated_at: "2026-12-13T10:00:00Z",
+    answer_due_at: "2099-12-15T10:00:00Z",
+    ...overrides,
+  };
+}
+
+/** Signed in as a provider whose business is in the state given. The test can change it. */
+export function asProvider(overrides: Partial<Profile> = {}) {
+  const state = { profile: makeProfile(overrides) };
+  const { id, business_name, approval_status } = state.profile;
+  const user = makeUser({
+    role: "provider",
+    provider: { id, business_name, approval_status },
+  });
+  return {
+    state,
+    handlers: [
+      ...signedInAs(user),
+      http.get(`${API}/provider/profile`, () => HttpResponse.json(state.profile)),
+    ],
+  };
+}
+
+/** A provider without any tours or bookings. */
+export const nothingSold = [
+  http.get(`${API}/provider/tours`, () => HttpResponse.json(page([]))),
+  http.get(`${API}/provider/bookings`, () => HttpResponse.json(page([]))),
+];
+
+export const catalog = [
+  http.get(`${API}/categories`, () =>
+    HttpResponse.json([
+      { id: "c1", name: "Culture", slug: "culture", description: null, status: "active" },
+      { id: "c2", name: "Desert", slug: "desert", description: null, status: "active" },
+    ]),
+  ),
+  http.get(`${API}/destinations`, () =>
+    HttpResponse.json([
+      {
+        id: "d1",
+        name: "Luxor",
+        slug: "luxor",
+        country_code: "EG",
+        description: null,
+        status: "active",
+      },
+    ]),
+  ),
+];

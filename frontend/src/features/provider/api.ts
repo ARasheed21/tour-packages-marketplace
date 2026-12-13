@@ -1,0 +1,290 @@
+import { infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
+
+import { api, unwrap } from "@/api/client";
+import type { components } from "@/api/schema";
+import type { BookingStatus } from "@/features/bookings/api";
+
+type Schemas = components["schemas"];
+export type Profile = Schemas["ProviderProfileOut"];
+export type ProfileInput = Schemas["ProviderProfileUpdate"];
+export type OwnTour = Schemas["TourOut"];
+export type TourStatus = Schemas["TourStatus"];
+export type TourInput = Schemas["TourUpdate"];
+export type OwnDate = Schemas["TourDateOut"];
+export type OwnDateInput = Schemas["TourDateUpdate"];
+export type ProviderBooking = Schemas["ProviderBookingOut"];
+
+const PER_PAGE = 10;
+/** The most the API returns at once, for short lists that are sorted here. */
+const MOST = 100;
+
+/** Travelers and our team change these at any time, so coming back to the tab asks again. */
+const FRESH = { refetchOnWindowFocus: true } as const;
+
+// --- business profile ---------------------------------------------------------------
+
+export const profileQuery = queryOptions({
+  queryKey: ["provider", "profile"],
+  queryFn: ({ signal }) => unwrap(api.GET("/api/v1/provider/profile", { signal })),
+  ...FRESH,
+});
+
+export function updateProfile(body: ProfileInput) {
+  return unwrap(api.PATCH("/api/v1/provider/profile", { body }));
+}
+
+export function resubmitProfile() {
+  return unwrap(api.POST("/api/v1/provider/profile/resubmit"));
+}
+
+export function keepProfile(queryClient: QueryClient, profile: Profile): void {
+  queryClient.setQueryData(profileQuery.queryKey, profile);
+  // Tour pages show the business name.
+  void queryClient.invalidateQueries({ queryKey: ["tours"] });
+}
+
+// --- tours --------------------------------------------------------------------------
+
+export function ownToursQuery(status: TourStatus | null) {
+  return infiniteQueryOptions({
+    queryKey: ["provider", "tours", "list", status],
+    queryFn: ({ pageParam, signal }) =>
+      unwrap(
+        api.GET("/api/v1/provider/tours", {
+          params: {
+            query: {
+              limit: PER_PAGE,
+              ...(status ? { status } : {}),
+              ...(pageParam ? { cursor: pageParam } : {}),
+            },
+          },
+          signal,
+        }),
+      ),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.page.next_cursor,
+    ...FRESH,
+  });
+}
+
+export function ownTourQuery(id: string) {
+  return queryOptions({
+    queryKey: ["provider", "tours", "detail", id],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET("/api/v1/provider/tours/{tour_id}", { params: { path: { tour_id: id } }, signal }),
+      ),
+    ...FRESH,
+  });
+}
+
+export function createTour(title: string) {
+  return unwrap(api.POST("/api/v1/provider/tours", { body: { title } as Schemas["TourCreate"] }));
+}
+
+export function updateTour(id: string, body: TourInput) {
+  return unwrap(
+    api.PATCH("/api/v1/provider/tours/{tour_id}", { params: { path: { tour_id: id } }, body }),
+  );
+}
+
+export function deleteTour(id: string) {
+  return unwrap(
+    api.DELETE("/api/v1/provider/tours/{tour_id}", { params: { path: { tour_id: id } } }),
+  );
+}
+
+export function submitTour(id: string) {
+  return unwrap(
+    api.POST("/api/v1/provider/tours/{tour_id}/submit-review", {
+      params: { path: { tour_id: id } },
+    }),
+  );
+}
+
+export function unpublishTour(id: string) {
+  return unwrap(
+    api.POST("/api/v1/provider/tours/{tour_id}/unpublish", { params: { path: { tour_id: id } } }),
+  );
+}
+
+/** After a change: shows it at once, and has the lists and the public pages loaded again. */
+export function keepTour(queryClient: QueryClient, tour: OwnTour): void {
+  queryClient.setQueryData(ownTourQuery(tour.id).queryKey, tour);
+  forgetTourLists(queryClient);
+}
+
+export function forgetTourLists(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: ["provider", "tours", "list"] });
+  void queryClient.invalidateQueries({ queryKey: ["tours"] });
+}
+
+// --- photos -------------------------------------------------------------------------
+
+export function uploadPhoto(tourId: string, file: File) {
+  return unwrap(
+    api.POST("/api/v1/provider/tours/{tour_id}/images", {
+      params: { path: { tour_id: tourId } },
+      // The contract describes a file as text. The form below sends the real one.
+      body: { file: file.name, alt_text: "" },
+      bodySerializer: () => {
+        const form = new FormData();
+        form.append("file", file);
+        return form;
+      },
+    }),
+  );
+}
+
+export function orderPhotos(tourId: string, imageIds: string[]) {
+  return unwrap(
+    api.PATCH("/api/v1/provider/tours/{tour_id}/images/order", {
+      params: { path: { tour_id: tourId } },
+      body: { image_ids: imageIds },
+    }),
+  );
+}
+
+export function deletePhoto(tourId: string, imageId: string) {
+  return unwrap(
+    api.DELETE("/api/v1/provider/tours/{tour_id}/images/{image_id}", {
+      params: { path: { tour_id: tourId, image_id: imageId } },
+    }),
+  );
+}
+
+// --- dates --------------------------------------------------------------------------
+
+export function ownDatesQuery(tourId: string) {
+  return queryOptions({
+    queryKey: ["provider", "tours", "dates", tourId],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET("/api/v1/provider/tours/{tour_id}/dates", {
+          params: { path: { tour_id: tourId } },
+          signal,
+        }),
+      ),
+    ...FRESH,
+  });
+}
+
+export function addDate(tourId: string, body: Schemas["TourDateCreate"]) {
+  return unwrap(
+    api.POST("/api/v1/provider/tours/{tour_id}/dates", {
+      params: { path: { tour_id: tourId } },
+      body,
+    }),
+  );
+}
+
+export function updateDate(id: string, body: OwnDateInput) {
+  return unwrap(
+    api.PATCH("/api/v1/provider/tour-dates/{tour_date_id}", {
+      params: { path: { tour_date_id: id } },
+      body,
+    }),
+  );
+}
+
+// --- bookings -----------------------------------------------------------------------
+
+export interface BookingFilter {
+  status: BookingStatus | null;
+  tour: string | null;
+  /** One calendar day, such as "2026-12-20". */
+  date: string | null;
+}
+
+export function providerBookingsQuery({ status, tour, date }: BookingFilter) {
+  return infiniteQueryOptions({
+    queryKey: ["provider", "bookings", "list", status, tour, date],
+    queryFn: ({ pageParam, signal }) =>
+      unwrap(
+        api.GET("/api/v1/provider/bookings", {
+          params: {
+            query: {
+              limit: PER_PAGE,
+              ...(status ? { status } : {}),
+              ...(tour ? { tour_id: tour } : {}),
+              ...(date ? { date_from: date, date_to: date } : {}),
+              ...(pageParam ? { cursor: pageParam } : {}),
+            },
+          },
+          signal,
+        }),
+      ),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.page.next_cursor,
+    ...FRESH,
+  });
+}
+
+/** The bookings of one status, for the dashboard. `dates` are first and last day, included. */
+export function bookingAgendaQuery(
+  status: BookingStatus,
+  dates: { date_from?: string; date_to?: string } = {},
+) {
+  return queryOptions({
+    queryKey: ["provider", "bookings", "agenda", status, dates],
+    queryFn: async ({ signal }) =>
+      (
+        await unwrap(
+          api.GET("/api/v1/provider/bookings", {
+            params: { query: { limit: MOST, status, ...dates } },
+            signal,
+          }),
+        )
+      ).items,
+    ...FRESH,
+  });
+}
+
+export function providerBookingQuery(id: string) {
+  return queryOptions({
+    queryKey: ["provider", "bookings", "detail", id],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET("/api/v1/provider/bookings/{booking_id}", {
+          params: { path: { booking_id: id } },
+          signal,
+        }),
+      ),
+    ...FRESH,
+  });
+}
+
+export function acceptBooking(id: string, note: string | null) {
+  return unwrap(
+    api.POST("/api/v1/provider/bookings/{booking_id}/accept", {
+      params: { path: { booking_id: id } },
+      body: { note },
+    }),
+  );
+}
+
+export function rejectBooking(id: string, note: string) {
+  return unwrap(
+    api.POST("/api/v1/provider/bookings/{booking_id}/reject", {
+      params: { path: { booking_id: id } },
+      body: { note },
+    }),
+  );
+}
+
+export function completeBooking(id: string) {
+  return unwrap(
+    api.POST("/api/v1/provider/bookings/{booking_id}/complete", {
+      params: { path: { booking_id: id } },
+    }),
+  );
+}
+
+/** After an answer: shows it at once. The lists and the places of the dates changed with it. */
+export function keepProviderBooking(queryClient: QueryClient, booking: ProviderBooking): void {
+  queryClient.setQueryData(providerBookingQuery(booking.id).queryKey, booking);
+  void queryClient.invalidateQueries({ queryKey: ["provider", "bookings", "list"] });
+  void queryClient.invalidateQueries({ queryKey: ["provider", "bookings", "agenda"] });
+  void queryClient.invalidateQueries({ queryKey: ["provider", "tours", "dates"] });
+  void queryClient.invalidateQueries({ queryKey: ["tours"] });
+}

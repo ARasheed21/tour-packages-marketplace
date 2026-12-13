@@ -2,7 +2,9 @@ import {
   CalendarCheck,
   LayoutDashboard,
   type LucideIcon,
+  Map,
   ShieldCheck,
+  Store,
   UserRound,
 } from "lucide-react";
 
@@ -21,7 +23,13 @@ export function accountMenu(role: Role): NavItem[] {
     case "traveler":
       return [{ to: "/account/bookings", label: "My bookings", Icon: CalendarCheck }, profile];
     case "provider":
-      return [{ to: "/provider", label: "Provider dashboard", Icon: LayoutDashboard }, profile];
+      return [
+        { to: "/provider", label: "Provider dashboard", Icon: LayoutDashboard },
+        { to: "/provider/tours", label: "My tours", Icon: Map },
+        { to: "/provider/bookings", label: "Bookings", Icon: CalendarCheck },
+        { to: "/provider/profile", label: "Business profile", Icon: Store },
+        profile,
+      ];
     case "admin":
       return [{ to: "/admin", label: "Admin dashboard", Icon: ShieldCheck }, profile];
   }

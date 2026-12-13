@@ -142,20 +142,92 @@ export const routes: RouteObject[] = [
           {
             path: "provider",
             lazy: async () => {
-              const { ProviderHomePage } = await import("@/pages/RoleHomePages");
+              const { ProviderLayout } = await import("@/features/provider/ProviderLayout");
               return {
                 element: (
                   <RequireAuth roles={["provider"]}>
-                    <ProviderHomePage />
+                    <ProviderLayout />
                   </RequireAuth>
                 ),
               };
             },
+            children: [
+              {
+                index: true,
+                lazy: async () => {
+                  const { DashboardPage } = await import("@/features/provider/DashboardPage");
+                  return { element: <DashboardPage /> };
+                },
+              },
+              {
+                path: "profile",
+                lazy: async () => {
+                  const { BusinessProfilePage } =
+                    await import("@/features/provider/BusinessProfilePage");
+                  return { element: <BusinessProfilePage /> };
+                },
+              },
+              {
+                lazy: async () => {
+                  const { SellerPages } = await import("@/features/provider/ProviderLayout");
+                  return { element: <SellerPages /> };
+                },
+                children: [
+                  {
+                    path: "tours",
+                    lazy: async () => {
+                      const { OwnToursPage } =
+                        await import("@/features/provider/tours/OwnToursPage");
+                      return { element: <OwnToursPage /> };
+                    },
+                  },
+                  {
+                    path: "tours/new",
+                    lazy: async () => {
+                      const { NewTourPage } = await import("@/features/provider/tours/NewTourPage");
+                      return { element: <NewTourPage /> };
+                    },
+                  },
+                  {
+                    path: "tours/:tourId",
+                    lazy: async () => {
+                      const { OwnTourPage } = await import("@/features/provider/tours/OwnTourPage");
+                      return { element: <OwnTourPage /> };
+                    },
+                  },
+                  {
+                    path: "tours/:tourId/dates",
+                    lazy: async () => {
+                      const { OwnDatesPage } =
+                        await import("@/features/provider/tours/OwnDatesPage");
+                      return { element: <OwnDatesPage /> };
+                    },
+                  },
+                  {
+                    path: "bookings",
+                    lazy: async () => {
+                      const { ProviderBookingsPage } =
+                        await import("@/features/provider/bookings/ProviderBookingsPage");
+                      return { element: <ProviderBookingsPage /> };
+                    },
+                  },
+                  {
+                    path: "bookings/:bookingId",
+                    lazy: async () => {
+                      const { ProviderBookingPage } =
+                        await import("@/features/provider/bookings/ProviderBookingPage");
+                      return { element: <ProviderBookingPage /> };
+                    },
+                  },
+                ],
+              },
+              { path: "*", element: <NotFoundPage /> },
+            ],
           },
           {
             path: "admin",
             lazy: async () => {
-              const { AdminHomePage } = await import("@/pages/RoleHomePages");
+              const { AdminHomePage } = await import("@/pages/AdminHomePage");
               return {
                 element: (
                   <RequireAuth roles={["admin"]}>

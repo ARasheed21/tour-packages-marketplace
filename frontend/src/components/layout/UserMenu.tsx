@@ -1,9 +1,9 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { ChevronDown, LogOut } from "lucide-react";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 
-import { logout } from "@/auth/api";
 import type { User } from "@/auth/session";
+import { useLogout } from "@/auth/use-logout";
 
 import { initials } from "@/lib/initials";
 
@@ -16,13 +16,7 @@ const ROLE_LABEL: Record<User["role"], string> = {
 };
 
 export function UserMenu({ user }: { user: User }) {
-  const navigate = useNavigate();
-  const onLogout = async () => {
-    // Leave first: a protected page would otherwise send the signed-out person to log in, and
-    // remember itself for whoever logs in next.
-    await navigate("/", { replace: true });
-    await logout().catch(() => undefined);
-  };
+  const onLogout = useLogout();
 
   return (
     <DropdownMenu.Root>

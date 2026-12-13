@@ -2,6 +2,7 @@ import { screen } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 
 import { API, apiError, makeUser, tokenFor } from "@/test/handlers";
+import { makeProfile } from "@/test/provider";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/server";
 
@@ -37,6 +38,9 @@ describe("Log in", () => {
         body = await request.json();
         return HttpResponse.json(tokenFor(provider));
       }),
+      http.get(`${API}/provider/profile`, () =>
+        HttpResponse.json(makeProfile({ approval_status: "pending" })),
+      ),
     );
     const { user, router } = renderApp("/login");
 
