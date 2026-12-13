@@ -23,8 +23,12 @@ type Output = z.output<typeof reviewSchema>;
 const WORDS = ["Poor", "Fair", "Good", "Very good", "Excellent"];
 
 /** The traveler's review of a completed booking, or the form to write it. */
-export function ReviewBooking({ booking }: { booking: Booking }) {
-  return booking.review ? <MyReview review={booking.review} /> : <ReviewForm booking={booking} />;
+export function ReviewBooking({ booking, onSent }: { booking: Booking; onSent: () => void }) {
+  return booking.review ? (
+    <MyReview review={booking.review} />
+  ) : (
+    <ReviewForm booking={booking} onSent={onSent} />
+  );
 }
 
 function MyReview({ review }: { review: NonNullable<Booking["review"]> }) {
@@ -45,7 +49,7 @@ function MyReview({ review }: { review: NonNullable<Booking["review"]> }) {
   );
 }
 
-function ReviewForm({ booking }: { booking: Booking }) {
+function ReviewForm({ booking, onSent }: { booking: Booking; onSent: () => void }) {
   const queryClient = useQueryClient();
   const [problem, setProblem] = useState<string | null>(null);
   const errorId = useId();
@@ -61,6 +65,7 @@ function ReviewForm({ booking }: { booking: Booking }) {
     try {
       const review = await reviewBooking(booking.id, values);
       keepBooking(queryClient, { ...booking, review });
+      onSent();
     } catch (error) {
       setProblem(applyApiError(error, form.setError, ["rating", "comment"]));
       if (error instanceof ApiError && error.status === 409) {

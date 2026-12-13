@@ -195,7 +195,7 @@ describe("Review", () => {
     await user.click(screen.getByRole("button", { name: "Send review" }));
     expect(await screen.findByText("4 out of 5 stars")).toBeInTheDocument();
     expect(body).toEqual({ rating: 4, comment: "Great guide." });
-    expect(screen.getByText("Thank you for your review.")).toBeInTheDocument();
+    expect(screen.getByText("Thank you for your review.").parentElement).toHaveFocus();
   });
 
   it("shows the review that was already sent from another tab", async () => {

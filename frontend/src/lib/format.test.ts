@@ -50,7 +50,7 @@ describe("bookings", () => {
   });
 
   it("splits a tour date for a calendar leaf, wherever the visitor is", () => {
-    expect(dateParts("2026-12-20")).toEqual({ weekday: "Sun", month: "Dec", day: "20" });
+    expect(dateParts("2026-12-20")).toEqual({ month: "Dec", day: "20", year: "2026" });
     expect(formatTravelers(1)).toBe("1 traveler");
   });
 });

@@ -114,7 +114,7 @@ const MESSAGES: Record<string, string> = {
   SERVER_BUSY: "Many people are signing in right now. Try again in a few seconds.",
   DB_UNAVAILABLE: "The service is starting up. Try again in a few seconds.",
   INVALID_STATE_TRANSITION: "This booking has changed in the meantime. Here is how it stands now.",
-  CANCELLATION_WINDOW_CLOSED: "It is too late to cancel this booking here. Contact the provider.",
+  CANCELLATION_WINDOW_CLOSED: "It is too late to cancel this booking.",
   REVIEW_NOT_ALLOWED: "You can review a tour once the provider marks it as completed.",
   REVIEW_ALREADY_EXISTS: "You have already reviewed this booking.",
   NETWORK_ERROR: "We couldn't reach the server. Check your connection and try again.",

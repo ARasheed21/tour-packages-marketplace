@@ -25,7 +25,7 @@ export function BookTour({ tour }: { tour: Tour }) {
       <Button asChild size="lg" className="w-full">
         <Link to={bookPath(tour)}>Request to book</Link>
       </Button>
-      <p className="mt-2 text-center text-sm text-muted-foreground">
+      <p className="mt-2 text-center text-sm text-balance text-muted-foreground">
         You don't pay here. The provider answers first.
       </p>
     </div>

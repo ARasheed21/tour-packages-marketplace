@@ -20,8 +20,8 @@ browser sees one address and the sign-in cookie works as it will when hosted. If
 elsewhere, copy `.env.example` to `.env.local` and set `API_PROXY_TARGET`.
 
 With the backend's sample data (`uv run python scripts/seed.py`) you can sign in as
-`seed-traveler@example.com`, `seed-provider@example.com` (approved) or
-`seed-new-provider@example.com` (waiting for approval), all with the password `Passw0rd!`.
+`seed-traveler@example.com`, `seed-traveler-2@example.com` (has a finished trip to review),
+`seed-provider@example.com` (approved) or `seed-new-provider@example.com` (waiting for approval), all with the password `Passw0rd!`.
 
 ## Try the hosted version on your PC
 
@@ -58,7 +58,7 @@ src/
   auth/         session: tokens, refresh, the signed-in person, page guards
   app/          providers and routes
   components/   ui/ (buttons, fields...), layout/ (header, footer), brand/
-  features/     pages with their forms and logic: auth/, account/, tours/
+  features/     pages with their forms and logic: auth/, account/, tours/, bookings/
   pages/        simple pages: home, role dashboards, errors
   styles/       design tokens
   test/         pretend API and render helpers

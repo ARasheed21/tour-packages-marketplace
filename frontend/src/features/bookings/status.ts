@@ -23,7 +23,7 @@ export function readStatus(value: string | null): BookingStatus | null {
   return STATUSES.find((status) => status === value) ?? null;
 }
 
-type Limits = Pick<Booking, "status" | "cancellation_deadline">;
+type Limits = Pick<Booking, "status" | "cancellation_deadline" | "provider">;
 
 /** The API decides in the end. This only avoids offering what it would refuse. */
 export function canCancel(booking: Limits, now: Date): boolean {
@@ -44,9 +44,12 @@ export function cancelRule(booking: Limits, now: Date): string | null {
     return `You can cancel at any time while the request is waiting.${later}`;
   }
   if (booking.status !== "accepted" || deadline == null) return null;
+  // The platform decides whether travelers see the contact details, so there may be none.
+  const reachable = booking.provider.contact_email ?? booking.provider.phone;
+  const advice = reachable ? " Contact the provider if your plans changed." : "";
   return open
     ? `You can cancel until ${formatMoment(deadline)}.`
-    : `The time to cancel ended on ${formatMoment(deadline)}. Contact the provider if your plans changed.`;
+    : `The time to cancel ended on ${formatMoment(deadline)}.${advice}`;
 }
 
 /** What the status means for the traveler, and what comes next. */
@@ -61,7 +64,7 @@ export function statusText(booking: Booking, now: Date): string {
     case "accepted":
       return booking.date < today
         ? `You can review this tour once ${provider} marks it as completed.`
-        : `${provider} is expecting you.`;
+        : `${provider} is expecting you. They have your contact details.`;
     case "completed":
       return booking.review
         ? "Thank you for your review."

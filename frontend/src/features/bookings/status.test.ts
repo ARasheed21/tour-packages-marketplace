@@ -53,3 +53,10 @@ describe("readStatus", () => {
     expect(readStatus(null)).toBeNull();
   });
 });
+
+it("sends people to the provider only when they can see how to reach them", () => {
+  const late = at("accepted");
+  expect(cancelRule(late, after)).not.toMatch(/Contact/);
+  const provider = { ...late.provider, phone: "+20100" };
+  expect(cancelRule({ ...late, provider }, after)).toMatch(/Contact the provider/);
+});

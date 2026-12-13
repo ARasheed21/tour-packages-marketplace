@@ -45,13 +45,13 @@ export function formatMoment(moment: string, timeZone?: string): string {
 }
 
 /** The parts of a tour date, for a calendar leaf. */
-export function dateParts(date: string): { weekday: string; month: string; day: string } {
+export function dateParts(date: string): { month: string; day: string; year: string } {
   const part = (options: Intl.DateTimeFormatOptions) =>
     new Date(date).toLocaleDateString("en-US", { ...options, timeZone: "UTC" });
   return {
-    weekday: part({ weekday: "short" }),
     month: part({ month: "short" }),
     day: part({ day: "numeric" }),
+    year: part({ year: "numeric" }),
   };
 }
 

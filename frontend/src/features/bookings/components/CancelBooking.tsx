@@ -92,7 +92,7 @@ function CancelForm({ booking, onDone }: { booking: Booking; onDone: () => void 
           <Textarea rows={3} {...form.register("reason")} />
         </FormField>
       )}
-      <div className="flex flex-wrap justify-end gap-3">
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-3">
         <Button type="button" variant="ghost" onClick={onDone}>
           {refused ? "Back to the booking" : "Keep booking"}
         </Button>
