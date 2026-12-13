@@ -20,7 +20,7 @@ export function UserMenu({ user }: { user: User }) {
   const onLogout = async () => {
     // Leave first: a protected page would otherwise send the signed-out person to log in, and
     // remember itself for whoever logs in next.
-    await navigate("/");
+    await navigate("/", { replace: true });
     await logout().catch(() => undefined);
   };
 

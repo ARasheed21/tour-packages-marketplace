@@ -33,7 +33,7 @@ export function SiteHeader() {
     setDrawerOpen(false);
     // Leave first: a protected page would otherwise send the signed-out person to log in, and
     // remember itself for whoever logs in next.
-    await navigate("/");
+    await navigate("/", { replace: true });
     await logout().catch(() => undefined);
   };
 
