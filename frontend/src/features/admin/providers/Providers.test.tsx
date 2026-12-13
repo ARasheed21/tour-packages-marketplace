@@ -1,0 +1,107 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+
+import { adminPage, asAdmin, makeAdminProvider, PROVIDER_ID, serveList } from "@/test/admin";
+import { API, apiError } from "@/test/handlers";
+import { renderApp } from "@/test/render";
+import { server } from "@/test/server";
+
+const PATH = `/admin/providers/${PROVIDER_ID}`;
+const PROVIDER_API = `${API}/admin/providers/${PROVIDER_ID}`;
+
+function serveProvider(overrides: Parameters<typeof makeAdminProvider>[0] = {}) {
+  const state = { provider: makeAdminProvider(overrides) };
+  server.use(http.get(PROVIDER_API, () => HttpResponse.json(state.provider)));
+  return state;
+}
+
+describe("Providers", () => {
+  beforeEach(() => server.use(...asAdmin));
+
+  it("searches and filters, and keeps both in the address", async () => {
+    const { asked, handler } = serveList("/admin/providers", () =>
+      adminPage([makeAdminProvider()], 12),
+    );
+    server.use(handler);
+    const { user, router } = renderApp("/admin/providers");
+    expect(await screen.findByText("12 providers")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Nile Trips" })).toHaveAttribute("href", PATH);
+    await user.type(screen.getByRole("searchbox", { name: "Search providers" }), " nile {Enter}");
+    await user.click(screen.getByRole("link", { name: "Suspended" }));
+    await waitFor(() => expect(router.state.location.search).toBe("?q=nile&status=suspended"));
+    await waitFor(() => expect(asked).toEqual(["", "q=nile", "approval_status=suspended&q=nile"]));
+  });
+
+  it("leads out of filters that match nothing", async () => {
+    server.use(
+      serveList("/admin/providers", (q) =>
+        q.has("q") ? adminPage([]) : adminPage([makeAdminProvider()]),
+      ).handler,
+    );
+    const { user } = renderApp("/admin/providers?q=xyz");
+    await user.click(await screen.findByRole("link", { name: "Show all providers" }));
+    expect(await screen.findByText("1 provider")).toBeInTheDocument();
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+  });
+
+  it("approves a provider", async () => {
+    const state = serveProvider();
+    server.use(
+      http.post(`${PROVIDER_API}/approve`, () => {
+        state.provider = { ...state.provider, approval_status: "approved" };
+        return HttpResponse.json(state.provider);
+      }),
+    );
+    const { user } = renderApp(PATH);
+    await user.click(await screen.findByRole("button", { name: "Approve" }));
+    await user.click(await screen.findByRole("button", { name: "Approve provider" }));
+    expect(await screen.findByRole("button", { name: "Suspend" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    expect(document.activeElement).toHaveTextContent("Approved");
+  });
+
+  it("needs a reason to turn a provider down", async () => {
+    const state = serveProvider();
+    let body: unknown;
+    server.use(
+      http.post(`${PROVIDER_API}/reject`, async ({ request }) => {
+        body = await request.json();
+        state.provider = {
+          ...state.provider,
+          approval_status: "rejected",
+          rejection_reason: "No license.",
+        };
+        return HttpResponse.json(state.provider);
+      }),
+    );
+    const { user } = renderApp(PATH);
+    await user.click(await screen.findByRole("button", { name: "Turn down" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Turn down provider" }));
+    expect(await dialog.findByText("Write what is missing.")).toBeInTheDocument();
+    await user.type(dialog.getByLabelText("Reason"), "No license.");
+    await user.click(dialog.getByRole("button", { name: "Turn down provider" }));
+    expect(await screen.findByText("No license.")).toBeInTheDocument();
+    expect(body).toEqual({ reason: "No license." });
+  });
+
+  it("says which account to reactivate first", async () => {
+    serveProvider({
+      approval_status: "suspended",
+      user: { id: "u-p", name: "Omar Fathy", email: "omar@example.com", status: "suspended" },
+    });
+    server.use(http.post(`${PROVIDER_API}/approve`, () => apiError(409, "ACCOUNT_SUSPENDED")));
+    const { user } = renderApp(PATH);
+    await user.click(await screen.findByRole("button", { name: "Lift suspension" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Lift suspension" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Reactivate Omar Fathy's account");
+  });
+
+  it("explains an address without a provider", async () => {
+    renderApp("/admin/providers/nonsense");
+    expect(
+      await screen.findByRole("heading", { name: "We couldn't find this provider" }),
+    ).toBeInTheDocument();
+  });
+});

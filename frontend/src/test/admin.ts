@@ -1,0 +1,106 @@
+import { http, HttpResponse } from "msw";
+
+import type { components } from "@/api/schema";
+
+import { API, makeUser, signedInAs } from "./handlers";
+import { makeOwnTour, makeProfile, makeProviderBooking } from "./provider";
+
+type Schemas = components["schemas"];
+
+export const ADMIN_ID = "01a26000-0000-7000-8000-000000000001";
+export const PROVIDER_ID = "01a26000-0000-7000-8000-000000000002";
+export const TRAVELER_ID = "01a26000-0000-7000-8000-000000000003";
+
+/** Signed in as an admin. */
+export const asAdmin = signedInAs(
+  makeUser({ id: ADMIN_ID, role: "admin", name: "Ahmed Admin", email: "admin@example.com" }),
+);
+
+/** A page of an admin list, which also says how many there are. */
+export function adminPage<T>(items: T[], total = items.length, nextCursor: string | null = null) {
+  return { items, page: { limit: 20, next_cursor: nextCursor, prev_cursor: null, total } };
+}
+
+export function makeAdminProvider(
+  overrides: Partial<Schemas["AdminProviderOut"]> = {},
+): Schemas["AdminProviderOut"] {
+  return {
+    ...makeProfile({ id: PROVIDER_ID, approval_status: "pending" }),
+    user: { id: "u-p", name: "Omar Fathy", email: "omar@example.com", status: "active" },
+    ...overrides,
+  };
+}
+
+export function makeAdminTour(
+  overrides: Partial<Schemas["AdminTourOut"]> = {},
+): Schemas["AdminTourOut"] {
+  return {
+    ...makeOwnTour({ status: "pending_review", submitted_at: "2026-12-12T10:00:00Z" }),
+    provider: { id: PROVIDER_ID, business_name: "Nile Trips", approval_status: "approved" },
+    ...overrides,
+  };
+}
+
+export function makeAdminBooking(
+  overrides: Partial<Schemas["AdminBookingOut"]> = {},
+): Schemas["AdminBookingOut"] {
+  const { answer_due_at: _, ...booking } = makeProviderBooking();
+  return {
+    ...booking,
+    contact_email: "mona@example.com",
+    provider: { id: PROVIDER_ID, business_name: "Nile Trips" },
+    traveler: { id: TRAVELER_ID, name: "Mona Hassan", email: "mona@example.com" },
+    ...overrides,
+  };
+}
+
+export function makeAdminReview(
+  overrides: Partial<Schemas["AdminReviewOut"]> = {},
+): Schemas["AdminReviewOut"] {
+  return {
+    id: "r1",
+    booking_id: makeProviderBooking().id,
+    tour_id: makeOwnTour().id,
+    rating: 2,
+    comment: "The guide was late.",
+    status: "visible",
+    created_at: "2026-12-10T10:00:00Z",
+    updated_at: "2026-12-10T10:00:00Z",
+    tour: {
+      id: makeOwnTour().id,
+      title: "Valley of the Kings",
+      slug: "valley-of-the-kings",
+    },
+    traveler: { id: TRAVELER_ID, name: "Mona Hassan", email: "mona@example.com" },
+    ...overrides,
+  };
+}
+
+export function makeEvent(
+  overrides: Partial<Schemas["AuditEventOut"]> = {},
+): Schemas["AuditEventOut"] {
+  return {
+    id: "e1",
+    actor: { id: ADMIN_ID, name: "Ahmed Admin", email: "admin@example.com" },
+    action: "tour.approved",
+    entity_type: "tour",
+    entity_id: makeOwnTour().id,
+    metadata: { from: "pending_review", to: "published" },
+    ip_address: "203.0.113.7",
+    request_id: "req_1",
+    created_at: "2026-12-13T10:00:00Z",
+    ...overrides,
+  };
+}
+
+/** Answers a list, and notes what it was asked for, without the page size. */
+export function serveList(path: string, answer: (query: URLSearchParams) => object) {
+  const asked: string[] = [];
+  const handler = http.get(`${API}${path}`, ({ request }) => {
+    const query = new URL(request.url).searchParams;
+    query.delete("limit");
+    asked.push(query.toString());
+    return HttpResponse.json(answer(query));
+  });
+  return { asked, handler };
+}

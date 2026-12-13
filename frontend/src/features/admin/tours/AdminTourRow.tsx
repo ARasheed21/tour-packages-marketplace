@@ -1,0 +1,48 @@
+import { Star } from "lucide-react";
+
+import { Badge } from "@/components/ui/badge";
+import { TourStatusBadge } from "@/features/provider/tours/TourStatusBadge";
+import { TourPhoto } from "@/features/tours/components/TourPhoto";
+import { formatDays, formatMoment, formatPrice } from "@/lib/format";
+
+import type { AdminTour } from "../api";
+import { RowCard } from "../components/RowCard";
+import { onePath } from "../paths";
+import { ADMIN_TOUR_LABEL } from "./status";
+
+export function AdminTourBadges({ tour }: { tour: AdminTour }) {
+  return (
+    <>
+      <TourStatusBadge status={tour.status} label={ADMIN_TOUR_LABEL[tour.status]} />
+      {tour.is_featured ? <Badge look={{ Icon: Star, tone: "done" }}>Featured</Badge> : null}
+    </>
+  );
+}
+
+export function AdminTourRow({ tour }: { tour: AdminTour }) {
+  const facts = [
+    tour.destination?.name,
+    tour.duration_days === null ? null : formatDays(tour.duration_days),
+    tour.price_per_person === null ? null : formatPrice(tour.price_per_person, tour.currency),
+  ].filter(Boolean);
+  return (
+    <RowCard
+      to={onePath("tours", tour.id)}
+      title={tour.title}
+      lead={
+        <div className="size-20 shrink-0 overflow-hidden rounded-button sm:h-24 sm:w-32">
+          <TourPhoto url={tour.images[0]?.url} alt="" />
+        </div>
+      }
+      badge={<AdminTourBadges tour={tour} />}
+    >
+      <p className="wrap-anywhere">{tour.provider.business_name}</p>
+      {facts.length ? (
+        <p className="wrap-anywhere text-muted-foreground">{facts.join(", ")}</p>
+      ) : null}
+      {tour.status === "pending_review" && tour.submitted_at ? (
+        <p className="text-muted-foreground">Sent {formatMoment(tour.submitted_at)}</p>
+      ) : null}
+    </RowCard>
+  );
+}

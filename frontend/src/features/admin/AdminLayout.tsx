@@ -1,0 +1,27 @@
+import { Outlet } from "react-router";
+
+import { AreaNav } from "@/components/layout/AreaNav";
+
+import { ADMIN, listPath } from "./paths";
+
+const LINKS = [
+  { to: ADMIN, label: "Dashboard" },
+  { to: listPath("providers"), label: "Providers" },
+  { to: listPath("tours"), label: "Tours" },
+  { to: listPath("bookings"), label: "Bookings" },
+  { to: listPath("reviews"), label: "Reviews" },
+  { to: listPath("users"), label: "Users" },
+  { to: listPath("categories"), label: "Categories" },
+  { to: listPath("destinations"), label: "Destinations" },
+  { to: listPath("settings"), label: "Settings" },
+  { to: listPath("audit-log"), label: "Audit log" },
+];
+
+export function AdminLayout() {
+  return (
+    <>
+      <AreaNav label="Admin" links={LINKS} />
+      <Outlet />
+    </>
+  );
+}
