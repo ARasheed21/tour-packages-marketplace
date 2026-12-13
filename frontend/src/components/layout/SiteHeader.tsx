@@ -31,8 +31,10 @@ export function SiteHeader() {
 
   const onLogout = async () => {
     setDrawerOpen(false);
+    // Leave first: a protected page would otherwise send the signed-out person to log in, and
+    // remember itself for whoever logs in next.
+    await navigate("/");
     await logout().catch(() => undefined);
-    void navigate("/");
   };
 
   return (
