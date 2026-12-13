@@ -1,0 +1,321 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { CalendarX, ChevronLeft } from "lucide-react";
+import { useRef, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import type { z } from "zod";
+
+import { ApiError } from "@/api/errors";
+import { useAuth } from "@/auth/AuthContext";
+import type { User } from "@/auth/session";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { FormField } from "@/components/ui/form-field";
+import { Input, Textarea } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { EmptyState, LoadError, Skeleton } from "@/components/ui/states";
+import { Stepper } from "@/components/ui/stepper";
+import { type Tour, type TourDate, tourDatesQuery, tourQuery } from "@/features/tours/api";
+import { TourGone } from "@/features/tours/components/TourGone";
+import { tourPath } from "@/features/tours/paths";
+import { applyApiError } from "@/lib/form-errors";
+import { formatDate, formatPlaces } from "@/lib/format";
+import { isUuid } from "@/lib/uuid";
+import { useDocumentTitle } from "@/lib/use-document-title";
+
+import { type BookingInput, createBooking, keepBooking } from "./api";
+import { BookingSummary } from "./components/BookingSummary";
+import { bookingsPath, confirmationPath } from "./paths";
+import { bookingSchema, groupMessage, placesMessage } from "./schemas";
+
+type Schema = ReturnType<typeof bookingSchema>;
+type FormInput = z.input<Schema>;
+type FormOutput = z.output<Schema>;
+
+export function BookPage() {
+  const { tourId = "" } = useParams();
+  return isUuid(tourId) ? <LoadedForm key={tourId} tourId={tourId} /> : <TourGone />;
+}
+
+function LoadedForm({ tourId }: { tourId: string }) {
+  const { user } = useAuth();
+  const tour = useQuery(tourQuery(tourId));
+  const dates = useQuery(tourDatesQuery(tourId));
+
+  for (const { error } of [tour, dates]) {
+    if (error instanceof ApiError && error.status === 404) return <TourGone />;
+  }
+  if (tour.isLoadingError || dates.isLoadingError) {
+    const failed = tour.isLoadingError ? tour : dates;
+    return (
+      <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+        <LoadError
+          title="The booking form didn't load"
+          error={failed.error}
+          retrying={failed.isFetching}
+          onRetry={() => void failed.refetch()}
+        />
+      </div>
+    );
+  }
+  if (!tour.data || !dates.data || !user) {
+    return (
+      <div role="status" className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+        <span className="sr-only">Loading the booking form</span>
+        <Skeleton className="h-8 w-1/2" />
+        <Skeleton className="mt-6 h-96 rounded-card" />
+      </div>
+    );
+  }
+  return <BookTour tour={tour.data} dates={dates.data} user={user} />;
+}
+
+function BookTour({ tour, dates, user }: { tour: Tour; dates: TourDate[]; user: User }) {
+  useDocumentTitle(`Request to book ${tour.title}`);
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <Link
+        to={tourPath(tour)}
+        className="inline-flex items-center gap-1 rounded-control py-1 text-sm font-semibold text-primary underline-offset-4 hover:underline"
+      >
+        <ChevronLeft className="size-4" aria-hidden />
+        Back to the tour
+      </Link>
+      <h1 className="mt-2 text-[clamp(1.35rem,2.5vw,1.75rem)] leading-[1.3] font-bold">
+        Request to book
+      </h1>
+      <div className="mt-6">
+        {dates.some((date) => date.available_capacity > 0) ? (
+          <BookingForm tour={tour} dates={dates} user={user} />
+        ) : (
+          <EmptyState
+            icon={<CalendarX aria-hidden />}
+            title="No places are open right now"
+            action={
+              <Button asChild>
+                <Link to="/tours">See other tours</Link>
+              </Button>
+            }
+          >
+            Every date of this tour is sold out or closed. New dates appear on the tour's page.
+          </EmptyState>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** What to start with: the date from the address, or the only one there is. */
+function firstDate(dates: TourDate[], wanted: string | null): string {
+  const open = dates.filter((date) => date.available_capacity > 0);
+  if (wanted) return open.find(({ id }) => id === wanted)?.id ?? "";
+  return open.length === 1 ? (open[0]?.id ?? "") : "";
+}
+
+/** One key for as long as the details stay the same, so sending them again can't book twice. */
+function useAttemptKey() {
+  const last = useRef({ details: "", key: "" });
+  return (body: BookingInput): string => {
+    const details = JSON.stringify(body);
+    if (last.current.details !== details) last.current = { details, key: crypto.randomUUID() };
+    return last.current.key;
+  };
+}
+
+interface Problem {
+  text: string;
+  toBookings?: boolean;
+}
+
+function BookingForm({ tour, dates, user }: { tour: Tour; dates: TourDate[]; user: User }) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const wanted = params.get("date");
+  const [start] = useState(() => firstDate(dates, wanted));
+  const [problem, setProblem] = useState<Problem | null>(
+    wanted && !start ? { text: "That date can't be booked any more. Choose another one." } : null,
+  );
+  const attemptKey = useAttemptKey();
+
+  const form = useForm<FormInput, unknown, FormOutput>({
+    resolver: zodResolver(bookingSchema(tour.max_group_size, dates)),
+    defaultValues: {
+      tour_date_id: start,
+      number_of_travelers: "1",
+      contact_name: user.name,
+      contact_email: user.email,
+      contact_phone: user.phone ?? "",
+      traveler_note: "",
+    },
+  });
+  const { errors, isSubmitting, isSubmitted } = form.formState;
+  const [dateId, typedCount] = useWatch({
+    control: form.control,
+    name: ["tour_date_id", "number_of_travelers"],
+  });
+  const date = dates.find(({ id }) => id === dateId);
+  const most = Math.min(tour.max_group_size, date?.available_capacity ?? Infinity);
+
+  /** Explains a refusal next to the field it is about, and loads the places that are left now. */
+  const explain = (error: unknown) => {
+    const code = error instanceof ApiError ? error.code : null;
+    const details = (error instanceof ApiError ? error.details : null) as {
+      available?: number;
+      max_group_size?: number;
+    } | null;
+    const refuse = (field: "tour_date_id" | "number_of_travelers", message: string) => {
+      form.setError(field, { type: "server", message });
+      // The fields are still locked by the sending button's state in this moment.
+      setTimeout(() => form.setFocus(field));
+      void queryClient.invalidateQueries({ queryKey: ["tours"] });
+    };
+
+    switch (code) {
+      case "INSUFFICIENT_CAPACITY": {
+        const left = details?.available ?? 0;
+        refuse(left > 0 ? "number_of_travelers" : "tour_date_id", placesMessage(left));
+        return;
+      }
+      case "GROUP_TOO_LARGE":
+        refuse("number_of_travelers", groupMessage(details?.max_group_size ?? tour.max_group_size));
+        return;
+      case "TOUR_DATE_UNAVAILABLE":
+      case "NOT_FOUND":
+        refuse("tour_date_id", "This date can't be booked any more. Choose another one.");
+        return;
+      case "TOO_MANY_OPEN_REQUESTS":
+        setProblem({
+          text: "You have too many requests waiting for an answer. Wait for an answer, or cancel one first.",
+          toBookings: true,
+        });
+        return;
+      case "NETWORK_ERROR":
+        setProblem({
+          text: "We couldn't reach the server, so we don't know if your request arrived. Send it again: you won't be booked twice.",
+        });
+        return;
+      default: {
+        const text = applyApiError(error, form.setError, [
+          "tour_date_id",
+          "number_of_travelers",
+          "contact_name",
+          "contact_email",
+          "contact_phone",
+          "traveler_note",
+        ]);
+        setProblem(text ? { text } : null);
+      }
+    }
+  };
+
+  const onSubmit = form.handleSubmit(async (values) => {
+    setProblem(null);
+    const body: BookingInput = { tour_id: tour.id, ...values };
+    try {
+      const booking = await createBooking(body, attemptKey(body));
+      keepBooking(queryClient, booking);
+      // Going back from the confirmation leads to the tour, not to a form that was already sent.
+      await navigate(confirmationPath(booking.id), { replace: true });
+    } catch (error) {
+      explain(error);
+    }
+  });
+
+  return (
+    <form
+      onSubmit={onSubmit}
+      noValidate
+      className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]"
+    >
+      <div className="grid min-w-0 gap-6">
+        <Card className="grid gap-4 p-5 sm:p-6">
+          <h2 className="text-lg font-semibold">Your trip</h2>
+          <FormField label="Date" error={errors.tour_date_id?.message}>
+            <DateSelect dates={dates} {...form.register("tour_date_id")} />
+          </FormField>
+          <FormField
+            label="Travelers"
+            hint={groupMessage(tour.max_group_size)}
+            error={errors.number_of_travelers?.message}
+          >
+            <Stepper
+              typed={typedCount}
+              most={most}
+              fewerLabel="One traveler fewer"
+              moreLabel="One more traveler"
+              onStep={(next) =>
+                form.setValue("number_of_travelers", String(next), {
+                  shouldDirty: true,
+                  shouldValidate: isSubmitted,
+                })
+              }
+              {...form.register("number_of_travelers")}
+            />
+          </FormField>
+        </Card>
+        <Card className="grid gap-4 p-5 sm:p-6">
+          <div>
+            <h2 className="text-lg font-semibold">Contact details</h2>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              The provider sees your name now, and your email and phone once they accept.
+            </p>
+          </div>
+          <FormField label="Full name" error={errors.contact_name?.message}>
+            <Input autoComplete="name" {...form.register("contact_name")} />
+          </FormField>
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            <FormField label="Email" error={errors.contact_email?.message}>
+              <Input type="email" autoComplete="email" {...form.register("contact_email")} />
+            </FormField>
+            <FormField label="Phone" optional error={errors.contact_phone?.message}>
+              <Input type="tel" autoComplete="tel" {...form.register("contact_phone")} />
+            </FormField>
+          </div>
+          <FormField
+            label="Note for the provider"
+            optional
+            hint="For example diets, children or a hotel pickup."
+            error={errors.traveler_note?.message}
+          >
+            <Textarea rows={3} {...form.register("traveler_note")} />
+          </FormField>
+        </Card>
+      </div>
+      <BookingSummary tour={tour} date={date?.date ?? null} typedCount={typedCount}>
+        {/* Next to the button, so it is on screen on a phone too. */}
+        {problem ? (
+          <Alert tone="danger">
+            <p>{problem.text}</p>
+            {problem.toBookings ? (
+              <Link to={bookingsPath("pending")} className="font-semibold underline">
+                See my waiting requests
+              </Link>
+            ) : null}
+          </Alert>
+        ) : null}
+        <Button type="submit" size="lg" loading={isSubmitting} className="w-full">
+          Send request
+        </Button>
+      </BookingSummary>
+    </form>
+  );
+}
+
+function DateSelect({
+  dates,
+  ...select
+}: { dates: TourDate[] } & Omit<React.ComponentProps<typeof Select>, "children">) {
+  return (
+    <Select {...select}>
+      <option value="">Choose a date</option>
+      {dates.map(({ id, date, available_capacity: places }) => (
+        <option key={id} value={id} disabled={places <= 0}>
+          {formatDate(date)} ({formatPlaces(places).toLowerCase()})
+        </option>
+      ))}
+    </Select>
+  );
+}

@@ -1,4 +1,4 @@
-import { CalendarCheck, Clock, ShieldCheck, XCircle } from "lucide-react";
+import { Clock, ShieldCheck, XCircle } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useAuth } from "@/auth/AuthContext";
@@ -8,17 +8,6 @@ import { EmptyState } from "@/components/ui/states";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
 import { DashboardShell } from "./DashboardShell";
-
-export function TravelerBookingsPage() {
-  useDocumentTitle("My bookings");
-  return (
-    <DashboardShell title="My bookings" description="Your booking requests and trips.">
-      <EmptyState icon={<CalendarCheck aria-hidden />} title="No bookings yet">
-        Booking tours arrives in the next releases. Your requests will be listed here.
-      </EmptyState>
-    </DashboardShell>
-  );
-}
 
 type Approval = NonNullable<User["provider"]>["approval_status"];
 
