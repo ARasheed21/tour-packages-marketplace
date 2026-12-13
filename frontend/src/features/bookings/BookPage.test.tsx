@@ -1,0 +1,279 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+
+import type { components } from "@/api/schema";
+import { BOOKING_ID, makeBooking } from "@/test/bookings";
+import { API, apiError, makeUser, page, signedInAs, tokenFor } from "@/test/handlers";
+import { renderApp } from "@/test/render";
+import { server } from "@/test/server";
+import { makeTour } from "@/test/tours";
+
+type TourDate = components["schemas"]["PublicTourDateOut"];
+
+const TOUR = makeTour();
+const PATH = `/tours/${TOUR.id}/${TOUR.slug}/book`;
+const FIRST: TourDate = { id: "a", date: "2099-12-20", available_capacity: 3 };
+const SECOND: TourDate = { id: "b", date: "2099-12-27", available_capacity: 12 };
+const FULL: TourDate = { id: "full", date: "2099-12-30", available_capacity: 0 };
+const DATES = [FIRST, SECOND, FULL];
+
+function serve(dates = DATES) {
+  server.use(
+    http.get(`${API}/tours/${TOUR.id}`, () => HttpResponse.json(TOUR)),
+    http.get(`${API}/tours/${TOUR.id}/dates`, () => HttpResponse.json(dates)),
+    http.get(`${API}/tours/${TOUR.id}/reviews`, () => HttpResponse.json(page([]))),
+  );
+}
+
+interface Sent {
+  key: string | null;
+  body: Record<string, unknown>;
+}
+
+/** Answers booking requests in turn, the last answer again and again, and records them. */
+function answer(...answers: (() => ReturnType<typeof apiError>)[]): Sent[] {
+  const sent: Sent[] = [];
+  server.use(
+    http.post(`${API}/bookings`, async ({ request }) => {
+      const reply = answers[Math.min(sent.length, answers.length - 1)] ?? booked;
+      sent.push({
+        key: request.headers.get("Idempotency-Key"),
+        body: (await request.json()) as Record<string, unknown>,
+      });
+      return reply();
+    }),
+    http.get(`${API}/bookings/${BOOKING_ID}`, () => HttpResponse.json(makeBooking())),
+  );
+  return sent;
+}
+
+const booked = () => HttpResponse.json(makeBooking(), { status: 201 });
+
+describe("Booking form", () => {
+  beforeEach(() => {
+    server.use(...signedInAs(makeUser({ phone: "+20100" })));
+    serve();
+  });
+
+  // The footer has a "Travelers" list too.
+  const travelers = () => screen.getByRole("textbox", { name: "Travelers" });
+  const send = () => screen.getByRole("button", { name: "Send request" });
+
+  it("goes from a date on the tour page to a sent request", async () => {
+    const sent = answer(booked);
+    const { user, router } = renderApp(PATH.replace("/book", ""));
+    await user.click(await screen.findByRole("link", { name: /Dec 27, 2099/ }));
+
+    expect(await screen.findByLabelText("Date")).toHaveValue("b");
+    expect(screen.getByLabelText("Full name")).toHaveValue("Mona Hassan");
+    await user.click(screen.getByRole("button", { name: "One more traveler" }));
+    expect(screen.getByRole("complementary", { name: "Summary" })).toHaveTextContent("$130");
+    await user.type(screen.getByLabelText(/Note for the provider/), " One vegetarian ");
+    await user.click(send());
+
+    expect(
+      await screen.findByRole("heading", { name: "Your request is sent" }),
+    ).toBeInTheDocument();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(sent[0]?.body).toEqual({
+      tour_id: TOUR.id,
+      tour_date_id: "b",
+      number_of_travelers: 2,
+      contact_name: "Mona Hassan",
+      contact_email: "mona@example.com",
+      contact_phone: "+20100",
+      traveler_note: "One vegetarian",
+    });
+    expect(router.state.location.pathname).toBe(`/account/bookings/${BOOKING_ID}/confirmation`);
+    // Back leads to the tour, not to the form.
+    await router.navigate(-1);
+    expect(router.state.location.pathname).toBe(PATH.replace("/book", ""));
+  });
+
+  it("asks visitors to log in and comes back with the date", async () => {
+    server.use(
+      http.post(`${API}/auth/refresh`, () => apiError(401, "UNAUTHENTICATED")),
+      http.post(`${API}/auth/login`, () => HttpResponse.json(tokenFor(makeUser()))),
+    );
+    const { user } = renderApp(`${PATH}?date=b`);
+    await user.type(await screen.findByLabelText("Email"), "mona@example.com");
+    await user.type(screen.getByLabelText("Password"), "Passw0rd!");
+    await user.click(screen.getByRole("button", { name: "Log in" }));
+    expect(await screen.findByLabelText("Date")).toHaveValue("b");
+  });
+
+  it("checks the details before sending", async () => {
+    const sent = answer(booked);
+    const { user } = renderApp(PATH);
+    await user.clear(await screen.findByLabelText("Full name"));
+    await user.click(send());
+    expect(await screen.findByText("Enter your name.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Date")).toHaveAccessibleDescription("Choose a date.");
+
+    await user.type(screen.getByLabelText("Full name"), "Mona");
+    await user.selectOptions(screen.getByLabelText("Date"), "a");
+    await user.clear(travelers());
+    await user.type(travelers(), "4");
+    await user.click(send());
+    expect(await screen.findByText("Only 3 places are left on this date.")).toBeInTheDocument();
+
+    await user.clear(travelers());
+    await user.type(travelers(), "two");
+    expect(await screen.findByText("Enter how many people are coming.")).toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+
+    // More places on another date make the same number right again.
+    await user.clear(travelers());
+    await user.type(travelers(), "4");
+    await user.selectOptions(screen.getByLabelText("Date"), "b");
+    await user.click(send());
+    await waitFor(() => expect(sent).toHaveLength(1));
+  });
+
+  it("sends the same key again after a lost connection, and a new one for new details", async () => {
+    const sent = answer(
+      () => HttpResponse.error() as HttpResponse<null>,
+      () => apiError(409, "TOO_MANY_OPEN_REQUESTS"),
+      booked,
+    );
+    const { user } = renderApp(`${PATH}?date=a`);
+    await screen.findByLabelText("Date");
+    await user.click(send());
+    expect(await screen.findByRole("alert")).toHaveTextContent("you won't be booked twice");
+    await user.click(send());
+    expect(await screen.findByRole("link", { name: "See my waiting requests" })).toHaveAttribute(
+      "href",
+      "/account/bookings?status=pending",
+    );
+    await user.click(screen.getByRole("button", { name: "One more traveler" }));
+    await user.click(send());
+    await waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent[1]?.key).toBe(sent[0]?.key);
+    expect(sent[2]?.key).not.toBe(sent[0]?.key);
+  });
+
+  it("keeps the key while it is unclear whether the first request arrived", async () => {
+    const sent = answer(
+      () => {
+        // It was saved, and took the last places. The answer got lost.
+        serve([{ ...FIRST, available_capacity: 0 }]);
+        return HttpResponse.error() as HttpResponse<null>;
+      },
+      () => apiError(503, "DB_UNAVAILABLE"),
+      () => apiError(409, "IDEMPOTENCY_CONFLICT"),
+    );
+    const { user, queryClient } = renderApp(`${PATH}?date=a`);
+    await screen.findByLabelText("Date");
+    await user.click(send());
+    await screen.findByText(/We don't know if your request arrived/);
+    // Coming back online loads the places again. The own ones must not block sending it again.
+    await queryClient.refetchQueries({ queryKey: ["tours"] });
+    await user.click(send());
+    await waitFor(() => expect(sent).toHaveLength(2));
+    await waitFor(() => expect(send()).toBeEnabled());
+
+    await user.click(screen.getByRole("button", { name: "One more traveler" }));
+    await user.click(send());
+    expect(await screen.findByText(/Your earlier request did arrive/)).toBeInTheDocument();
+    expect(new Set(sent.map(({ key }) => key)).size).toBe(1);
+  });
+
+  it("moves to a field that only the API refuses", async () => {
+    answer(() =>
+      apiError(422, "VALIDATION_ERROR", [
+        { field: "contact_email", reason: "Not a real address." },
+      ]),
+    );
+    const { user } = renderApp(`${PATH}?date=a`);
+    await screen.findByLabelText("Date");
+    await user.click(send());
+    expect(await screen.findByText("Not a real address.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText("Email")).toHaveFocus());
+  });
+
+  it("checks the group again when the date changes, and tells until when to cancel", async () => {
+    serve([
+      { ...FIRST, cancellation_deadline: "2020-01-01T00:00:00Z" },
+      { ...SECOND, cancellation_deadline: "2099-12-26T00:00:00Z" },
+    ]);
+    const { user } = renderApp(`${PATH}?date=a`);
+    expect(await screen.findByText(/can't cancel it any more/)).toBeInTheDocument();
+    await user.clear(travelers());
+    await user.type(travelers(), "4");
+    await user.click(send());
+    expect(await screen.findByText("Only 3 places are left on this date.")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Date"), "b");
+    await waitFor(() => expect(screen.queryByText(/Only 3 places/)).not.toBeInTheDocument());
+    expect(screen.getByText(/you can cancel until Dec 2[56], 2099/)).toBeInTheDocument();
+  });
+
+  it.each([
+    [1, travelers, "Only 1 place is left on this date."],
+    [0, () => screen.getByLabelText("Date"), "This date is sold out now. Choose another one."],
+  ])("explains that only %s places are left by now", async (available, field, message) => {
+    answer(() => {
+      serve([{ ...FIRST, available_capacity: available }, SECOND]);
+      return apiError(409, "INSUFFICIENT_CAPACITY", { requested: 3, available });
+    });
+    const { user } = renderApp(`${PATH}?date=a`);
+    await user.clear(await screen.findByRole("textbox", { name: "Travelers" }));
+    await user.type(travelers(), "3");
+    await user.click(send());
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    await waitFor(() => expect(field()).toHaveFocus());
+    // The list now shows what is left.
+    expect(
+      await screen.findByRole("option", {
+        name: available ? /Dec 20, 2099 \(1 place left\)/ : /Dec 20, 2099 \(sold out\)/,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(message)).toBeInTheDocument();
+  });
+
+  it.each(["gone", "full"])("stays usable with a date that is %s", async (date) => {
+    renderApp(`${PATH}?date=${date}`);
+    expect(await screen.findByRole("alert")).toHaveTextContent("That date can't be booked");
+    expect(screen.getByLabelText("Date")).toHaveValue("");
+  });
+
+  it("says so when no date has places", async () => {
+    serve([FULL]);
+    renderApp(PATH);
+    expect(
+      await screen.findByRole("heading", { name: "No places are open right now" }),
+    ).toBeInTheDocument();
+  });
+
+  it("explains a tour that is gone", async () => {
+    server.use(http.get(`${API}/tours/*`, () => apiError(404, "NOT_FOUND")));
+    renderApp(PATH);
+    expect(
+      await screen.findByRole("heading", { name: "This tour is not available" }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Booking from the tour page", () => {
+  it("is not offered to providers, whom the API would refuse", async () => {
+    server.use(...signedInAs(makeUser({ role: "provider" })));
+    serve();
+    renderApp(PATH.replace("/book", ""));
+    expect(await screen.findByText("Only traveler accounts can book tours.")).toBeInTheDocument();
+    const dates = screen.getByRole("region", { name: "Dates" });
+    expect(await within(dates).findByText("3 places left")).toBeInTheDocument();
+    expect(within(dates).queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("links open dates only", async () => {
+    serve();
+    renderApp(PATH.replace("/book", ""));
+    expect(await screen.findByRole("link", { name: "Request to book" })).toHaveAttribute(
+      "href",
+      PATH,
+    );
+    const dates = screen.getByRole("region", { name: "Dates" });
+    expect(within(dates).getAllByRole("link")).toHaveLength(2);
+  });
+});

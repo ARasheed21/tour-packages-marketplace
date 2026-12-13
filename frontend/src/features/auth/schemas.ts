@@ -6,8 +6,8 @@ export const newPassword = z
   .string()
   .min(8, "Use at least 8 characters.")
   .max(128, "Use at most 128 characters.");
-const name = z.string().trim().min(1, "Enter your name.").max(120);
-const optionalText = (max: number) =>
+export const name = z.string().trim().min(1, "Enter your name.").max(120);
+export const optionalText = (max: number) =>
   z
     .string()
     .trim()

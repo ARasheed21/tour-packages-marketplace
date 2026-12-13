@@ -31,6 +31,7 @@ shadows, one typeface (Poppins). Medium density, about 48px between page section
 | `muted-foreground` | `#556275` | Secondary text |
 | `border` / `border-strong` / `input` | `#e8ecf2` / `#e2e5ea` / `#cbd5e1` | Card, header and input edges |
 | `footer` | `#0d2b45` | Footer background |
+| `danger-hover` | `#b91c1c` | Hover of buttons that end something |
 | `danger` / `success` / `star` | `#dc2626` / `#15803d` / `#f5b301` | Errors / confirmations / ratings |
 
 ## Type
@@ -65,16 +66,21 @@ Widths: page content 1320px, header 1400px. Gutters 16px on phones and 24px from
 
 | Component | Where | Notes |
 | --- | --- | --- |
-| Button | `components/ui/button.tsx` | `primary`, `accent`, `outline`, `inverse` (on dark), `ghost`, `link`; `loading` blocks double submits |
+| Button | `components/ui/button.tsx` | `primary`, `accent`, `outline`, `inverse` (on dark), `danger` (ends something), `ghost`, `link`; `loading` blocks double submits |
 | Input, Textarea, PasswordInput | `components/ui/` | Filled grey, white with a navy ring on focus |
 | FormField | `components/ui/form-field.tsx` | Label, hint and error tied to the input for screen readers |
 | Alert | `components/ui/alert.tsx` | `info`, `success`, `danger` |
 | Card | `components/ui/card.tsx` | White, hairline border, soft shadow |
 | Select | `components/ui/select.tsx` | The system's own list, styled like Input |
 | EmptyState, LoadError, Skeleton | `components/ui/states.tsx` | Nothing found, failed to load (with a retry), still loading |
+| Modal | `components/ui/modal.tsx` | A question over the page; on phones its buttons stack, the action first |
+| Stepper | `components/ui/stepper.tsx` | A small number with minus and plus |
 | TourCard, TourPhoto, Rating | `features/tours/components/` | Photo card; a navy stand-in when a photo is missing or fails |
 | FilterPanel, ActiveFilters | `features/tours/components/` | Side panel on desktop, bottom sheet on phones; each filter in use can be removed |
 | Gallery | `features/tours/components/` | Photos that open in a full-screen viewer |
+| DateLeaf | `features/bookings/components/` | The tour date as a leaf of a tear-off calendar; grey when the trip is off |
+| StatusBadge | `features/bookings/components/` | Booking status as an icon and words, never colour alone |
+| Details | `features/bookings/components/` | Label and value rows; empty values are left out |
 | Header | `components/layout/SiteHeader.tsx` | Sticky, 64px, uppercase links with a growing underline, account menu, drawer on phones |
 | Footer | `components/layout/SiteFooter.tsx` | Dark navy, four columns |
 

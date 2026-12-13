@@ -35,6 +35,19 @@ export const routes: RouteObject[] = [
             },
           },
           {
+            path: "tours/:tourId/:slug/book",
+            lazy: async () => {
+              const { BookPage } = await import("@/features/bookings/BookPage");
+              return {
+                element: (
+                  <RequireAuth roles={["traveler"]}>
+                    <BookPage />
+                  </RequireAuth>
+                ),
+              };
+            },
+          },
+          {
             path: "login",
             lazy: async () => {
               const { LoginPage } = await import("@/features/auth/LoginPage");
@@ -90,11 +103,37 @@ export const routes: RouteObject[] = [
           {
             path: "account/bookings",
             lazy: async () => {
-              const { TravelerBookingsPage } = await import("@/pages/RoleHomePages");
+              const { MyBookingsPage } = await import("@/features/bookings/MyBookingsPage");
               return {
                 element: (
                   <RequireAuth roles={["traveler"]}>
-                    <TravelerBookingsPage />
+                    <MyBookingsPage />
+                  </RequireAuth>
+                ),
+              };
+            },
+          },
+          {
+            path: "account/bookings/:bookingId",
+            lazy: async () => {
+              const { BookingPage } = await import("@/features/bookings/BookingPage");
+              return {
+                element: (
+                  <RequireAuth roles={["traveler"]}>
+                    <BookingPage />
+                  </RequireAuth>
+                ),
+              };
+            },
+          },
+          {
+            path: "account/bookings/:bookingId/confirmation",
+            lazy: async () => {
+              const { ConfirmationPage } = await import("@/features/bookings/ConfirmationPage");
+              return {
+                element: (
+                  <RequireAuth roles={["traveler"]}>
+                    <ConfirmationPage />
                   </RequireAuth>
                 ),
               };

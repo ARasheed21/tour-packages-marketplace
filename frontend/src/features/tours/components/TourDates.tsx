@@ -1,18 +1,23 @@
 import { useQuery } from "@tanstack/react-query";
+import { ChevronRight } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { LoadError, Skeleton } from "@/components/ui/states";
+import { bookPath } from "@/features/bookings/paths";
 import { cn } from "@/lib/cn";
 import { formatDate, formatPlaces } from "@/lib/format";
 
-import { tourDatesQuery } from "../api";
+import { type Tour, tourDatesQuery } from "../api";
+import { useCanBook } from "../use-can-book";
 
 const FIRST = 6;
 
-/** The open dates of a tour, soonest first, with the places left on each. */
-export function TourDates({ tourId }: { tourId: string }) {
-  const dates = useQuery(tourDatesQuery(tourId));
+/** The open dates of a tour, soonest first. A date with places left leads to the booking form. */
+export function TourDates({ tour }: { tour: Tour }) {
+  const dates = useQuery(tourDatesQuery(tour.id));
+  const canBook = useCanBook();
   const [all, setAll] = useState(false);
 
   if (dates.isPending) {
@@ -46,22 +51,40 @@ export function TourDates({ tourId }: { tourId: string }) {
   return (
     <>
       <ul className={cn("grid gap-2", all && "max-h-96 overflow-y-auto")}>
-        {shown.map(({ id, date, available_capacity: places }) => (
-          <li
-            key={id}
-            className={cn(
-              "flex items-center justify-between gap-3 rounded-button border border-border px-3 py-2.5 text-sm",
-              places === 0 && "bg-surface-muted text-muted-foreground",
-            )}
-          >
-            <time dateTime={date} className="font-medium">
-              {formatDate(date)}
-            </time>
-            <span className={cn("shrink-0", places > 0 && "text-accent-text")}>
-              {formatPlaces(places)}
-            </span>
-          </li>
-        ))}
+        {shown.map(({ id, date, available_capacity: places }) => {
+          const row =
+            "flex items-center gap-3 rounded-button border border-border px-3 py-2.5 text-sm";
+          const text = (
+            <>
+              <time dateTime={date} className="font-medium">
+                {formatDate(date)}
+              </time>
+              <span className={cn("ml-auto shrink-0", places > 0 && "text-accent-text")}>
+                {formatPlaces(places)}
+              </span>
+            </>
+          );
+          return (
+            <li key={id}>
+              {places > 0 && canBook ? (
+                <Link
+                  to={bookPath(tour, id)}
+                  className={cn(
+                    row,
+                    "pr-2 transition-colors hover:border-primary hover:bg-primary-soft focus-visible:outline-2 focus-visible:-outline-offset-2",
+                  )}
+                >
+                  {text}
+                  <ChevronRight className="-ml-1 size-4 shrink-0 text-primary" aria-hidden />
+                </Link>
+              ) : (
+                <div className={cn(row, places === 0 && "bg-surface-muted text-muted-foreground")}>
+                  {text}
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
       {dates.data.length > FIRST && !all ? (
         <Button variant="link" className="mt-2" onClick={() => setAll(true)}>

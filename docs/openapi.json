@@ -1064,6 +1064,32 @@
       "BookingOut": {
         "description": "A booking as its traveler sees it.",
         "properties": {
+          "answer_due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The provider can accept a pending request until this moment at the latest. Null once it is answered.",
+            "title": "Answer Due At"
+          },
+          "cancellation_deadline": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last moment the traveler can cancel once the booking is accepted. While it is pending it can be cancelled at any time. Null when it is over.",
+            "title": "Cancellation Deadline"
+          },
           "cancellation_reason": {
             "anyOf": [
               {
@@ -2532,6 +2558,19 @@
           "available_capacity": {
             "title": "Available Capacity",
             "type": "integer"
+          },
+          "cancellation_deadline": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last moment a traveler can cancel an accepted booking for this date. It can be in the past for a date that is close.",
+            "title": "Cancellation Deadline"
           },
           "date": {
             "format": "date",

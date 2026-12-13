@@ -11,6 +11,8 @@ from app.core.pagination import AdminPage, AdminPageInfo, Page, PageInfo, PagePa
 from app.core.rate_limit import RateLimiterDep, limit_per_ip
 from app.core.schemas import reject_nul
 from app.core.storage import StorageDep
+from app.modules.bookings.states import cancellation_deadline
+from app.modules.settings.service import load_settings
 from app.modules.tours.browse import TourBrowser
 from app.modules.tours.images import MAX_FILE_BYTES, TourImageService
 from app.modules.tours.models import TourStatus
@@ -64,7 +66,16 @@ async def get_tour(tour_id: uuid.UUID, session: SessionDep, storage: StorageDep)
 @public_router.get("/{tour_id}/dates", response_model=list[PublicTourDateOut])
 async def list_tour_dates(tour_id: uuid.UUID, session: SessionDep) -> list[PublicTourDateOut]:
     items = await TourBrowser(session).upcoming_dates(tour_id)
-    return [PublicTourDateOut.model_validate(i) for i in items]
+    hours = (await load_settings(session)).cancellation_cutoff_hours
+    return [
+        PublicTourDateOut(
+            id=i.id,
+            date=i.date,
+            available_capacity=i.available_capacity,
+            cancellation_deadline=cancellation_deadline(i.date, hours),
+        )
+        for i in items
+    ]
 
 
 # --- provider ------------------------------------------------------------------

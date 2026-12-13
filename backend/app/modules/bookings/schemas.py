@@ -8,6 +8,7 @@ from pydantic import EmailStr, Field, StringConstraints
 
 from app.core.schemas import Name, Phone, RequestModel, ResponseModel
 from app.modules.bookings.models import Booking, BookingStatus
+from app.modules.bookings.states import cancellation_deadline
 from app.modules.reviews.schemas import ReviewOut
 from app.modules.settings.schemas import PlatformSettings
 
@@ -73,10 +74,29 @@ class BookingOut(_BookingBase):
     contact_email: str
     contact_phone: str | None
     review: ReviewOut | None
+    cancellation_deadline: datetime | None = Field(
+        default=None,
+        description="The last moment the traveler can cancel once the booking is accepted. "
+        "While it is pending it can be cancelled at any time. Null when it is over.",
+    )
+    answer_due_at: datetime | None = Field(
+        default=None,
+        description="The provider can accept a pending request until this moment at the latest. "
+        "Null once it is answered.",
+    )
 
     @classmethod
     def build(cls, booking: Booking, settings: PlatformSettings) -> Self:
         out = cls.model_validate(booking)
+        if booking.status in (BookingStatus.pending, BookingStatus.accepted):
+            out.cancellation_deadline = cancellation_deadline(
+                out.date, settings.cancellation_cutoff_hours
+            )
+        if booking.status is BookingStatus.pending:
+            expires = booking.created_at + dt.timedelta(hours=settings.pending_booking_expiry_hours)
+            # A request can't be accepted once its date has passed, however long it may wait.
+            date_ends = dt.datetime.combine(out.date, dt.time(), dt.UTC) + dt.timedelta(days=1)
+            out.answer_due_at = min(expires, date_ends)
         allowed = settings.show_provider_contact_to_travelers
         if not allowed or booking.status not in CONTACT_STATUSES:
             out.provider.contact_email = out.provider.phone = None

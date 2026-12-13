@@ -4,27 +4,27 @@ import { type ReactNode, useEffect, useId, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { ApiError } from "@/api/errors";
-import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { LoadError, Skeleton } from "@/components/ui/states";
 import { cn } from "@/lib/cn";
 import { countryName, formatDays, formatPrice } from "@/lib/format";
+import { isUuid } from "@/lib/uuid";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
 import { type Tour, tourQuery } from "./api";
+import { BookTour } from "./components/BookTour";
 import { Gallery } from "./components/Gallery";
 import { Rating } from "./components/Rating";
 import { TourDates } from "./components/TourDates";
+import { TourGone } from "./components/TourGone";
 import { TourReviews } from "./components/TourReviews";
 import { tourPath, toursPath } from "./paths";
-
-const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export function TourPage() {
   const { tourId = "" } = useParams();
   // The API answers 422 to an id that can't be one. For a visitor it is simply not there.
-  return UUID.test(tourId) ? <LoadedTour key={tourId} tourId={tourId} /> : <TourGone />;
+  return isUuid(tourId) ? <LoadedTour key={tourId} tourId={tourId} /> : <TourGone />;
 }
 
 function LoadedTour({ tourId }: { tourId: string }) {
@@ -46,21 +46,6 @@ function LoadedTour({ tourId }: { tourId: string }) {
     );
   }
   return <TourDetails tour={tour.data} />;
-}
-
-function TourGone() {
-  useDocumentTitle("Tour not available");
-  return (
-    <div className="mx-auto flex max-w-lg flex-col items-center px-4 py-20 text-center">
-      <h1 className="text-2xl font-bold">This tour is not available</h1>
-      <p className="mt-2 text-muted-foreground">
-        The provider may have taken it offline, or the address is mistyped.
-      </p>
-      <Button asChild className="mt-6">
-        <Link to="/tours">See all tours</Link>
-      </Button>
-    </div>
-  );
 }
 
 function TourSkeleton() {
@@ -130,12 +115,10 @@ function TourDetails({ tour }: { tour: Tour }) {
               </span>{" "}
               per person
             </p>
+            <BookTour tour={tour} />
             <Block title="Dates" className="mt-5" small>
-              <TourDates tourId={tour.id} />
+              <TourDates tour={tour} />
             </Block>
-            <Alert className="mt-5">
-              <p>Online booking opens soon.</p>
-            </Alert>
           </Card>
         </aside>
 

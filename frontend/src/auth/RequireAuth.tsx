@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Navigate, useLocation, useSearchParams } from "react-router";
 
 import { PageSpinner } from "@/components/ui/spinner";
@@ -31,7 +31,8 @@ export function RequireAuth({ roles, children }: { roles?: Role[]; children: Rea
     const to = cameFromSignIn(location.state) ? homeFor(user.role) : "/forbidden";
     return <Navigate to={to} replace />;
   }
-  return children;
+  // Another person signing in (in another tab) starts the page afresh, without what was typed.
+  return <Fragment key={user.id}>{children}</Fragment>;
 }
 
 /**

@@ -28,6 +28,42 @@ export function formatDate(date: string): string {
   return day.format(new Date(date));
 }
 
+/**
+ * A moment such as a deadline, in the visitor's own time with the zone named:
+ * "Dec 19, 2026, 2:00 AM GMT+2".
+ */
+export function formatMoment(moment: string, timeZone?: string): string {
+  return new Date(moment).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+    ...(timeZone ? { timeZone } : {}),
+  });
+}
+
+/** The parts of a tour date, for a calendar leaf. */
+export function dateParts(date: string): { month: string; day: string; year: string } {
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    new Date(date).toLocaleDateString("en-US", { ...options, timeZone: "UTC" });
+  return {
+    month: part({ month: "short" }),
+    day: part({ day: "numeric" }),
+    year: part({ year: "numeric" }),
+  };
+}
+
+/** Price times people. Counted in cents, because 0.1 + 0.2 is not 0.3 in JavaScript. */
+export function totalPrice(amount: string, people: number): string {
+  return ((Math.round(Number(amount) * 100) * people) / 100).toFixed(2);
+}
+
+export function formatTravelers(count: number): string {
+  return count === 1 ? "1 traveler" : `${count} travelers`;
+}
+
 export function formatMonth(date: string): string {
   return month.format(new Date(date));
 }

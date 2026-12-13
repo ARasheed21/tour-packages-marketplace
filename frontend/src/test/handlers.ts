@@ -45,6 +45,9 @@ export const emptyMarketplace = [
   http.get(`${API}/categories`, () => HttpResponse.json([])),
 ];
 
+/** A traveler who has not booked anything. */
+export const noBookings = [http.get(`${API}/me/bookings`, () => HttpResponse.json(page([])))];
+
 /** A valid refresh cookie for this user: the app restores the session on start. */
 export function signedInAs(user: User) {
   return [

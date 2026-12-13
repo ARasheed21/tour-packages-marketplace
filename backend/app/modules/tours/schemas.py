@@ -321,3 +321,8 @@ class PublicTourDateOut(ResponseModel):
     id: uuid.UUID
     date: dt.date
     available_capacity: int
+    cancellation_deadline: dt.datetime | None = Field(
+        default=None,
+        description="The last moment a traveler can cancel an accepted booking for this date. "
+        "It can be in the past for a date that is close.",
+    )

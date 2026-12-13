@@ -11,7 +11,14 @@ from app.modules.catalog.models import Category
 from app.modules.reviews.models import Review
 from app.modules.tours.models import Tour, TourDate, TourStatus
 from app.modules.users.models import ApprovalStatus, ProviderProfile
-from scripts.seed import PENDING_PROVIDER, PROVIDER, TRAVELER, refuse_reason, seed
+from scripts.seed import (
+    PENDING_PROVIDER,
+    PROVIDER,
+    SECOND_TRAVELER,
+    TRAVELER,
+    refuse_reason,
+    seed,
+)
 
 LOGIN = "/api/v1/auth/login"
 
@@ -46,7 +53,7 @@ async def test_seed_fills_the_marketplace_once(
         assert (await client.get(tour["cover_image"]["url"])).status_code == 200
         assert (await client.get(f"/api/v1/tours/{tour['id']}/dates")).json()
 
-    for email in (PROVIDER, PENDING_PROVIDER, TRAVELER):
+    for email in (PROVIDER, PENDING_PROVIDER, TRAVELER, SECOND_TRAVELER):
         r = await client.post(LOGIN, json={"email": email, "password": "Passw0rd!"})
         assert r.status_code == 200, email
 
@@ -81,16 +88,21 @@ async def test_seed_adds_sample_bookings(
     await db_session.execute(update(TourDate).values(reserved_capacity=0))
     await db_session.execute(update(Tour).values(booking_count=0))
     added = await seed(db_session, storage, "Passw0rd!")
-    assert {k: v for k, v in added.items() if v} == {"bookings": 3, "reviews": 1}
+    assert {k: v for k, v in added.items() if v} == {"bookings": 6, "reviews": 1}
     assert (await seed(db_session, storage, "Passw0rd!"))["bookings"] == 0
 
-    r = await client.post(LOGIN, json={"email": TRAVELER, "password": "Passw0rd!"})
-    h = {"Authorization": f"Bearer {r.json()['access_token']}"}
-    items = (await client.get("/api/v1/me/bookings", headers=h)).json()["items"]
-    assert sorted(b["status"] for b in items) == ["accepted", "completed", "pending"]
+    everything = []
+    for email, reviewed in ((TRAVELER, True), (SECOND_TRAVELER, False)):
+        r = await client.post(LOGIN, json={"email": email, "password": "Passw0rd!"})
+        h = {"Authorization": f"Bearer {r.json()['access_token']}"}
+        items = (await client.get("/api/v1/me/bookings", headers=h)).json()["items"]
+        assert sorted(b["status"] for b in items) == ["accepted", "completed", "pending"]
+        finished = next(b for b in items if b["status"] == BookingStatus.completed)
+        assert (finished["review"] is not None) is reviewed
+        everything += items
     reserved = (await db_session.execute(select(func.sum(TourDate.reserved_capacity)))).scalar()
-    assert reserved == sum(b["number_of_travelers"] for b in items)
-    assert (await db_session.execute(select(func.sum(Tour.booking_count)))).scalar() == 2
+    assert reserved == sum(b["number_of_travelers"] for b in everything)
+    assert (await db_session.execute(select(func.sum(Tour.booking_count)))).scalar() == 4
     r = await client.post(LOGIN, json={"email": PROVIDER, "password": "Passw0rd!"})
     h = {"Authorization": f"Bearer {r.json()['access_token']}"}
     pending = next(b["id"] for b in items if b["status"] == BookingStatus.pending)

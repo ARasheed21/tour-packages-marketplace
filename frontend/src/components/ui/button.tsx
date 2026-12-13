@@ -17,6 +17,7 @@ const buttonVariants = cva(
         inverse: "border border-white/40 bg-white/10 text-white backdrop-blur-sm hover:bg-white/20",
         outline:
           "border-[1.5px] border-primary bg-transparent text-primary hover:bg-primary hover:text-primary-foreground hover:shadow-button",
+        danger: "bg-danger text-white hover:bg-danger-hover",
         ghost: "text-foreground hover:bg-muted",
         link: "h-auto px-0 text-primary underline-offset-4 hover:underline",
       },

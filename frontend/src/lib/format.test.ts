@@ -1,4 +1,14 @@
-import { formatDate, formatDays, formatMonth, formatPlaces, formatPrice } from "./format";
+import {
+  dateParts,
+  formatDate,
+  formatDays,
+  formatMoment,
+  formatMonth,
+  formatPlaces,
+  formatPrice,
+  formatTravelers,
+  totalPrice,
+} from "./format";
 
 describe("formatPrice", () => {
   it("drops empty cents and groups thousands", () => {
@@ -22,5 +32,25 @@ describe("counts", () => {
     expect(formatPlaces(1)).toBe("1 place left");
     expect(formatPlaces(12)).toBe("12 places left");
     expect(formatPlaces(0)).toBe("Sold out");
+  });
+});
+
+describe("bookings", () => {
+  it("multiplies prices without losing a cent", () => {
+    expect(totalPrice("65.00", 3)).toBe("195.00");
+    expect(totalPrice("1.10", 3)).toBe("3.30");
+    expect(totalPrice("19.99", 100)).toBe("1999.00");
+  });
+
+  it("names the time zone of a moment", () => {
+    expect(formatMoment("2026-12-19T00:00:00Z", "Africa/Cairo")).toMatch(
+      /^Dec 19, 2026, 2:00\sAM GMT\+2$/,
+    );
+    expect(formatMoment("2026-12-19T00:00:00Z", "America/New_York")).toMatch(/^Dec 18, 2026, 7:00/);
+  });
+
+  it("splits a tour date for a calendar leaf, wherever the visitor is", () => {
+    expect(dateParts("2026-12-20")).toEqual({ month: "Dec", day: "20", year: "2026" });
+    expect(formatTravelers(1)).toBe("1 traveler");
   });
 });

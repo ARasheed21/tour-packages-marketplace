@@ -42,6 +42,7 @@ from app.modules.users.models import ApprovalStatus, ProviderProfile, User, User
 PROVIDER = "seed-provider@example.com"
 PENDING_PROVIDER = "seed-new-provider@example.com"
 TRAVELER = "seed-traveler@example.com"
+SECOND_TRAVELER = "seed-traveler-2@example.com"  # has a finished trip to review
 
 CATEGORIES = ["Adventure", "Culture and History", "Water Sports", "City Tours"]
 DESTINATIONS = [("Luxor", "EG"), ("Cairo", "EG"), ("Hurghada", "EG"), ("Dubai", "AE")]
@@ -183,6 +184,10 @@ async def seed(session: AsyncSession, storage: Storage, password: str) -> dict[s
         session, TRAVELER, "Seed Traveler", UserRole.traveler, password_hash
     )
     added["accounts"] += created
+    second, created = await _account(
+        session, SECOND_TRAVELER, "Second Traveler", UserRole.traveler, password_hash
+    )
+    added["accounts"] += created
 
     assert provider.provider_profile is not None
     provider_id = provider.provider_profile.id
@@ -192,9 +197,10 @@ async def seed(session: AsyncSession, storage: Storage, password: str) -> dict[s
             await _add_tour(session, storage, provider_id, index, sample, categories, destinations)
             added["tours"] += 1
         await session.flush()
-    has_bookings = select(Booking.id).where(Booking.traveler_id == traveler.id).limit(1)
-    if (await session.execute(has_bookings)).first() is None:
-        added["bookings"] = await _add_bookings(session, provider_id, traveler)
+    for person in (traveler, second):
+        has_bookings = select(Booking.id).where(Booking.traveler_id == person.id).limit(1)
+        if (await session.execute(has_bookings)).first() is None:
+            added["bookings"] += await _add_bookings(session, provider_id, person)
     added["reviews"] = await _add_review(session, traveler)
     await session.commit()
     return added
@@ -336,6 +342,7 @@ async def _run() -> int:
     print(f"  approved provider: {PROVIDER}")
     print(f"  pending provider:  {PENDING_PROVIDER}")
     print(f"  traveler:          {TRAVELER}")
+    print(f"  second traveler:   {SECOND_TRAVELER} (has a finished trip to review)")
     return 0
 
 
