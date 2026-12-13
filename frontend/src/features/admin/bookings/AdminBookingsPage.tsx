@@ -28,7 +28,11 @@ export function AdminBookingsPage() {
     <DashboardShell title="Bookings" description="Every request and trip, newest first.">
       <OfOne filter={filter} all={pathWith({ provider: null, traveler: null, tour: null })} />
       <FilterBar>
-        <DayRange what="Tour date" from={filter.from} to={filter.to} />
+        <DayRange
+          labels={["Tour date from", "Tour date until"]}
+          from={filter.from}
+          to={filter.to}
+        />
       </FilterBar>
       <FilterLinks
         label="Filter bookings"

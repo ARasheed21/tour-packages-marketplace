@@ -55,7 +55,7 @@ describe("Bookings for admins", () => {
     ).toBeInTheDocument();
     expect(await screen.findByText("Mona Hassan, with Nile Trips")).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText("From"), "2026-12-01");
+    await user.type(screen.getByLabelText("Tour date from"), "2026-12-01");
     await user.tab();
     await user.click(screen.getByRole("link", { name: "Accepted" }));
     await user.click(screen.getByRole("link", { name: "Show all" }));

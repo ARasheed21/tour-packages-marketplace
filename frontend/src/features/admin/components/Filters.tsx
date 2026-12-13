@@ -1,5 +1,5 @@
 import { Search, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
@@ -79,46 +79,50 @@ export function SelectFilter({
   );
 }
 
-const DAYS = [
-  ["from", "From"],
-  ["to", "To"],
-] as const;
-
 /** A first and a last day, as `from` and `to` in the address. */
 export function DayRange({
-  what,
+  labels: [from, to],
   ...range
 }: {
-  /** What happened on these days. */
-  what: string;
+  labels: readonly [from: string, to: string];
   from: string | null;
   to: string | null;
 }) {
+  return (
+    <>
+      <DayFilter name="from" label={from} value={range.from} />
+      <DayFilter name="to" label={to} value={range.to} />
+    </>
+  );
+}
+
+function DayFilter({ name, label, value }: { name: string; label: string; value: string | null }) {
   const { change } = useFilters();
-  const days = DAYS.map(([name, label]) => (
-    <div key={name} className="grid w-44 gap-1.5">
-      <Label htmlFor={`filter-${name}`}>{label}</Label>
+  const [shown, setShown] = useState({ value, typed: value ?? "" });
+  // The address changed elsewhere, such as with "Show all".
+  if (shown.value !== value) setShown({ value, typed: value ?? "" });
+  const apply = (typed: string) => {
+    const day = readDay(typed);
+    if (day !== value) change({ [name]: day });
+  };
+  const id = `filter-${name}`;
+  return (
+    <div className="grid w-44 gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
       <Input
-        key={range[name]}
-        id={`filter-${name}`}
+        id={id}
         type="date"
-        defaultValue={range[name] ?? ""}
-        // Not while typing: a date passes through years such as 0002 on its way to 2026.
-        onBlur={(event) => {
-          const typed = readDay(event.target.value);
-          if (typed !== range[name]) change({ [name]: typed });
+        value={shown.typed}
+        onChange={(event) => {
+          const typed = event.target.value;
+          setShown({ value, typed });
+          // While somebody types 2026, the year is 0002, 0020 and 0202 on the way.
+          if (typed >= "2000") apply(typed);
         }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") event.currentTarget.blur();
-        }}
+        // An empty field can be a date that is half typed, so it counts only when it is left.
+        onBlur={() => apply(shown.typed)}
       />
     </div>
-  ));
-  return (
-    <fieldset>
-      <legend className="mb-1.5 text-sm text-muted-foreground">{what}</legend>
-      <div className="flex flex-wrap gap-3">{days}</div>
-    </fieldset>
   );
 }
 

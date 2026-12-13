@@ -60,7 +60,7 @@ export function InfiniteList<T extends { id: string }>({
         className={cn("grid gap-4 transition-opacity", query.isPlaceholderData && "opacity-50")}
       >
         {items.map((item) => (
-          <li key={item.id} tabIndex={-1} className="focus:outline-none">
+          <li key={item.id} tabIndex={-1} className="min-w-0 focus:outline-none">
             {children(item)}
           </li>
         ))}

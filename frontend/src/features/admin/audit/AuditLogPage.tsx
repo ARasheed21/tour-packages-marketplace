@@ -48,7 +48,7 @@ export function AuditLogPage() {
       <FilterBar>
         {/* One thing is always of the same kind. */}
         {entity ? null : <SelectFilter name="type" label="About" value={type} options={ENTITIES} />}
-        <DayRange what="When it happened" from={from} to={to} />
+        <DayRange labels={["From", "To"]} from={from} to={to} />
       </FilterBar>
       <AdminList
         query={useInfiniteQuery(auditQuery(filter))}

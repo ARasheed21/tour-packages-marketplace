@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 
 import { ADMIN_ID, adminPage, asAdmin, makeEvent, serveList } from "@/test/admin";
@@ -92,5 +92,18 @@ describe("Audit log", () => {
       created_from: from,
       created_to: end,
     });
+  });
+
+  it("takes a day from the calendar at once, and the typed one when it is complete", async () => {
+    const { asked, handler } = serveList("/admin/audit-events", () => adminPage([makeEvent()]));
+    server.use(handler);
+    const { router } = renderApp("/admin/audit-log");
+    const to = await screen.findByLabelText("To");
+    to.focus();
+    for (const value of ["0002-12-11", "0202-12-11", "2026-12-11"])
+      fireEvent.change(to, { target: { value } });
+    await waitFor(() => expect(router.state.location.search).toBe("?to=2026-12-11"));
+    expect(screen.getByLabelText("To")).toHaveFocus();
+    expect(asked).toHaveLength(2);
   });
 });

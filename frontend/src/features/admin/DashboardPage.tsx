@@ -125,7 +125,9 @@ function Queue<T extends { id: string }>({
       </div>
       <ul className="grid gap-4">
         {shown.map((item) => (
-          <li key={item.id}>{children(item)}</li>
+          <li key={item.id} className="min-w-0">
+            {children(item)}
+          </li>
         ))}
       </ul>
     </section>
