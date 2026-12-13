@@ -8,7 +8,7 @@ from app.core.errors import ConflictError, ForbiddenError, NotFoundError
 from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.modules.audit.service import record_audit
 from app.modules.bookings.workflow import reject_pending_of_provider
-from app.modules.providers.repository import ProviderRepository
+from app.modules.providers.repository import ProviderFilters, ProviderRepository
 from app.modules.providers.schemas import ProviderProfileUpdate
 from app.modules.tours.repository import TourRepository
 from app.modules.users.models import ApprovalStatus, ProviderProfile, User, UserStatus
@@ -99,10 +99,16 @@ class ProviderService:
     # --- admin moderation ------------------------------------------------------
 
     async def list_page(
-        self, status: ApprovalStatus | None, params: PageParams
+        self, filters: ProviderFilters, params: PageParams
     ) -> tuple[list[ProviderProfile], str | None, int]:
-        rows = await self.repo.list_page(status, params.limit, id_from_cursor(params.cursor))
-        return *split_page(rows, params.limit), await self.repo.count(status)
+        rows = await self.repo.list_page(filters, params.limit, id_from_cursor(params.cursor))
+        return *split_page(rows, params.limit), await self.repo.count(filters)
+
+    async def get(self, profile_id: uuid.UUID, *, for_update: bool = False) -> ProviderProfile:
+        profile = await self.repo.get(profile_id, for_update=for_update)
+        if profile is None:
+            raise NotFoundError("Provider not found.")
+        return profile
 
     async def approve(
         self, profile_id: uuid.UUID, admin: User, request: Request | None
@@ -128,7 +134,7 @@ class ProviderService:
 
         Locks the profile either way, so an approval waits and then sees the account's new
         status. The caller commits."""
-        profile = await self._lock(profile_id)
+        profile = await self.get(profile_id, for_update=True)
         if profile.approval_status is A.approved:
             await self._apply(profile, A.suspended, admin, request, "provider.suspended")
 
@@ -162,7 +168,7 @@ class ProviderService:
         action: str,
         reason: str | None = None,
     ) -> ProviderProfile:
-        profile = await self._lock(profile_id)
+        profile = await self.get(profile_id, for_update=True)
         self._check(profile, target)
         if target is A.approved and profile.user.status is UserStatus.suspended:
             raise ConflictError(
@@ -171,12 +177,6 @@ class ProviderService:
         await self._apply(profile, target, admin, request, action, reason)
         await self.session.commit()
         await self.session.refresh(profile)
-        return profile
-
-    async def _lock(self, profile_id: uuid.UUID) -> ProviderProfile:
-        profile = await self.repo.get(profile_id, for_update=True)
-        if profile is None:
-            raise NotFoundError("Provider not found.")
         return profile
 
     async def _apply(

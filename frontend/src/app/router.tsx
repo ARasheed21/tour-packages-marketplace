@@ -227,15 +227,120 @@ export const routes: RouteObject[] = [
           {
             path: "admin",
             lazy: async () => {
-              const { AdminHomePage } = await import("@/pages/AdminHomePage");
+              const { AdminLayout } = await import("@/features/admin/AdminLayout");
               return {
                 element: (
                   <RequireAuth roles={["admin"]}>
-                    <AdminHomePage />
+                    <AdminLayout />
                   </RequireAuth>
                 ),
               };
             },
+            children: [
+              {
+                index: true,
+                lazy: async () => {
+                  const { AdminDashboardPage } = await import("@/features/admin/DashboardPage");
+                  return { element: <AdminDashboardPage /> };
+                },
+              },
+              {
+                path: "providers",
+                lazy: async () => {
+                  const { ProvidersPage } =
+                    await import("@/features/admin/providers/ProvidersPage");
+                  return { element: <ProvidersPage /> };
+                },
+              },
+              {
+                path: "providers/:id",
+                lazy: async () => {
+                  const { ProviderPage } = await import("@/features/admin/providers/ProviderPage");
+                  return { element: <ProviderPage /> };
+                },
+              },
+              {
+                path: "users",
+                lazy: async () => {
+                  const { UsersPage } = await import("@/features/admin/users/UsersPage");
+                  return { element: <UsersPage /> };
+                },
+              },
+              {
+                path: "users/:id",
+                lazy: async () => {
+                  const { UserPage } = await import("@/features/admin/users/UserPage");
+                  return { element: <UserPage /> };
+                },
+              },
+              {
+                path: "tours",
+                lazy: async () => {
+                  const { AdminToursPage } = await import("@/features/admin/tours/AdminToursPage");
+                  return { element: <AdminToursPage /> };
+                },
+              },
+              {
+                path: "tours/:id",
+                lazy: async () => {
+                  const { AdminTourPage } = await import("@/features/admin/tours/AdminTourPage");
+                  return { element: <AdminTourPage /> };
+                },
+              },
+              {
+                path: "bookings",
+                lazy: async () => {
+                  const { AdminBookingsPage } =
+                    await import("@/features/admin/bookings/AdminBookingsPage");
+                  return { element: <AdminBookingsPage /> };
+                },
+              },
+              {
+                path: "bookings/:id",
+                lazy: async () => {
+                  const { AdminBookingPage } =
+                    await import("@/features/admin/bookings/AdminBookingPage");
+                  return { element: <AdminBookingPage /> };
+                },
+              },
+              {
+                path: "reviews",
+                lazy: async () => {
+                  const { ReviewsPage } = await import("@/features/admin/reviews/ReviewsPage");
+                  return { element: <ReviewsPage /> };
+                },
+              },
+              {
+                path: "categories",
+                lazy: async () => {
+                  const { CategoriesPage } = await import("@/features/admin/catalog/CatalogPages");
+                  return { element: <CategoriesPage /> };
+                },
+              },
+              {
+                path: "destinations",
+                lazy: async () => {
+                  const { DestinationsPage } =
+                    await import("@/features/admin/catalog/CatalogPages");
+                  return { element: <DestinationsPage /> };
+                },
+              },
+              {
+                path: "settings",
+                lazy: async () => {
+                  const { SettingsPage } = await import("@/features/admin/settings/SettingsPage");
+                  return { element: <SettingsPage /> };
+                },
+              },
+              {
+                path: "audit-log",
+                lazy: async () => {
+                  const { AuditLogPage } = await import("@/features/admin/audit/AuditLogPage");
+                  return { element: <AuditLogPage /> };
+                },
+              },
+              { path: "*", element: <NotFoundPage /> },
+            ],
           },
           {
             path: "forbidden",

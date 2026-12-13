@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
@@ -85,6 +85,11 @@ function ProfileForm({ profile }: { profile: Profile }) {
   const queryClient = useQueryClient();
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  // The button is off once everything is saved, and would drop the keyboard focus.
+  const done = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (saved) done.current?.focus();
+  }, [saved]);
   const locked = profile.approval_status === "suspended";
   const form = useForm<FormInput, unknown, FormOutput>({
     resolver: zodResolver(schema),
@@ -154,7 +159,11 @@ function ProfileForm({ profile }: { profile: Profile }) {
         </fieldset>
         <div className="mt-5 grid gap-4">
           {problem ? <Alert tone="danger">{problem}</Alert> : null}
-          {saved && !isDirty ? <Alert tone="success">Your business profile is saved.</Alert> : null}
+          {saved && !isDirty ? (
+            <Alert ref={done} tabIndex={-1} tone="success">
+              Your business profile is saved.
+            </Alert>
+          ) : null}
           {locked ? null : (
             <div>
               <Button type="submit" loading={isSubmitting} disabled={!isDirty}>

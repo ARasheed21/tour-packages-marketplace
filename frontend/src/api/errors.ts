@@ -119,6 +119,13 @@ const MESSAGES: Record<string, string> = {
   REVIEW_ALREADY_EXISTS: "You have already reviewed this booking.",
   PROVIDER_NOT_APPROVED: "Your business has to be approved before you can do this.",
   PROVIDER_SUSPENDED: "Your business is suspended, so nothing can be changed.",
+  TOUR_CHANGED:
+    "The provider has sent a new version since you opened this page. Read it again before you decide.",
+  TOUR_NOT_PUBLISHED: "Only tours that are live can be featured.",
+  CANNOT_CHANGE_OWN_STATUS: "You can't suspend your own account.",
+  NAME_TAKEN: "There is already one with this name.",
+  SLUG_TAKEN: "This web address is taken. Choose another one.",
+  INVALID_SLUG: "We can't make a web address from this name. Enter one yourself.",
   TOUR_NOT_EDITABLE: "This tour can't be changed any more. Here is how it stands now.",
   TOUR_NOT_DELETABLE: "Only drafts can be deleted.",
   TOUR_INCOMPLETE: "Some details are missing. Complete the list first.",

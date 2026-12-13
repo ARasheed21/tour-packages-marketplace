@@ -16,7 +16,7 @@ export interface NavItem {
   Icon: LucideIcon;
 }
 
-/** The account menu for each role. Later phases add their pages here. */
+/** The account menu for each role. An area shows its other pages in a strip of its own. */
 export function accountMenu(role: Role): NavItem[] {
   const profile = { to: "/account/profile", label: "My profile", Icon: UserRound };
   switch (role) {
@@ -31,6 +31,12 @@ export function accountMenu(role: Role): NavItem[] {
         profile,
       ];
     case "admin":
-      return [{ to: "/admin", label: "Admin dashboard", Icon: ShieldCheck }, profile];
+      return [
+        { to: "/admin", label: "Admin dashboard", Icon: ShieldCheck },
+        { to: "/admin/providers", label: "Providers", Icon: Store },
+        { to: "/admin/tours", label: "Manage tours", Icon: Map },
+        { to: "/admin/bookings", label: "Bookings", Icon: CalendarCheck },
+        profile,
+      ];
   }
 }

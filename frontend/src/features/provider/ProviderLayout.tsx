@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { NavLink, Outlet } from "react-router";
+import { Outlet } from "react-router";
 
 import { useAuth } from "@/auth/AuthContext";
+import { AreaNav } from "@/components/layout/AreaNav";
 import { PageSpinner } from "@/components/ui/spinner";
 import { LoadError } from "@/components/ui/states";
 import { DashboardShell } from "@/pages/DashboardShell";
@@ -36,21 +37,7 @@ export function ProviderLayout() {
 
   return (
     <>
-      <nav aria-label="Provider" className="border-b border-border-strong bg-surface">
-        <ul className="mx-auto flex max-w-page gap-5 overflow-x-auto px-4 sm:gap-8 sm:px-6">
-          {LINKS.map(({ to, label }) => (
-            <li key={to} className="shrink-0">
-              <NavLink
-                to={to}
-                end={to === DASHBOARD}
-                className="relative flex h-12 items-center text-sm font-medium text-muted-foreground transition-colors after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 hover:text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 aria-[current=page]:font-semibold aria-[current=page]:text-primary aria-[current=page]:after:bg-primary"
-              >
-                {label}
-              </NavLink>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <AreaNav label="Provider" links={LINKS} />
       {data ? (
         <Outlet context={data} />
       ) : profile.isError ? (

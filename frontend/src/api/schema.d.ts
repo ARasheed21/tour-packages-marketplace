@@ -146,6 +146,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/providers/{provider_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Provider */
+        get: operations["get_provider_api_v1_admin_providers__provider_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/providers/{provider_id}/approve": {
         parameters: {
             query?: never;
@@ -3433,6 +3450,8 @@ export interface operations {
         parameters: {
             query?: {
                 approval_status?: components["schemas"]["ApprovalStatus"] | null;
+                /** @description Matches part of the business name, or of the account's name or email. */
+                q?: string | null;
                 limit?: number;
                 cursor?: string | null;
             };
@@ -3479,6 +3498,79 @@ export interface operations {
              * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
              *     - `INVALID_CURSOR`: The cursor is damaged or belongs to another sort order.
              */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_provider_api_v1_admin_providers__provider_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProviderOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
             422: {
                 headers: {
                     [name: string]: unknown;

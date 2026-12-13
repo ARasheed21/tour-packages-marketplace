@@ -23,6 +23,14 @@ With the backend's sample data (`uv run python scripts/seed.py`) you can sign in
 `seed-traveler@example.com`, `seed-traveler-2@example.com` (has a finished trip to review),
 `seed-provider@example.com` (approved) or `seed-new-provider@example.com` (waiting for approval), all with the password `Passw0rd!`.
 
+The admin area needs an admin, and only a script makes those. In the `backend` folder:
+
+```powershell
+$env:ADMIN_EMAIL = "admin@example.com"
+$env:ADMIN_PASSWORD = "choose-a-password"
+uv run python scripts/create_admin.py
+```
+
 ## Try the hosted version on your PC
 
 `npm run dev` skips the Cloudflare part. To run the built site with the real Worker and security
@@ -59,8 +67,10 @@ src/
   app/          providers and routes
   components/   ui/ (buttons, fields...), layout/ (header, footer), brand/
   features/     pages with their forms and logic: auth/, account/, tours/,
-                bookings/ (travelers), provider/ (dashboard, own tours, dates, answers)
-  pages/        simple pages: home, admin start page, errors
+                bookings/ (travelers), provider/ (dashboard, own tours, dates, answers),
+                admin/ (approvals, every tour, booking, review and user, catalog, settings,
+                audit log)
+  pages/        simple pages: home, errors
   styles/       design tokens
   test/         pretend API and render helpers
 worker/         the small Cloudflare program that serves the site and passes /api on

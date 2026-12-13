@@ -1,0 +1,415 @@
+import {
+  infiniteQueryOptions,
+  keepPreviousData,
+  type QueryClient,
+  queryOptions,
+} from "@tanstack/react-query";
+
+import { api, unwrap } from "@/api/client";
+import type { components } from "@/api/schema";
+import type { BookingStatus } from "@/features/bookings/api";
+import type { TourStatus } from "@/features/provider/api";
+import { stopLoading } from "@/lib/query";
+
+type Schemas = components["schemas"];
+export type AdminProvider = Schemas["AdminProviderOut"];
+export type ApprovalStatus = Schemas["ApprovalStatus"];
+export type AdminUser = Schemas["UserOut"];
+export type UserStatus = Schemas["UserStatus"];
+export type Role = Schemas["UserRole"];
+export type AdminTour = Schemas["AdminTourOut"];
+export type AdminBooking = Schemas["AdminBookingOut"];
+export type AdminReview = Schemas["AdminReviewOut"];
+export type ReviewStatus = Schemas["ReviewStatus"];
+export type Category = Schemas["CategoryOut"];
+export type Destination = Schemas["DestinationOut"];
+export type Settings = Schemas["PlatformSettings"];
+export type AuditEvent = Schemas["AuditEventOut"];
+
+const PER_PAGE = 20;
+
+/** Other people change these at any time, so coming back to the tab asks again. */
+const FRESH = { refetchOnWindowFocus: true } as const;
+
+export interface AdminPage<T> {
+  items: T[];
+  page: { next_cursor: string | null; total: number };
+}
+interface PageQuery {
+  limit: number;
+  cursor?: string;
+}
+type LoadPage<T> = (page: PageQuery, signal: AbortSignal) => Promise<AdminPage<T>>;
+
+/** A list, with the filters as part of its key. */
+function listQuery<T>(name: string, filter: object, load: LoadPage<T>) {
+  return infiniteQueryOptions({
+    queryKey: ["admin", name, "list", filter],
+    queryFn: ({ pageParam, signal }) =>
+      load({ limit: PER_PAGE, ...(pageParam ? { cursor: pageParam } : {}) }, signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.page.next_cursor,
+    // The old list stays, dimmed, until the new one arrives.
+    placeholderData: keepPreviousData,
+    ...FRESH,
+  });
+}
+
+/** Only how many there are. */
+function countQuery<T>(name: string, filter: object, load: LoadPage<T>) {
+  return queryOptions({
+    queryKey: ["admin", name, "count", filter],
+    queryFn: async ({ signal }) => (await load({ limit: 1 }, signal)).page.total,
+    ...FRESH,
+  });
+}
+
+export function oneQuery<T>(name: string, id: string, load: (signal: AbortSignal) => Promise<T>) {
+  return queryOptions({
+    queryKey: ["admin", name, "one", id],
+    queryFn: ({ signal }) => load(signal),
+    ...FRESH,
+  });
+}
+
+/** A decision can change other things too, such as the tours of a suspended provider. */
+export function forgetAll(queryClient: QueryClient): void {
+  for (const area of ["admin", "tours", "catalog"])
+    void queryClient.invalidateQueries({ queryKey: [area] });
+}
+
+/** After a decision: shows the answer at once, and has everything else loaded again. */
+export function keepOne(
+  queryClient: QueryClient,
+  name: "providers" | "users" | "tours" | "bookings",
+  data: { id: string },
+): void {
+  const queryKey = ["admin", name, "one", data.id];
+  stopLoading(queryClient, queryKey);
+  queryClient.setQueryData(queryKey, data);
+  forgetAll(queryClient);
+}
+
+// --- providers ----------------------------------------------------------------------
+
+export interface ProviderFilter {
+  status: ApprovalStatus | null;
+  q: string | null;
+}
+
+export function providersQuery(filter: ProviderFilter) {
+  return listQuery("providers", filter, (page, signal) =>
+    unwrap(
+      api.GET("/api/v1/admin/providers", {
+        params: { query: { approval_status: filter.status, q: filter.q, ...page } },
+        signal,
+      }),
+    ),
+  );
+}
+
+export function providerQuery(id: string) {
+  return oneQuery("providers", id, (signal) =>
+    unwrap(
+      api.GET("/api/v1/admin/providers/{provider_id}", {
+        params: { path: { provider_id: id } },
+        signal,
+      }),
+    ),
+  );
+}
+
+export function approveProvider(id: string) {
+  return unwrap(
+    api.POST("/api/v1/admin/providers/{provider_id}/approve", {
+      params: { path: { provider_id: id } },
+    }),
+  );
+}
+
+export function rejectProvider(id: string, reason: string) {
+  return unwrap(
+    api.POST("/api/v1/admin/providers/{provider_id}/reject", {
+      params: { path: { provider_id: id } },
+      body: { reason },
+    }),
+  );
+}
+
+export function suspendProvider(id: string) {
+  return unwrap(
+    api.POST("/api/v1/admin/providers/{provider_id}/suspend", {
+      params: { path: { provider_id: id } },
+    }),
+  );
+}
+
+// --- users --------------------------------------------------------------------------
+
+export interface UserFilter {
+  role: Role | null;
+  status: UserStatus | null;
+  q: string | null;
+}
+
+function loadUsers(filter: UserFilter): LoadPage<AdminUser> {
+  return (page, signal) =>
+    unwrap(api.GET("/api/v1/admin/users", { params: { query: { ...filter, ...page } }, signal }));
+}
+
+export function usersQuery(filter: UserFilter) {
+  return listQuery("users", filter, loadUsers(filter));
+}
+
+export const userCountQuery = countQuery(
+  "users",
+  {},
+  loadUsers({ role: null, status: null, q: null }),
+);
+
+export function userQuery(id: string) {
+  return oneQuery("users", id, (signal) =>
+    unwrap(api.GET("/api/v1/admin/users/{user_id}", { params: { path: { user_id: id } }, signal })),
+  );
+}
+
+export function setUserStatus(id: string, status: UserStatus, reason: string | null) {
+  return unwrap(
+    api.PATCH("/api/v1/admin/users/{user_id}/status", {
+      params: { path: { user_id: id } },
+      body: { status, reason },
+    }),
+  );
+}
+
+// --- tours --------------------------------------------------------------------------
+
+export interface TourFilter {
+  status: TourStatus | null;
+  provider: string | null;
+}
+
+function loadTours(filter: TourFilter): LoadPage<AdminTour> {
+  return (page, signal) =>
+    unwrap(
+      api.GET("/api/v1/admin/tours", {
+        params: { query: { status: filter.status, provider_id: filter.provider, ...page } },
+        signal,
+      }),
+    );
+}
+
+export function toursQuery(filter: TourFilter) {
+  return listQuery("tours", filter, loadTours(filter));
+}
+
+export function tourCountQuery(status: TourStatus) {
+  const filter = { status, provider: null };
+  return countQuery("tours", filter, loadTours(filter));
+}
+
+export function tourQuery(id: string) {
+  return oneQuery("tours", id, (signal) =>
+    unwrap(api.GET("/api/v1/admin/tours/{tour_id}", { params: { path: { tour_id: id } }, signal })),
+  );
+}
+
+/** Approves only the version that was sent at `submittedAt`, the one the admin has read. */
+export function approveTour(id: string, submittedAt: string | null) {
+  return unwrap(
+    api.POST("/api/v1/admin/tours/{tour_id}/approve", {
+      params: { path: { tour_id: id } },
+      body: { submitted_at: submittedAt },
+    }),
+  );
+}
+
+export function rejectTour(id: string, reason: string) {
+  return unwrap(
+    api.POST("/api/v1/admin/tours/{tour_id}/reject", {
+      params: { path: { tour_id: id } },
+      body: { reason },
+    }),
+  );
+}
+
+export type TourAction = "hide" | "restore" | "archive" | "feature" | "unfeature";
+
+export function changeTour(id: string, action: TourAction) {
+  return unwrap(
+    api.POST(`/api/v1/admin/tours/{tour_id}/${action}`, { params: { path: { tour_id: id } } }),
+  );
+}
+
+// --- bookings -----------------------------------------------------------------------
+
+export interface BookingFilter {
+  status: BookingStatus | null;
+  provider: string | null;
+  traveler: string | null;
+  tour: string | null;
+  /** The first and the last tour date, included. */
+  from: string | null;
+  to: string | null;
+}
+
+function loadBookings(filter: BookingFilter): LoadPage<AdminBooking> {
+  return (page, signal) =>
+    unwrap(
+      api.GET("/api/v1/admin/bookings", {
+        params: {
+          query: {
+            status: filter.status,
+            provider_id: filter.provider,
+            traveler_id: filter.traveler,
+            tour_id: filter.tour,
+            date_from: filter.from,
+            date_to: filter.to,
+            ...page,
+          },
+        },
+        signal,
+      }),
+    );
+}
+
+export function bookingsQuery(filter: BookingFilter) {
+  return listQuery("bookings", filter, loadBookings(filter));
+}
+
+export function bookingCountQuery(status: BookingStatus) {
+  const filter = { status, provider: null, traveler: null, tour: null, from: null, to: null };
+  return countQuery("bookings", filter, loadBookings(filter));
+}
+
+export function bookingQuery(id: string) {
+  return oneQuery("bookings", id, (signal) =>
+    unwrap(
+      api.GET("/api/v1/admin/bookings/{booking_id}", {
+        params: { path: { booking_id: id } },
+        signal,
+      }),
+    ),
+  );
+}
+
+export function updateBooking(
+  id: string,
+  body: Schemas["AdminBookingCancel"] | Schemas["AdminBookingComplete"],
+) {
+  return unwrap(
+    api.PATCH("/api/v1/admin/bookings/{booking_id}", {
+      params: { path: { booking_id: id } },
+      body,
+    }),
+  );
+}
+
+// --- reviews ------------------------------------------------------------------------
+
+export interface ReviewFilter {
+  status: ReviewStatus | null;
+  rating: number | null;
+  tour: string | null;
+}
+
+export function reviewsQuery(filter: ReviewFilter) {
+  return listQuery("reviews", filter, (page, signal) =>
+    unwrap(
+      api.GET("/api/v1/admin/reviews", {
+        params: {
+          query: { status: filter.status, rating: filter.rating, tour_id: filter.tour, ...page },
+        },
+        signal,
+      }),
+    ),
+  );
+}
+
+export function moderateReview(id: string, action: "hide" | "restore") {
+  return unwrap(
+    api.POST(`/api/v1/admin/reviews/{review_id}/${action}`, {
+      params: { path: { review_id: id } },
+    }),
+  );
+}
+
+// --- categories and destinations ------------------------------------------------------
+
+export const categoriesQuery = queryOptions({
+  queryKey: ["admin", "categories"],
+  queryFn: ({ signal }) => unwrap(api.GET("/api/v1/admin/categories", { signal })),
+});
+
+export const destinationsQuery = queryOptions({
+  queryKey: ["admin", "destinations"],
+  queryFn: ({ signal }) => unwrap(api.GET("/api/v1/admin/destinations", { signal })),
+});
+
+export function createCategory(body: Schemas["CategoryCreate"]) {
+  return unwrap(api.POST("/api/v1/admin/categories", { body }));
+}
+
+export function updateCategory(id: string, body: Schemas["CategoryUpdate"]) {
+  return unwrap(
+    api.PATCH("/api/v1/admin/categories/{category_id}", {
+      params: { path: { category_id: id } },
+      body,
+    }),
+  );
+}
+
+export function createDestination(body: Schemas["DestinationCreate"]) {
+  return unwrap(api.POST("/api/v1/admin/destinations", { body }));
+}
+
+export function updateDestination(id: string, body: Schemas["DestinationUpdate"]) {
+  return unwrap(
+    api.PATCH("/api/v1/admin/destinations/{destination_id}", {
+      params: { path: { destination_id: id } },
+      body,
+    }),
+  );
+}
+
+// --- settings -----------------------------------------------------------------------
+
+export const settingsQuery = queryOptions({
+  queryKey: ["admin", "settings"],
+  queryFn: ({ signal }) => unwrap(api.GET("/api/v1/admin/settings", { signal })),
+});
+
+export function updateSettings(body: Schemas["PlatformSettingsUpdate"]) {
+  return unwrap(api.PATCH("/api/v1/admin/settings", { body }));
+}
+
+// --- audit log ----------------------------------------------------------------------
+
+export interface AuditFilter {
+  type: string | null;
+  entity: string | null;
+  actor: string | null;
+  /** Moments, such as "2026-12-13T22:00:00.000Z". */
+  from: string | null;
+  to: string | null;
+}
+
+export function auditQuery(filter: AuditFilter) {
+  return listQuery("audit", filter, (page, signal) =>
+    unwrap(
+      api.GET("/api/v1/admin/audit-events", {
+        params: {
+          query: {
+            entity_type: filter.type,
+            entity_id: filter.entity,
+            actor_id: filter.actor,
+            created_from: filter.from,
+            created_to: filter.to,
+            ...page,
+          },
+        },
+        signal,
+      }),
+    ),
+  );
+}

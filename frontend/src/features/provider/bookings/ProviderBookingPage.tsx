@@ -17,6 +17,7 @@ import { DateLeaf } from "@/features/bookings/components/DateLeaf";
 import { Details } from "@/features/bookings/components/Details";
 import { StatusBadge } from "@/features/bookings/components/StatusBadge";
 import { formatDate, formatMoment, formatPrice, formatTravelers } from "@/lib/format";
+import { mailto } from "@/lib/mail";
 import { isUuid } from "@/lib/uuid";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
@@ -228,7 +229,7 @@ function TravelerContact({ booking }: { booking: ProviderBooking }) {
           [
             "Email",
             email ? (
-              <a key="email" className={TEXT_LINK} href={`mailto:${email}`}>
+              <a key="email" className={TEXT_LINK} href={mailto(email)}>
                 {email}
               </a>
             ) : null,

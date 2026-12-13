@@ -26,14 +26,16 @@ export function InfiniteList<T extends { id: string }>({
   const focusAt = useRef<number | null>(null);
   useEffect(() => {
     if (focusAt.current === null || items.length <= focusAt.current) return;
-    list.current?.children[focusAt.current]?.querySelector("a")?.focus();
+    const row = list.current?.children[focusAt.current];
+    const target = row?.querySelector("a, button") ?? row;
+    if (target instanceof HTMLElement) target.focus();
     focusAt.current = null;
   }, [items.length]);
 
   if (query.isPending) {
     return (
       <div role="status" className="grid gap-4">
-        <span className="sr-only">Loading your {what}</span>
+        <span className="sr-only">Loading the {what}</span>
         {[0, 1, 2].map((i) => (
           <Skeleton key={i} className="h-32 rounded-card" />
         ))}
@@ -43,7 +45,7 @@ export function InfiniteList<T extends { id: string }>({
   if (query.isError && items.length === 0) {
     return (
       <LoadError
-        title={`Your ${what} didn't load`}
+        title={`The ${what} didn't load`}
         error={query.error}
         retrying={query.isFetching}
         onRetry={() => void query.refetch()}
@@ -58,7 +60,9 @@ export function InfiniteList<T extends { id: string }>({
         className={cn("grid gap-4 transition-opacity", query.isPlaceholderData && "opacity-50")}
       >
         {items.map((item) => (
-          <li key={item.id}>{children(item)}</li>
+          <li key={item.id} tabIndex={-1} className="min-w-0 focus:outline-none">
+            {children(item)}
+          </li>
         ))}
       </ul>
       {query.isFetchNextPageError ? (

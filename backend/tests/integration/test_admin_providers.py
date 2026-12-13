@@ -129,3 +129,31 @@ async def test_list_rejects_cursor_without_id(client: AsyncClient, admin: User) 
     )
     assert r.status_code == 422
     assert r.json()["error"]["code"] == "INVALID_CURSOR"
+
+
+async def test_get_one_provider(client: AsyncClient, db_session: AsyncSession, admin: User) -> None:
+    p = await make_provider(db_session, approval_status=ApprovalStatus.pending)
+    h = auth_headers(admin)
+    r = await client.get(f"{BASE}/{_pid(p)}", headers=h)
+    assert r.status_code == 200
+    assert (r.json()["id"], r.json()["approval_status"]) == (_pid(p), "pending")
+    assert r.json()["user"]["id"] == str(p.id)
+    assert (await client.get(f"{BASE}/{uuid7()}", headers=h)).status_code == 404
+
+
+async def test_search_by_business_name_or_account(
+    client: AsyncClient, db_session: AsyncSession, admin: User
+) -> None:
+    nile = await make_provider(db_session, business_name="Nile 100% Trips", email="omar@nile.test")
+    await make_provider(db_session, business_name="Desert Tours")
+    h = auth_headers(admin)
+
+    async def found(**params: str) -> tuple[list[str], int]:
+        body = (await client.get(BASE, headers=h, params=params)).json()
+        return [i["id"] for i in body["items"]], body["page"]["total"]
+
+    assert await found(q="nile 100%") == ([_pid(nile)], 1)
+    assert await found(q="OMAR@nile") == ([_pid(nile)], 1)
+    assert await found(q="nile", approval_status="pending") == ([], 0)
+    assert (await found(q=" "))[1] == 2
+    assert (await client.get(BASE, headers=h, params={"q": "a\x00"})).status_code == 422

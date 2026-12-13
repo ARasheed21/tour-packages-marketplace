@@ -18,7 +18,7 @@ export function utcToday(now: Date): string {
 type Trip = Pick<ProviderBooking, "status" | "date" | "answer_due_at">;
 
 /** The API completes a booking from its tour date on. */
-export function canComplete(booking: Trip, now: Date): boolean {
+export function canComplete(booking: Pick<Trip, "status" | "date">, now: Date): boolean {
   return booking.status === "accepted" && booking.date <= utcToday(now);
 }
 

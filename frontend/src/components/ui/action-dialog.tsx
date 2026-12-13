@@ -42,6 +42,8 @@ interface ActionDialogProps<T> {
   offered?: boolean;
   /** Does it. The window stays open until this is done, and shows what went wrong. */
   run: (value: T) => Promise<unknown>;
+  /** What an error code of the API means for this action, when the usual text doesn't fit. */
+  explain?: Readonly<Record<string, string>>;
   /** The API said that things have changed. Time to load them again. */
   onRefused?: () => void;
   /** Takes the keyboard focus when something changed, so the button is gone or going. */
@@ -108,6 +110,7 @@ function ActionForm<T>({
   backLabel = "Back",
   field,
   run,
+  explain,
   onRefused,
   onSending,
   onChanged,
@@ -136,12 +139,14 @@ function ActionForm<T>({
       onChanged();
       onDone();
     } catch (error) {
+      const own = error instanceof ApiError ? explain?.[error.code] : undefined;
       setProblem(
-        applyApiError<Record<string, string>>(
-          error,
-          (_, reason) => form.setError("value", reason),
-          field ? [field.name] : [],
-        ),
+        own ??
+          applyApiError<Record<string, string>>(
+            error,
+            (_, reason) => form.setError("value", reason),
+            field ? [field.name] : [],
+          ),
       );
       if (error instanceof ApiError && [403, 404, 409].includes(error.status)) {
         // With a question to answer differently, such as fewer places, another try can work.

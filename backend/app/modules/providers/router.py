@@ -1,10 +1,13 @@
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 
 from app.core.deps import AdminUser, ProviderUser, SessionDep
 from app.core.error_catalog import documents
 from app.core.pagination import AdminPage, AdminPageInfo, PageParamsDep
+from app.core.schemas import SearchText
+from app.modules.providers.repository import ProviderFilters
 from app.modules.providers.schemas import (
     AdminProviderOut,
     ProviderProfileOut,
@@ -51,12 +54,24 @@ async def list_providers(
     session: SessionDep,
     page: PageParamsDep,
     approval_status: ApprovalStatus | None = None,
+    q: Annotated[
+        SearchText | None,
+        Query(description="Matches part of the business name, or of the account's name or email."),
+    ] = None,
 ) -> AdminPage[AdminProviderOut]:
-    rows, next_cursor, total = await ProviderService(session).list_page(approval_status, page)
+    filters = ProviderFilters(status=approval_status, q=q)
+    rows, next_cursor, total = await ProviderService(session).list_page(filters, page)
     return AdminPage[AdminProviderOut](
         items=[AdminProviderOut.model_validate(r) for r in rows],
         page=AdminPageInfo(limit=page.limit, next_cursor=next_cursor, total=total),
     )
+
+
+@admin_router.get("/{provider_id}", response_model=AdminProviderOut)
+async def get_provider(
+    provider_id: uuid.UUID, _: AdminUser, session: SessionDep
+) -> AdminProviderOut:
+    return AdminProviderOut.model_validate(await ProviderService(session).get(provider_id))
 
 
 @admin_router.post(

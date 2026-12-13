@@ -1,40 +1,26 @@
-import {
-  Archive,
-  CircleAlert,
-  CirclePause,
-  Clock,
-  EyeOff,
-  Globe,
-  type LucideIcon,
-  Pencil,
-} from "lucide-react";
+import { Archive, CircleAlert, CirclePause, Clock, EyeOff, Globe, Pencil } from "lucide-react";
 
-import { cn } from "@/lib/cn";
+import { Badge, type BadgeLook } from "@/components/ui/badge";
 
 import type { TourStatus } from "../api";
 import { TOUR_STATUS_LABEL } from "./status";
 
-const LOOK: Record<TourStatus, { Icon: LucideIcon; box: string; icon: string }> = {
-  draft: { Icon: Pencil, box: "bg-surface-muted", icon: "text-muted-foreground" },
-  pending_review: { Icon: Clock, box: "bg-primary-soft", icon: "text-primary" },
-  published: { Icon: Globe, box: "bg-success-soft", icon: "text-success" },
-  rejected: { Icon: CircleAlert, box: "bg-danger-soft", icon: "text-danger" },
-  unpublished: { Icon: CirclePause, box: "bg-surface-muted", icon: "text-muted-foreground" },
-  hidden: { Icon: EyeOff, box: "bg-danger-soft", icon: "text-danger" },
-  archived: { Icon: Archive, box: "bg-surface-muted", icon: "text-muted-foreground" },
+const LOOK: Record<TourStatus, BadgeLook> = {
+  draft: { Icon: Pencil, tone: "neutral" },
+  pending_review: { Icon: Clock, tone: "info" },
+  published: { Icon: Globe, tone: "success" },
+  rejected: { Icon: CircleAlert, tone: "danger" },
+  unpublished: { Icon: CirclePause, tone: "neutral" },
+  hidden: { Icon: EyeOff, tone: "danger" },
+  archived: { Icon: Archive, tone: "neutral" },
 };
 
-export function TourStatusBadge({ status }: { status: TourStatus }) {
-  const { Icon, box, icon } = LOOK[status];
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap",
-        box,
-      )}
-    >
-      <Icon className={cn("size-3.5", icon)} aria-hidden />
-      {TOUR_STATUS_LABEL[status]}
-    </span>
-  );
+export function TourStatusBadge({
+  status,
+  label = TOUR_STATUS_LABEL[status],
+}: {
+  status: TourStatus;
+  label?: string;
+}) {
+  return <Badge look={LOOK[status]}>{label}</Badge>;
 }
