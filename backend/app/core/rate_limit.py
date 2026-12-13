@@ -1,5 +1,6 @@
 """In-memory rate limiting (single instance). Swap the storage for Redis when scaling out."""
 
+import ipaddress
 import math
 import time
 from collections.abc import Awaitable, Callable
@@ -49,7 +50,18 @@ class RateLimiter:
 
 
 def client_ip(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
+    """Who a limit counts. The audit log keeps the full address."""
+    host = request.client.host if request.client else "unknown"
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return host
+    if isinstance(address, ipaddress.IPv4Address):
+        return str(address)
+    if address.ipv4_mapped:
+        return str(address.ipv4_mapped)
+    # One home or phone gets a whole /64 and could use a new address for every request.
+    return str(ipaddress.IPv6Network((address, 64), strict=False))
 
 
 def get_rate_limiter(request: Request) -> RateLimiter:

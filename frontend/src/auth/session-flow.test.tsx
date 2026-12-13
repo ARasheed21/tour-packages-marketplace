@@ -80,6 +80,22 @@ describe("Session", () => {
     expect(router.state.location.pathname).toBe("/provider");
   });
 
+  it("forgets personal data on logging out, and keeps the public tours", async () => {
+    server.use(...signedInAs(makeUser()));
+    const { user, queryClient } = renderApp("/tours");
+    await user.click(await screen.findByRole("button", { name: /Account menu/ }));
+    await screen.findByText("The first tours are on their way");
+    queryClient.setQueryData(["bookings"], ["mine"]);
+
+    await user.click(
+      within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Log out" }),
+    );
+
+    await within(screen.getByRole("banner")).findByRole("link", { name: "Log in" });
+    expect(queryClient.getQueryData(["bookings"])).toBeUndefined();
+    expect(queryClient.getQueriesData({ queryKey: ["tours", "search"] })).toHaveLength(1);
+  });
+
   it("goes to the home page after logging out of a protected page", async () => {
     server.use(...signedInAs(makeUser()));
     const { user, router } = renderApp("/account/bookings");

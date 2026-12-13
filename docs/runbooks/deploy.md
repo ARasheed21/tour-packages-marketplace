@@ -1,10 +1,12 @@
 # Deploying
 
+This is the API. The website has [its own guide](website.md).
+
 One hosted environment, called `staging`, at https://tour-packages-marketplace-production.up.railway.app: the API on Railway (Docker), the database and the image bucket on Neon (Frankfurt). Both are free and need no credit card, which is why it is not Render, Koyeb or Northflank. The service is set up by hand with the values below.
 
 ## Every change
 
-1. Open a pull request. `main` is protected: nobody, the owner included, can push to it or merge before the `backend` and `docker` checks pass on an up-to-date branch.
+1. Open a pull request. `main` is protected: nobody, the owner included, can push to it or merge before the `backend`, `docker` and `frontend` checks pass on an up-to-date branch.
 2. Merge it. Railway deploys `main` right after the merge, without waiting for the second CI run.
 3. The container waits for the database, applies the migrations, and starts. Railway only switches over once `/health` answers.
 4. Check it:
@@ -42,6 +44,7 @@ PATH=/app/.venv/bin:$PATH python scripts/create_admin.py --reset-password
 | `JWT_SECRET` | Secret, 32 characters or more: `openssl rand -hex 32`. Changing it ends every access token; people stay signed in through their refresh cookie |
 | `METRICS_TOKEN` | Secret, made the same way. Send it as a bearer token to read `/metrics` |
 | `CLIENT_IP_HEADER` | `x-real-ip`. Where the visitor's address is. Railway's edge overwrites it. Only safe while no other service runs in the same Railway project |
+| `PROXY_SECRET` | Secret, 32 characters or more. The same value as in Cloudflare. With it the API believes the visitor's address that the [website's server](website.md) sends |
 | `FORWARDED_ALLOW_IPS` | `100.64.0.0/10`. The proxies whose `X-Forwarded-Proto` is believed |
 | `BOOKING_EXPIRY_INTERVAL_SECONDS` | `900`. Every check wakes the database, and its free hours are limited |
 | `S3_BUCKET`, `S3_REGION` | `tour-images`, `eu-central-1` |
@@ -51,7 +54,7 @@ PATH=/app/.venv/bin:$PATH python scripts/create_admin.py --reset-password
 | `EMAIL_SCRIPT_URL`, `EMAIL_SCRIPT_KEY` | Secret. Real emails, sent from a Gmail account: reset codes, booking requests and their answers, error alerts. Without these or Mailjet's, emails are only logged. See [below](#turning-on-emails) |
 | `MAILJET_API_KEY`, `MAILJET_SECRET_KEY`, `EMAIL_FROM` | Instead of the script, once there is a domain. They win if both are set |
 | `ALERT_EMAIL` | Optional, needs one of the two above. Who gets an email about unexpected errors, at most once an hour |
-| `CORS_ORIGINS` | Later. JSON list of frontend addresses, such as `["https://app.example.com"]`. Without it, no website can call the API with a visitor's cookie |
+| `CORS_ORIGINS` | Leave it out. Our website reaches the API through its own address. This is a JSON list of other websites that may call the API with a visitor's cookie |
 
 The API refuses to start when hosted with the example secret, insecure cookies, a local database or a `CORS_ORIGINS` address that is not `https`.
 

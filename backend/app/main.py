@@ -95,8 +95,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         expose_headers=["X-Request-ID", "Retry-After"],
     )
     app.add_middleware(SecurityHeadersMiddleware, hsts=settings.hosted)
-    if settings.client_ip_header:
-        app.add_middleware(ClientIpMiddleware, header=settings.client_ip_header)
+    proxy_secret = settings.proxy_secret.get_secret_value() if settings.proxy_secret else None
+    if settings.client_ip_header or proxy_secret:
+        app.add_middleware(
+            ClientIpMiddleware, header=settings.client_ip_header, proxy_secret=proxy_secret
+        )
     app.add_middleware(
         RequestIdMiddleware, metrics=app.state.metrics, alerts=app.state.error_alerts
     )

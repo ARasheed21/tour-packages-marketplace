@@ -1,0 +1,188 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+
+import { API, apiError, page } from "@/test/handlers";
+import { renderApp } from "@/test/render";
+import { server } from "@/test/server";
+import { CATEGORIES, DESTINATIONS, makeCard } from "@/test/tours";
+
+/** Answers every search with one tour and remembers what was asked. */
+function recordSearches() {
+  const searches: Record<string, string>[] = [];
+  server.use(
+    http.get(`${API}/tours`, ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      query.delete("limit");
+      searches.push(Object.fromEntries(query));
+      return HttpResponse.json(page([makeCard()]));
+    }),
+    http.get(`${API}/destinations`, () => HttpResponse.json(DESTINATIONS)),
+    http.get(`${API}/categories`, () => HttpResponse.json(CATEGORIES)),
+  );
+  return searches;
+}
+
+const filters = () => screen.getByRole("group", { name: "Filters" });
+
+describe("Tour list", () => {
+  it("shows what matters about a tour", async () => {
+    recordSearches();
+    renderApp("/tours");
+
+    const card = await screen.findByRole("article");
+    expect(
+      within(card).getByRole("link", { name: "Valley of the Kings Day Tour" }),
+    ).toHaveAttribute(
+      "href",
+      "/tours/01a26763-cfcd-7502-80a1-227baac96ac5/valley-of-the-kings-day-tour-124a5a",
+    );
+    expect(card).toHaveTextContent("Luxor");
+    expect(card).toHaveTextContent("1 day");
+    expect(card).toHaveTextContent("$65 per person");
+    expect(within(card).getByText("Rated 4.8 out of 5, 12 reviews")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("1 tour");
+  });
+
+  it("asks the API for the filters in the address", async () => {
+    const searches = recordSearches();
+    renderApp("/tours?q=nile&destination=luxor&length=2-3&min_price=abc&sort=price_asc");
+
+    await screen.findByRole("article");
+    expect(searches).toEqual([
+      {
+        q: "nile",
+        destination: "luxor",
+        min_duration: "2",
+        max_duration: "3",
+        sort: "price_asc",
+      },
+    ]);
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Tours in Luxor");
+    expect(screen.getByLabelText("Place or tour")).toHaveValue("nile");
+  });
+
+  it("puts chosen filters in the address, and back undoes them", async () => {
+    const searches = recordSearches();
+    const { user, router } = renderApp("/tours");
+    await screen.findByRole("article");
+
+    await within(filters()).findByRole("option", { name: "Luxor" });
+    await user.selectOptions(within(filters()).getByLabelText("Destination"), "Luxor");
+    await waitFor(() => expect(router.state.location.search).toBe("?destination=luxor"));
+    await user.selectOptions(within(filters()).getByLabelText("Rating"), "4 and up");
+    await waitFor(() =>
+      expect(searches.at(-1)).toEqual({ destination: "luxor", min_rating: "4", sort: "newest" }),
+    );
+
+    await router.navigate(-1);
+    await waitFor(() => expect(within(filters()).getByLabelText("Rating")).toHaveValue(""));
+    expect(within(filters()).getByLabelText("Destination")).toHaveValue("luxor");
+  });
+
+  it("applies a price on Enter, and explains a range that can't match", async () => {
+    const searches = recordSearches();
+    const { user, router } = renderApp("/tours");
+    await screen.findByRole("article");
+
+    await user.type(within(filters()).getByLabelText("Lowest price"), "50{Enter}");
+    await waitFor(() => expect(searches.at(-1)).toMatchObject({ min_price: "50" }));
+
+    await user.type(within(filters()).getByLabelText("Highest price"), "20{Enter}");
+    expect(
+      await within(filters()).findByText("The highest price is below the lowest."),
+    ).toBeInTheDocument();
+    expect(router.state.location.search).toBe("?min_price=50");
+  });
+
+  it("removes one filter from its chip, or all of them", async () => {
+    recordSearches();
+    const { user, router } = renderApp("/tours?destination=luxor&length=1&min_rating=4");
+
+    await user.click(await screen.findByRole("button", { name: "Remove filter: 1 day" }));
+    await waitFor(() =>
+      expect(router.state.location.search).toBe("?destination=luxor&min_rating=4"),
+    );
+    await user.click(screen.getByRole("button", { name: "Clear all" }));
+    await waitFor(() => expect(router.state.location.search).toBe(""));
+  });
+
+  it("keeps a destination that is no longer in the list", async () => {
+    recordSearches();
+    renderApp("/tours?destination=siwa-oasis");
+    await screen.findByRole("article");
+    expect(within(filters()).getByLabelText("Destination")).toHaveDisplayValue("Siwa oasis");
+  });
+
+  it("loads more tours and moves on to the first new one", async () => {
+    server.use(
+      http.get(`${API}/tours`, ({ request }) =>
+        HttpResponse.json(
+          new URL(request.url).searchParams.get("cursor") === "next"
+            ? page([makeCard({ id: "t2", title: "Second page tour" })])
+            : page([makeCard()], "next"),
+        ),
+      ),
+    );
+    const { user } = renderApp("/tours");
+
+    await user.click(await screen.findByRole("button", { name: "Load more tours" }));
+    const next = await screen.findByRole("link", { name: "Second page tour" });
+    await waitFor(() => expect(next).toHaveFocus());
+    expect(screen.getAllByRole("article")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Load more tours" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("2 tours");
+  });
+
+  it("keeps the loaded tours when the next page fails", async () => {
+    server.use(
+      http.get(`${API}/tours`, ({ request }) =>
+        new URL(request.url).searchParams.has("cursor")
+          ? apiError(500, "INTERNAL_ERROR")
+          : HttpResponse.json(page([makeCard()], "next")),
+      ),
+    );
+    const { user } = renderApp("/tours");
+    await user.click(await screen.findByRole("button", { name: "Load more tours" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("req-123");
+    expect(screen.getByRole("article")).toBeInTheDocument();
+  });
+
+  it("helps when nothing matches", async () => {
+    const { user, router } = renderApp("/tours?q=atlantis");
+    expect(await screen.findByText("No tours match your search")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show all tours" }));
+    await waitFor(() => expect(router.state.location.search).toBe(""));
+    expect(await screen.findByText("The first tours are on their way")).toBeInTheDocument();
+  });
+
+  it("opens the filters in a panel on phones", async () => {
+    recordSearches();
+    const { user, router } = renderApp("/tours?length=1");
+    await user.click(await screen.findByRole("button", { name: "Filters (1)" }));
+
+    const panel = await screen.findByRole("dialog", { name: "Filters" });
+    await user.selectOptions(within(panel).getByLabelText("Rating"), "3 and up");
+    await user.click(within(panel).getByRole("button", { name: "Show tours" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(router.state.location.search).toBe("?length=1&min_rating=3");
+  });
+
+  it("keeps the panel open while its price is wrong, and applies a right one", async () => {
+    recordSearches();
+    const { user, router } = renderApp("/tours");
+    await user.click(await screen.findByRole("button", { name: "Filters" }));
+    const panel = await screen.findByRole("dialog", { name: "Filters" });
+    const price = within(panel).getByLabelText("Lowest price");
+    const show = within(panel).getByRole("button", { name: "Show tours" });
+
+    await user.type(price, "abc");
+    await user.click(show);
+    expect(within(panel).getByText("Use a number, such as 50.")).toBeInTheDocument();
+
+    await user.clear(price);
+    await user.type(price, "50");
+    await user.click(show);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(router.state.location.search).toBe("?min_price=50");
+  });
+});

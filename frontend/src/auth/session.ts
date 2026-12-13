@@ -1,4 +1,4 @@
-import { networkError, toApiError } from "@/api/errors";
+import { isTemporary, networkError, toApiError, WAKE_UP_WAITS_MS } from "@/api/errors";
 import type { components } from "@/api/schema";
 
 import { setAccessToken } from "./token";
@@ -61,4 +61,46 @@ export function refreshSession(): Promise<TokenResponse | null> {
     inFlight = null;
   });
   return inFlight;
+}
+
+function pause(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * The first refresh after a page load. The hosted API sleeps when idle and may answer 502 while it
+ * starts, so this waits and asks again before the person is shown as signed out.
+ */
+export async function restoreSession(
+  waitsMs: readonly number[] = WAKE_UP_WAITS_MS,
+): Promise<TokenResponse | null> {
+  for (const wait of waitsMs) {
+    try {
+      return await refreshSession();
+    } catch (error) {
+      if (!isTemporary(error)) throw error;
+      await pause(wait);
+    }
+  }
+  return refreshSession();
+}
+
+/**
+ * For when the API stayed away longer than that. Not being able to ask doesn't mean signed out, so
+ * this keeps asking for a few minutes, until it gets an answer or the person has signed in.
+ */
+export async function askAgainLater(
+  isSettled: () => boolean,
+  waitsMs: readonly number[] = [10_000, 20_000, 30_000, 60_000, 120_000],
+): Promise<void> {
+  for (const wait of waitsMs) {
+    await pause(wait);
+    if (isSettled()) return;
+    try {
+      await refreshSession();
+      return;
+    } catch (error) {
+      if (!isTemporary(error)) return;
+    }
+  }
 }

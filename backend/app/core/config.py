@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     # The header in which the hosting proxy puts the visitor's address. Only set this when the
     # proxy always overwrites it, or visitors can choose their own address.
     client_ip_header: str | None = None
+    # Shared with the website's server, which passes its visitors' addresses on with it.
+    proxy_secret: SecretStr | None = None
     # Needed to read /metrics anywhere but on a developer's machine.
     metrics_token: SecretStr | None = None
     # How often unanswered booking requests are looked for and closed. 0 turns it off.
@@ -88,6 +90,13 @@ class Settings(BaseSettings):
     def _secret_long_enough(cls, v: SecretStr) -> SecretStr:
         if len(v.get_secret_value().encode()) < 32:
             raise ValueError("JWT_SECRET must be at least 32 bytes")
+        return v
+
+    @field_validator("proxy_secret")
+    @classmethod
+    def _proxy_secret_long_enough(cls, v: SecretStr | None) -> SecretStr | None:
+        if v is not None and len(v.get_secret_value().encode()) < 32:
+            raise ValueError("PROXY_SECRET must be at least 32 bytes")
         return v
 
     @model_validator(mode="after")

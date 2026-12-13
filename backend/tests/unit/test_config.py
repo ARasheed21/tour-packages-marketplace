@@ -79,8 +79,20 @@ def test_incomplete_services_are_refused() -> None:
 
 
 def test_empty_variable_means_not_set(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("S3_BUCKET", "MAILJET_API_KEY", "METRICS_TOKEN", "CLIENT_IP_HEADER"):
+    for name in (
+        "S3_BUCKET",
+        "MAILJET_API_KEY",
+        "METRICS_TOKEN",
+        "CLIENT_IP_HEADER",
+        "PROXY_SECRET",
+    ):
         monkeypatch.setenv(name, "")
     settings = _settings()
     assert settings.s3_bucket is settings.mailjet_api_key is settings.metrics_token is None
-    assert settings.client_ip_header is None
+    assert settings.client_ip_header is settings.proxy_secret is None
+
+
+def test_short_proxy_secret_is_refused() -> None:
+    with pytest.raises(ValidationError, match="PROXY_SECRET"):
+        _settings(proxy_secret="short")
+    _settings(proxy_secret=SECRET)

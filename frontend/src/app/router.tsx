@@ -21,6 +21,20 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <HomePage /> },
           {
+            path: "tours",
+            lazy: async () => {
+              const { ToursPage } = await import("@/features/tours/ToursPage");
+              return { element: <ToursPage /> };
+            },
+          },
+          {
+            path: "tours/:tourId/:slug?",
+            lazy: async () => {
+              const { TourPage } = await import("@/features/tours/TourPage");
+              return { element: <TourPage /> };
+            },
+          },
+          {
             path: "login",
             lazy: async () => {
               const { LoginPage } = await import("@/features/auth/LoginPage");

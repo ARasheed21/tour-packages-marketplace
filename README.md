@@ -12,7 +12,7 @@ Current design: [docs/superpowers/specs/2026-12-11-backend-mvp-design.md](docs/s
 
 API contract: [docs/openapi.json](docs/openapi.json), with the [error codes](docs/error-catalog.md) and [who may call what](docs/authorization-matrix.md)
 
-Deploying and operating: [docs/runbooks](docs/runbooks/deploy.md)
+Deploying and operating: [API](docs/runbooks/deploy.md), [website](docs/runbooks/website.md)
 
 Security: [docs/threat-model.md](docs/threat-model.md)
 

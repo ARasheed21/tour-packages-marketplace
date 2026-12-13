@@ -23,6 +23,19 @@ With the backend's sample data (`uv run python scripts/seed.py`) you can sign in
 `seed-traveler@example.com`, `seed-provider@example.com` (approved) or
 `seed-new-provider@example.com` (waiting for approval), all with the password `Passw0rd!`.
 
+## Try the hosted version on your PC
+
+`npm run dev` skips the Cloudflare part. To run the built site with the real Worker and security
+headers, against your local API:
+
+```powershell
+npm run preview:worker -- --var API_ORIGIN:http://localhost:8000
+```
+
+Open <http://localhost:8787>. Photos from a local API show the navy stand-in there, because the
+security headers allow only `https` photos. Putting the site online is in
+[the website runbook](../docs/runbooks/website.md).
+
 ## Checks
 
 | Command                | What it does                                                         |
@@ -45,8 +58,11 @@ src/
   auth/         session: tokens, refresh, the signed-in person, page guards
   app/          providers and routes
   components/   ui/ (buttons, fields...), layout/ (header, footer), brand/
-  features/     pages with their forms and logic: auth/, account/
+  features/     pages with their forms and logic: auth/, account/, tours/
   pages/        simple pages: home, role dashboards, errors
   styles/       design tokens
   test/         pretend API and render helpers
+worker/         the small Cloudflare program that serves the site and passes /api on
+public/_headers security headers for every page
+wrangler.jsonc  Cloudflare settings
 ```
