@@ -67,6 +67,16 @@ class _BookingBase(ResponseModel):
 CONTACT_STATUSES = (BookingStatus.accepted, BookingStatus.completed)
 
 
+def _answer_due_at(booking: Booking, settings: PlatformSettings) -> datetime | None:
+    """Until when a pending request can be accepted. None once it is answered."""
+    if booking.status is not BookingStatus.pending:
+        return None
+    expires = booking.created_at + dt.timedelta(hours=settings.pending_booking_expiry_hours)
+    # A request can't be accepted once its date has passed, however long it may wait.
+    date_ends = dt.datetime.combine(booking.date, dt.time(), dt.UTC) + dt.timedelta(days=1)
+    return min(expires, date_ends)
+
+
 class BookingOut(_BookingBase):
     """A booking as its traveler sees it."""
 
@@ -92,11 +102,7 @@ class BookingOut(_BookingBase):
             out.cancellation_deadline = cancellation_deadline(
                 out.date, settings.cancellation_cutoff_hours
             )
-        if booking.status is BookingStatus.pending:
-            expires = booking.created_at + dt.timedelta(hours=settings.pending_booking_expiry_hours)
-            # A request can't be accepted once its date has passed, however long it may wait.
-            date_ends = dt.datetime.combine(out.date, dt.time(), dt.UTC) + dt.timedelta(days=1)
-            out.answer_due_at = min(expires, date_ends)
+        out.answer_due_at = _answer_due_at(booking, settings)
         allowed = settings.show_provider_contact_to_travelers
         if not allowed or booking.status not in CONTACT_STATUSES:
             out.provider.contact_email = out.provider.phone = None
@@ -110,10 +116,16 @@ class ProviderBookingOut(_BookingBase):
 
     contact_email: str | None
     contact_phone: str | None
+    answer_due_at: datetime | None = Field(
+        default=None,
+        description="You can accept a pending request until this moment at the latest. "
+        "Null once it is answered.",
+    )
 
     @classmethod
-    def build(cls, booking: Booking) -> Self:
+    def build(cls, booking: Booking, settings: PlatformSettings) -> Self:
         out = cls.model_validate(booking)
+        out.answer_due_at = _answer_due_at(booking, settings)
         if booking.status not in CONTACT_STATUSES:
             out.contact_email = out.contact_phone = None
         return out

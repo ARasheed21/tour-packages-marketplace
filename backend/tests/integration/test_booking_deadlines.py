@@ -70,3 +70,22 @@ async def test_answer_is_due_before_the_date_is_over(
     r = await client.get(f"/api/v1/bookings/{booking.id}", headers=auth_headers(traveler))
     ends = datetime.combine(today.date, time(), UTC) + timedelta(days=1)
     assert _moment(r.json()["answer_due_at"]) == ends
+
+
+@pytest.mark.parametrize("status", list(BookingStatus))
+async def test_provider_sees_until_when_to_answer(
+    client: AsyncClient, db_session: AsyncSession, status: BookingStatus
+) -> None:
+    provider = await make_provider(db_session)
+    tour = await make_tour(db_session, provider, status=TourStatus.published)
+    date = await make_tour_date(db_session, tour)
+    booking = await make_booking(db_session, await make_user(db_session), tour, date, status=status)
+    r = await client.get("/api/v1/provider/bookings", headers=auth_headers(provider))
+    (listed,) = r.json()["items"]
+    r = await client.get(f"/api/v1/provider/bookings/{booking.id}", headers=auth_headers(provider))
+    assert r.json() == listed
+    if status is BookingStatus.pending:
+        hours = (await load_settings(db_session)).pending_booking_expiry_hours
+        assert _moment(listed["answer_due_at"]) == booking.created_at + timedelta(hours=hours)
+    else:
+        assert listed["answer_due_at"] is None
