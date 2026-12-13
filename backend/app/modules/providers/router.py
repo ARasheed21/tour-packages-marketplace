@@ -121,6 +121,7 @@ async def suspend_provider(
     admin_id = admin.id
     service = ProviderService(session)
     answer = AdminProviderOut.model_validate(await service.suspend(provider_id, admin, request))
-    told = await emails_about_closed(session, service.closed_requests)
-    emails.send_later(session, told, admin_id)
+    emails.write_later(
+        session, lambda: emails_about_closed(session, service.closed_requests), admin_id
+    )
     return answer

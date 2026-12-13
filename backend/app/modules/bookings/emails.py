@@ -4,7 +4,7 @@ Only ever sent to the address of an account. The contact address on a booking is
 traveler typed, so writing to it would let anyone send emails to strangers."""
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 
 import structlog
 from sqlalchemy import select
@@ -80,24 +80,49 @@ async def cancelled_email_to_provider(session: AsyncSession, booking: Booking) -
     )
 
 
+async def emails_about_cancelled(session: AsyncSession, booking_id: uuid.UUID) -> list[Email]:
+    """For a booking an admin cancelled: to both sides."""
+
+    async def to_provider(booking: Booking) -> Email:
+        return await cancelled_email_to_provider(session, booking)
+
+    async def to_traveler(booking: Booking) -> Email:
+        return cancelled_email_to_traveler(booking)
+
+    return [
+        *await _write(session, booking_id, to_traveler),
+        *await _write(session, booking_id, to_provider),
+    ]
+
+
 async def emails_about_closed(
     session: AsyncSession, booking_ids: Sequence[uuid.UUID]
 ) -> list[Email]:
-    """For requests a suspension closed: to whoever waited for the suspended side.
+    """For requests that were closed: to whoever waited for an answer, or for the traveler."""
 
-    Call it after the commit. What was decided stands, so trouble here is only logged."""
-    repo = BookingRepository(session)
+    async def to_the_other_side(booking: Booking) -> Email:
+        if booking.status is BookingStatus.cancelled:  # the traveler's side ended it
+            return await cancelled_email_to_provider(session, booking)
+        return answer_email(booking)
+
     emails = []
-    try:
-        for booking_id in booking_ids:
-            booking = await repo.get(booking_id)
-            if booking is None:
-                continue
-            if booking.status is BookingStatus.cancelled:  # the traveler's side ended it
-                emails.append(await cancelled_email_to_provider(session, booking))
-            else:
-                emails.append(answer_email(booking))
-    except Exception as exc:
-        await session.rollback()
-        log.error("booking_emails_failed", count=len(booking_ids), exc_info=exc)
+    for booking_id in booking_ids:
+        emails += await _write(session, booking_id, to_the_other_side)
     return emails
+
+
+async def _write(
+    session: AsyncSession, booking_id: uuid.UUID, write: Callable[[Booking], Awaitable[Email]]
+) -> list[Email]:
+    """Call it after the commit. What was decided stands, so trouble here is only logged, and
+    does not keep anyone else from being told."""
+    try:
+        booking = await BookingRepository(session).get(booking_id)
+        return [await write(booking)] if booking else []
+    except Exception as exc:
+        log.error("booking_email_not_written", booking_id=str(booking_id), exc_info=exc)
+        try:
+            await session.rollback()
+        except Exception as error:
+            log.warning("release_failed", exc_info=error)
+        return []

@@ -47,7 +47,8 @@ export default defineConfig({
       command: `npm run build && npx wrangler dev --port 8788 --var API_ORIGIN:${API} --show-interactive-dev-session=false`,
       url: SITE,
       timeout: 120_000,
-      reuseExistingServer: !ci,
+      // What already runs there could be a preview that uses the live API.
+      reuseExistingServer: false,
     },
   ],
 });

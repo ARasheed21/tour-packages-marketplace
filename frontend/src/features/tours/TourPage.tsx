@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { LoadError, Skeleton } from "@/components/ui/states";
 import { cn } from "@/lib/cn";
 import { countryName, formatDays, formatPrice } from "@/lib/format";
+import { SAME_PAGE } from "@/lib/same-page";
 import { isUuid } from "@/lib/uuid";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
@@ -68,7 +69,7 @@ function useCorrectAddress(tour: Tour) {
     if (slug !== tour.slug) {
       void navigate(
         { pathname: path, hash: window.location.hash },
-        { replace: true, preventScrollReset: true },
+        { replace: true, preventScrollReset: true, state: SAME_PAGE },
       );
     }
   }, [navigate, path, slug, tour.slug]);
@@ -271,7 +272,7 @@ function Provider({ provider }: { provider: Tour["provider"] }) {
             <p className="text-sm wrap-anywhere text-muted-foreground">{provider.location}</p>
           ) : null}
           {provider.description ? (
-            <LongText text={provider.description} className="mt-2 text-sm" />
+            <LongText text={provider.description} className="mt-2 text-sm leading-relaxed" />
           ) : null}
         </div>
       </Card>

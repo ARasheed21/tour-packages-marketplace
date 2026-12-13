@@ -19,7 +19,7 @@ request. Nobody loses a booking without being told.
 | Accessibility | axe (WCAG 2.2 A and AA) on every kind of page, at desktop and phone size. No exceptions list |
 | Phone layouts | The same pages at 320 and 375 pixels: nothing may be wider than the screen |
 | Security headers | Checked in the journeys: the headers are there, and no page causes a policy error |
-| Speed | Files with a fingerprint in their name come from the cache: ten minutes without asking, then for 30 days at once with a fresh copy fetched behind it. Not a year, because Cloudflare answers a missing file with the start page, and a browser would keep that. A test keeps the first download under a limit |
+| Speed | No longer caching than Cloudflare's default, where the browser keeps a file and asks whether it is still current: a missing file is answered with the start page, and a browser must not keep that as the script. A test keeps the first download under a limit |
 | Emails | An admin's cancellation goes to both sides. Requests closed by a suspension go to whoever waited for the other side. Same daily limits as other booking emails |
 | Not included | An email to the provider when a traveler cancels. A link in the password email |
 

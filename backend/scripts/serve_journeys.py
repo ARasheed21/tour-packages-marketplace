@@ -12,6 +12,7 @@ _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # allow `python 
 
 import asyncio
 import os
+import shutil
 import sys
 import tempfile
 
@@ -31,6 +32,8 @@ def refuse_reason(url: URL) -> str | None:
         "_e2e"
     ):
         return "The name of the database in E2E_DATABASE_URL must end in _e2e: it gets deleted."
+    if url.query:  # it can name another host and database
+        return "E2E_DATABASE_URL must not have anything after a question mark."
     return None
 
 
@@ -69,32 +72,38 @@ def main() -> int:
     if reason := refuse_reason(url):
         print(reason, file=sys.stderr)
         return 2
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        # Away from the developer's .env, whose settings could send real emails.
-        os.chdir(folder)
-        os.environ |= {
-            "ENVIRONMENT": "test",  # without rate limits
-            "DATABASE_URL": url.render_as_string(hide_password=False),
-            "JWT_SECRET": "only-for-browser-tests-on-this-machine",
-            "REFRESH_COOKIE_SECURE": "false",
-            "LOG_LEVEL": "WARNING",
-            "MEDIA_ROOT": str(_Path(folder) / "media"),
-            # The website's security headers allow photos from https only. The tests answer
-            # this address themselves.
-            "MEDIA_BASE_URL": "https://photos.example/media",
-        }
-        asyncio.run(recreate(url))
+    from app.core.config import Settings
 
-        import uvicorn
+    # Always the same folder: whoever stops this gives it no time to tidy up.
+    folder = _Path(tempfile.gettempdir()) / "tpm-journeys"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(exist_ok=True)
+    # Away from the developer's .env, whose settings could send real emails.
+    os.chdir(folder)
+    for setting in Settings.model_fields:  # also not from the shell
+        os.environ.pop(setting.upper(), None)
+    os.environ |= {
+        "ENVIRONMENT": "test",  # without rate limits
+        "DATABASE_URL": url.render_as_string(hide_password=False),
+        "JWT_SECRET": "only-for-browser-tests-on-this-machine",
+        "REFRESH_COOKIE_SECURE": "false",
+        "LOG_LEVEL": "WARNING",
+        "MEDIA_ROOT": str(folder / "media"),
+        # The website's security headers allow photos from https only. The tests answer
+        # this address themselves.
+        "MEDIA_BASE_URL": "https://photos.example/media",
+    }
+    asyncio.run(recreate(url))
 
-        from app.main import create_app
-        from scripts.migrate import main as migrate
+    import uvicorn
 
-        migrate()
-        asyncio.run(fill())
-        port = int(os.environ.get("E2E_API_PORT", "8010"))
-        uvicorn.run(create_app(), host="127.0.0.1", port=port, access_log=False)
-        os.chdir(_Path(__file__).parent)  # Windows can't delete the folder it stands in
+    from app.main import create_app
+    from scripts.migrate import main as migrate
+
+    migrate()
+    asyncio.run(fill())
+    port = int(os.environ.get("E2E_API_PORT", "8010"))
+    uvicorn.run(create_app(), host="127.0.0.1", port=port, access_log=False)
     return 0
 
 

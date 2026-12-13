@@ -3,4 +3,3 @@ User-agent: *
 Disallow: /account/
 Disallow: /provider
 Disallow: /admin
-Disallow: /api/

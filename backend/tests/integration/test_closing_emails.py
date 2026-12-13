@@ -93,6 +93,30 @@ async def test_an_admins_cancellation_is_emailed_to_both_sides(
         assert "@" not in text and "+201000000" not in text and "Mona" not in text
 
 
+async def test_one_email_that_cannot_be_written_stops_nothing_else(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    outbox: Outbox,
+    admin: User,
+    traveler: User,
+    tour: Tour,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def broken(*_: object) -> None:
+        raise RuntimeError("no connection")
+
+    monkeypatch.setattr("app.modules.bookings.emails.cancelled_email_to_provider", broken)
+    booking = await _book(db_session, traveler, tour)
+    r = await client.patch(
+        f"/api/v1/admin/bookings/{booking.id}",
+        headers=auth_headers(admin),
+        json={"status": "cancelled", "reason": "Sandstorm"},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "cancelled"
+    assert [to for to, _, _ in outbox] == [MONA]
+
+
 async def test_completing_sends_nothing(
     client: AsyncClient,
     db_session: AsyncSession,

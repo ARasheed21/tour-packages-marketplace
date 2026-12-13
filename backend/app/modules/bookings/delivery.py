@@ -1,7 +1,7 @@
 """Sending what people are told about bookings, within limits."""
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Annotated
 
 import structlog
@@ -39,6 +39,21 @@ class BookingEmails:
         allowed = [email for email in emails if self._allowed(email, caused_by)]
         if allowed:
             self.tasks.add_task(_deliver, session, self.sender, allowed)
+
+    def write_later(
+        self,
+        session: AsyncSession,
+        write: Callable[[], Awaitable[list[Email]]],
+        caused_by: uuid.UUID,
+    ) -> None:
+        """For emails that still need the database. What they are about is saved, so neither
+        waiting for them nor their trouble may reach the person who did it."""
+
+        async def task() -> None:
+            allowed = [email for email in await write() if self._allowed(email, caused_by)]
+            await _deliver(session, self.sender, allowed)
+
+        self.tasks.add_task(task)
 
     def _allowed(self, email: Email, caused_by: uuid.UUID) -> bool:
         try:

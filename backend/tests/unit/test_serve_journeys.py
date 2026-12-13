@@ -13,6 +13,7 @@ from scripts.serve_journeys import DEFAULT_URL, refuse_reason
         ("postgresql+asyncpg://tpm:tpm@localhost:5433/tpm_test", True),
         ("postgresql+asyncpg://tpm:tpm@localhost:5433/", True),
         ("postgresql+asyncpg://tpm:tpm@db.example.com/tpm_e2e", True),
+        ("postgresql+asyncpg://tpm:tpm@localhost/x_e2e?host=db.example.com", True),
         ('postgresql+asyncpg://tpm:tpm@localhost/x"; drop_e2e', True),
     ],
 )

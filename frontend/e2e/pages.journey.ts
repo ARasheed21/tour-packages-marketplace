@@ -17,6 +17,7 @@ import {
 async function check(page: Page): Promise<void> {
   await settled(page);
   expect(page.url(), "sent away to log in").not.toContain("/login?next");
+  await expect(page.getByText(/didn.t load|couldn.t find/i), page.url()).toHaveCount(0);
   expect.soft(await accessibilityProblems(page), page.url()).toEqual([]);
   if (test.info().project.name !== "phone") return;
   const size = page.viewportSize();

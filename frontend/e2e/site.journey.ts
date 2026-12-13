@@ -1,6 +1,8 @@
 import { gzipSync } from "node:zlib";
 
-import { expect, signIn, test, TRAVELER } from "./support";
+import type { Response } from "@playwright/test";
+
+import { expect, settled, signIn, test, TRAVELER } from "./support";
 
 test("every page comes with the security headers", async ({ request }) => {
   for (const path of ["/", "/tours", "/no-such-page"]) {
@@ -31,13 +33,23 @@ test("search engines are asked to leave private pages alone", async ({ request }
   expect(await robots.text()).toContain("Disallow: /admin");
 });
 
+test("a browser asks again before it uses a script it has kept", async ({ request }) => {
+  const script = /\/assets\/[^"]+\.js/.exec(await (await request.get("/")).text())?.[0] ?? "";
+  const headers = (await request.get(script)).headers();
+  expect(headers["content-type"]).toContain("javascript");
+  // A missing file is answered with the start page, which must never be kept as a script.
+  expect(headers["cache-control"]).toContain("max-age=0, must-revalidate");
+  const again = await request.get(script, { headers: { "If-None-Match": headers["etag"] ?? "" } });
+  expect(again.status()).toBe(304);
+});
+
 test("the first visit downloads little, and nothing jumps", async ({ page }) => {
   const scripts: Promise<number>[] = [];
-  page.on("response", (response) => {
+  const measure = (response: Response) => {
     if (!response.url().endsWith(".js")) return;
-    expect(response.headers()["cache-control"]).toContain("stale-while-revalidate");
     scripts.push(response.body().then((body) => gzipSync(body).length));
-  });
+  };
+  page.on("response", measure);
   await page.addInitScript(() => {
     const state = window as unknown as { shift: number };
     state.shift = 0;
@@ -48,6 +60,7 @@ test("the first visit downloads little, and nothing jumps", async ({ page }) => 
   });
   await page.goto("/");
   await expect(page.getByRole("article").first()).toBeVisible();
+  page.off("response", measure);
   const total = (await Promise.all(scripts)).reduce((sum, size) => sum + size, 0);
   // 175 kB on 2026-12-13. Split a page off in src/app/router.tsx before raising this.
   expect(total).toBeGreaterThan(50_000);
@@ -56,6 +69,7 @@ test("the first visit downloads little, and nothing jumps", async ({ page }) => 
   for (const path of ["/", "/tours"]) {
     await page.goto(path);
     await expect(page.getByRole("article").first()).toBeVisible();
+    await settled(page);
     expect(await page.evaluate(() => (window as unknown as { shift: number }).shift)).toBeLessThan(
       0.1,
     );

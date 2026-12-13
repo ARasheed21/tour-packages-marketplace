@@ -16,9 +16,11 @@ from app.core.error_catalog import UNAPPROVED, documents
 from app.core.pagination import AdminPage, AdminPageInfo, Page, PageInfo, PageParamsDep
 from app.core.rate_limit import RateLimiterDep
 from app.modules.bookings.delivery import BookingEmailsDep
+from app.modules.bookings.emails import emails_about_cancelled
 from app.modules.bookings.models import BookingStatus
 from app.modules.bookings.repository import BookingFilters
 from app.modules.bookings.schemas import (
+    AdminBookingCancel,
     AdminBookingOut,
     AdminBookingUpdate,
     BookingAccept,
@@ -264,7 +266,7 @@ async def update_booking_as_admin(
     request: Request,
     emails: BookingEmailsDep,
 ) -> AdminBookingOut:
-    service = BookingService(session)
-    booking = await service.update_as_admin(admin, booking_id, body, request)
-    emails.send_later(session, service.emails, admin.id)
+    booking = await BookingService(session).update_as_admin(admin, booking_id, body, request)
+    if isinstance(body, AdminBookingCancel):
+        emails.write_later(session, lambda: emails_about_cancelled(session, booking_id), admin.id)
     return AdminBookingOut.model_validate(booking)

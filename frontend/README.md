@@ -76,6 +76,6 @@ src/
   test/         pretend API and render helpers
 e2e/            journeys in a real browser, with the real API
 worker/         the small Cloudflare program that serves the site and passes /api on
-public/_headers security headers for every page, and how long files are cached
+public/_headers security headers for every page
 wrangler.jsonc  Cloudflare settings
 ```

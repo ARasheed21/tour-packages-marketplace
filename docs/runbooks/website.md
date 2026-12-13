@@ -8,7 +8,7 @@ Merge a pull request to `main`. Cloudflare builds `frontend/` and puts it live i
 
 Before that, the `journeys` check on the pull request has run the whole story of a booking in a real browser, with the real API: [frontend/e2e](../../frontend/e2e/README.md).
 
-Somebody who has the website open keeps the old version until they reload. Scripts, styles and fonts are cached by the browser, under names that change with their content, so nobody needs to empty a cache.
+Somebody who has the website open keeps the old version until they reload. If they open a kind of page they had not visited yet, they may see "This page didn't load", and a reload helps. Nobody needs to empty a cache: browsers keep the files, but ask each time whether they are still current. Don't change that to a longer caching time, because Cloudflare answers a missing file with the start page, and a browser would keep that as the script.
 
 A change to both the API and the website reaches the two hosts at slightly different times. Add new things to the API first, in their own pull request, when the website can't work without them.
 

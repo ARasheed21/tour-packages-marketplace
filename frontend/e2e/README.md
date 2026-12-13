@@ -7,7 +7,7 @@ API, and a database of their own.
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `story.journey.ts` | One story with all three roles: a provider registers and is approved, makes a tour that is approved, a traveler books it, the provider accepts and completes it, the traveler reviews it |
 | `pages.journey.ts` | Every kind of page: accessibility with [axe](https://github.com/dequelabs/axe-core) (WCAG 2.2 A and AA), and nothing wider than a screen of 320 or 375 pixels                            |
-| `site.journey.ts`  | Security headers, caching, the size of the first download, the keyboard, staying signed in                                                                                               |
+| `site.journey.ts`  | Security headers, the size of the first download, the keyboard, staying signed in                                                                                                        |
 
 Each runs twice, as a desktop and as a phone. Every test also fails when a script breaks, when the
 security headers refuse something, or when the API answers with a 5xx.
@@ -30,8 +30,8 @@ That builds the website, and starts the Worker on port 8788 and the API on port 
 - Edge instead of Chrome: `$env:PW_CHANNEL = "msedge"`.
 - Another database: `$env:E2E_DATABASE_URL`.
 
-Servers that already run on those two ports are used as they are, also with an older build of the
-website. Stop them when a change doesn't show.
+Port 8788 must be free, so that the tests never use a preview with the live API. An API that already
+runs on port 8010 is used as it is: stop it when a change doesn't show.
 
 ## Write one
 

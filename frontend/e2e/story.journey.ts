@@ -103,6 +103,7 @@ test("a tour from the provider's first visit to the traveler's review", async ({
   await test.step("the provider accepts", async () => {
     await provider.goto("/provider/bookings");
     await provider.getByRole("link", { name: title }).click();
+    await expect(provider.getByRole("button", { name: "Accept" })).toBeVisible();
     await expect(provider.getByText(email("mona"))).toBeHidden();
     await provider.getByRole("button", { name: "Accept" }).click();
     await provider.getByLabel("Message to the traveler").fill("See you at the market.");
