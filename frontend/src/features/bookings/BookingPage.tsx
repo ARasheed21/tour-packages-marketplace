@@ -1,8 +1,9 @@
-import { type ReactNode, useId, useRef } from "react";
+import { useRef } from "react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Quote, Section } from "@/components/ui/section";
 import { tourPath } from "@/features/tours/paths";
 import { formatDate, formatMoment, formatPrice, formatTravelers } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/use-document-title";
@@ -111,29 +112,6 @@ function BookingDetails({ booking }: { booking: Booking }) {
         </Section>
       </div>
     </>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  const id = useId();
-  return (
-    <section aria-labelledby={id}>
-      <Card className="p-5 sm:p-6">
-        <h2 id={id} className="mb-4 text-lg font-semibold wrap-anywhere">
-          {title}
-        </h2>
-        {children}
-      </Card>
-    </section>
-  );
-}
-
-function Quote({ title, children }: { title: string; children: string }) {
-  return (
-    <div className="mt-4 max-w-prose rounded-button bg-surface-muted p-4 text-sm">
-      <p className="font-semibold wrap-anywhere">{title}</p>
-      <p className="mt-1 leading-relaxed wrap-anywhere whitespace-pre-line">{children}</p>
-    </div>
   );
 }
 
