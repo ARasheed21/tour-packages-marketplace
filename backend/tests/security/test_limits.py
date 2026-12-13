@@ -1,9 +1,12 @@
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.rate_limit import RateLimiter
+from app.main import create_app
 from tests.factories import make_user
 from tests.helpers import auth_headers
 
@@ -143,3 +146,26 @@ async def test_nobody_can_flood_an_inbox(
             r = await c.post("/api/v1/auth/forgot-password", json={"email": "Sara@example.com"})
         assert (r.status_code, r.json()) == (202, {"status": "accepted"})
     assert len(outbox) == 5
+
+
+async def test_visitors_of_the_website_have_their_own_limits() -> None:
+    """They all arrive from the website's server. An empty body is refused, but counted."""
+    secret = "a-long-enough-secret-for-the-website-proxy"
+    settings = get_settings().model_copy(update={"proxy_secret": SecretStr(secret)})
+    app = create_app(settings)
+    app.state.rate_limiter = RateLimiter(enabled=True)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+
+        async def register(**headers: str) -> int:
+            sent = {k.replace("_", "-"): v for k, v in headers.items()}
+            return (await client.post("/api/v1/auth/register", json={}, headers=sent)).status_code
+
+        for _ in range(5):
+            assert await register(x_proxy_secret=secret, x_visitor_ip="203.0.113.1") == 422
+        assert await register(x_proxy_secret=secret, x_visitor_ip="203.0.113.1") == 429
+        assert await register(x_proxy_secret=secret, x_visitor_ip="203.0.113.2") == 422
+        # Someone calling the API directly cannot get a fresh limit by making addresses up.
+        codes = [await register(x_visitor_ip=f"203.0.113.{n}") for n in range(10, 16)]
+        assert codes == [422] * 5 + [429]
+    await app.state.engine.dispose()

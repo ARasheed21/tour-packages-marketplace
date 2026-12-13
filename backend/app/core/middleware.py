@@ -1,4 +1,5 @@
 import re
+import secrets
 from ipaddress import ip_address
 
 from starlette.datastructures import MutableHeaders
@@ -62,28 +63,51 @@ class BodySizeLimitMiddleware:
         await response(scope, receive, send)
 
 
+VISITOR_IP_HEADER = b"x-visitor-ip"
+PROXY_SECRET_HEADER = b"x-proxy-secret"
+
+
 class ClientIpMiddleware:
-    """Take the visitor's address from the header the hosting proxy puts it in.
+    """Find the visitor's address. Rate limits and the audit log use it.
 
-    Rate limits and the audit log use this address."""
+    Visitors of the website reach the API through the website's own server (frontend/worker), which
+    sends their address together with a secret. Without the right secret the address is made up, and
+    the one counts that the API's own hosting proxy writes into `header`."""
 
-    def __init__(self, app: ASGIApp, header: str) -> None:
+    def __init__(self, app: ASGIApp, header: str | None, proxy_secret: str | None = None) -> None:
         self.app = app
-        self.header = header.lower().encode("latin-1")
+        self.header = header.lower().encode("latin-1") if header else None
+        self.proxy_secret = proxy_secret.encode() if proxy_secret else None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http":
-            values = [v for k, v in scope["headers"] if k == self.header]
-            try:
-                # Exactly one: with more, there is no telling which one the proxy wrote.
-                (value,) = values
-                address = str(ip_address(value.decode("latin-1").strip()))
-            except ValueError:
-                pass  # such as the host's own health check
-            else:
+            address = self._from_website(scope) or self._address(scope, self.header)
+            if address:
                 # In place: the middleware around this one reads what the router adds to it.
                 scope["client"] = (address, 0)
         await self.app(scope, receive, send)
+
+    def _from_website(self, scope: Scope) -> str | None:
+        sent = self._single(scope, PROXY_SECRET_HEADER)
+        if not self.proxy_secret or sent is None:
+            return None
+        if not secrets.compare_digest(sent, self.proxy_secret):
+            return None
+        return self._address(scope, VISITOR_IP_HEADER)
+
+    def _address(self, scope: Scope, header: bytes | None) -> str | None:
+        value = self._single(scope, header)
+        try:
+            return str(ip_address(value.decode("latin-1").strip())) if value else None
+        except ValueError:
+            return None
+
+    @staticmethod
+    def _single(scope: Scope, header: bytes | None) -> bytes | None:
+        """None with more than one: there is no telling which one the proxy wrote. Also None
+        without any, such as in the host's own health check."""
+        values: list[bytes] = [v for k, v in scope["headers"] if k == header]
+        return values[0] if len(values) == 1 else None
 
 
 class SecurityHeadersMiddleware:
