@@ -1,0 +1,33 @@
+import { Section } from "@/components/ui/section";
+import { Details } from "@/features/bookings/components/Details";
+import { formatDays, formatPrice } from "@/lib/format";
+
+import type { OwnTour } from "../api";
+
+/** Everything a provider wrote about a tour, without a form. */
+export function TourFacts({ tour }: { tour: OwnTour }) {
+  return (
+    <Section title="Details">
+      <Details
+        rows={[
+          ["Short description", tour.short_description],
+          ["Type of tour", tour.category?.name],
+          ["Destination", tour.destination?.name],
+          ["Full description", tour.description],
+          ["Length", tour.duration_days === null ? null : formatDays(tour.duration_days)],
+          ["Largest group", tour.max_group_size],
+          ["Meeting point", tour.meeting_point],
+          [
+            "Price per person",
+            tour.price_per_person === null
+              ? null
+              : formatPrice(tour.price_per_person, tour.currency),
+          ],
+          ["Included", tour.included_items.join("\n")],
+          ["Not included", tour.excluded_items.join("\n")],
+          ["Cancellation", tour.cancellation_policy],
+        ]}
+      />
+    </Section>
+  );
+}

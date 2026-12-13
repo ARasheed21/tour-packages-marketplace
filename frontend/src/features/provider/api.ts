@@ -1,13 +1,9 @@
-import {
-  infiniteQueryOptions,
-  type QueryClient,
-  type QueryKey,
-  queryOptions,
-} from "@tanstack/react-query";
+import { infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
 
 import { api, unwrap } from "@/api/client";
 import type { components } from "@/api/schema";
 import type { BookingStatus } from "@/features/bookings/api";
+import { stopLoading } from "@/lib/query";
 
 type Schemas = components["schemas"];
 export type Profile = Schemas["ProviderProfileOut"];
@@ -25,14 +21,6 @@ const MOST = 100;
 
 /** Travelers and our team change these at any time, so coming back to the tab asks again. */
 const FRESH = { refetchOnWindowFocus: true } as const;
-
-/**
- * Before putting an answer of the API into the cache: an older request that is still on its way
- * would bring back how things were.
- */
-export function stopLoading(queryClient: QueryClient, queryKey: QueryKey): void {
-  void queryClient.cancelQueries({ queryKey, exact: true });
-}
 
 // --- business profile ---------------------------------------------------------------
 

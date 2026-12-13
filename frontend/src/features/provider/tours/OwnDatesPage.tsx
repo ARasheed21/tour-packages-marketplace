@@ -18,15 +18,9 @@ import { cn } from "@/lib/cn";
 import { applyApiError } from "@/lib/form-errors";
 import { formatDate, nextDay, readDay } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/use-document-title";
+import { stopLoading } from "@/lib/query";
 
-import {
-  addDate,
-  type OwnDate,
-  ownDatesQuery,
-  type OwnTour,
-  stopLoading,
-  updateDate,
-} from "../api";
+import { addDate, type OwnDate, ownDatesQuery, type OwnTour, updateDate } from "../api";
 import { utcToday } from "../bookings/status";
 import { providerBookingsPath } from "../paths";
 import { useCanSell } from "../use-profile";

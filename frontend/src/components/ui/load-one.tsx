@@ -22,7 +22,7 @@ export function LoadOne<T>({
   if (query.isPending) {
     return (
       <div role="status">
-        <span className="sr-only">Loading your {what}</span>
+        <span className="sr-only">Loading the {what}</span>
         <Skeleton className="h-8 w-2/3" />
         <Skeleton className="mt-6 h-32 rounded-card" />
         <Skeleton className="mt-6 h-64 rounded-card" />
@@ -34,7 +34,7 @@ export function LoadOne<T>({
   if (query.isLoadingError) {
     return (
       <LoadError
-        title={`Your ${what} didn't load`}
+        title={`The ${what} didn't load`}
         error={query.error}
         retrying={query.isFetching}
         onRetry={() => void query.refetch()}

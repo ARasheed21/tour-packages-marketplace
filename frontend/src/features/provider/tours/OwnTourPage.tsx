@@ -6,10 +6,8 @@ import { Link, useNavigate } from "react-router";
 import { ActionDialog } from "@/components/ui/action-dialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Quote, Section } from "@/components/ui/section";
-import { Details } from "@/features/bookings/components/Details";
+import { Quote } from "@/components/ui/section";
 import { tourPath } from "@/features/tours/paths";
-import { formatDays, formatPrice } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
 import {
@@ -25,6 +23,7 @@ import { useCanSell } from "../use-profile";
 import { OwnTourFrame } from "./OwnTour";
 import { isEditable, tourStatusText } from "./status";
 import { TourEditor } from "./TourEditor";
+import { TourFacts } from "./TourFacts";
 import { TourPhotos } from "./TourPhotos";
 
 export function OwnTourPage() {
@@ -116,28 +115,7 @@ function StatusCard({
 function LockedTour({ tour }: { tour: OwnTour }) {
   return (
     <>
-      <Section title="Details">
-        <Details
-          rows={[
-            ["Short description", tour.short_description],
-            ["Type of tour", tour.category?.name],
-            ["Destination", tour.destination?.name],
-            ["Full description", tour.description],
-            ["Length", tour.duration_days === null ? null : formatDays(tour.duration_days)],
-            ["Largest group", tour.max_group_size],
-            ["Meeting point", tour.meeting_point],
-            [
-              "Price per person",
-              tour.price_per_person === null
-                ? null
-                : formatPrice(tour.price_per_person, tour.currency),
-            ],
-            ["Included", tour.included_items.join("\n")],
-            ["Not included", tour.excluded_items.join("\n")],
-            ["Cancellation", tour.cancellation_policy],
-          ]}
-        />
-      </Section>
+      <TourFacts tour={tour} />
       {tour.images.length ? <TourPhotos tour={tour} editable={false} /> : null}
     </>
   );

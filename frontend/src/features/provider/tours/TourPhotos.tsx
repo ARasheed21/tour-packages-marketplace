@@ -8,6 +8,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { TourPhoto } from "@/features/tours/components/TourPhoto";
+import { stopLoading } from "@/lib/query";
 
 import {
   deletePhoto,
@@ -15,7 +16,6 @@ import {
   orderPhotos,
   type OwnTour,
   ownTourQuery,
-  stopLoading,
   uploadPhoto,
 } from "../api";
 import { fitForUpload, MAX_PHOTO_BYTES } from "./photo-size";
