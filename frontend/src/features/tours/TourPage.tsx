@@ -210,14 +210,15 @@ function Facts({ tour }: { tour: Tour }) {
   return (
     <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
       {facts.map(({ Icon, name, value }) => (
-        <div key={name} className="flex gap-3">
-          <span className="grid size-11 shrink-0 place-items-center rounded-button bg-surface text-primary shadow-card">
-            <Icon className="size-5" aria-hidden />
-          </span>
-          <div className="min-w-0">
-            <dt className="text-sm text-muted-foreground">{name}</dt>
-            <dd className="font-medium wrap-anywhere">{value}</dd>
-          </div>
+        // Only names and values may be in here, so the picture is part of the name.
+        <div key={name} className="relative min-h-11 min-w-0 pl-14">
+          <dt className="text-sm text-muted-foreground">
+            <span className="absolute top-0 left-0 grid size-11 place-items-center rounded-button bg-surface text-primary shadow-card">
+              <Icon className="size-5" aria-hidden />
+            </span>
+            {name}
+          </dt>
+          <dd className="font-medium wrap-anywhere">{value}</dd>
         </div>
       ))}
     </dl>

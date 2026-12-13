@@ -7,3 +7,10 @@
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+
+# Their names change with their content, so a returning visitor needs no new copy. Not longer than
+# ten minutes without asking again, though: for a file that is missing, such as while a new version
+# goes live, Cloudflare answers with the start page, and a browser must not keep that for a year.
+# After the ten minutes it still shows its copy at once, and fetches a fresh one behind it.
+/assets/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=2592000

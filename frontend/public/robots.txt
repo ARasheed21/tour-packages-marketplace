@@ -1,0 +1,6 @@
+# Tours are for everyone. The rest needs an account, so it is of no use in search results.
+User-agent: *
+Disallow: /account/
+Disallow: /provider
+Disallow: /admin
+Disallow: /api/

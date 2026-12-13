@@ -46,14 +46,15 @@ security headers allow only `https` photos. Putting the site online is in
 
 ## Checks
 
-| Command                | What it does                                                         |
-| ---------------------- | -------------------------------------------------------------------- |
-| `npm test`             | Page and logic tests against a pretend API ([MSW](https://mswjs.io)) |
-| `npm run lint`         | ESLint with strict TypeScript rules                                  |
-| `npm run typecheck`    | TypeScript                                                           |
-| `npm run format:check` | Prettier (`npm run format` fixes it)                                 |
-| `npm run build`        | The files that get hosted, in `dist/`                                |
-| `npm run api:types`    | Regenerates `src/api/schema.d.ts` from `docs/openapi.json`           |
+| Command                 | What it does                                                         |
+| ----------------------- | -------------------------------------------------------------------- |
+| `npm test`              | Page and logic tests against a pretend API ([MSW](https://mswjs.io)) |
+| `npm run lint`          | ESLint with strict TypeScript rules                                  |
+| `npm run typecheck`     | TypeScript                                                           |
+| `npm run format:check`  | Prettier (`npm run format` fixes it)                                 |
+| `npm run build`         | The files that get hosted, in `dist/`                                |
+| `npm run test:journeys` | Whole journeys in a real browser, see [e2e/README.md](e2e/README.md) |
+| `npm run api:types`     | Regenerates `src/api/schema.d.ts` from `docs/openapi.json`           |
 
 CI runs all of them, and fails when `src/api/schema.d.ts` is older than the API contract, so an
 API change that breaks the website is caught before it merges.
@@ -73,7 +74,8 @@ src/
   pages/        simple pages: home, errors
   styles/       design tokens
   test/         pretend API and render helpers
+e2e/            journeys in a real browser, with the real API
 worker/         the small Cloudflare program that serves the site and passes /api on
-public/_headers security headers for every page
+public/_headers security headers for every page, and how long files are cached
 wrangler.jsonc  Cloudflare settings
 ```

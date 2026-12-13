@@ -17,6 +17,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:journeys": "playwright test",
     "api:types": "openapi-typescript ../docs/openapi.json -o src/api/schema.d.ts",
     "api:check": "openapi-typescript ../docs/openapi.json -o src/api/schema.d.ts && git diff --exit-code -- src/api/schema.d.ts"
   },
@@ -40,7 +41,9 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.0",
     "@tailwindcss/vite": "4.3.5",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "8.0.0",

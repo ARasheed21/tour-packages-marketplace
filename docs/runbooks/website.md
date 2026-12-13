@@ -6,6 +6,10 @@ The website runs on Cloudflare's free plan, which needs no credit card: the page
 
 Merge a pull request to `main`. Cloudflare builds `frontend/` and puts it live in a few minutes. Open the website and look at a tour.
 
+Before that, the `journeys` check on the pull request has run the whole story of a booking in a real browser, with the real API: [frontend/e2e](../../frontend/e2e/README.md).
+
+Somebody who has the website open keeps the old version until they reload. Scripts, styles and fonts are cached by the browser, under names that change with their content, so nobody needs to empty a cache.
+
 A change to both the API and the website reaches the two hosts at slightly different times. Add new things to the API first, in their own pull request, when the website can't work without them.
 
 ## The first setup
@@ -26,6 +30,8 @@ To check it, log in on the website and look at `ip_address` of that login in the
 ## Rolling back
 
 Cloudflare → the Worker → **Deployments** → the last good version → **⋮** → **Rollback**. It takes effect at once. The next merge to `main` deploys again, so revert the bad change on GitHub too.
+
+A rollback of the website does not touch the API or the data. If the API is the broken part, see [Rolling back](rollback.md). If the change was in both, roll back the website first: the older website works with the newer API, but not always the other way around.
 
 ## Limits of the free plan
 
