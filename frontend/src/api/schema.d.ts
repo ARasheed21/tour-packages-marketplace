@@ -1479,6 +1479,16 @@ export interface components {
          * @description A booking as its traveler sees it.
          */
         BookingOut: {
+            /**
+             * Answer Due At
+             * @description A pending request without an answer is closed soon after this moment. Null once it is answered.
+             */
+            answer_due_at?: string | null;
+            /**
+             * Cancellation Deadline
+             * @description The last moment the traveler can cancel once the booking is accepted. While it is pending it can be cancelled at any time. Null when it is over.
+             */
+            cancellation_deadline?: string | null;
             /** Cancellation Reason */
             cancellation_reason: string | null;
             /** Cancelled At */
