@@ -1,0 +1,52 @@
+# Website (React)
+
+React 19, TypeScript, Vite, React Router, TanStack Query, React Hook Form with Zod, Tailwind CSS.
+The look is described in [the design system](../docs/frontend/design-system.md). Why the website
+and the API share one address: [ADR 7](../docs/adr/0007-frontend-same-origin.md).
+
+## Run it on your PC
+
+You need Node.js 22.22 or newer (or 24), and the API running on `http://localhost:8000`
+(see [backend/README.md](../backend/README.md)).
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+Open <http://localhost:5173>. The dev server passes `/api` and `/media` on to the API, so the
+browser sees one address and the sign-in cookie works as it will when hosted. If your API runs
+elsewhere, copy `.env.example` to `.env.local` and set `API_PROXY_TARGET`.
+
+With the backend's sample data (`uv run python scripts/seed.py`) you can sign in as
+`seed-traveler@example.com`, `seed-provider@example.com` (approved) or
+`seed-new-provider@example.com` (waiting for approval), all with the password `Passw0rd!`.
+
+## Checks
+
+| Command                | What it does                                                         |
+| ---------------------- | -------------------------------------------------------------------- |
+| `npm test`             | Page and logic tests against a pretend API ([MSW](https://mswjs.io)) |
+| `npm run lint`         | ESLint with strict TypeScript rules                                  |
+| `npm run typecheck`    | TypeScript                                                           |
+| `npm run format:check` | Prettier (`npm run format` fixes it)                                 |
+| `npm run build`        | The files that get hosted, in `dist/`                                |
+| `npm run api:types`    | Regenerates `src/api/schema.d.ts` from `docs/openapi.json`           |
+
+CI runs all of them, and fails when `src/api/schema.d.ts` is older than the API contract, so an
+API change that breaks the website is caught before it merges.
+
+## Layout
+
+```text
+src/
+  api/          API client, generated types, error handling
+  auth/         session: tokens, refresh, the signed-in person, page guards
+  app/          providers and routes
+  components/   ui/ (buttons, fields...), layout/ (header, footer), brand/
+  features/     pages with their forms and logic: auth/, account/
+  pages/        simple pages: home, role dashboards, errors
+  styles/       design tokens
+  test/         pretend API and render helpers
+```

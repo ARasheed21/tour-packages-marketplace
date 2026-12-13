@@ -1,0 +1,65 @@
+import { Link } from "react-router";
+
+import { Logo } from "@/components/brand/Logo";
+import { SITE_NAME } from "@/lib/use-document-title";
+
+const COLUMNS: { title: string; links: { to: string; label: string }[] }[] = [
+  {
+    title: "Travelers",
+    links: [
+      { to: "/register", label: "Create an account" },
+      { to: "/login", label: "Log in" },
+    ],
+  },
+  {
+    title: "Providers",
+    links: [
+      { to: "/register?as=provider", label: "List your tours" },
+      { to: "/login", label: "Provider log in" },
+    ],
+  },
+  {
+    title: "Account",
+    links: [
+      { to: "/forgot-password", label: "Forgot password" },
+      { to: "/account/profile", label: "My profile" },
+    ],
+  },
+];
+
+export function SiteFooter() {
+  return (
+    <footer className="mt-auto bg-footer px-6 py-11 text-white sm:px-10">
+      <div className="mx-auto grid max-w-[1200px] gap-10 sm:grid-cols-2 lg:grid-cols-[220px_1fr_1fr_1fr]">
+        <div className="grid content-start gap-3">
+          <Logo tone="light" />
+          <p className="text-[0.82rem] leading-relaxed text-footer-foreground">
+            Tour packages from approved local providers. Prices in US dollars.
+          </p>
+        </div>
+        {COLUMNS.map((column) => (
+          <nav key={column.title} aria-label={column.title}>
+            <h2 className="mb-3.5 text-[0.78rem] font-bold tracking-[0.08em] text-white uppercase">
+              {column.title}
+            </h2>
+            <ul className="grid gap-2.5">
+              {column.links.map((link) => (
+                <li key={link.label}>
+                  <Link
+                    to={link.to}
+                    className="text-[0.82rem] text-footer-foreground transition-colors hover:text-accent-deep focus-visible:outline-2 focus-visible:outline-accent"
+                  >
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ))}
+      </div>
+      <div className="mx-auto mt-10 max-w-[1200px] border-t border-white/12 pt-6 text-[0.78rem] text-footer-foreground">
+        © {new Date().getFullYear()} {SITE_NAME}
+      </div>
+    </footer>
+  );
+}

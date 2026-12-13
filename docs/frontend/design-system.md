@@ -1,0 +1,90 @@
+# Design system
+
+The website's look follows a reference site Ahmed chose (a hotel booking site in Egypt): its colours,
+type, spacing, rounding and component shapes. Its logo, name, photos and text are **not** used.
+The values were read from the reference site's stylesheets on 2026-12-13.
+
+All tokens live in one place: [`frontend/src/styles/index.css`](../../frontend/src/styles/index.css)
+(the `@theme` block). Components use the token names (`bg-primary`, `rounded-card`, `shadow-card`),
+never raw hex values, so a later rebrand is one file.
+
+## Look and feel
+
+Light, calm and photo-led. A cool grey page, white floating surfaces, deep navy for text, headings
+and actions, and turquoise as a small accent. Generous rounding (12 to 24px), soft navy-tinted
+shadows, one typeface (Poppins). Medium density, about 48px between page sections.
+
+## Colour
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `primary` | `#003366` | Buttons, headings, links, focus ring |
+| `primary-hover` | `#002244` | Button hover |
+| `primary-light` | `#0a4a7a` | Gradients (drawer header, hero) |
+| `primary-soft` | `#eef3f8` | Selected and hovered rows, info alerts |
+| `accent` | `#40e0d0` | Decoration and text **on navy only** |
+| `accent-deep` | `#14b8a6` | Footer link hover |
+| `accent-text` | `#0f766e` | Teal text on white (prices from Phase 2) |
+| `background` | `#f0f2f5` | Page, header |
+| `surface` / `surface-muted` / `field` | `#ffffff` / `#f4f6f9` / `#f4f6f9` | Cards / quiet panels / inputs |
+| `foreground` | `#1a2332` | Body text |
+| `muted-foreground` | `#556275` | Secondary text |
+| `border` / `border-strong` / `input` | `#e8ecf2` / `#e2e5ea` / `#cbd5e1` | Card, header and input edges |
+| `footer` | `#0d2b45` | Footer background |
+| `danger` / `success` / `star` | `#dc2626` / `#15803d` / `#f5b301` | Errors / confirmations / ratings |
+
+## Type
+
+Poppins 300 to 700, self-hosted from `@fontsource/poppins` (Latin only), so no request goes to
+Google. Body 16px/24px. Headings in navy, 700, `-0.01em`:
+
+| Role | Size |
+| --- | --- |
+| Hero title | `clamp(1.75rem, 4vw, 2.75rem)`, line-height 1.2 |
+| Page and section titles | `clamp(1.25rem, 2.5vw, 1.75rem)`, line-height 1.3 |
+| Card titles | 1.0625rem to 1.25rem, 600 |
+| Small text | 13 to 14px |
+| Nav links, footer titles | 12px, 600, uppercase, letter-spaced |
+
+## Shape and depth
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `rounded-control` | 10px | Small controls, menu items |
+| `rounded-button`, `rounded-input` | 12px | Buttons, inputs |
+| `rounded-card` | 16px | Cards, alerts, panels |
+| `rounded-panel` | 24px | Sign-in panel, hero search box, image cards |
+| `shadow-card` | `0 1px 3px rgb(0 51 102/.04), 0 4px 12px rgb(0 51 102/.05)` | Cards |
+| `shadow-button` | `0 4px 14px rgb(0 51 102/.22)` | Primary buttons |
+| `shadow-menu` | navy-tinted, layered | Dropdowns |
+| `shadow-panel` | `0 20px 50px rgb(0 0 0/.12)` | Sign-in panel |
+
+Widths: page content 1320px, header 1400px. Gutters 16px on phones and 24px from `sm` up.
+
+## Components
+
+| Component | Where | Notes |
+| --- | --- | --- |
+| Button | `components/ui/button.tsx` | `primary`, `accent`, `outline`, `inverse` (on dark), `ghost`, `link`; `loading` blocks double submits |
+| Input, Textarea, PasswordInput | `components/ui/` | Filled grey, white with a navy ring on focus |
+| FormField | `components/ui/form-field.tsx` | Label, hint and error tied to the input for screen readers |
+| Alert | `components/ui/alert.tsx` | `info`, `success`, `danger` |
+| Card | `components/ui/card.tsx` | White, hairline border, soft shadow |
+| Header | `components/layout/SiteHeader.tsx` | Sticky, 64px, uppercase links with a growing underline, account menu, drawer on phones |
+| Footer | `components/layout/SiteFooter.tsx` | Dark navy, four columns |
+
+Icons: [Lucide](https://lucide.dev), which matches the reference site's thin stroke icons.
+
+## Where this differs from the reference site, and why
+
+1. **Turquoise text on white** has 1.6:1 contrast (the minimum is 4.5:1). Turquoise is used only on
+   navy here; teal text on white uses `accent-text`.
+2. **Grey text** `#64748b` falls just under 4.5:1 on the grey page, so `muted-foreground` is a
+   little darker.
+3. **Three near-identical navies** are reduced to one primary with one hover shade.
+4. **Focus**: every button, link and field has a visible focus ring; the reference site has none on
+   buttons.
+5. **Hover-only prices** on home cards will be shown all the time (Phase 2), since phones have no
+   hover.
+6. **Motion** is reduced to nearly nothing when the visitor's system asks for reduced motion.
+7. **The hero photo** is a navy gradient until there are real tour photos to show.

@@ -20,3 +20,15 @@ jobs:
         with:
           python-version: "3.12"
       - run: uv audit --frozen --preview-features audit-command
+
+  frontend-audit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm audit --omit=dev --audit-level=high
