@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
 
@@ -55,6 +56,12 @@ function ProfileForm({ user }: { user: User }) {
     ? applyApiError(mutation.error, form.setError, ["name", "phone"])
     : null;
 
+  // The button is off once everything is saved, and would drop the keyboard focus.
+  const done = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (mutation.isSuccess) done.current?.focus();
+  }, [mutation.isSuccess]);
+
   const onSubmit = form.handleSubmit((values) => {
     mutation.reset();
     mutation.mutate(values);
@@ -63,7 +70,11 @@ function ProfileForm({ user }: { user: User }) {
   return (
     <form onSubmit={onSubmit} noValidate className="grid gap-4">
       {formError ? <Alert tone="danger">{formError}</Alert> : null}
-      {mutation.isSuccess && !isDirty ? <Alert tone="success">Your profile is saved.</Alert> : null}
+      {mutation.isSuccess && !isDirty ? (
+        <Alert ref={done} tabIndex={-1} tone="success">
+          Your profile is saved.
+        </Alert>
+      ) : null}
       <FormField label="Full name" error={errors.name?.message}>
         <Input autoComplete="name" {...form.register("name")} />
       </FormField>

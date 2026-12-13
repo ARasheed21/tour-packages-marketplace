@@ -74,14 +74,19 @@ function CatalogPage({ kind }: { kind: Kind }) {
 
 function EntryCard({ kind, entry }: { kind: Kind; entry: Entry }) {
   const queryClient = useQueryClient();
-  const { name } = entry;
+  // Two countries can have a place with the same name.
+  const name = entry.country_code
+    ? `${entry.name}, ${countryName(entry.country_code)}`
+    : entry.name;
   const used = entry.status === "active";
   const { text, look } = STATUS[entry.status];
   return (
     <article className="flex h-full flex-col rounded-card border border-border bg-surface p-4 shadow-card sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-[1.0625rem] leading-snug font-semibold wrap-anywhere">{name}</h2>
+          <h2 className="text-[1.0625rem] leading-snug font-semibold wrap-anywhere">
+            {entry.name}
+          </h2>
           {entry.country_code ? (
             <p className="text-sm text-muted-foreground">{countryName(entry.country_code)}</p>
           ) : null}
@@ -111,7 +116,7 @@ function EntryCard({ kind, entry }: { kind: Kind; entry: Entry }) {
           title={used ? `Stop using ${name}?` : `Use ${name} again?`}
           description={
             used
-              ? "Providers can't choose it any more, and travelers can't filter by it. Tours that have it keep it."
+              ? "Providers can't choose it any more, and travelers can't filter by it. Live tours keep it. A tour that is offline or not sent yet needs another one before it can go to review."
               : "Providers can choose it again, and travelers can filter by it."
           }
           run={async () => {

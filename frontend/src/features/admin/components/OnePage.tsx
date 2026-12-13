@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { LoadOne } from "@/components/ui/load-one";
 import { EmptyState } from "@/components/ui/states";
+import { mailto } from "@/lib/mail";
 import { isUuid } from "@/lib/uuid";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
@@ -130,7 +131,7 @@ export function TextLink({ to, children }: { to: string; children: string }) {
 
 export function MailLink({ email }: { email: string }) {
   return (
-    <a href={`mailto:${email}`} className={TEXT_LINK}>
+    <a href={mailto(email)} className={TEXT_LINK}>
       {email}
     </a>
   );

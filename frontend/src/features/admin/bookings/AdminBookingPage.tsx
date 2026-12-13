@@ -93,7 +93,7 @@ function Booking({ booking }: { booking: AdminBooking }) {
             <Quote title={`Note from ${booking.contact_name}`}>{booking.traveler_note}</Quote>
           ) : null}
           {booking.provider_note ? (
-            <Quote title="Message from the provider">{booking.provider_note}</Quote>
+            <Quote title="Message to the traveler">{booking.provider_note}</Quote>
           ) : null}
           {booking.cancellation_reason ? (
             <Quote title="Reason for cancelling">{booking.cancellation_reason}</Quote>

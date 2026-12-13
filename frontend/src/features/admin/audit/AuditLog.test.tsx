@@ -106,4 +106,36 @@ describe("Audit log", () => {
     expect(screen.getByLabelText("To")).toHaveFocus();
     expect(asked).toHaveLength(2);
   });
+
+  it("says what a suspension did, and doesn't blame the platform for a deleted person", async () => {
+    const { handler } = serveList("/admin/audit-events", () =>
+      adminPage([
+        makeEvent({
+          actor: { id: ADMIN_ID, name: null, email: null },
+          action: "provider.suspended",
+          entity_type: "provider",
+          metadata: {
+            from: "approved",
+            to: "suspended",
+            unpublished_tour_ids: ["a", "b"],
+            rejected_booking_ids: ["c"],
+          },
+        }),
+      ]),
+    );
+    server.use(handler);
+    renderApp("/admin/audit-log");
+    expect(
+      await screen.findByRole("heading", { name: "Somebody suspended a provider" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("2 tours went offline, 1 request was closed")).toBeInTheDocument();
+  });
+
+  it("ignores days that make no sense", async () => {
+    const { asked, handler } = serveList("/admin/audit-events", () => adminPage([makeEvent()]));
+    server.use(handler);
+    renderApp("/admin/audit-log?from=0001-01-01&to=9999-12-31");
+    expect(await screen.findByText("1 entry")).toBeInTheDocument();
+    expect(asked).toEqual([""]);
+  });
 });

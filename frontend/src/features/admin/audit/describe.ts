@@ -91,7 +91,8 @@ export function eventTitle({ action, actor, metadata }: AuditEvent): string {
     action === "provider.approved" && metadata?.from === "suspended"
       ? "lifted the suspension of a provider"
       : ACTIONS[action];
-  const who = actor?.name ?? "The platform";
+  // An account that is gone has no name any more.
+  const who = actor ? (actor.name ?? "Somebody") : "The platform";
   // An action that is newer than this page is still shown, the way the API calls it.
   return text ? `${who} ${text}` : `${who}: ${action}`;
 }
@@ -100,15 +101,26 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function count(ids: unknown, one: string, many: string): string | null {
+  if (!Array.isArray(ids) || ids.length === 0) return null;
+  return `${ids.length} ${ids.length === 1 ? one : many}`;
+}
+
 /** What else is worth reading, one line each. */
 export function eventLines({ action, metadata }: AuditEvent): string[] {
   if (!metadata) return [];
   const { reason, changes, fields, business_name, name, travelers } = metadata;
+  const { unpublished_tour_ids, rejected_booking_ids } = metadata;
   const lines: string[] = [];
   if (typeof reason === "string") lines.push(REASONS[reason] ?? `Reason: ${reason}`);
   if (typeof name === "string") lines.push(`Name: ${name}`);
   if (action === "booking.created" && typeof travelers === "number")
     lines.push(formatTravelers(travelers));
+  const closed = [
+    count(unpublished_tour_ids, "tour went offline", "tours went offline"),
+    count(rejected_booking_ids, "request was closed", "requests were closed"),
+  ].filter(Boolean);
+  if (closed.length) lines.push(closed.join(", "));
   if (isObject(changes)) {
     for (const [field, pair] of Object.entries(changes))
       if (Array.isArray(pair)) lines.push(change(field, pair[0], pair[1]));

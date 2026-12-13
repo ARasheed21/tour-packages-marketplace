@@ -19,7 +19,7 @@ export function AdminTourBadges({ tour }: { tour: AdminTour }) {
   );
 }
 
-export function AdminTourRow({ tour }: { tour: AdminTour }) {
+export function AdminTourRow({ tour, heading }: { tour: AdminTour; heading?: "h2" | "h3" }) {
   const facts = [
     tour.destination?.name,
     tour.duration_days === null ? null : formatDays(tour.duration_days),
@@ -27,6 +27,7 @@ export function AdminTourRow({ tour }: { tour: AdminTour }) {
   ].filter(Boolean);
   return (
     <RowCard
+      heading={heading}
       to={onePath("tours", tour.id)}
       title={tour.title}
       lead={

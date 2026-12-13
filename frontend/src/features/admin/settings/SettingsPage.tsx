@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
@@ -95,6 +95,11 @@ function SettingsForm({ settings }: { settings: Settings }) {
   const queryClient = useQueryClient();
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  // The button is off once everything is saved, and would drop the keyboard focus.
+  const done = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (saved) done.current?.focus();
+  }, [saved]);
   const form = useForm<FormInput, unknown, FormOutput>({
     resolver: zodResolver(schema),
     values: toForm(settings),
@@ -161,7 +166,11 @@ function SettingsForm({ settings }: { settings: Settings }) {
         </fieldset>
         <div className="mt-6 grid gap-4">
           {problem ? <Alert tone="danger">{problem}</Alert> : null}
-          {saved && !isDirty ? <Alert tone="success">The settings are saved.</Alert> : null}
+          {saved && !isDirty ? (
+            <Alert ref={done} tabIndex={-1} tone="success">
+              The settings are saved.
+            </Alert>
+          ) : null}
           <div>
             <Button type="submit" loading={isSubmitting} disabled={!isDirty}>
               Save changes

@@ -6,9 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import { readDay } from "@/lib/format";
 
-import { useFilters } from "../use-filters";
+import { readFilterDay, useFilters } from "../use-filters";
 
 /** The filters that are typed or chosen, in one line above the round ones. */
 export function FilterBar({ children }: { children: ReactNode }) {
@@ -17,23 +16,23 @@ export function FilterBar({ children }: { children: ReactNode }) {
 
 export function SearchBox({ label, placeholder }: { label: string; placeholder: string }) {
   const { text, change } = useFilters();
-  const q = text("q");
+  const q = text("q") ?? "";
+  const [shown, setShown] = useState({ q, typed: q });
+  // The address changed elsewhere, such as with "Show all".
+  if (shown.q !== q) setShown({ q, typed: q });
   return (
     <form
       role="search"
       className="flex w-full gap-2 sm:max-w-md"
       onSubmit={(event) => {
         event.preventDefault();
-        const typed = new FormData(event.currentTarget).get("q");
-        change({ q: typeof typed === "string" ? typed.trim() : null });
+        change({ q: shown.typed.trim() });
       }}
     >
-      {/* The key empties the box when the filter is taken away elsewhere on the page. */}
       <Input
-        key={q}
         type="search"
-        name="q"
-        defaultValue={q ?? ""}
+        value={shown.typed}
+        onChange={(event) => setShown({ q, typed: event.target.value })}
         maxLength={100}
         aria-label={label}
         placeholder={placeholder}
@@ -102,7 +101,7 @@ function DayFilter({ name, label, value }: { name: string; label: string; value:
   // The address changed elsewhere, such as with "Show all".
   if (shown.value !== value) setShown({ value, typed: value ?? "" });
   const apply = (typed: string) => {
-    const day = readDay(typed);
+    const day = readFilterDay(typed);
     if (day !== value) change({ [name]: day });
   };
   const id = `filter-${name}`;
@@ -117,7 +116,7 @@ function DayFilter({ name, label, value }: { name: string; label: string; value:
           const typed = event.target.value;
           setShown({ value, typed });
           // While somebody types 2026, the year is 0002, 0020 and 0202 on the way.
-          if (typed >= "2000") apply(typed);
+          if (readFilterDay(typed)) apply(typed);
         }}
         // An empty field can be a date that is half typed, so it counts only when it is left.
         onBlur={() => apply(shown.typed)}

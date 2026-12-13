@@ -54,6 +54,14 @@ describe("Users", () => {
     ]);
   });
 
+  it("says what happens to the business of a provider", async () => {
+    const provider = { id: "p1", business_name: "Nile Trips" };
+    serveUser({ role: "provider", provider: { ...provider, approval_status: "pending" } });
+    const { user } = renderApp(`/admin/users/${TRAVELER_ID}`);
+    await user.click(await screen.findByRole("button", { name: "Suspend" }));
+    expect(await screen.findByRole("dialog")).not.toHaveTextContent("The business is suspended");
+  });
+
   it("doesn't offer to suspend the admin's own account", async () => {
     serveUser({ id: ADMIN_ID, role: "admin", name: "Ahmed Admin" });
     renderApp(`/admin/users/${ADMIN_ID}`);

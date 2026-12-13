@@ -61,7 +61,7 @@ function Tour({ tour }: { tour: AdminTour }) {
           <Alert tone="info">
             <p>
               The provider sent this tour again after you opened the page. You now see the new
-              version, so read it once more before you approve it.
+              version, so read it once more before you decide.
             </p>
             <Button
               variant="outline"
@@ -98,7 +98,7 @@ function Tour({ tour }: { tour: AdminTour }) {
                 {...dialog}
                 label="Ask for changes"
                 confirmLabel="Send back"
-                offered={waiting}
+                offered={waiting && !sentAgain}
                 title="Ask for changes?"
                 description="The tour goes back to the provider, who can change it and send it again."
                 field={{
@@ -120,7 +120,7 @@ function Tour({ tour }: { tour: AdminTour }) {
                 confirmLabel="Feature tour"
                 offered={live && !tour.is_featured}
                 title="Feature this tour?"
-                description="Featured tours are shown on the home page."
+                description="The home page shows the three most popular of the featured tours."
                 run={change("feature")}
               />
               <ActionDialog

@@ -3,7 +3,6 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { FilterLinks } from "@/components/ui/filter-links";
 import { BookingRow } from "@/features/bookings/components/BookingCard";
 import { STATUS_LABEL, STATUSES } from "@/features/bookings/status";
-import { readDay } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { DashboardShell } from "@/pages/DashboardShell";
 
@@ -15,14 +14,14 @@ import { useFilters } from "../use-filters";
 
 export function AdminBookingsPage() {
   useDocumentTitle("Bookings");
-  const { pathWith, oneOf, id, text } = useFilters();
+  const { pathWith, oneOf, id, day } = useFilters();
   const filter: BookingFilter = {
     status: oneOf("status", STATUSES),
     provider: id("provider"),
     traveler: id("traveler"),
     tour: id("tour"),
-    from: readDay(text("from")),
-    to: readDay(text("to")),
+    from: day("from"),
+    to: day("to"),
   };
   return (
     <DashboardShell title="Bookings" description="Every request and trip, newest first.">

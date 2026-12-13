@@ -6,9 +6,16 @@ import { onePath } from "../paths";
 import { UserStatusBadge } from "../users/UserStatusBadge";
 import { ApprovalBadge } from "./ApprovalBadge";
 
-export function ProviderRow({ provider }: { provider: AdminProvider }) {
+export function ProviderRow({
+  provider,
+  heading,
+}: {
+  provider: AdminProvider;
+  heading?: "h2" | "h3";
+}) {
   return (
     <RowCard
+      heading={heading}
       to={onePath("providers", provider.id)}
       title={provider.business_name}
       badge={

@@ -27,6 +27,7 @@ describe("Providers", () => {
     expect(await screen.findByText("12 providers")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Nile Trips" })).toHaveAttribute("href", PATH);
     await user.type(screen.getByRole("searchbox", { name: "Search providers" }), " nile {Enter}");
+    expect(screen.getByRole("searchbox")).toHaveFocus();
     await user.click(screen.getByRole("link", { name: "Suspended" }));
     await waitFor(() => expect(router.state.location.search).toBe("?q=nile&status=suspended"));
     await waitFor(() => expect(asked).toEqual(["", "q=nile", "approval_status=suspended&q=nile"]));
@@ -57,6 +58,7 @@ describe("Providers", () => {
     await user.click(await screen.findByRole("button", { name: "Approve provider" }));
     expect(await screen.findByRole("button", { name: "Suspend" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    expect(document.body).not.toHaveFocus();
     expect(document.activeElement).toHaveTextContent("Approved");
   });
 
@@ -85,11 +87,22 @@ describe("Providers", () => {
     expect(body).toEqual({ reason: "No license." });
   });
 
-  it("says which account to reactivate first", async () => {
+  it("leads to the account that has to be reactivated first", async () => {
     serveProvider({
       approval_status: "suspended",
       user: { id: "u-p", name: "Omar Fathy", email: "omar@example.com", status: "suspended" },
     });
+    renderApp(PATH);
+    expect(await screen.findByText(/Omar Fathy's account is suspended/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open the account" })).toHaveAttribute(
+      "href",
+      "/admin/users/u-p",
+    );
+    expect(screen.queryByRole("button", { name: "Lift suspension" })).not.toBeInTheDocument();
+  });
+
+  it("says so when the account was suspended meanwhile", async () => {
+    serveProvider({ approval_status: "suspended" });
     server.use(http.post(`${PROVIDER_API}/approve`, () => apiError(409, "ACCOUNT_SUSPENDED")));
     const { user } = renderApp(PATH);
     await user.click(await screen.findByRole("button", { name: "Lift suspension" }));

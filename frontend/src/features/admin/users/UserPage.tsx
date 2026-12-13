@@ -15,12 +15,14 @@ import { ROLE_LABEL } from "./status";
 import { UserStatusBadge } from "./UserStatusBadge";
 
 /** What else ends with the account. */
-const CONSEQUENCE: Record<AdminUser["role"], string> = {
-  traveler: "Requests still waiting for an answer are cancelled. Accepted bookings stay.",
-  provider:
-    "The business is suspended too: its live tours go offline, and requests still waiting for an answer are closed. Accepted bookings stay.",
-  admin: "This person can't help run the marketplace any more.",
-};
+function consequence({ role, provider }: AdminUser): string {
+  if (role === "admin") return "This person can't help run the marketplace any more.";
+  if (role === "traveler")
+    return "Requests still waiting for an answer are cancelled. Accepted bookings stay. Nobody gets an email about it.";
+  return provider?.approval_status === "approved"
+    ? "The business is suspended too: its live tours go offline, and requests still waiting for an answer are closed. Accepted bookings stay. Nobody gets an email about it."
+    : "Nobody gets an email about it.";
+}
 
 export function UserPage() {
   return (
@@ -68,7 +70,7 @@ function User({ user }: { user: AdminUser }) {
                 danger
                 offered={active && !own}
                 title="Suspend this account?"
-                description={`${user.name} is logged out everywhere at once. ${CONSEQUENCE[user.role]}`}
+                description={`${user.name} is logged out everywhere at once. ${consequence(user)}`}
                 field={reason}
                 run={(text) => change("suspended", text)}
               />

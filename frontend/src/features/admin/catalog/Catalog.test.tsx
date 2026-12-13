@@ -68,14 +68,14 @@ describe("Categories and destinations", () => {
       }),
     );
     const { user } = renderApp("/admin/destinations");
-    await user.click(await screen.findByRole("button", { name: "Edit Luxor" }));
+    await user.click(await screen.findByRole("button", { name: "Edit Luxor, Egypt" }));
     const dialog = within(await screen.findByRole("dialog"));
     expect(dialog.getByLabelText("Country")).toHaveDisplayValue("Egypt");
     await user.selectOptions(dialog.getByLabelText("Country"), "Jordan");
     await user.click(dialog.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(sent).toEqual([{ country_code: "JO" }]);
-    expect(screen.getByRole("button", { name: "Edit Luxor" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Edit Luxor, Egypt" })).toHaveFocus();
   });
 
   it("takes a category out of use and back", async () => {
@@ -94,5 +94,21 @@ describe("Categories and destinations", () => {
     await user.click(screen.getByRole("button", { name: "Use Culture again" }));
     await user.click(await screen.findByRole("button", { name: "Use it again" }));
     expect(await screen.findByText("In use")).toBeInTheDocument();
+  });
+
+  it("puts a taken web address next to its field", async () => {
+    server.use(
+      http.get(`${API}/admin/categories`, () => HttpResponse.json([CULTURE])),
+      http.patch(`${API}/admin/categories/c1`, () => apiError(409, "SLUG_TAKEN")),
+    );
+    const { user } = renderApp("/admin/categories");
+    await user.click(await screen.findByRole("button", { name: "Edit Culture" }));
+    const slug = await screen.findByLabelText("Web address");
+    await user.clear(slug);
+    await user.type(slug, "desert");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText(/This web address is taken/)).toBeInTheDocument();
+    expect(slug).toBeInvalid();
+    expect(slug).toHaveFocus();
   });
 });

@@ -78,7 +78,7 @@ function Waiting() {
         first={firstProviders}
         all={listPath("providers", { status: "pending" })}
       >
-        {(provider) => <ProviderRow provider={provider} />}
+        {(provider) => <ProviderRow provider={provider} heading="h3" />}
       </Queue>
       <Queue
         title="Tours to review"
@@ -86,7 +86,7 @@ function Waiting() {
         first={firstTours}
         all={listPath("tours", { status: "pending_review" })}
       >
-        {(tour) => <AdminTourRow tour={tour} />}
+        {(tour) => <AdminTourRow tour={tour} heading="h3" />}
       </Queue>
     </div>
   );

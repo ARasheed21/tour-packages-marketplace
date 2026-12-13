@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { Quote, Section } from "@/components/ui/section";
 import { tourPath } from "@/features/tours/paths";
 import { formatDate, formatMoment, formatPrice, formatTravelers } from "@/lib/format";
+import { mailto } from "@/lib/mail";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
 import type { Booking } from "./api";
@@ -125,7 +126,7 @@ function ProviderContact({ provider }: { provider: Booking["provider"] }) {
           [
             "Email",
             provider.contact_email ? (
-              <a key="email" className={TEXT_LINK} href={`mailto:${provider.contact_email}`}>
+              <a key="email" className={TEXT_LINK} href={mailto(provider.contact_email)}>
                 {provider.contact_email}
               </a>
             ) : null,

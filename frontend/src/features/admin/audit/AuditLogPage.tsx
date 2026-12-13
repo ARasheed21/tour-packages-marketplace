@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
-import { formatMoment, readDay } from "@/lib/format";
+import { formatMoment } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { DashboardShell } from "@/pages/DashboardShell";
 
@@ -21,12 +21,12 @@ function moment(day: string | null, time: "00:00:00.000" | "23:59:59.999"): stri
 
 export function AuditLogPage() {
   useDocumentTitle("Audit log");
-  const { pathWith, oneOf, id, text } = useFilters();
+  const { pathWith, oneOf, id, day } = useFilters();
   const type = oneOf("type", TYPES);
   const entity = id("entity");
   const actor = id("actor");
-  const from = readDay(text("from"));
-  const to = readDay(text("to"));
+  const from = day("from");
+  const to = day("to");
   const filter = {
     type,
     entity,

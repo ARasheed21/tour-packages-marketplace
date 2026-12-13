@@ -39,7 +39,9 @@ describe("Platform settings", () => {
     await user.type(photos, "12");
     await user.click(screen.getByLabelText(/Show travelers how to contact/));
     await user.click(save);
-    expect(await screen.findByText("The settings are saved.")).toBeInTheDocument();
+    const done = await screen.findByText("The settings are saved.");
+    // The button is off again, and a switched off button can't keep the keyboard.
+    expect(done.closest("[tabindex]")).toHaveFocus();
     expect(sent).toEqual([{ max_images_per_tour: 12, show_provider_contact_to_travelers: true }]);
     expect(save).toBeDisabled();
   });

@@ -39,6 +39,9 @@ function Provider({ provider }: { provider: AdminProvider }) {
   const { queryClient, status, dialog } = useDecision();
   const { id, business_name: name, approval_status: approval, user } = provider;
   const keep = (changed: AdminProvider) => keepOne(queryClient, "providers", changed);
+  // Nobody could run the business, so the API approves it only once the account is back.
+  const blocked =
+    user.status === "suspended" && (approval === "pending" || approval === "suspended");
   const reactivateFirst = {
     ACCOUNT_SUSPENDED: `Reactivate ${user.name}'s account first. It is suspended, so nobody could run this business.`,
   };
@@ -57,7 +60,7 @@ function Provider({ provider }: { provider: AdminProvider }) {
                 label="Approve"
                 confirmLabel="Approve provider"
                 button={{ variant: "primary" }}
-                offered={approval === "pending"}
+                offered={approval === "pending" && !blocked}
                 title="Approve this provider?"
                 description={`${name} can then create tours. Each tour still comes to you for review before travelers see it.`}
                 explain={reactivateFirst}
@@ -91,14 +94,14 @@ function Provider({ provider }: { provider: AdminProvider }) {
                 danger
                 offered={approval === "approved"}
                 title="Suspend this provider?"
-                description={`All live tours of ${name} go offline, and requests still waiting for an answer are closed. Accepted bookings stay, so check them afterwards.`}
+                description={`All live tours of ${name} go offline, and requests still waiting for an answer are closed. Accepted bookings stay, so check them afterwards. Travelers get no email about it.`}
                 run={async () => keep(await suspendProvider(id))}
               />
               <ActionDialog
                 {...dialog}
                 label="Lift suspension"
                 button={{ variant: "primary" }}
-                offered={approval === "suspended"}
+                offered={approval === "suspended" && !blocked}
                 title="Lift this suspension?"
                 description={`${name} can work again. The tours stay offline until the provider sends them for review and you approve them.`}
                 explain={reactivateFirst}
@@ -107,6 +110,12 @@ function Provider({ provider }: { provider: AdminProvider }) {
             </>
           }
         >
+          {blocked ? (
+            <p className="mt-4 max-w-prose text-sm">
+              {user.name}&apos;s account is suspended, so reactivate that first.{" "}
+              <TextLink to={onePath("users", user.id)}>Open the account</TextLink>
+            </p>
+          ) : null}
           {provider.rejection_reason ? (
             <Quote title="Reason the provider got">{provider.rejection_reason}</Quote>
           ) : null}
