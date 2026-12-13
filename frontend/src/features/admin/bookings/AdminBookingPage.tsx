@@ -1,3 +1,144 @@
+import { z } from "zod";
+
+import { ActionDialog } from "@/components/ui/action-dialog";
+import { Textarea } from "@/components/ui/input";
+import { Quote, Section } from "@/components/ui/section";
+import { DateLeaf } from "@/features/bookings/components/DateLeaf";
+import { Details } from "@/features/bookings/components/Details";
+import { StatusBadge } from "@/features/bookings/components/StatusBadge";
+import { canComplete } from "@/features/provider/bookings/status";
+import { formatDate, formatMoment, formatPrice, formatTravelers } from "@/lib/format";
+import { useDocumentTitle } from "@/lib/use-document-title";
+
+import { type AdminBooking, bookingQuery, keepOne, updateBooking } from "../api";
+import { MailLink, OnePage, OneTitle, Related, StatusCard, TextLink } from "../components/OnePage";
+import { listPath, onePath } from "../paths";
+import { useDecision } from "../use-decision";
+import { adminBookingText } from "./status";
+
 export function AdminBookingPage() {
-  return null;
+  return (
+    <OnePage
+      query={bookingQuery}
+      what="booking"
+      list={{ to: listPath("bookings"), label: "Bookings" }}
+    >
+      {(booking) => <Booking booking={booking} />}
+    </OnePage>
+  );
+}
+
+function Booking({ booking }: { booking: AdminBooking }) {
+  useDocumentTitle(`${booking.contact_name}, ${booking.tour.title}`);
+  const { queryClient, status, dialog } = useDecision();
+  const now = new Date();
+  const { id, tour, provider, traveler } = booking;
+  const open = booking.status === "pending" || booking.status === "accepted";
+  const over = booking.status === "cancelled" || booking.status === "rejected";
+  const keep = (changed: AdminBooking) => keepOne(queryClient, "bookings", changed);
+
+  return (
+    <>
+      <div className="mt-3 flex items-start gap-4 sm:gap-5">
+        <DateLeaf date={booking.date} faded={over} />
+        <OneTitle
+          title={`${booking.contact_name}, ${formatTravelers(booking.number_of_travelers)}`}
+        >
+          {tour.title}, {formatDate(booking.date)}
+        </OneTitle>
+      </div>
+      <div className="grid gap-5">
+        <StatusCard
+          ref={status}
+          badge={<StatusBadge status={booking.status} />}
+          text={adminBookingText(booking, now)}
+          actions={
+            <>
+              <ActionDialog
+                {...dialog}
+                label="Mark as completed"
+                button={{ variant: "primary" }}
+                offered={canComplete(booking, now)}
+                title="Did this trip take place?"
+                description="The traveler can then write a review. This can't be undone."
+                run={async () => keep(await updateBooking(id, { status: "completed" }))}
+              />
+              <ActionDialog
+                {...dialog}
+                label="Cancel booking"
+                keepLabel="Keep booking"
+                danger
+                offered={open}
+                title="Cancel this booking?"
+                description="The places become free again. This can't be undone. No email goes out about it, so contact both sides too."
+                field={{
+                  name: "reason",
+                  label: "Reason",
+                  hint: "The traveler and the provider read it.",
+                  schema: z
+                    .string()
+                    .trim()
+                    .min(1, "Write why it is cancelled.")
+                    .max(2000, "Use at most 2000 characters."),
+                  input: <Textarea rows={3} />,
+                }}
+                run={async (reason) =>
+                  keep(await updateBooking(id, { status: "cancelled", reason }))
+                }
+              />
+            </>
+          }
+        >
+          {booking.traveler_note ? (
+            <Quote title={`Note from ${booking.contact_name}`}>{booking.traveler_note}</Quote>
+          ) : null}
+          {booking.provider_note ? (
+            <Quote title="Message from the provider">{booking.provider_note}</Quote>
+          ) : null}
+          {booking.cancellation_reason ? (
+            <Quote title="Reason for cancelling">{booking.cancellation_reason}</Quote>
+          ) : null}
+        </StatusCard>
+
+        <Section title="Details">
+          <Details
+            rows={[
+              [
+                "Tour",
+                <TextLink key="tour" to={onePath("tours", tour.id)}>
+                  {tour.title}
+                </TextLink>,
+              ],
+              [
+                "Provider",
+                <TextLink key="provider" to={onePath("providers", provider.id)}>
+                  {provider.business_name}
+                </TextLink>,
+              ],
+              [
+                "Traveler",
+                <TextLink key="traveler" to={onePath("users", traveler.id)}>
+                  {traveler.name}
+                </TextLink>,
+              ],
+              ["Contact name", booking.contact_name],
+              ["Contact email", <MailLink key="email" email={booking.contact_email} />],
+              ["Contact phone", booking.contact_phone],
+              ["Price per person", formatPrice(booking.unit_price, booking.currency)],
+              ["Total", formatPrice(booking.total_price, booking.currency)],
+              ["Asked on", formatMoment(booking.created_at)],
+              ["Cancelled on", booking.cancelled_at ? formatMoment(booking.cancelled_at) : null],
+            ]}
+          />
+        </Section>
+
+        <Related
+          links={[
+            [listPath("bookings", { tour: tour.id }), "Other bookings of this tour"],
+            [listPath("audit-log", { type: "booking", entity: id }), "History"],
+          ]}
+        />
+      </div>
+    </>
+  );
 }

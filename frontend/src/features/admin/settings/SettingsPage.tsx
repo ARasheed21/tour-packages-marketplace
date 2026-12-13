@@ -1,3 +1,174 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { FormField } from "@/components/ui/form-field";
+import { Input } from "@/components/ui/input";
+import { LeaveGuard } from "@/components/ui/leave-guard";
+import { LoadOne } from "@/components/ui/load-one";
+import { applyApiError } from "@/lib/form-errors";
+import { useDocumentTitle } from "@/lib/use-document-title";
+import { DashboardShell } from "@/pages/DashboardShell";
+
+import { forgetAll, type Settings, settingsQuery, updateSettings } from "../api";
+import { SETTING_LABEL } from "./labels";
+
+/** The numbers, with what each one means and the limits of the API. */
+const NUMBERS = [
+  {
+    name: "cancellation_cutoff_hours",
+    min: 0,
+    max: 720,
+    hint: "After that, a traveler can't cancel an accepted booking any more. Trips count from midnight UTC on their date.",
+  },
+  {
+    name: "pending_booking_expiry_hours",
+    min: 1,
+    max: 720,
+    hint: "A request that nobody answers then closes by itself, and its places are free again.",
+  },
+  {
+    name: "max_open_requests_per_traveler",
+    min: 1,
+    max: 100,
+    hint: "How many requests a traveler can have waiting for an answer at once.",
+  },
+  {
+    name: "max_images_per_tour",
+    min: 1,
+    max: 30,
+    hint: "Photos that are already there stay.",
+  },
+] as const;
+const CONTACT = "show_provider_contact_to_travelers";
+const FIELDS = [...NUMBERS.map(({ name }) => name), CONTACT] as const;
+
+const wholeNumber = (min: number, max: number) =>
+  z
+    .string()
+    .trim()
+    .refine(
+      (value) => /^\d+$/.test(value) && Number(value) >= min && Number(value) <= max,
+      `Enter a whole number from ${min} to ${max}.`,
+    )
+    .transform(Number);
+
+const schema = z.object({
+  ...(Object.fromEntries(
+    NUMBERS.map(({ name, min, max }) => [name, wholeNumber(min, max)]),
+  ) as Record<(typeof NUMBERS)[number]["name"], ReturnType<typeof wholeNumber>>),
+  [CONTACT]: z.boolean(),
+});
+type FormInput = z.input<typeof schema>;
+type FormOutput = z.output<typeof schema>;
+
+function toForm(settings: Settings): FormInput {
+  return {
+    cancellation_cutoff_hours: String(settings.cancellation_cutoff_hours),
+    pending_booking_expiry_hours: String(settings.pending_booking_expiry_hours),
+    max_open_requests_per_traveler: String(settings.max_open_requests_per_traveler),
+    max_images_per_tour: String(settings.max_images_per_tour),
+    show_provider_contact_to_travelers: settings.show_provider_contact_to_travelers,
+  };
+}
+
 export function SettingsPage() {
-  return null;
+  useDocumentTitle("Platform settings");
+  return (
+    <DashboardShell
+      title="Platform settings"
+      description="The rules for the whole marketplace. A change applies at once, also to bookings that exist already."
+    >
+      <LoadOne query={useQuery(settingsQuery)} what="settings" gone={null}>
+        {(settings) => <SettingsForm settings={settings} />}
+      </LoadOne>
+    </DashboardShell>
+  );
+}
+
+function SettingsForm({ settings }: { settings: Settings }) {
+  const queryClient = useQueryClient();
+  const [problem, setProblem] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const form = useForm<FormInput, unknown, FormOutput>({
+    resolver: zodResolver(schema),
+    values: toForm(settings),
+    // What was typed stays when the settings are loaded again.
+    resetOptions: { keepDirtyValues: true },
+  });
+  const { errors, isDirty, dirtyFields, isSubmitting } = form.formState;
+
+  const onSubmit = form.handleSubmit(async (values) => {
+    setProblem(null);
+    setSaved(false);
+    try {
+      // Only what changed, so it can't undo a change another admin made meanwhile.
+      const updated = await updateSettings(
+        Object.fromEntries(
+          FIELDS.filter((name) => dirtyFields[name]).map((name) => [name, values[name]]),
+        ),
+      );
+      queryClient.setQueryData(settingsQuery.queryKey, updated);
+      form.reset(toForm(updated));
+      forgetAll(queryClient);
+      setSaved(true);
+    } catch (error) {
+      setProblem(applyApiError(error, form.setError, FIELDS));
+    }
+  });
+
+  return (
+    <Card className="max-w-2xl p-5 sm:p-6">
+      <LeaveGuard when={isDirty} />
+      <form onSubmit={onSubmit} noValidate>
+        <fieldset disabled={isSubmitting} className="grid gap-5">
+          {NUMBERS.map(({ name, min, max, hint }) => (
+            <FormField
+              key={name}
+              label={SETTING_LABEL[name]}
+              hint={hint}
+              error={errors[name]?.message}
+            >
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={min}
+                max={max}
+                step={1}
+                className="max-w-40"
+                {...form.register(name)}
+              />
+            </FormField>
+          ))}
+          <label className="flex cursor-pointer items-start gap-3">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-5 shrink-0 cursor-pointer accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              {...form.register(CONTACT)}
+            />
+            <span className="text-sm">
+              <span className="font-medium">{SETTING_LABEL[CONTACT]}</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">
+                Email and phone then show on accepted and completed bookings.
+              </span>
+            </span>
+          </label>
+        </fieldset>
+        <div className="mt-6 grid gap-4">
+          {problem ? <Alert tone="danger">{problem}</Alert> : null}
+          {saved && !isDirty ? <Alert tone="success">The settings are saved.</Alert> : null}
+          <div>
+            <Button type="submit" loading={isSubmitting} disabled={!isDirty}>
+              Save changes
+            </Button>
+          </div>
+        </div>
+      </form>
+    </Card>
+  );
 }

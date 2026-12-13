@@ -1,3 +1,119 @@
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+
+import { formatMoment, readDay } from "@/lib/format";
+import { useDocumentTitle } from "@/lib/use-document-title";
+import { DashboardShell } from "@/pages/DashboardShell";
+
+import { type AuditEvent, auditQuery, userQuery } from "../api";
+import { AdminList } from "../components/AdminList";
+import { DayRange, FilterBar, NarrowedTo, SelectFilter } from "../components/Filters";
+import { TextLink } from "../components/OnePage";
+import { listPath } from "../paths";
+import { useFilters } from "../use-filters";
+import { ENTITIES, eventLines, eventLink, eventTitle } from "./describe";
+
+const TYPES = ENTITIES.map(([type]) => type);
+
+/** The first moment of a day where the admin is, or the last one. */
+function moment(day: string | null, time: "00:00:00.000" | "23:59:59.999"): string | null {
+  return day && new Date(`${day}T${time}`).toISOString();
+}
+
 export function AuditLogPage() {
-  return null;
+  useDocumentTitle("Audit log");
+  const { pathWith, oneOf, id, text } = useFilters();
+  const type = oneOf("type", TYPES);
+  const entity = id("entity");
+  const actor = id("actor");
+  const from = readDay(text("from"));
+  const to = readDay(text("to"));
+  const filter = {
+    type,
+    entity,
+    actor,
+    from: moment(from, "00:00:00.000"),
+    to: moment(to, "23:59:59.999"),
+  };
+  return (
+    <DashboardShell
+      title="Audit log"
+      description="Who changed what, newest first. Nobody can change or delete these entries."
+    >
+      {actor ? <ByPerson id={actor} all={pathWith({ actor: null })} /> : null}
+      {entity ? (
+        <NarrowedTo to={pathWith({ entity: null, type: null })}>
+          {`History of one ${type ?? "thing"}`}
+        </NarrowedTo>
+      ) : null}
+      <FilterBar>
+        {/* One thing is always of the same kind. */}
+        {entity ? null : <SelectFilter name="type" label="About" value={type} options={ENTITIES} />}
+        <DayRange what="When it happened" from={from} to={to} />
+      </FilterBar>
+      <AdminList
+        query={useInfiniteQuery(auditQuery(filter))}
+        what={["entry", "entries"]}
+        narrowed={Object.values(filter).some(Boolean)}
+        all={listPath("audit-log")}
+        none="Every decision and change is written down here."
+      >
+        {(event) => <EventRow event={event} />}
+      </AdminList>
+    </DashboardShell>
+  );
+}
+
+function ByPerson({ id, all }: { id: string; all: string }) {
+  const { data } = useQuery(userQuery(id));
+  return <NarrowedTo to={all}>{`What ${data?.name ?? "one person"} did`}</NarrowedTo>;
+}
+
+function EventRow({ event }: { event: AuditEvent }) {
+  const link = eventLink(event);
+  const lines = eventLines(event);
+  return (
+    <article className="rounded-card border border-border bg-surface p-4 text-sm shadow-card sm:px-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+        <h2 className="text-base font-semibold wrap-anywhere">{eventTitle(event)}</h2>
+        <time dateTime={event.created_at} className="text-muted-foreground">
+          {formatMoment(event.created_at)}
+        </time>
+      </div>
+      {lines.length ? (
+        <ul className="mt-1.5 grid max-w-prose gap-1 wrap-anywhere whitespace-pre-line">
+          {lines.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="mt-2 flex flex-wrap items-start gap-x-5 gap-y-1">
+        {link ? <TextLink to={link[0]}>{link[1]}</TextLink> : null}
+        <details className="min-w-0 flex-1 text-muted-foreground">
+          <summary className="cursor-pointer rounded-control focus-visible:outline-2">
+            Technical details
+          </summary>
+          <dl className="mt-2 grid gap-x-4 gap-y-1 text-xs wrap-anywhere sm:grid-cols-[6rem_1fr]">
+            {technical(event).map(([name, value]) => (
+              <div key={name} className="contents">
+                <dt className="font-medium">{name}</dt>
+                <dd className="min-w-0 whitespace-pre-wrap">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      </div>
+    </article>
+  );
+}
+
+function technical(event: AuditEvent): [string, string][] {
+  const rows: [string, string | null | undefined][] = [
+    ["Action", event.action],
+    ["Person", event.actor?.email],
+    ["Id", event.entity_id],
+    ["IP address", event.ip_address],
+    ["Request", event.request_id],
+    ["Data", event.metadata && JSON.stringify(event.metadata, null, 1)],
+  ];
+  return rows.filter((row): row is [string, string] => Boolean(row[1]));
 }

@@ -44,9 +44,8 @@ export function makeAdminTour(
 export function makeAdminBooking(
   overrides: Partial<Schemas["AdminBookingOut"]> = {},
 ): Schemas["AdminBookingOut"] {
-  const { answer_due_at: _, ...booking } = makeProviderBooking();
   return {
-    ...booking,
+    ...makeProviderBooking(),
     contact_email: "mona@example.com",
     provider: { id: PROVIDER_ID, business_name: "Nile Trips" },
     traveler: { id: TRAVELER_ID, name: "Mona Hassan", email: "mona@example.com" },

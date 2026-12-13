@@ -85,9 +85,17 @@ const DAYS = [
 ] as const;
 
 /** A first and a last day, as `from` and `to` in the address. */
-export function DayRange(range: { from: string | null; to: string | null }) {
+export function DayRange({
+  what,
+  ...range
+}: {
+  /** What happened on these days. */
+  what: string;
+  from: string | null;
+  to: string | null;
+}) {
   const { change } = useFilters();
-  return DAYS.map(([name, label]) => (
+  const days = DAYS.map(([name, label]) => (
     <div key={name} className="grid w-44 gap-1.5">
       <Label htmlFor={`filter-${name}`}>{label}</Label>
       <Input
@@ -106,6 +114,12 @@ export function DayRange(range: { from: string | null; to: string | null }) {
       />
     </div>
   ));
+  return (
+    <fieldset>
+      <legend className="mb-1.5 text-sm text-muted-foreground">{what}</legend>
+      <div className="flex flex-wrap gap-3">{days}</div>
+    </fieldset>
+  );
 }
 
 /** The one thing somebody came here for from another page, and the way out of it. */
