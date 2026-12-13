@@ -74,6 +74,11 @@ Widths: page content 1320px, header 1400px. Gutters 16px on phones and 24px from
 | Select | `components/ui/select.tsx` | The system's own list, styled like Input |
 | EmptyState, LoadError, Skeleton | `components/ui/states.tsx` | Nothing found, failed to load (with a retry), still loading |
 | Modal | `components/ui/modal.tsx` | A question over the page; on phones its buttons stack, the action first |
+| ActionDialog | `components/ui/action-dialog.tsx` | A button and the question it asks first, with an optional field; explains in the open window when things changed meanwhile |
+| LeaveGuard | `components/ui/leave-guard.tsx` | Asks before typed changes are lost |
+| InfiniteList, FilterLinks | `components/ui/` | A list with "Load more"; filters as links, so they are in the address |
+| LoadOne | `components/ui/load-one.tsx` | Loading, not found and failed, for a page about one thing |
+| Section, Quote, BackLink | `components/ui/` | A titled card; somebody's own words; the way back up |
 | Stepper | `components/ui/stepper.tsx` | A small number with minus and plus |
 | TourCard, TourPhoto, Rating | `features/tours/components/` | Photo card; a navy stand-in when a photo is missing or fails |
 | FilterPanel, ActiveFilters | `features/tours/components/` | Side panel on desktop, bottom sheet on phones; each filter in use can be removed |

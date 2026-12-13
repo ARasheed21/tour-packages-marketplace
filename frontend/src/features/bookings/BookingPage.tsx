@@ -48,7 +48,7 @@ function BookingDetails({ booking }: { booking: Booking }) {
       <div className="mt-6 grid gap-5">
         <Card className="p-5 sm:p-6">
           {/* Takes the keyboard focus after cancelling or reviewing, when the button is gone. */}
-          <div ref={status} tabIndex={-1} className="scroll-mt-32 focus:outline-none">
+          <div ref={status} tabIndex={-1} className="focus:outline-none">
             <StatusBadge status={booking.status} />
             <p className="mt-3 max-w-prose wrap-anywhere">{statusText(booking, now)}</p>
           </div>

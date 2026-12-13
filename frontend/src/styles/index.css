@@ -91,6 +91,10 @@
     letter-spacing: -0.01em;
     text-wrap: balance;
   }
+  /* Keeps what gets the focus, and its label, clear of the header and of a form's save bar. */
+  html {
+    scroll-padding-block: 8rem 6rem;
+  }
   /* Form controls don't inherit the font by default. */
   input,
   textarea,

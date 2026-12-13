@@ -65,7 +65,7 @@ function StatusCard({
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["provider"] });
   return (
     <Card className="p-5 sm:p-6">
-      <div ref={ref} tabIndex={-1} className="scroll-mt-32 focus:outline-none">
+      <div ref={ref} tabIndex={-1} className="focus:outline-none">
         <p className="max-w-prose">{tourStatusText(tour.status)}</p>
       </div>
       {tour.rejection_reason ? (
