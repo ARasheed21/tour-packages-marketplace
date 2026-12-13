@@ -153,6 +153,61 @@ describe("Booking form", () => {
     expect(sent[2]?.key).not.toBe(sent[0]?.key);
   });
 
+  it("keeps the key while it is unclear whether the first request arrived", async () => {
+    const sent = answer(
+      () => {
+        // It was saved, and took the last places. The answer got lost.
+        serve([{ ...FIRST, available_capacity: 0 }]);
+        return HttpResponse.error() as HttpResponse<null>;
+      },
+      () => apiError(503, "DB_UNAVAILABLE"),
+      () => apiError(409, "IDEMPOTENCY_CONFLICT"),
+    );
+    const { user, queryClient } = renderApp(`${PATH}?date=a`);
+    await screen.findByLabelText("Date");
+    await user.click(send());
+    await screen.findByText(/We don't know if your request arrived/);
+    // Coming back online loads the places again. The own ones must not block sending it again.
+    await queryClient.refetchQueries({ queryKey: ["tours"] });
+    await user.click(send());
+    await waitFor(() => expect(sent).toHaveLength(2));
+    await waitFor(() => expect(send()).toBeEnabled());
+
+    await user.click(screen.getByRole("button", { name: "One more traveler" }));
+    await user.click(send());
+    expect(await screen.findByText(/Your earlier request did arrive/)).toBeInTheDocument();
+    expect(new Set(sent.map(({ key }) => key)).size).toBe(1);
+  });
+
+  it("moves to a field that only the API refuses", async () => {
+    answer(() =>
+      apiError(422, "VALIDATION_ERROR", [
+        { field: "contact_email", reason: "Not a real address." },
+      ]),
+    );
+    const { user } = renderApp(`${PATH}?date=a`);
+    await screen.findByLabelText("Date");
+    await user.click(send());
+    expect(await screen.findByText("Not a real address.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText("Email")).toHaveFocus());
+  });
+
+  it("checks the group again when the date changes, and tells until when to cancel", async () => {
+    serve([
+      { ...FIRST, cancellation_deadline: "2020-01-01T00:00:00Z" },
+      { ...SECOND, cancellation_deadline: "2099-12-26T00:00:00Z" },
+    ]);
+    const { user } = renderApp(`${PATH}?date=a`);
+    expect(await screen.findByText(/can't cancel it any more/)).toBeInTheDocument();
+    await user.clear(travelers());
+    await user.type(travelers(), "4");
+    await user.click(send());
+    expect(await screen.findByText("Only 3 places are left on this date.")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Date"), "b");
+    await waitFor(() => expect(screen.queryByText(/Only 3 places/)).not.toBeInTheDocument());
+    expect(screen.getByText(/you can cancel until Dec 2[56], 2099/)).toBeInTheDocument();
+  });
+
   it.each([
     [1, travelers, "Only 1 place is left on this date."],
     [0, () => screen.getByLabelText("Date"), "This date is sold out now. Choose another one."],

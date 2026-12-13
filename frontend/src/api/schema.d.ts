@@ -1481,7 +1481,7 @@ export interface components {
         BookingOut: {
             /**
              * Answer Due At
-             * @description A pending request without an answer is closed soon after this moment. Null once it is answered.
+             * @description The provider can accept a pending request until this moment at the latest. Null once it is answered.
              */
             answer_due_at?: string | null;
             /**
@@ -2047,6 +2047,11 @@ export interface components {
         PublicTourDateOut: {
             /** Available Capacity */
             available_capacity: number;
+            /**
+             * Cancellation Deadline
+             * @description The last moment a traveler can cancel an accepted booking for this date. It can be in the past for a date that is close.
+             */
+            cancellation_deadline?: string | null;
             /**
              * Date
              * Format: date

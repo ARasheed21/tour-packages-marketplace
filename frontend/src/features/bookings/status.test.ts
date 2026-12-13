@@ -36,7 +36,7 @@ describe("texts", () => {
     expect(cancelRule(at("accepted"), before)).toMatch(/^You can cancel until Dec 1[89], 2026/);
     expect(cancelRule(at("accepted"), after)).toMatch(/^The time to cancel ended on Dec 1[89]/);
     expect(cancelRule(at("pending"), before)).toMatch(/Once it is accepted, .*until Dec 1[89]/);
-    expect(cancelRule(at("pending"), after)).not.toMatch(/until/);
+    expect(cancelRule(at("pending"), after)).toMatch(/Once it is accepted, you can't cancel/);
   });
 
   it("explains an accepted trip that is over but not marked as completed", () => {

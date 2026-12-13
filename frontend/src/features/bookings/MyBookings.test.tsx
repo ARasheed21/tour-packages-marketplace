@@ -1,6 +1,7 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 
+import { refreshSession } from "@/auth/session";
 import { BOOKING_ID, makeBooking } from "@/test/bookings";
 import { API, apiError, makeUser, page, signedInAs } from "@/test/handlers";
 import { renderApp } from "@/test/render";
@@ -124,6 +125,45 @@ describe("Booking page", () => {
     expect(screen.getByRole("link", { name: "See other dates" })).toBeInTheDocument();
     // The keyboard carries on at the new status.
     expect(document.activeElement).toHaveTextContent("Your places were released.");
+  });
+
+  it("stays open while cancelling, and returns to the button when nothing changed", async () => {
+    serveBooking();
+    let finish: () => void = () => undefined;
+    server.use(
+      http.post(`${API}/bookings/${BOOKING_ID}/cancel`, async () => {
+        await new Promise<void>((resolve) => (finish = resolve));
+        return apiError(500, "INTERNAL_ERROR");
+      }),
+    );
+    const { user } = renderApp(PATH);
+    await user.click(await screen.findByRole("button", { name: "Cancel booking" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel booking" }));
+    expect(within(dialog).getByRole("button", { name: "Keep booking" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    expect(dialog).toBeInTheDocument();
+    finish();
+    expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Keep booking" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Cancel booking" })).toHaveFocus(),
+    );
+  });
+
+  it("starts afresh when another person signs in", async () => {
+    serveBooking({ contact_name: "Mona Hassan" });
+    renderApp(PATH);
+    await screen.findByText("Mona Hassan");
+    server.use(
+      http.get(`${API}/bookings/${BOOKING_ID}`, () => apiError(404, "NOT_FOUND")),
+      ...signedInAs(makeUser({ id: "another", email: "omar@example.com" })),
+    );
+    await act(() => refreshSession());
+    expect(
+      await screen.findByRole("heading", { name: "We couldn't find this booking" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Mona Hassan")).not.toBeInTheDocument();
   });
 
   it("explains a booking the provider answered while the window was open", async () => {

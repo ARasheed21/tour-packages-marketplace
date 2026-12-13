@@ -57,3 +57,16 @@ async def test_deadlines_follow_status_and_settings(
         starts - timedelta(hours=72) if can_end else None,
         booking.created_at + timedelta(hours=5) if waits else None,
     )
+
+
+async def test_answer_is_due_before_the_date_is_over(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """Nobody can accept a request for a date that has passed, so 48 hours would be a lie."""
+    traveler = await make_user(db_session)
+    tour = await make_tour(db_session, await make_provider(db_session), status=TourStatus.published)
+    today = await make_tour_date(db_session, tour, days_from_now=0)
+    booking = await make_booking(db_session, traveler, tour, today)
+    r = await client.get(f"/api/v1/bookings/{booking.id}", headers=auth_headers(traveler))
+    ends = datetime.combine(today.date, time(), UTC) + timedelta(days=1)
+    assert _moment(r.json()["answer_due_at"]) == ends

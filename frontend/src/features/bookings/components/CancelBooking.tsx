@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
 
@@ -13,7 +13,7 @@ import { Modal } from "@/components/ui/modal";
 import { applyApiError } from "@/lib/form-errors";
 import { formatDate } from "@/lib/format";
 
-import { type Booking, bookingQuery, cancelBooking, keepBooking } from "../api";
+import { type Booking, cancelBooking, keepBooking } from "../api";
 import { cancelSchema } from "../schemas";
 
 type Input = z.input<typeof cancelSchema>;
@@ -31,30 +31,57 @@ export function CancelBooking({
   booking: Booking;
   /** Whether cancelling is possible now. Without it only an open window stays. */
   offered: boolean;
+  /** Takes the keyboard focus when the booking changed, so the button is gone or going. */
   onClosed: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  // Closing the window would not stop a cancellation that is on its way.
+  const [sending, setSending] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const changed = useRef(false);
   return (
     <>
       {offered ? (
-        <Button variant="outline" onClick={() => setOpen(true)}>
+        <Button ref={button} variant="outline" onClick={() => setOpen(true)}>
           Cancel booking
         </Button>
       ) : null}
       <Modal
         open={open}
-        onOpenChange={setOpen}
-        onClosed={onClosed}
+        onOpenChange={(next) => {
+          if (!sending) setOpen(next);
+        }}
+        onClosed={() => {
+          if (changed.current || !button.current) onClosed();
+          else button.current.focus();
+        }}
         title="Cancel this booking?"
         description={`${booking.tour.title}, ${formatDate(booking.date)}. Your places are released, and this can't be undone.`}
       >
-        <CancelForm booking={booking} onDone={() => setOpen(false)} />
+        <CancelForm
+          booking={booking}
+          onSending={setSending}
+          onChanged={() => {
+            changed.current = true;
+          }}
+          onDone={() => setOpen(false)}
+        />
       </Modal>
     </>
   );
 }
 
-function CancelForm({ booking, onDone }: { booking: Booking; onDone: () => void }) {
+function CancelForm({
+  booking,
+  onSending,
+  onChanged,
+  onDone,
+}: {
+  booking: Booking;
+  onSending: (sending: boolean) => void;
+  onChanged: () => void;
+  onDone: () => void;
+}) {
   const queryClient = useQueryClient();
   const [problem, setProblem] = useState<string | null>(null);
   // The API refused because the booking moved on, so asking again makes no sense.
@@ -67,15 +94,20 @@ function CancelForm({ booking, onDone }: { booking: Booking; onDone: () => void 
 
   const onSubmit = form.handleSubmit(async ({ reason }) => {
     setProblem(null);
+    onSending(true);
     try {
       keepBooking(queryClient, await cancelBooking(booking.id, reason));
+      onChanged();
       onDone();
     } catch (error) {
       setProblem(applyApiError(error, form.setError, ["reason"]));
       if (error instanceof ApiError && error.status === 409) {
         setRefused(true);
-        void queryClient.invalidateQueries({ queryKey: bookingQuery(booking.id).queryKey });
+        onChanged();
+        void queryClient.invalidateQueries({ queryKey: ["bookings"] });
       }
+    } finally {
+      onSending(false);
     }
   });
 
@@ -93,7 +125,7 @@ function CancelForm({ booking, onDone }: { booking: Booking; onDone: () => void 
         </FormField>
       )}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-3">
-        <Button type="button" variant="ghost" onClick={onDone}>
+        <Button type="button" variant="ghost" disabled={isSubmitting} onClick={onDone}>
           {refused ? "Back to the booking" : "Keep booking"}
         </Button>
         {refused ? null : (

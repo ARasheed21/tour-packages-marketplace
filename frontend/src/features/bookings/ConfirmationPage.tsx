@@ -11,6 +11,7 @@ import type { Booking } from "./api";
 import { BookingLoader } from "./components/BookingLoader";
 import { DateLeaf } from "./components/DateLeaf";
 import { bookingPath, bookingsPath } from "./paths";
+import { cancelRule } from "./status";
 
 export function ConfirmationPage() {
   return (
@@ -37,7 +38,7 @@ function Confirmation({ booking }: { booking: Booking }) {
       : `${provider} answers your request. Your places are held until then.`,
     // Answers go to the account's address, whatever contact address was typed.
     `We email the answer to ${user?.email ?? "you"}. You also see it in My bookings.`,
-    "Changed your mind? You can cancel the request at any time while it waits.",
+    `Changed your mind? ${cancelRule(booking, new Date()) ?? ""}`,
   ];
   return (
     <div className="mx-auto max-w-2xl">

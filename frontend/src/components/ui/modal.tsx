@@ -15,7 +15,7 @@ export function Modal({
   onOpenChange: (open: boolean) => void;
   title: string;
   description: string;
-  /** Moves the keyboard focus when the button that opened the window may be gone. */
+  /** Moves the keyboard focus instead of the window, when the button that opened it may be gone. */
   onClosed?: () => void;
   children: ReactNode;
 }) {

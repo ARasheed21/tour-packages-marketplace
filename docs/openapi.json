@@ -1074,7 +1074,7 @@
                 "type": "null"
               }
             ],
-            "description": "A pending request without an answer is closed soon after this moment. Null once it is answered.",
+            "description": "The provider can accept a pending request until this moment at the latest. Null once it is answered.",
             "title": "Answer Due At"
           },
           "cancellation_deadline": {
@@ -2558,6 +2558,19 @@
           "available_capacity": {
             "title": "Available Capacity",
             "type": "integer"
+          },
+          "cancellation_deadline": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last moment a traveler can cancel an accepted booking for this date. It can be in the past for a date that is close.",
+            "title": "Cancellation Deadline"
           },
           "date": {
             "format": "date",

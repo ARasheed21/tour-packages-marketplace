@@ -81,7 +81,7 @@ class BookingOut(_BookingBase):
     )
     answer_due_at: datetime | None = Field(
         default=None,
-        description="A pending request without an answer is closed soon after this moment. "
+        description="The provider can accept a pending request until this moment at the latest. "
         "Null once it is answered.",
     )
 
@@ -93,9 +93,10 @@ class BookingOut(_BookingBase):
                 out.date, settings.cancellation_cutoff_hours
             )
         if booking.status is BookingStatus.pending:
-            out.answer_due_at = booking.created_at + dt.timedelta(
-                hours=settings.pending_booking_expiry_hours
-            )
+            expires = booking.created_at + dt.timedelta(hours=settings.pending_booking_expiry_hours)
+            # A request can't be accepted once its date has passed, however long it may wait.
+            date_ends = dt.datetime.combine(out.date, dt.time(), dt.UTC) + dt.timedelta(days=1)
+            out.answer_due_at = min(expires, date_ends)
         allowed = settings.show_provider_contact_to_travelers
         if not allowed or booking.status not in CONTACT_STATUSES:
             out.provider.contact_email = out.provider.phone = None

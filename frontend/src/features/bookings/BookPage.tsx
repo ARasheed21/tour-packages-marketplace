@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarX, ChevronLeft } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import type { z } from "zod";
@@ -74,6 +74,10 @@ function LoadedForm({ tourId }: { tourId: string }) {
 
 function BookTour({ tour, dates, user }: { tour: Tour; dates: TourDate[]; user: User }) {
   useDocumentTitle(`Request to book ${tour.title}`);
+  // The dates a request was sent with. They stay until there is a clear answer: a request that
+  // arrived holds places itself, so newer numbers would stop the traveler from sending it again.
+  const [asked, setAsked] = useState<TourDate[] | null>(null);
+  const shown = asked ?? dates;
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
       <Link
@@ -87,8 +91,14 @@ function BookTour({ tour, dates, user }: { tour: Tour; dates: TourDate[]; user: 
         Request to book
       </h1>
       <div className="mt-6">
-        {dates.some((date) => date.available_capacity > 0) ? (
-          <BookingForm tour={tour} dates={dates} user={user} />
+        {shown.some((date) => date.available_capacity > 0) ? (
+          <BookingForm
+            tour={tour}
+            dates={shown}
+            user={user}
+            onSend={() => setAsked(shown)}
+            onRefused={() => setAsked(null)}
+          />
         ) : (
           <EmptyState
             icon={<CalendarX aria-hidden />}
@@ -114,14 +124,20 @@ function firstDate(dates: TourDate[], wanted: string | null): string {
   return open.length === 1 ? (open[0]?.id ?? "") : "";
 }
 
-/** One key for as long as the details stay the same, so sending them again can't book twice. */
-function useAttemptKey() {
-  const last = useRef({ details: "", key: "" });
-  return (body: BookingInput): string => {
-    const details = JSON.stringify(body);
-    if (last.current.details !== details) last.current = { details, key: crypto.randomUUID() };
-    return last.current.key;
-  };
+/**
+ * Whether a refusal proves that no request of this attempt was saved. The API looks for an earlier
+ * request with the same key before it refuses with 404 or 409. Other failures say nothing.
+ */
+function isClearRefusal(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    ([404, 409].includes(error.status) || error.code === "GROUP_TOO_LARGE")
+  );
+}
+
+/** No answer, or one that doesn't say whether the request was saved. */
+function isUnclear(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 0 || error.status >= 500);
 }
 
 interface Problem {
@@ -129,7 +145,29 @@ interface Problem {
   toBookings?: boolean;
 }
 
-function BookingForm({ tour, dates, user }: { tour: Tour; dates: TourDate[]; user: User }) {
+const FIELDS = [
+  "tour_date_id",
+  "number_of_travelers",
+  "contact_name",
+  "contact_email",
+  "contact_phone",
+  "traveler_note",
+] as const;
+
+function BookingForm({
+  tour,
+  dates,
+  user,
+  onSend,
+  onRefused,
+}: {
+  tour: Tour;
+  dates: TourDate[];
+  user: User;
+  onSend: () => void;
+  /** The API said no, so the places that are left now count again. */
+  onRefused: () => void;
+}) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -138,7 +176,8 @@ function BookingForm({ tour, dates, user }: { tour: Tour; dates: TourDate[]; use
   const [problem, setProblem] = useState<Problem | null>(
     wanted && !start ? { text: "That date can't be booked any more. Choose another one." } : null,
   );
-  const attemptKey = useAttemptKey();
+  // One key until there is a clear answer, whatever is changed in between, so it can't book twice.
+  const [attemptKey, setAttemptKey] = useState(() => crypto.randomUUID());
 
   const form = useForm<FormInput, unknown, FormOutput>({
     resolver: zodResolver(bookingSchema(tour.max_group_size, dates)),
@@ -161,6 +200,8 @@ function BookingForm({ tour, dates, user }: { tour: Tour; dates: TourDate[]; use
 
   /** Explains a refusal next to the field it is about, and loads the places that are left now. */
   const explain = (error: unknown) => {
+    // The fields are still locked by the sending button's state in this moment.
+    const focus = (field: (typeof FIELDS)[number]) => setTimeout(() => form.setFocus(field));
     const code = error instanceof ApiError ? error.code : null;
     const details = (error instanceof ApiError ? error.details : null) as {
       available?: number;
@@ -168,12 +209,25 @@ function BookingForm({ tour, dates, user }: { tour: Tour; dates: TourDate[]; use
     } | null;
     const refuse = (field: "tour_date_id" | "number_of_travelers", message: string) => {
       form.setError(field, { type: "server", message });
-      // The fields are still locked by the sending button's state in this moment.
-      setTimeout(() => form.setFocus(field));
+      focus(field);
       void queryClient.invalidateQueries({ queryKey: ["tours"] });
     };
 
+    if (isUnclear(error)) {
+      setProblem({
+        text: "We don't know if your request arrived, because the server didn't answer. Send it again: you won't be booked twice.",
+      });
+      return;
+    }
     switch (code) {
+      case "IDEMPOTENCY_CONFLICT":
+        setProblem({
+          text: "Your earlier request did arrive, with the details you had then. This changed one was not sent. Look at the earlier one first.",
+          toBookings: true,
+        });
+        void queryClient.invalidateQueries({ queryKey: ["bookings"] });
+        void queryClient.invalidateQueries({ queryKey: ["tours"] });
+        return;
       case "INSUFFICIENT_CAPACITY": {
         const left = details?.available ?? 0;
         refuse(left > 0 ? "number_of_travelers" : "tour_date_id", placesMessage(left));
@@ -192,21 +246,12 @@ function BookingForm({ tour, dates, user }: { tour: Tour; dates: TourDate[]; use
           toBookings: true,
         });
         return;
-      case "NETWORK_ERROR":
-        setProblem({
-          text: "We couldn't reach the server, so we don't know if your request arrived. Send it again: you won't be booked twice.",
-        });
-        return;
       default: {
-        const text = applyApiError(error, form.setError, [
-          "tour_date_id",
-          "number_of_travelers",
-          "contact_name",
-          "contact_email",
-          "contact_phone",
-          "traveler_note",
-        ]);
+        const text = applyApiError(error, form.setError, FIELDS);
         setProblem(text ? { text } : null);
+        const refused = error instanceof ApiError ? error.fieldProblems : [];
+        const first = FIELDS.find((name) => refused.some(({ field }) => field === name));
+        if (first) focus(first);
       }
     }
   };
@@ -214,12 +259,18 @@ function BookingForm({ tour, dates, user }: { tour: Tour; dates: TourDate[]; use
   const onSubmit = form.handleSubmit(async (values) => {
     setProblem(null);
     const body: BookingInput = { tour_id: tour.id, ...values };
+    onSend();
     try {
-      const booking = await createBooking(body, attemptKey(body));
+      const booking = await createBooking(body, attemptKey);
       keepBooking(queryClient, booking);
       // Going back from the confirmation leads to the tour, not to a form that was already sent.
       await navigate(confirmationPath(booking.id), { replace: true });
     } catch (error) {
+      if (isClearRefusal(error)) {
+        setAttemptKey(crypto.randomUUID());
+        // The form stays to explain an earlier request that took the last places itself.
+        if (error instanceof ApiError && error.code !== "IDEMPOTENCY_CONFLICT") onRefused();
+      }
       explain(error);
     }
   });
@@ -234,7 +285,15 @@ function BookingForm({ tour, dates, user }: { tour: Tour; dates: TourDate[]; use
         <Card className="grid gap-4 p-5 sm:p-6">
           <h2 className="text-lg font-semibold">Your trip</h2>
           <FormField label="Date" error={errors.tour_date_id?.message}>
-            <DateSelect dates={dates} {...form.register("tour_date_id")} />
+            <DateSelect
+              dates={dates}
+              {...form.register("tour_date_id", {
+                // Another date can have room for the same group.
+                onChange: () => {
+                  if (isSubmitted) void form.trigger("number_of_travelers");
+                },
+              })}
+            />
           </FormField>
           <FormField
             label="Travelers"
@@ -284,7 +343,7 @@ function BookingForm({ tour, dates, user }: { tour: Tour; dates: TourDate[]; use
           </FormField>
         </Card>
       </div>
-      <BookingSummary tour={tour} date={date?.date ?? null} typedCount={typedCount}>
+      <BookingSummary tour={tour} date={date ?? null} typedCount={typedCount}>
         {/* Next to the button, so it is on screen on a phone too. */}
         {problem ? (
           <Alert tone="danger">

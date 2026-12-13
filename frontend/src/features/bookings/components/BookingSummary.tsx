@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 
 import { Card } from "@/components/ui/card";
-import type { Tour } from "@/features/tours/api";
+import type { Tour, TourDate } from "@/features/tours/api";
 import { TourPhoto } from "@/features/tours/components/TourPhoto";
 import { formatDate, formatPrice, formatTravelers, totalPrice } from "@/lib/format";
 
 import { TRAVELER_COUNT } from "../schemas";
+import { cancelOnceAccepted } from "../status";
 
 /** What is being asked for and what it costs, with the button that sends it. */
 export function BookingSummary({
@@ -15,7 +16,7 @@ export function BookingSummary({
   children,
 }: {
   tour: Tour;
-  date: string | null;
+  date: TourDate | null;
   typedCount: string;
   children: ReactNode;
 }) {
@@ -32,7 +33,7 @@ export function BookingSummary({
             <p className="text-sm wrap-anywhere text-muted-foreground">
               {tour.provider.business_name}
             </p>
-            <p className="mt-2 text-sm">{date ? formatDate(date) : "No date chosen yet"}</p>
+            <p className="mt-2 text-sm">{date ? formatDate(date.date) : "No date chosen yet"}</p>
           </div>
           {count ? (
             <div className="border-t border-border pt-4 text-sm" aria-live="polite">
@@ -51,6 +52,11 @@ export function BookingSummary({
           <p className="text-sm text-muted-foreground">
             You don't pay here, and nothing is booked until the provider accepts.
           </p>
+          {date?.cancellation_deadline ? (
+            <p className="text-sm text-muted-foreground">
+              {cancelOnceAccepted(date.cancellation_deadline, new Date())}
+            </p>
+          ) : null}
           {tour.cancellation_policy ? (
             <details className="text-sm">
               <summary className="cursor-pointer rounded-control font-medium text-primary">

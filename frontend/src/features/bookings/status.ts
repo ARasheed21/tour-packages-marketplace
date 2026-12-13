@@ -33,14 +33,19 @@ export function canCancel(booking: Limits, now: Date): boolean {
   return deadline == null || now <= new Date(deadline);
 }
 
+/** What accepting means for cancelling. Dates that are close can have their deadline behind them. */
+export function cancelOnceAccepted(deadline: string, now: Date): string {
+  return now <= new Date(deadline)
+    ? `Once it is accepted, you can cancel until ${formatMoment(deadline)}.`
+    : "Once it is accepted, you can't cancel it any more, because the date is so close.";
+}
+
 /** Until when this booking can be cancelled, in words. Null when it is over. */
 export function cancelRule(booking: Limits, now: Date): string | null {
   const deadline = booking.cancellation_deadline;
   const open = deadline != null && now <= new Date(deadline);
   if (booking.status === "pending") {
-    const later = open
-      ? ` Once it is accepted, you can cancel until ${formatMoment(deadline)}.`
-      : "";
+    const later = deadline ? ` ${cancelOnceAccepted(deadline, now)}` : "";
     return `You can cancel at any time while the request is waiting.${later}`;
   }
   if (booking.status !== "accepted" || deadline == null) return null;

@@ -255,4 +255,7 @@ async def test_seed_waits_for_a_tour_that_is_changing(
         await task
     async with sessions() as s:
         counts = (await s.execute(select(Tour.booking_count).where(Tour.booking_count > 0))).all()
-        assert sorted(c for (c,) in counts)[-2:] == [8, 8]  # added to 7, not to a stale 0
+        assert sorted(c for (c,) in counts)[-2:] == [
+            9,
+            9,
+        ]  # two travelers added to 7, not to a stale 0
