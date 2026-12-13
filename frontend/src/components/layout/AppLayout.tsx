@@ -1,8 +1,9 @@
 import { type Location, Outlet, ScrollRestoration } from "react-router";
 
-import { SiteFooter } from "./SiteFooter";
 import { useLogoutOnArrival } from "@/auth/use-logout";
 
+import { PageChange } from "./PageChange";
+import { SiteFooter } from "./SiteFooter";
 import { SiteHeader } from "./SiteHeader";
 
 /**
@@ -28,6 +29,7 @@ export function AppLayout() {
         <Outlet />
       </main>
       <SiteFooter />
+      <PageChange />
       <ScrollRestoration getKey={scrollKey} />
     </div>
   );

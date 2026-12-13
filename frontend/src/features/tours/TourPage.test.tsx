@@ -80,6 +80,17 @@ describe("Tour page", () => {
     expect(within(dates).getAllByRole("listitem")).toHaveLength(9);
   });
 
+  it("folds a provider's very long description", async () => {
+    const tour = makeTour();
+    serveTour({
+      tour: { ...tour, provider: { ...tour.provider, description: "Nile. ".repeat(300) } },
+    });
+    const { user } = renderApp(PATH);
+    const provider = await screen.findByRole("region", { name: "Your provider" });
+    await user.click(within(provider).getByRole("button", { name: "Read more" }));
+    expect(within(provider).getByRole("button", { name: "Show less" })).toBeInTheDocument();
+  });
+
   it("works for a new tour without photos, dates, reviews or a policy", async () => {
     serveTour({
       tour: makeTour({

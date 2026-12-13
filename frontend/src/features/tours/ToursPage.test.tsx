@@ -149,10 +149,44 @@ describe("Tour list", () => {
 
   it("helps when nothing matches", async () => {
     const { user, router } = renderApp("/tours?q=atlantis");
-    expect(await screen.findByText("No tours match your search")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "No tours match your search" }),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Show all tours" }));
     await waitFor(() => expect(router.state.location.search).toBe(""));
-    expect(await screen.findByText("The first tours are on their way")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "The first tours are on their way" }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the keyboard on the page when a filter goes away", async () => {
+    recordSearches();
+    const { user } = renderApp("/tours?destination=luxor&length=2-3&min_rating=4");
+    await screen.findByRole("article");
+
+    await user.click(screen.getByRole("button", { name: /^Remove filter: 2/ }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Remove filter: Rated 4 and up" })).toHaveFocus(),
+    );
+    await user.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Remove filter: Luxor" })).toHaveFocus(),
+    );
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
+  });
+
+  it("says in the same status line that nothing matches", async () => {
+    recordSearches();
+    const { router } = renderApp("/tours");
+    await screen.findByRole("article");
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("1 tour");
+
+    server.use(http.get(`${API}/tours`, () => HttpResponse.json(page([]))));
+    await router.navigate("/tours?q=moon");
+    await waitFor(() => expect(status).toHaveTextContent("No tours match your search"));
+    expect(status).toBeInTheDocument();
   });
 
   it("opens the filters in a panel on phones", async () => {

@@ -1,7 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Compass, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 
 import { Button } from "@/components/ui/button";
@@ -44,9 +44,18 @@ export function ToursPage() {
   const title = place ? `Tours in ${place}` : "Tours";
   useDocumentTitle(title);
 
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focusHeading = useCallback(() => heading.current?.focus({ preventScroll: true }), []);
+
   return (
     <div className="mx-auto max-w-page px-4 py-8 sm:px-6 sm:py-10">
-      <h1 className="text-[clamp(1.35rem,2.5vw,1.75rem)] leading-[1.3] font-bold">{title}</h1>
+      <h1
+        ref={heading}
+        tabIndex={-1}
+        className="text-[clamp(1.35rem,2.5vw,1.75rem)] leading-[1.3] font-bold focus:outline-none"
+      >
+        {title}
+      </h1>
 
       <div className="mt-5 flex flex-wrap gap-3">
         <SearchText value={filters.q} onSearch={(q) => change({ q })} />
@@ -70,8 +79,14 @@ export function ToursPage() {
           <FilterPanel filters={filters} onChange={change} />
         </aside>
         <div className="grid min-w-0 gap-5">
-          <ActiveFilters filters={filters} onChange={change} />
-          <Results filters={filters} onChange={change} />
+          <ActiveFilters filters={filters} onChange={change} onEmptied={focusHeading} />
+          <Results
+            filters={filters}
+            onShowAll={() => {
+              change(NO_FILTERS);
+              focusHeading();
+            }}
+          />
         </div>
       </div>
     </div>
@@ -172,7 +187,36 @@ function countLabel(count: number, more: boolean): string {
   return count === 1 ? "1 tour" : `${count} tours`;
 }
 
-function Results({ filters, onChange }: { filters: TourFilters; onChange: Change }) {
+const NOTHING_MATCHES = "No tours match your search";
+const NO_TOURS_YET = "The first tours are on their way";
+
+/**
+ * The results below one line that says what they are. Screen readers read a status only when its
+ * text changes, so it has to be the same element whatever is found.
+ */
+function Announced({
+  text,
+  hidden = false,
+  busy = false,
+  children,
+}: {
+  text: string;
+  /** For when the content says the same to those who see it. */
+  hidden?: boolean;
+  busy?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div aria-busy={busy}>
+      <p role="status" className={cn(hidden ? "sr-only" : "mb-4 text-sm text-muted-foreground")}>
+        {text}
+      </p>
+      {children}
+    </div>
+  );
+}
+
+function Results({ filters, onShowAll }: { filters: TourFilters; onShowAll: () => void }) {
   const search = useInfiniteQuery({
     ...tourSearchQuery(filters),
     // The old list stays, dimmed, until the new one arrives.
@@ -191,14 +235,13 @@ function Results({ filters, onChange }: { filters: TourFilters; onChange: Change
 
   if (search.isPending) {
     return (
-      <div role="status">
-        <span className="sr-only">Loading tours</span>
+      <Announced text="Loading tours" hidden>
         <div className={GRID}>
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <TourCardSkeleton key={i} />
           ))}
         </div>
-      </div>
+      </Announced>
     );
   }
   if (search.isError && tours.length === 0) {
@@ -213,25 +256,30 @@ function Results({ filters, onChange }: { filters: TourFilters; onChange: Change
   }
   if (tours.length === 0 && !search.isPlaceholderData) {
     return filters.q || activeFilterCount(filters) ? (
-      <EmptyState
-        icon={<SearchX aria-hidden />}
-        title="No tours match your search"
-        action={<Button onClick={() => onChange(NO_FILTERS)}>Show all tours</Button>}
-      >
-        Try another place, a wider price range or fewer filters.
-      </EmptyState>
+      <Announced text={NOTHING_MATCHES} hidden>
+        <EmptyState
+          icon={<SearchX aria-hidden />}
+          title={NOTHING_MATCHES}
+          action={<Button onClick={onShowAll}>Show all tours</Button>}
+        >
+          Try another place, a wider price range or fewer filters.
+        </EmptyState>
+      </Announced>
     ) : (
-      <EmptyState icon={<Compass aria-hidden />} title="The first tours are on their way">
-        Our providers are preparing their packages. Come back soon to see them here.
-      </EmptyState>
+      <Announced text={NO_TOURS_YET} hidden>
+        {" "}
+        <EmptyState icon={<Compass aria-hidden />} title={NO_TOURS_YET}>
+          Our providers are preparing their packages. Come back soon to see them here.
+        </EmptyState>
+      </Announced>
     );
   }
 
   return (
-    <div aria-busy={search.isPlaceholderData}>
-      <p role="status" className="mb-4 text-sm text-muted-foreground">
-        {search.isPlaceholderData ? "Searching" : countLabel(tours.length, search.hasNextPage)}
-      </p>
+    <Announced
+      text={search.isPlaceholderData ? "Searching" : countLabel(tours.length, search.hasNextPage)}
+      busy={search.isPlaceholderData}
+    >
       <ul
         ref={list}
         className={cn(GRID, "transition-opacity", search.isPlaceholderData && "opacity-50")}
@@ -264,6 +312,6 @@ function Results({ filters, onChange }: { filters: TourFilters; onChange: Change
           </Button>
         </div>
       ) : null}
-    </div>
+    </Announced>
   );
 }

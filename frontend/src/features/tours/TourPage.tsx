@@ -168,7 +168,7 @@ function Block({
 const FOLD_AT = 1200;
 
 /** Keeps the provider's line breaks, and folds a very long text. */
-function LongText({ text }: { text: string }) {
+function LongText({ text, className }: { text: string; className?: string }) {
   const [open, setOpen] = useState(false);
   const folds = text.length > FOLD_AT;
   return (
@@ -177,6 +177,7 @@ function LongText({ text }: { text: string }) {
         className={cn(
           "max-w-prose leading-relaxed wrap-anywhere whitespace-pre-line",
           folds && !open && "line-clamp-12",
+          className,
         )}
       >
         {text}
@@ -269,9 +270,7 @@ function Provider({ provider }: { provider: Tour["provider"] }) {
             <p className="text-sm wrap-anywhere text-muted-foreground">{provider.location}</p>
           ) : null}
           {provider.description ? (
-            <p className="mt-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-line">
-              {provider.description}
-            </p>
+            <LongText text={provider.description} className="mt-2 text-sm" />
           ) : null}
         </div>
       </Card>
