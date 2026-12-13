@@ -3,14 +3,21 @@ export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 /** The API keeps photos at this size at most, so nothing is lost by shrinking to it here. */
 const MAX_SIDE = 2048;
 
+/** The API refuses bigger PNG and WebP pictures, however few bytes they have. */
+const MAX_PIXELS = 16_000_000;
+
 /**
- * Phones take photos of more than 5 MB. This makes such a photo small enough to send, and returns
+ * Phones take photos of more than 5 MB. This makes such a photo small enough to send,
+ * and one with too many pixels, and returns
  * every other file as it is. A file the browser can't read also stays: the API explains it.
  */
 export async function fitForUpload(file: File): Promise<File> {
-  if (file.size <= MAX_PHOTO_BYTES) return file;
   try {
     const picture = await createImageBitmap(file);
+    if (file.size <= MAX_PHOTO_BYTES && picture.width * picture.height <= MAX_PIXELS) {
+      picture.close();
+      return file;
+    }
     const scale = Math.min(1, MAX_SIDE / Math.max(picture.width, picture.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(picture.width * scale);

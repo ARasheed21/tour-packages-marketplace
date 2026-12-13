@@ -30,7 +30,7 @@ import {
 } from "../api";
 import { ownTourPath, providerBookingsPath } from "../paths";
 import { useCanSell } from "../use-profile";
-import { canComplete, PROVIDER_STATUS_LABEL, providerStatusText } from "./status";
+import { canAccept, canComplete, PROVIDER_STATUS_LABEL, providerStatusText } from "./status";
 
 const NOTE_MAX = 2000;
 const TEXT_LINK = "text-primary underline underline-offset-4";
@@ -170,7 +170,7 @@ function Answers({
         label="Accept"
         confirmLabel="Accept request"
         button={{ variant: "primary" }}
-        offered={waiting}
+        offered={waiting && canAccept(booking, now)}
         title="Accept this request?"
         description={`${what} You then see their email and phone, and expect them on that day.`}
         field={{

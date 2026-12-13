@@ -15,6 +15,7 @@ import {
   orderPhotos,
   type OwnTour,
   ownTourQuery,
+  stopLoading,
   uploadPhoto,
 } from "../api";
 import { fitForUpload, MAX_PHOTO_BYTES } from "./photo-size";
@@ -42,7 +43,16 @@ async function send(tourId: string, file: File): Promise<Photo> {
 }
 
 /** The photos of a tour. Each change is saved at once, apart from the form. */
-export function TourPhotos({ tour, editable }: { tour: OwnTour; editable: boolean }) {
+export function TourPhotos({
+  tour,
+  editable,
+  onSending,
+}: {
+  tour: OwnTour;
+  editable: boolean;
+  /** Told when photos start and stop being sent. */
+  onSending?: (sending: boolean) => void;
+}) {
   const queryClient = useQueryClient();
   const { queryKey } = ownTourQuery(tour.id);
   const [progress, setProgress] = useState<string | null>(null);
@@ -54,8 +64,10 @@ export function TourPhotos({ tour, editable }: { tour: OwnTour; editable: boolea
   const add = useRef<HTMLButtonElement>(null);
   const photos = tour.images;
 
-  const show = (change: (images: Photo[]) => Photo[]) =>
+  const show = (change: (images: Photo[]) => Photo[]) => {
+    stopLoading(queryClient, queryKey);
     queryClient.setQueryData(queryKey, (old) => old && { ...old, images: change(old.images) });
+  };
   const reload = () => {
     void queryClient.invalidateQueries({ queryKey });
     forgetTourLists(queryClient);
@@ -66,6 +78,7 @@ export function TourPhotos({ tour, editable }: { tour: OwnTour; editable: boolea
     setFailures([]);
     setProblem(null);
     setNews("");
+    onSending?.(true);
     for (const [index, file] of files.entries()) {
       setProgress(
         files.length === 1
@@ -86,6 +99,7 @@ export function TourPhotos({ tour, editable }: { tour: OwnTour; editable: boolea
       }
     }
     setProgress(null);
+    onSending?.(false);
     setFailures(failed);
     const sent = files.length - failed.length;
     if (sent > 0) setNews(sent === 1 ? "1 photo added." : `${sent} photos added.`);
@@ -219,6 +233,7 @@ export function TourPhotos({ tour, editable }: { tour: OwnTour; editable: boolea
                   <PhotoTools
                     index={index}
                     count={photos.length}
+                    movable={progress === null}
                     onMove={(to, button) => void move(photo, to, button)}
                     onRemove={async () => {
                       await deletePhoto(tour.id, photo.id);
@@ -246,6 +261,7 @@ export function TourPhotos({ tour, editable }: { tour: OwnTour; editable: boolea
 function PhotoTools({
   index,
   count,
+  movable,
   onMove,
   onRemove,
   onRefused,
@@ -253,6 +269,8 @@ function PhotoTools({
 }: {
   index: number;
   count: number;
+  /** The API wants every photo in the order, so not while one is on its way. */
+  movable: boolean;
   onMove: (to: number, button: HTMLElement) => void;
   onRemove: () => Promise<void>;
   onRefused: () => void;
@@ -275,10 +293,10 @@ function PhotoTools({
           size="icon"
           aria-label={label}
           title={label}
-          aria-disabled={off || undefined}
+          aria-disabled={off || !movable || undefined}
           className="aria-disabled:cursor-default aria-disabled:opacity-35 aria-disabled:hover:bg-transparent"
           onClick={(event) => {
-            if (!off) onMove(to, event.currentTarget);
+            if (!off && movable) onMove(to, event.currentTarget);
           }}
         >
           <Icon aria-hidden />

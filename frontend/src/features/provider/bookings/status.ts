@@ -22,6 +22,12 @@ export function canComplete(booking: Trip, now: Date): boolean {
   return booking.status === "accepted" && booking.date <= utcToday(now);
 }
 
+/** The API takes no late yes. A no is fine until the request closes by itself. */
+export function canAccept(booking: Trip, now: Date): boolean {
+  const due = booking.answer_due_at;
+  return booking.status === "pending" && (!due || now < new Date(due));
+}
+
 /** "Answer by …", while there is still time. */
 export function answerBy(booking: Trip, now: Date): string | null {
   const due = booking.answer_due_at;
@@ -36,7 +42,7 @@ export function providerStatusText(booking: Trip, now: Date): string {
       if (!due) return "The places are held until you answer.";
       return now < new Date(due)
         ? `The places are held until ${formatMoment(due)}. Without an answer, the request then closes by itself.`
-        : "The time to answer is over. The request closes by itself in a few minutes.";
+        : "The time to answer is over, so this request can't be accepted any more. Decline it, or let it close by itself.";
     }
     case "accepted":
       return canComplete(booking, now)

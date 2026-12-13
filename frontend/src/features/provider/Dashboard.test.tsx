@@ -72,6 +72,31 @@ describe("Provider dashboard", () => {
     );
   });
 
+  it("looks through all requests for the most urgent one", async () => {
+    server.use(
+      ...asProvider().handlers,
+      http.get(`${API}/provider/tours`, () => HttpResponse.json(page([makeOwnTour()]))),
+      http.get(`${API}/provider/bookings`, ({ request }) => {
+        const query = new URL(request.url).searchParams;
+        if (query.get("status") !== "pending") return HttpResponse.json(page([]));
+        return HttpResponse.json(
+          query.get("cursor")
+            ? page([
+                makeProviderBooking({
+                  id: "old",
+                  contact_name: "Asked first",
+                  answer_due_at: "2099-01-01T10:00:00Z",
+                }),
+              ])
+            : page([makeProviderBooking({ contact_name: "Asked last" })], "next"),
+        );
+      }),
+    );
+    renderApp("/provider");
+    const requests = await screen.findByRole("region", { name: "Waiting for your answer" });
+    expect(within(requests).getAllByRole("article")[0]).toHaveTextContent("Asked first");
+  });
+
   it("offers another try when it doesn't load", async () => {
     let works = false;
     server.use(
@@ -165,11 +190,40 @@ describe("Business profile", () => {
     await user.clear(screen.getByLabelText(/Logo address/));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText("Your business profile is saved.")).toBeInTheDocument();
-    expect(body).toMatchObject({
+    expect(body).toEqual({
       business_name: "Nile & Desert Trips",
       location: null,
-      logo_url: null,
     });
+  });
+
+  it("logs out only when the person leaves the unsaved changes", async () => {
+    let loggedOut = 0;
+    server.use(
+      http.post(`${API}/auth/logout`, () => {
+        loggedOut += 1;
+        return new HttpResponse(null, { status: 204 });
+      }),
+      ...asProvider().handlers,
+    );
+    const { user, router } = renderApp("/provider/profile");
+    const about = await screen.findByLabelText(/About your business/);
+    await user.type(about, "Since 1998");
+    const logOut = async () => {
+      await user.click(screen.getByRole("button", { name: /Account menu/ }));
+      await user.click(await screen.findByRole("menuitem", { name: "Log out" }));
+    };
+    await logOut();
+    await user.click(await screen.findByRole("button", { name: "Stay here" }));
+    expect(about).toHaveValue("Since 1998");
+    expect(loggedOut).toBe(0);
+
+    await logOut();
+    await user.click(await screen.findByRole("button", { name: "Leave without saving" }));
+    expect(
+      await within(screen.getByRole("banner")).findByRole("link", { name: "Log in" }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(loggedOut).toBe(1));
+    expect(router.state.location).toMatchObject({ pathname: "/", state: null });
   });
 
   it("asks before typed changes are lost", async () => {
@@ -182,6 +236,7 @@ describe("Business profile", () => {
     await user.click(within(dialog).getByRole("button", { name: "Stay here" }));
     expect(router.state.location.pathname).toBe("/provider/profile");
     expect(screen.getByLabelText(/About your business/)).toHaveValue("Since 1998");
+    expect(within(menu).getByRole("link", { name: "Tours" })).toHaveFocus();
 
     await user.click(within(menu).getByRole("link", { name: "Tours" }));
     await user.click(await screen.findByRole("button", { name: "Leave without saving" }));

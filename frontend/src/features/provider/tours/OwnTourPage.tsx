@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
-import { type Ref, useRef } from "react";
+import { type Ref, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { ActionDialog } from "@/components/ui/action-dialog";
@@ -33,14 +33,15 @@ export function OwnTourPage() {
 
 function Manage({ tour }: { tour: OwnTour }) {
   useDocumentTitle(tour.title);
-  const canSell = useCanSell();
+  const editable = useCanSell() && isEditable(tour);
+  const [unsaved, setUnsaved] = useState(false);
   const status = useRef<HTMLDivElement>(null);
   const focusStatus = () => status.current?.focus();
   return (
     <div className="grid gap-6">
       <StatusCard tour={tour} ref={status} onChanged={focusStatus} />
-      {canSell && isEditable(tour) ? (
-        <TourEditor tour={tour} onSent={focusStatus} />
+      {editable || unsaved ? (
+        <TourEditor tour={tour} locked={!editable} onUnsaved={setUnsaved} onSent={focusStatus} />
       ) : (
         <LockedTour tour={tour} />
       )}

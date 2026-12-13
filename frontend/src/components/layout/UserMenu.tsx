@@ -57,7 +57,7 @@ export function UserMenu({ user }: { user: User }) {
           ))}
           <DropdownMenu.Separator className="my-1 h-px bg-border" />
           <DropdownMenu.Item
-            onSelect={() => void onLogout()}
+            onSelect={onLogout}
             className="flex cursor-pointer items-center gap-2.5 rounded-control px-3 py-2.5 text-sm font-medium text-[#c62828] outline-none data-highlighted:bg-[#fff0f0]"
           >
             <LogOut className="size-4" aria-hidden />

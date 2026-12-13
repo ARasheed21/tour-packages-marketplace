@@ -19,7 +19,14 @@ import { applyApiError } from "@/lib/form-errors";
 import { formatDate, nextDay, readDay } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
-import { addDate, type OwnDate, ownDatesQuery, type OwnTour, updateDate } from "../api";
+import {
+  addDate,
+  type OwnDate,
+  ownDatesQuery,
+  type OwnTour,
+  stopLoading,
+  updateDate,
+} from "../api";
 import { utcToday } from "../bookings/status";
 import { providerBookingsPath } from "../paths";
 import { useCanSell } from "../use-profile";
@@ -121,6 +128,7 @@ function Dates({ tour }: { tour: OwnTour }) {
 function useKeepDate() {
   const queryClient = useQueryClient();
   return (changed: OwnDate) => {
+    stopLoading(queryClient, ownDatesQuery(changed.tour_id).queryKey);
     queryClient.setQueryData(ownDatesQuery(changed.tour_id).queryKey, (old) =>
       old
         ? [...old.filter(({ id }) => id !== changed.id), changed].sort((a, b) =>

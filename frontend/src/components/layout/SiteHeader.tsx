@@ -32,9 +32,9 @@ export function SiteHeader() {
   const logout = useLogout();
   const links = mainLinks(Boolean(user));
 
-  const onLogout = async () => {
+  const onLogout = () => {
     setDrawerOpen(false);
-    await logout();
+    logout();
   };
 
   return (
@@ -140,7 +140,7 @@ export function SiteHeader() {
                 {user ? (
                   <button
                     type="button"
-                    onClick={() => void onLogout()}
+                    onClick={onLogout}
                     className="mt-2 flex items-center gap-3 rounded-[14px] bg-[#fff0f0] p-3 text-sm font-semibold text-[#c62828]"
                   >
                     <span className="grid size-10 place-items-center rounded-control bg-surface">

@@ -15,7 +15,7 @@ import { applyApiError } from "@/lib/form-errors";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { DashboardShell } from "@/pages/DashboardShell";
 
-import { keepProfile, type Profile, updateProfile } from "./api";
+import { keepProfile, type Profile, type ProfileInput, updateProfile } from "./api";
 import { ApprovalNotice } from "./components/ApprovalNotice";
 import { useProfile } from "./use-profile";
 
@@ -88,15 +88,21 @@ function ProfileForm({ profile }: { profile: Profile }) {
   const locked = profile.approval_status === "suspended";
   const form = useForm<FormInput, unknown, FormOutput>({
     resolver: zodResolver(schema),
-    defaultValues: toForm(profile),
+    values: toForm(profile),
+    // What was typed stays when the profile is loaded again.
+    resetOptions: { keepDirtyValues: true },
   });
-  const { errors, isDirty, isSubmitting } = form.formState;
+  const { errors, isDirty, dirtyFields, isSubmitting } = form.formState;
 
   const onSubmit = form.handleSubmit(async (values) => {
     setProblem(null);
     setSaved(false);
     try {
-      const updated = await updateProfile(values);
+      // Only what changed, so it can't undo a change made in another tab.
+      const changes = Object.fromEntries(
+        FIELDS.filter((name) => dirtyFields[name]).map((name) => [name, values[name]]),
+      ) as ProfileInput;
+      const updated = await updateProfile(changes);
       keepProfile(queryClient, updated);
       form.reset(toForm(updated));
       setSaved(true);

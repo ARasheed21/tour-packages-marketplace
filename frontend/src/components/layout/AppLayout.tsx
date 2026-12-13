@@ -1,6 +1,8 @@
 import { type Location, Outlet, ScrollRestoration } from "react-router";
 
 import { SiteFooter } from "./SiteFooter";
+import { useLogoutOnArrival } from "@/auth/use-logout";
+
 import { SiteHeader } from "./SiteHeader";
 
 /**
@@ -12,6 +14,7 @@ function scrollKey({ key, pathname, search }: Location): string {
 }
 
 export function AppLayout() {
+  useLogoutOnArrival();
   return (
     <div className="flex min-h-dvh flex-col">
       <a

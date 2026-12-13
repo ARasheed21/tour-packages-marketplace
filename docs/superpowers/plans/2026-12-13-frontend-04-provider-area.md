@@ -25,6 +25,8 @@ stands and what to do next.
 | Send for review | Saves open changes first. A checklist names what is missing |
 | Leaving with unsaved changes | Asks first, inside the site and when the tab is closed |
 | Photos | Sent at once, one after the other. Photos over 5 MB are made smaller in the browser, because phones take bigger ones. The first photo is the cover |
+| Locked while typing | When our team locks the tour, the typed text stays on the page so it can be copied |
+| Photo descriptions | Later: the API takes them only with the upload, so they could not be corrected |
 | Dates | Add one at a time; the form moves on to the next day. Dates can't be deleted, so they are closed and opened |
 | Answer deadline | The API adds `answer_due_at` to a provider's booking while it waits, as travelers have it |
 | Decisions over the page | `ActionDialog`, made from the traveler's cancel window, for every "are you sure" |

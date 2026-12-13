@@ -98,6 +98,14 @@ describe("Provider bookings", () => {
     expect(screen.queryByRole("button", { name: "Decline" })).not.toBeInTheDocument();
   });
 
+  it("offers no late yes", async () => {
+    serveBooking({ answer_due_at: "2020-01-01T10:00:00Z" });
+    renderApp(PATH);
+    expect(await screen.findByText(/The time to answer is over/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Decline" })).toBeInTheDocument();
+  });
+
   it("needs a reason to decline", async () => {
     const state = serveBooking();
     let body: unknown;

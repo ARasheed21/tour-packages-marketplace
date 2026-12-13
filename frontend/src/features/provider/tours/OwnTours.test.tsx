@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 
 import { API, apiError, page } from "@/test/handlers";
 import { asProvider, catalog, makeOwnTour, makePhoto, nothingSold, TOUR_ID } from "@/test/provider";
@@ -155,7 +155,7 @@ describe("Tour editor", () => {
     expect(screen.getByText("Hotel lobby")).toBeInTheDocument();
   });
 
-  it("shows how the tour stands when our team changed it meanwhile", async () => {
+  it("keeps what was typed when our team locks the tour meanwhile", async () => {
     const state = serveTour();
     server.use(http.patch(TOUR_API, () => apiError(409, "TOUR_NOT_EDITABLE")));
     const { user } = renderApp(PATH);
@@ -163,6 +163,12 @@ describe("Tour editor", () => {
     state.tour = { ...state.tour, status: "hidden" };
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText(/Our team has hidden this tour/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Name of the tour")).toHaveValue("Valley of the Kings!");
+    expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Discard what I typed" }));
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Name of the tour")).not.toBeInTheDocument(),
+    );
   });
 
   it("keeps a type that isn't offered any more, and explains when it is refused", async () => {
@@ -176,6 +182,49 @@ describe("Tour editor", () => {
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText(/This type of tour isn't offered any more/)).toBeInTheDocument();
     expect(select).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("keeps the type chosen when the list of types arrives late", async () => {
+    serveTour();
+    server.use(
+      http.get(`${API}/categories`, async () => {
+        await delay(150);
+        return HttpResponse.json([
+          { id: "c2", name: "Desert", slug: "desert", description: null, status: "active" },
+          { id: "c1", name: "Culture", slug: "culture", description: null, status: "active" },
+        ]);
+      }),
+    );
+    renderApp(PATH);
+    const select = await screen.findByLabelText("Type of tour");
+    expect(select).toHaveDisplayValue("Culture");
+    await within(select).findByRole("option", { name: "Desert" });
+    expect(select).toHaveDisplayValue("Culture");
+  });
+
+  it("says next to the button why the tour could not be sent", async () => {
+    serveTour();
+    server.use(http.post(`${TOUR_API}/submit-review`, () => apiError(422, "INVALID_DESTINATION")));
+    const { user } = renderApp(PATH);
+    const panel = within(await screen.findByRole("complementary", { name: "Send for review" }));
+    await user.click(panel.getByRole("button", { name: "Send for review" }));
+    expect(await panel.findByRole("alert")).toHaveTextContent("Some fields need attention.");
+    await waitFor(() => expect(screen.getByLabelText("Destination")).toHaveFocus());
+  });
+
+  it("shows what another tab has saved, next to what was typed", async () => {
+    const state = serveTour();
+    const { user, queryClient } = renderApp(PATH);
+    await user.type(await screen.findByLabelText("Name of the tour"), "!");
+    state.tour = { ...state.tour, meeting_point: "At the bridge" };
+    await queryClient.invalidateQueries({ queryKey: ["provider"] });
+    await waitFor(() =>
+      expect(screen.getByLabelText("Meeting point")).toHaveValue("At the bridge"),
+    );
+    expect(screen.getByLabelText("Name of the tour")).toHaveValue("Valley of the Kings!");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByText("All changes are saved.");
+    expect(state.sent).toEqual([{ title: "Valley of the Kings!" }]);
   });
 
   it("shows why a tour was sent back", async () => {
@@ -258,6 +307,27 @@ describe("Photos", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("two.jpg");
     expect(screen.getByText("Cover")).toBeInTheDocument();
     expect(count).toBe(3);
+  });
+
+  it("waits for the photos before the tour can be sent or left", async () => {
+    serveTour();
+    let finish = () => {};
+    const sent = new Promise<void>((resolve) => (finish = resolve));
+    server.use(
+      http.post(`${TOUR_API}/images`, async () => {
+        await sent;
+        return HttpResponse.json(makePhoto("new"), { status: 201 });
+      }),
+    );
+    const { user } = renderApp(PATH);
+    await user.upload(await screen.findByLabelText("Photo files"), [file("one.jpg")]);
+    expect(await screen.findByText("Your photos are still being sent.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send for review" })).toBeDisabled();
+    await user.click(screen.getByRole("link", { name: "My tours" }));
+    await user.click(await screen.findByRole("button", { name: "Stay here" }));
+    finish();
+    expect(await screen.findByText("1 photo added.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send for review" })).toBeEnabled();
   });
 
   it("stops at the limit, and can send the rest later", async () => {

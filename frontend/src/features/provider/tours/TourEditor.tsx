@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Circle } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { type Control, useForm, type UseFormRegisterReturn, useWatch } from "react-hook-form";
 
 import { ApiError } from "@/api/errors";
@@ -29,22 +29,44 @@ import {
 } from "./schema";
 import { PHOTOS_ID, TourPhotos } from "./TourPhotos";
 
+type Action = "save" | "send";
+const FIELDS_PROBLEM = "Some fields need attention.";
+
 /** Refusals that are about one field, whichever button was pressed. */
 const FIELD_OF_CODE: Record<string, TourField> = {
   INVALID_CATEGORY: "category_id",
   INVALID_DESTINATION: "destination_id",
 };
 
-export function TourEditor({ tour, onSent }: { tour: OwnTour; onSent: () => void }) {
+/**
+ * The form of a tour. When the tour gets locked while something is typed, it stays as it is, so
+ * the text can be copied.
+ */
+export function TourEditor({
+  tour,
+  locked,
+  onUnsaved,
+  onSent,
+}: {
+  tour: OwnTour;
+  locked: boolean;
+  /** Told whether something is typed that isn't saved. */
+  onUnsaved: (unsaved: boolean) => void;
+  onSent: () => void;
+}) {
   const queryClient = useQueryClient();
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{ text: string; after: Action } | null>(null);
   const [saved, setSaved] = useState(false);
-  const [busy, setBusy] = useState<"save" | "send" | null>(null);
+  const [busy, setBusy] = useState<Action | null>(null);
+  const [sendingPhotos, setSendingPhotos] = useState(false);
   const form = useForm<TourFormInput, unknown, TourFormOutput>({
     resolver: zodResolver(tourSchema),
-    defaultValues: toForm(tour),
+    values: toForm(tour),
+    // What was typed stays when the tour is loaded again.
+    resetOptions: { keepDirtyValues: true },
   });
   const { errors, isDirty, dirtyFields } = form.formState;
+  useEffect(() => onUnsaved(isDirty), [isDirty, onUnsaved]);
 
   /** Sends only what changed, so it can't undo a change made in another tab. */
   const save = async (values: TourFormOutput): Promise<OwnTour> => {
@@ -58,21 +80,27 @@ export function TourEditor({ tour, onSent }: { tour: OwnTour; onSent: () => void
     return updated;
   };
 
-  const explain = (error: unknown) => {
+  const explain = (error: unknown, after: Action) => {
     const field = error instanceof ApiError ? FIELD_OF_CODE[error.code] : undefined;
     const text = applyApiError(error, form.setError, TOUR_FIELDS);
     if (field) {
       form.setError(field, { type: "server", message: text ?? "" });
       void queryClient.invalidateQueries({ queryKey: ["catalog"] });
+      // Once the form is enabled again.
+      setTimeout(() => form.setFocus(field));
     }
-    setProblem(field ? "Some fields need attention." : text);
-    // Our team has answered or hidden the tour meanwhile, or suspended the business.
-    if (error instanceof ApiError && [403, 404, 409].includes(error.status)) {
+    setProblem({ text: field || !text ? FIELDS_PROBLEM : text, after });
+    // Our team has answered or hidden the tour meanwhile, or suspended the business. Or the last
+    // photo was removed in another tab.
+    if (
+      error instanceof ApiError &&
+      ([403, 404, 409].includes(error.status) || error.code === "TOUR_INCOMPLETE")
+    ) {
       void queryClient.invalidateQueries({ queryKey: ["provider"] });
     }
   };
 
-  const submit = (action: "save" | "send") =>
+  const submit = (action: Action) =>
     form.handleSubmit(
       async (values) => {
         setProblem(null);
@@ -87,22 +115,43 @@ export function TourEditor({ tour, onSent }: { tour: OwnTour; onSent: () => void
             onSent();
           }
         } catch (error) {
-          explain(error);
+          explain(error, action);
         } finally {
           setBusy(null);
         }
       },
       () => {
         setSaved(false);
-        setProblem("Some fields need attention.");
+        setProblem({ text: FIELDS_PROBLEM, after: action });
       },
     );
 
   const text = (name: TourField) => ({ error: errors[name]?.message });
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <LeaveGuard when={isDirty} />
+      <LeaveGuard
+        when={isDirty || sendingPhotos}
+        description={
+          isDirty ? undefined : "Your photos are still being sent. The rest would be missing."
+        }
+      />
       <div className="grid min-w-0 gap-6">
+        {locked ? (
+          <Alert tone="danger">
+            <p className="font-semibold">What you typed is not saved</p>
+            <p>This tour can't be changed any more. Copy what you want to keep first.</p>
+            <div className="mt-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => form.reset(toForm(tour))}
+              >
+                Discard what I typed
+              </Button>
+            </div>
+          </Alert>
+        ) : null}
         <form onSubmit={submit("save")} noValidate>
           <fieldset disabled={busy !== null} className="grid min-w-0 gap-6">
             <Section title="What travelers see first">
@@ -215,40 +264,46 @@ export function TourEditor({ tour, onSent }: { tour: OwnTour; onSent: () => void
           </fieldset>
 
           {/* Stays on screen while the form is long. */}
-          <div className="sticky bottom-3 z-10 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border-strong bg-surface p-3 pl-5 shadow-raised">
-            <p role="status" className="min-w-0 flex-1 text-sm font-medium">
-              {isDirty
-                ? "You have unsaved changes."
-                : saved
-                  ? "All changes are saved."
-                  : "Nothing to save."}
-            </p>
-            <Button
-              type="submit"
-              loading={busy === "save"}
-              disabled={busy !== null || !isDirty}
-              className="max-sm:px-4"
-            >
-              Save changes
-            </Button>
-          </div>
-          {problem ? (
+          {locked ? null : (
+            <div className="sticky bottom-3 z-10 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border-strong bg-surface p-3 pl-5 shadow-raised">
+              <p role="status" className="min-w-0 flex-1 text-sm font-medium">
+                {isDirty
+                  ? "You have unsaved changes."
+                  : saved
+                    ? "All changes are saved."
+                    : "Nothing to save."}
+              </p>
+              <Button
+                type="submit"
+                loading={busy === "save"}
+                disabled={busy !== null || !isDirty}
+                className="max-sm:px-4"
+              >
+                Save changes
+              </Button>
+            </div>
+          )}
+          {problem?.after === "save" && !locked ? (
             <Alert tone="danger" className="mt-4">
-              {problem}
+              {problem.text}
             </Alert>
           ) : null}
         </form>
-        <TourPhotos tour={tour} editable />
+        <TourPhotos tour={tour} editable={!locked} onSending={setSendingPhotos} />
       </div>
 
-      <ReviewPanel
-        control={form.control}
-        hasPhoto={tour.images.length > 0}
-        onField={(field) => form.setFocus(field)}
-        sending={busy === "send"}
-        disabled={busy !== null}
-        onSend={() => void submit("send")()}
-      />
+      {locked ? null : (
+        <ReviewPanel
+          control={form.control}
+          hasPhoto={tour.images.length > 0}
+          onField={(field) => form.setFocus(field)}
+          sending={busy === "send"}
+          disabled={busy !== null}
+          sendingPhotos={sendingPhotos}
+          problem={problem?.after === "send" ? problem.text : null}
+          onSend={() => void submit("send")()}
+        />
+      )}
     </div>
   );
 }
@@ -260,6 +315,8 @@ function ReviewPanel({
   onField,
   sending,
   disabled,
+  sendingPhotos,
+  problem,
   onSend,
 }: {
   control: Control<TourFormInput, unknown, TourFormOutput>;
@@ -267,6 +324,8 @@ function ReviewPanel({
   onField: (field: TourField) => void;
   sending: boolean;
   disabled: boolean;
+  sendingPhotos: boolean;
+  problem: string | null;
   onSend: () => void;
 }) {
   const values = useWatch({ control });
@@ -288,11 +347,13 @@ function ReviewPanel({
       <Card className="p-5">
         <h2 className="text-lg font-semibold">Send for review</h2>
         <p className="mt-1 text-sm text-muted-foreground" aria-live="polite">
-          {missing === 0
-            ? "Everything is there. Our team checks the tour before travelers see it."
-            : missing === 1
-              ? "One thing is still missing."
-              : `${missing} things are still missing.`}
+          {sendingPhotos
+            ? "Your photos are still being sent."
+            : missing === 0
+              ? "Everything is there. Our team checks the tour before travelers see it."
+              : missing === 1
+                ? "One thing is still missing."
+                : `${missing} things are still missing.`}
         </p>
         <ul className="mt-4 grid gap-1">
           {needs.map(({ label, done, go }) => (
@@ -323,11 +384,16 @@ function ReviewPanel({
         <Button
           className="mt-5 w-full"
           loading={sending}
-          disabled={disabled || missing > 0}
+          disabled={disabled || sendingPhotos || missing > 0}
           onClick={onSend}
         >
           Send for review
         </Button>
+        {problem ? (
+          <Alert tone="danger" className="mt-3">
+            {problem}
+          </Alert>
+        ) : null}
         <p className="mt-3 text-sm text-muted-foreground">
           This also saves your changes. You can't change the tour while our team checks it.
         </p>
@@ -337,6 +403,7 @@ function ReviewPanel({
 }
 
 /*
+ * One list with keys: the browser forgets the choice when its <option> is replaced by another.
  * The tour's own choice is always in the list: it shows before the list has loaded, and stays
  * visible when it isn't offered any more.
  */
@@ -350,13 +417,11 @@ function CategorySelect({
 }) {
   const { data = [], isSuccess } = useQuery(categoriesQuery);
   const own = tour.category;
+  const options = own && !data.some(({ id }) => id === own.id) ? [own, ...data] : data;
   return (
     <Select {...aria} {...registration}>
       <option value="">{isSuccess && !data.length ? "No types yet" : "Choose a type"}</option>
-      {own && !data.some(({ id }) => id === own.id) ? (
-        <option value={own.id}>{own.name}</option>
-      ) : null}
-      {data.map(({ id, name }) => (
+      {options.map(({ id, name }) => (
         <option key={id} value={id}>
           {name}
         </option>

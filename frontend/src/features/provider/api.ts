@@ -1,4 +1,9 @@
-import { infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  type QueryClient,
+  type QueryKey,
+  queryOptions,
+} from "@tanstack/react-query";
 
 import { api, unwrap } from "@/api/client";
 import type { components } from "@/api/schema";
@@ -15,11 +20,19 @@ export type OwnDateInput = Schemas["TourDateUpdate"];
 export type ProviderBooking = Schemas["ProviderBookingOut"];
 
 const PER_PAGE = 10;
-/** The most the API returns at once, for short lists that are sorted here. */
+/** The most the API returns at once. */
 const MOST = 100;
 
 /** Travelers and our team change these at any time, so coming back to the tab asks again. */
 const FRESH = { refetchOnWindowFocus: true } as const;
+
+/**
+ * Before putting an answer of the API into the cache: an older request that is still on its way
+ * would bring back how things were.
+ */
+export function stopLoading(queryClient: QueryClient, queryKey: QueryKey): void {
+  void queryClient.cancelQueries({ queryKey, exact: true });
+}
 
 // --- business profile ---------------------------------------------------------------
 
@@ -38,6 +51,7 @@ export function resubmitProfile() {
 }
 
 export function keepProfile(queryClient: QueryClient, profile: Profile): void {
+  stopLoading(queryClient, profileQuery.queryKey);
   queryClient.setQueryData(profileQuery.queryKey, profile);
   // Tour pages show the business name.
   void queryClient.invalidateQueries({ queryKey: ["tours"] });
@@ -110,6 +124,7 @@ export function unpublishTour(id: string) {
 
 /** After a change: shows it at once, and has the lists and the public pages loaded again. */
 export function keepTour(queryClient: QueryClient, tour: OwnTour): void {
+  stopLoading(queryClient, ownTourQuery(tour.id).queryKey);
   queryClient.setQueryData(ownTourQuery(tour.id).queryKey, tour);
   forgetTourLists(queryClient);
 }
@@ -220,22 +235,33 @@ export function providerBookingsQuery({ status, tour, date }: BookingFilter) {
   });
 }
 
-/** The bookings of one status, for the dashboard. `dates` are first and last day, included. */
+/**
+ * All bookings of one status, for the dashboard, which sorts them. The API returns the newest
+ * requests first, so the most urgent ones can be on the last page. `dates` are the first and the
+ * last day, included.
+ */
 export function bookingAgendaQuery(
   status: BookingStatus,
   dates: { date_from?: string; date_to?: string } = {},
 ) {
   return queryOptions({
     queryKey: ["provider", "bookings", "agenda", status, dates],
-    queryFn: async ({ signal }) =>
-      (
-        await unwrap(
-          api.GET("/api/v1/provider/bookings", {
-            params: { query: { limit: MOST, status, ...dates } },
-            signal,
-          }),
-        )
-      ).items,
+    queryFn: async ({ signal }) => {
+      const bookings: ProviderBooking[] = [];
+      let cursor: string | null = null;
+      do {
+        const { items, page }: { items: ProviderBooking[]; page: { next_cursor: string | null } } =
+          await unwrap(
+            api.GET("/api/v1/provider/bookings", {
+              params: { query: { limit: MOST, status, ...dates, ...(cursor ? { cursor } : {}) } },
+              signal,
+            }),
+          );
+        bookings.push(...items);
+        cursor = page.next_cursor;
+      } while (cursor);
+      return bookings;
+    },
     ...FRESH,
   });
 }
@@ -282,6 +308,7 @@ export function completeBooking(id: string) {
 
 /** After an answer: shows it at once. The lists and the places of the dates changed with it. */
 export function keepProviderBooking(queryClient: QueryClient, booking: ProviderBooking): void {
+  stopLoading(queryClient, providerBookingQuery(booking.id).queryKey);
   queryClient.setQueryData(providerBookingQuery(booking.id).queryKey, booking);
   void queryClient.invalidateQueries({ queryKey: ["provider", "bookings", "list"] });
   void queryClient.invalidateQueries({ queryKey: ["provider", "bookings", "agenda"] });
