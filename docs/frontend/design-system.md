@@ -24,7 +24,7 @@ shadows, one typeface (Poppins). Medium density, about 48px between page section
 | `primary-soft` | `#eef3f8` | Selected and hovered rows, info alerts |
 | `accent` | `#40e0d0` | Decoration and text **on navy only** |
 | `accent-deep` | `#14b8a6` | Footer link hover |
-| `accent-text` | `#0f766e` | Teal text on white (prices from Phase 2) |
+| `accent-text` | `#0f766e` | Teal text on white (prices) |
 | `background` | `#f0f2f5` | Page, header |
 | `surface` / `surface-muted` / `field` | `#ffffff` / `#f4f6f9` / `#f4f6f9` | Cards / quiet panels / inputs |
 | `foreground` | `#1a2332` | Body text |
@@ -70,6 +70,11 @@ Widths: page content 1320px, header 1400px. Gutters 16px on phones and 24px from
 | FormField | `components/ui/form-field.tsx` | Label, hint and error tied to the input for screen readers |
 | Alert | `components/ui/alert.tsx` | `info`, `success`, `danger` |
 | Card | `components/ui/card.tsx` | White, hairline border, soft shadow |
+| Select | `components/ui/select.tsx` | The system's own list, styled like Input |
+| EmptyState, LoadError, Skeleton | `components/ui/states.tsx` | Nothing found, failed to load (with a retry), still loading |
+| TourCard, TourPhoto, Rating | `features/tours/components/` | Photo card; a navy stand-in when a photo is missing or fails |
+| FilterPanel, ActiveFilters | `features/tours/components/` | Side panel on desktop, bottom sheet on phones; each filter in use can be removed |
+| Gallery | `features/tours/components/` | Photos that open in a full-screen viewer |
 | Header | `components/layout/SiteHeader.tsx` | Sticky, 64px, uppercase links with a growing underline, account menu, drawer on phones |
 | Footer | `components/layout/SiteFooter.tsx` | Dark navy, four columns |
 
@@ -84,7 +89,7 @@ Icons: [Lucide](https://lucide.dev), which matches the reference site's thin str
 3. **Three near-identical navies** are reduced to one primary with one hover shade.
 4. **Focus**: every button, link and field has a visible focus ring; the reference site has none on
    buttons.
-5. **Hover-only prices** on home cards will be shown all the time (Phase 2), since phones have no
+5. **Hover-only prices** on home cards are shown all the time, since phones have no
    hover.
 6. **Motion** is reduced to nearly nothing when the visitor's system asks for reduced motion.
 7. **The hero photo** is a navy gradient until there are real tour photos to show.

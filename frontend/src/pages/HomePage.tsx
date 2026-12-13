@@ -73,7 +73,7 @@ export function HomePage() {
         <h1 className="mx-auto max-w-3xl text-[clamp(1.75rem,4vw,2.75rem)] leading-[1.2] font-bold tracking-[0.02em] text-white">
           Find your next tour, booked with local experts
         </h1>
-        <p className="mx-auto mt-3 max-w-xl text-[clamp(0.95rem,2vw,1.05rem)] font-light text-white/90">
+        <p className="mx-auto mt-3 max-w-xl text-[clamp(0.95rem,2vw,1.05rem)] font-light text-balance text-white/90">
           Day trips, desert nights and city walks from providers we approve ourselves.
         </p>
       </section>

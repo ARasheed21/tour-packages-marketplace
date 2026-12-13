@@ -1,7 +1,15 @@
-import { Outlet, ScrollRestoration } from "react-router";
+import { type Location, Outlet, ScrollRestoration } from "react-router";
 
 import { SiteFooter } from "./SiteFooter";
 import { SiteHeader } from "./SiteHeader";
+
+/**
+ * What a scroll position is remembered under. The first page of every visit has the key "default",
+ * so without the address another page opened in the same tab would start scrolled down.
+ */
+function scrollKey({ key, pathname, search }: Location): string {
+  return key === "default" ? pathname + search : key;
+}
 
 export function AppLayout() {
   return (
@@ -17,7 +25,7 @@ export function AppLayout() {
         <Outlet />
       </main>
       <SiteFooter />
-      <ScrollRestoration />
+      <ScrollRestoration getKey={scrollKey} />
     </div>
   );
 }
