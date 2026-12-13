@@ -2,26 +2,25 @@ import datetime as dt
 import uuid
 from typing import Annotated
 
-import structlog
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query, Request, status
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, Depends, Header, Query, Request, status
 
 from app.core import rate_limit
 from app.core.deps import (
     AdminUser,
     ApprovedProvider,
-    EmailSenderDep,
     ProviderUser,
     SessionDep,
     TravelerUser,
 )
-from app.core.email import Email, EmailSender, send_quietly
 from app.core.error_catalog import UNAPPROVED, documents
 from app.core.pagination import AdminPage, AdminPageInfo, Page, PageInfo, PageParamsDep
-from app.core.rate_limit import RateLimitedError, RateLimiterDep
+from app.core.rate_limit import RateLimiterDep
+from app.modules.bookings.delivery import BookingEmailsDep
+from app.modules.bookings.emails import emails_about_cancelled
 from app.modules.bookings.models import BookingStatus
 from app.modules.bookings.repository import BookingFilters
 from app.modules.bookings.schemas import (
+    AdminBookingCancel,
     AdminBookingOut,
     AdminBookingUpdate,
     BookingAccept,
@@ -34,9 +33,6 @@ from app.modules.bookings.schemas import (
 from app.modules.bookings.service import BookingService
 from app.modules.settings.service import load_settings
 from app.modules.tours.service import provider_id_of
-from app.modules.users.models import User
-
-log = structlog.get_logger()
 
 traveler_router = APIRouter(tags=["bookings"])
 provider_router = APIRouter(prefix="/provider/bookings", tags=["provider: bookings"])
@@ -52,41 +48,6 @@ IdempotencyKey = Annotated[
         "request again with the same key returns the first booking instead of a second one.",
     ),
 ]
-
-
-async def _deliver(session: AsyncSession, sender: EmailSender, emails: list[Email]) -> None:
-    try:
-        # The session stays open until this is done, so first give its connection back.
-        await session.commit()
-    except Exception as exc:  # everything was saved before the response
-        log.warning("release_failed", exc_info=exc)
-    await send_quietly(sender, *emails)
-
-
-class BookingEmails:
-    """Sends what a booking service has to tell, after the response: it can take seconds."""
-
-    def __init__(
-        self, tasks: BackgroundTasks, sender: EmailSenderDep, limiter: RateLimiterDep
-    ) -> None:
-        self.tasks, self.sender, self.limiter = tasks, sender, limiter
-
-    def send_later(self, service: BookingService, user: User) -> None:
-        emails = [email for email in service.emails if self._allowed(email, user)]
-        if emails:
-            self.tasks.add_task(_deliver, service.session, self.sender, emails)
-
-    def _allowed(self, email: Email, user: User) -> bool:
-        try:
-            self.limiter.hit(rate_limit.BOOKING_EMAILS, "booking-email-by", str(user.id))
-            self.limiter.hit(rate_limit.BOOKING_EMAILS, "booking-email-to", email.to)
-        except RateLimitedError:
-            log.warning("booking_email_skipped", reason="daily limit")
-            return False
-        return True
-
-
-BookingEmailsDep = Annotated[BookingEmails, Depends()]
 
 
 async def _limit_bookings(user: TravelerUser, limiter: RateLimiterDep) -> None:
@@ -118,7 +79,7 @@ async def create_booking(
 ) -> BookingOut:
     service = BookingService(session)
     booking = await service.create(user, body, request, idempotency_key)
-    emails.send_later(service, user)
+    emails.send_later(session, service.emails, user.id)
     return BookingOut.build(booking, await load_settings(session))
 
 
@@ -218,7 +179,7 @@ async def accept_booking(
     note = body.note if body else None
     service = BookingService(session)
     booking = await service.accept(user, booking_id, note, request)
-    emails.send_later(service, user)
+    emails.send_later(session, service.emails, user.id)
     return ProviderBookingOut.build(booking, await load_settings(session))
 
 
@@ -237,7 +198,7 @@ async def reject_booking(
 ) -> ProviderBookingOut:
     service = BookingService(session)
     booking = await service.reject(user, booking_id, body.note, request)
-    emails.send_later(service, user)
+    emails.send_later(session, service.emails, user.id)
     return ProviderBookingOut.build(booking, await load_settings(session))
 
 
@@ -303,6 +264,9 @@ async def update_booking_as_admin(
     admin: AdminUser,
     session: SessionDep,
     request: Request,
+    emails: BookingEmailsDep,
 ) -> AdminBookingOut:
     booking = await BookingService(session).update_as_admin(admin, booking_id, body, request)
+    if isinstance(body, AdminBookingCancel):
+        emails.write_later(session, lambda: emails_about_cancelled(session, booking_id), admin.id)
     return AdminBookingOut.model_validate(booking)

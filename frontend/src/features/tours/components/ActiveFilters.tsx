@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
+import { useEffect, useRef } from "react";
 
 import { formatPrice, slugLabel } from "@/lib/format";
 
@@ -17,9 +18,12 @@ function priceLabel(min: string | null, max: string | null): string | null {
 export function ActiveFilters({
   filters,
   onChange,
+  onEmptied,
 }: {
   filters: TourFilters;
   onChange: (patch: Partial<TourFilters>) => void;
+  /** The last button has gone, and the keyboard was on it. */
+  onEmptied: () => void;
 }) {
   const destinations = useQuery(destinationsQuery);
   const categories = useQuery(categoriesQuery);
@@ -42,15 +46,32 @@ export function ActiveFilters({
     { label: rating ? `Rated ${rating.label}` : null, clear: { minRating: null } },
   ];
   const active = chips.filter((chip) => chip.label);
+
+  // The pressed button disappears. The keyboard carries on at the one that takes its place.
+  const row = useRef<HTMLDivElement>(null);
+  const removedAt = useRef<number | null>(null);
+  useEffect(() => {
+    if (removedAt.current === null) return;
+    const left = row.current?.querySelectorAll<HTMLElement>("[data-chip]") ?? [];
+    const next = left[Math.min(removedAt.current, left.length - 1)];
+    removedAt.current = null;
+    if (next) next.focus();
+    else onEmptied();
+  }, [active.length, onEmptied]);
+
   if (active.length === 0) return null;
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {active.map(({ label, clear }) => (
+    <div ref={row} className="flex flex-wrap items-center gap-2">
+      {active.map(({ label, clear }, index) => (
         <button
           key={label}
           type="button"
-          onClick={() => onChange(clear)}
+          data-chip
+          onClick={() => {
+            removedAt.current = index;
+            onChange(clear);
+          }}
           aria-label={`Remove filter: ${label ?? ""}`}
           className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-primary/20 bg-primary-soft py-1.5 pr-2.5 pl-3.5 text-sm font-medium text-primary hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2"
         >
@@ -60,7 +81,10 @@ export function ActiveFilters({
       ))}
       <button
         type="button"
-        onClick={() => onChange({ ...NO_FILTERS, sort: filters.sort })}
+        onClick={() => {
+          removedAt.current = 0;
+          onChange({ ...NO_FILTERS, sort: filters.sort });
+        }}
         className="rounded-control px-2 py-1.5 text-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2"
       >
         Clear all

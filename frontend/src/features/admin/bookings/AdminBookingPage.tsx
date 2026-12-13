@@ -70,7 +70,7 @@ function Booking({ booking }: { booking: AdminBooking }) {
                 danger
                 offered={open}
                 title="Cancel this booking?"
-                description="The places become free again. This can't be undone. No email goes out about it, so contact both sides too."
+                description="The places become free again. This can't be undone. The traveler and the provider get an email with your reason."
                 field={{
                   name: "reason",
                   label: "Reason",

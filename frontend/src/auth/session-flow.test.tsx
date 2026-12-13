@@ -90,7 +90,7 @@ describe("Session", () => {
     server.use(...signedInAs(makeUser()));
     const { user, queryClient } = renderApp("/tours");
     await user.click(await screen.findByRole("button", { name: /Account menu/ }));
-    await screen.findByText("The first tours are on their way");
+    await screen.findByRole("heading", { name: "The first tours are on their way" });
     queryClient.setQueryData(["bookings"], ["mine"]);
 
     await user.click(

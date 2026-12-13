@@ -1,0 +1,151 @@
+import { ADMIN, expect, PASSWORD, signIn, test } from "./support";
+
+/**
+ * The whole marketplace once, with three people in three browsers: a new provider, an admin and a
+ * new traveler. Everything is done on the pages, as they would.
+ */
+test("a tour from the provider's first visit to the traveler's review", async ({
+  page: provider,
+  newPerson,
+}, { project }) => {
+  test.setTimeout(120_000);
+  const run = `${project.name} ${Date.now().toString(36)}`;
+  const business = `Siwa Trails ${run}`;
+  const title = `Salt lakes of Siwa ${run}`;
+  const email = (who: string) => `${who}-${run.replace(" ", "-")}@example.com`;
+  // The tour takes place today, so that the trip can be completed at the end. All times are UTC.
+  const today = new Date().toISOString().slice(0, 10);
+
+  const admin = await newPerson();
+  const traveler = await newPerson();
+
+  await test.step("a provider joins", async () => {
+    await provider.goto("/register?as=provider");
+    await provider.getByLabel("Full name").fill("Salma Trails");
+    await provider.getByLabel("Email", { exact: true }).fill(email("salma"));
+    await provider.getByLabel("Password", { exact: true }).fill(PASSWORD);
+    await provider.getByLabel("Business name").fill(business);
+    await provider.getByRole("button", { name: "Create account" }).click();
+    await expect(provider).toHaveURL(/\/provider$/);
+  });
+
+  await test.step("the admin approves them", async () => {
+    await signIn(admin.context(), ADMIN);
+    await admin.goto("/admin/providers");
+    await admin.getByRole("link", { name: business }).click();
+    await admin.getByRole("button", { name: "Approve" }).click();
+    await admin.getByRole("button", { name: "Approve provider" }).click();
+    await expect(admin.getByRole("button", { name: "Suspend" })).toBeVisible();
+  });
+
+  await test.step("the provider makes a tour with a photo and a date", async () => {
+    await provider.goto("/provider/tours/new");
+    await provider.getByLabel("Name of the tour").fill(title);
+    await provider.getByRole("button", { name: "Create draft" }).click();
+    await provider.getByLabel("Short description").fill("Swim in salt lakes under palm trees.");
+    await provider.getByLabel("Type of tour").selectOption("Adventure");
+    await provider.getByLabel("Destination").selectOption("Cairo, Egypt");
+    await provider.getByLabel("Full description").fill("A day between lakes, springs and dunes.");
+    await provider.getByLabel("Length in days").fill("1");
+    await provider.getByLabel("Largest group").fill("6");
+    await provider.getByLabel("Meeting point").fill("Siwa market, 8:00");
+    await provider.getByLabel("Price per person, in US dollars").fill("40");
+    const photo = await provider.screenshot({ type: "jpeg" });
+    await provider
+      .getByLabel("Photo files")
+      .setInputFiles({ name: "lake.jpg", mimeType: "image/jpeg", buffer: photo });
+    await expect(provider.getByText("Everything is there.")).toBeVisible();
+    await provider.getByRole("button", { name: "Send for review" }).click();
+    await expect(provider.getByRole("button", { name: "Send for review" })).toBeHidden();
+
+    await provider.getByRole("link", { name: "Dates", exact: true }).click();
+    await provider.getByLabel("Date", { exact: true }).fill(today);
+    await provider.getByLabel("Places").fill("6");
+    await provider.getByRole("button", { name: "Add date" }).click();
+    await expect(provider.getByText("0 of 6 places taken")).toBeVisible();
+  });
+
+  await test.step("the admin approves the tour", async () => {
+    await admin.goto("/admin/tours?status=pending_review");
+    await admin.getByRole("link", { name: title }).click();
+    await admin.getByRole("button", { name: "Approve" }).click();
+    await admin.getByRole("button", { name: "Approve tour" }).click();
+    await expect(admin.getByRole("button", { name: "Feature" })).toBeVisible();
+  });
+
+  await test.step("a traveler finds it, joins and asks for two places", async () => {
+    await traveler.goto("/tours");
+    await traveler.getByLabel("Place or tour").fill(title);
+    await traveler.getByRole("button", { name: "Search" }).click();
+    await traveler.getByRole("link", { name: title }).click();
+    await expect(traveler.getByRole("heading", { level: 1, name: title })).toBeVisible();
+    await traveler
+      .getByRole("link", { name: /book|request/i })
+      .first()
+      .click();
+    // Booking needs an account. Afterwards the form is where they left off.
+    await traveler
+      .getByRole("main")
+      .getByRole("link", { name: /sign up|create/i })
+      .click();
+    await traveler.getByLabel("Full name").fill("Mona Adel");
+    await traveler.getByLabel("Email", { exact: true }).fill(email("mona"));
+    await traveler.getByLabel("Password", { exact: true }).fill(PASSWORD);
+    await traveler.getByRole("button", { name: "Create account" }).click();
+    await expect(traveler.getByRole("heading", { name: "Your trip" })).toBeVisible();
+    await traveler.getByLabel("Date").selectOption({ index: 1 });
+    await traveler.getByRole("textbox", { name: "Travelers" }).fill("2");
+    await traveler.getByRole("button", { name: "Send request" }).click();
+    await expect(traveler.getByRole("heading", { name: "Your request is sent" })).toBeVisible();
+    await expect(traveler.getByText("$80")).toBeVisible();
+  });
+
+  await test.step("the provider accepts", async () => {
+    await provider.goto("/provider/bookings");
+    await provider.getByRole("link", { name: title }).click();
+    await expect(provider.getByRole("button", { name: "Accept" })).toBeVisible();
+    await expect(provider.getByText(email("mona"))).toBeHidden();
+    await provider.getByRole("button", { name: "Accept" }).click();
+    await provider.getByLabel("Message to the traveler").fill("See you at the market.");
+    await provider.getByRole("button", { name: "Accept request" }).click();
+    await expect(provider.getByText(email("mona"))).toBeVisible();
+  });
+
+  await test.step("the traveler reads the answer", async () => {
+    await traveler.getByRole("link", { name: "View booking" }).click();
+    await traveler.reload();
+    await expect(traveler.getByText("See you at the market.")).toBeVisible();
+  });
+
+  await test.step("the trip takes place", async () => {
+    await provider.getByRole("button", { name: /completed/i }).click();
+    await provider
+      .getByRole("dialog")
+      .getByRole("button", { name: /completed/i })
+      .click();
+    await expect(provider.getByRole("button", { name: /completed/i })).toBeHidden();
+  });
+
+  await test.step("the traveler reviews it, and everyone can read that", async () => {
+    await traveler.reload();
+    const fourStars = traveler.getByRole("radio", { name: /^4 stars/ });
+    await traveler.locator("label").filter({ has: fourStars }).click();
+    await expect(fourStars).toBeChecked();
+    await traveler.getByLabel("Comment").fill("Floating in the salt lake was the best part.");
+    await traveler.getByRole("button", { name: "Send review" }).click();
+    await expect(traveler.getByRole("button", { name: "Send review" })).toBeHidden();
+
+    const visitor = await newPerson();
+    await visitor.goto(`/tours?q=${encodeURIComponent(title)}`);
+    await visitor.getByRole("link", { name: title }).click();
+    const reviews = visitor.getByRole("region", { name: "Reviews" });
+    await expect(reviews).toContainText("Floating in the salt lake");
+    await expect(reviews).toContainText("Mona A.");
+    await expect(visitor.getByText("4 places left")).toBeVisible();
+  });
+
+  await test.step("the admin sees who did what", async () => {
+    await admin.goto("/admin/audit-log");
+    await expect(admin.getByRole("main")).toContainText("Salma Trails");
+  });
+});

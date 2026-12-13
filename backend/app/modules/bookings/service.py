@@ -11,7 +11,10 @@ from app.core.email import Email
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
 from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.modules.audit.service import record_audit
-from app.modules.bookings.emails import answer_email, request_email
+from app.modules.bookings.emails import (
+    answer_email,
+    request_email,
+)
 from app.modules.bookings.models import IDEMPOTENCY_CONSTRAINT, Booking, BookingStatus
 from app.modules.bookings.repository import BookingFilters, BookingRepository
 from app.modules.bookings.schemas import AdminBookingCancel, AdminBookingComplete, BookingCreate

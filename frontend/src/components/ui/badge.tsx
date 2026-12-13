@@ -21,11 +21,11 @@ export function Badge({ look: { Icon, tone }, children }: { look: BadgeLook; chi
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap",
+        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold sm:whitespace-nowrap",
         TONES[tone].box,
       )}
     >
-      <Icon className={cn("size-3.5", TONES[tone].icon)} aria-hidden />
+      <Icon className={cn("size-3.5 shrink-0", TONES[tone].icon)} aria-hidden />
       {children}
     </span>
   );

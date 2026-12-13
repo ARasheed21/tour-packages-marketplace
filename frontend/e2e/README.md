@@ -1,0 +1,42 @@
+# Journeys
+
+Tests in a real browser, with nothing pretended: the built website behind the Cloudflare Worker, the
+API, and a database of their own.
+
+| File               | What it checks                                                                                                                                                                           |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `story.journey.ts` | One story with all three roles: a provider registers and is approved, makes a tour that is approved, a traveler books it, the provider accepts and completes it, the traveler reviews it |
+| `pages.journey.ts` | Every kind of page: accessibility with [axe](https://github.com/dequelabs/axe-core) (WCAG 2.2 A and AA), and nothing wider than a screen of 320 or 375 pixels                            |
+| `site.journey.ts`  | Security headers, the size of the first download, the keyboard, staying signed in                                                                                                        |
+
+Each runs twice, as a desktop and as a phone. Every test also fails when a script breaks, when the
+security headers refuse something, or when the API answers with a 5xx.
+
+## Run them
+
+You need what [backend/README.md](../../backend/README.md) asks for (uv, and Postgres on port 5433),
+and Chrome. In `frontend/`:
+
+```powershell
+npm run test:journeys
+```
+
+That builds the website, and starts the Worker on port 8788 and the API on port 8010. **The database
+`tpm_e2e` is deleted and made again each time.** Your own data is in another database, and
+[the script](../../backend/scripts/serve_journeys.py) refuses one whose name does not end in `_e2e`.
+
+- One file: `npm run test:journeys -- story`. One size: `npm run test:journeys -- --project phone`.
+- See it happen: add `--headed`, or `--ui` to step through it.
+- Edge instead of Chrome: `$env:PW_CHANNEL = "msedge"`.
+- Another database: `$env:E2E_DATABASE_URL`.
+
+Port 8788 must be free, so that the tests never use a preview with the live API. An API that already
+runs on port 8010 is used as it is: stop it when a change doesn't show.
+
+## Write one
+
+- Find things as a person does: by role, label and text.
+- The tests share one database and run side by side. Make your own data for anything you change, with
+  a name nobody else uses.
+- Wait for what the person would see, never for a number of seconds.
+- A new kind of page also goes into the list in `pages.journey.ts`.

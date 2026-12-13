@@ -16,7 +16,7 @@ function StatusPage({
   useDocumentTitle(title);
   return (
     <div className="mx-auto flex max-w-lg flex-col items-center px-4 py-20 text-center">
-      <p className="text-6xl font-bold text-primary/15" aria-hidden>
+      <p className="text-6xl font-bold text-primary/55" aria-hidden>
         {code}
       </p>
       <h1 className="mt-2 text-2xl font-bold">{title}</h1>

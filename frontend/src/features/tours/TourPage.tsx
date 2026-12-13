@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { LoadError, Skeleton } from "@/components/ui/states";
 import { cn } from "@/lib/cn";
 import { countryName, formatDays, formatPrice } from "@/lib/format";
+import { SAME_PAGE } from "@/lib/same-page";
 import { isUuid } from "@/lib/uuid";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
@@ -68,7 +69,7 @@ function useCorrectAddress(tour: Tour) {
     if (slug !== tour.slug) {
       void navigate(
         { pathname: path, hash: window.location.hash },
-        { replace: true, preventScrollReset: true },
+        { replace: true, preventScrollReset: true, state: SAME_PAGE },
       );
     }
   }, [navigate, path, slug, tour.slug]);
@@ -168,7 +169,7 @@ function Block({
 const FOLD_AT = 1200;
 
 /** Keeps the provider's line breaks, and folds a very long text. */
-function LongText({ text }: { text: string }) {
+function LongText({ text, className }: { text: string; className?: string }) {
   const [open, setOpen] = useState(false);
   const folds = text.length > FOLD_AT;
   return (
@@ -177,6 +178,7 @@ function LongText({ text }: { text: string }) {
         className={cn(
           "max-w-prose leading-relaxed wrap-anywhere whitespace-pre-line",
           folds && !open && "line-clamp-12",
+          className,
         )}
       >
         {text}
@@ -209,14 +211,15 @@ function Facts({ tour }: { tour: Tour }) {
   return (
     <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
       {facts.map(({ Icon, name, value }) => (
-        <div key={name} className="flex gap-3">
-          <span className="grid size-11 shrink-0 place-items-center rounded-button bg-surface text-primary shadow-card">
-            <Icon className="size-5" aria-hidden />
-          </span>
-          <div className="min-w-0">
-            <dt className="text-sm text-muted-foreground">{name}</dt>
-            <dd className="font-medium wrap-anywhere">{value}</dd>
-          </div>
+        // Only names and values may be in here, so the picture is part of the name.
+        <div key={name} className="relative min-h-11 min-w-0 pl-14">
+          <dt className="text-sm text-muted-foreground">
+            <span className="absolute top-0 left-0 grid size-11 place-items-center rounded-button bg-surface text-primary shadow-card">
+              <Icon className="size-5" aria-hidden />
+            </span>
+            {name}
+          </dt>
+          <dd className="font-medium wrap-anywhere">{value}</dd>
         </div>
       ))}
     </dl>
@@ -269,9 +272,7 @@ function Provider({ provider }: { provider: Tour["provider"] }) {
             <p className="text-sm wrap-anywhere text-muted-foreground">{provider.location}</p>
           ) : null}
           {provider.description ? (
-            <p className="mt-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-line">
-              {provider.description}
-            </p>
+            <LongText text={provider.description} className="mt-2 text-sm leading-relaxed" />
           ) : null}
         </div>
       </Card>

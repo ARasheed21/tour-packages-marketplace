@@ -18,10 +18,10 @@ import { UserStatusBadge } from "./UserStatusBadge";
 function consequence({ role, provider }: AdminUser): string {
   if (role === "admin") return "This person can't help run the marketplace any more.";
   if (role === "traveler")
-    return "Requests still waiting for an answer are cancelled. Accepted bookings stay. Nobody gets an email about it.";
+    return "Requests still waiting for an answer are cancelled. We email their providers, up to 50 a day. Accepted bookings stay, so check them afterwards.";
   return provider?.approval_status === "approved"
-    ? "The business is suspended too: its live tours go offline, and requests still waiting for an answer are closed. Accepted bookings stay. Nobody gets an email about it."
-    : "Nobody gets an email about it.";
+    ? "The business is suspended too: its live tours go offline, and requests still waiting for an answer are closed. We email those travelers, up to 50 a day. Accepted bookings stay, so check them afterwards."
+    : "This person gets no email about it.";
 }
 
 export function UserPage() {
