@@ -40,6 +40,8 @@ class ProviderService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
         self.repo = ProviderRepository(session)
+        # Requests that a suspension closed. Their travelers have to hear about it.
+        self.closed_requests: list[uuid.UUID] = []
 
     # --- provider self-service -------------------------------------------------
 
@@ -147,6 +149,7 @@ class ProviderService:
         booking_ids = await reject_pending_of_provider(
             self.session, profile.id, actor_id=admin.id, request=request
         )
+        self.closed_requests += booking_ids
         return {
             "unpublished_tour_ids": [str(i) for i in tour_ids],
             "rejected_booking_ids": [str(i) for i in booking_ids],

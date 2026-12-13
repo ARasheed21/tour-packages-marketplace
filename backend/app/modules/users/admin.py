@@ -47,6 +47,8 @@ class UserAdminService:
 
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+        # Requests that a suspension closed. The other side has to hear about it.
+        self.closed_requests: list[uuid.UUID] = []
 
     async def list_page(
         self, filters: UserFilters, params: PageParams
@@ -91,9 +93,9 @@ class UserAdminService:
         await AuthRepository(self.session).revoke_all_for_user(user_id, datetime.now(UTC))
         if target is UserStatus.suspended and user.provider_profile is not None:
             # Nobody could answer their bookings, so their tours must not stay open.
-            await ProviderService(self.session).suspend_with_account(
-                user.provider_profile.id, admin, request
-            )
+            providers = ProviderService(self.session)
+            await providers.suspend_with_account(user.provider_profile.id, admin, request)
+            self.closed_requests += providers.closed_requests
         metadata: dict[str, Any] = {"from": previous.value, "to": target.value}
         if reason is not None:
             metadata["reason"] = reason
@@ -109,7 +111,7 @@ class UserAdminService:
         await self.session.commit()
         if target is UserStatus.suspended:
             # After the commit: creating a booking locks the account, so none can follow.
-            await close_pending(
+            self.closed_requests += await close_pending(
                 self.session,
                 await BookingRepository(self.session).pending_of_traveler(user_id),
                 BookingAction.cancel,

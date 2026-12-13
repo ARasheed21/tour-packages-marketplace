@@ -94,7 +94,7 @@ function Provider({ provider }: { provider: AdminProvider }) {
                 danger
                 offered={approval === "approved"}
                 title="Suspend this provider?"
-                description={`All live tours of ${name} go offline, and requests still waiting for an answer are closed. Accepted bookings stay, so check them afterwards. Travelers get no email about it.`}
+                description={`All live tours of ${name} go offline, and requests still waiting for an answer are closed. Those travelers get an email. Accepted bookings stay, so check them afterwards.`}
                 run={async () => keep(await suspendProvider(id))}
               />
               <ActionDialog

@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.clock import utc_now
 from app.core.email import EmailSender, send_quietly
 from app.core.errors import ConflictError
-from app.modules.bookings.emails import answer_email
+from app.modules.bookings.emails import emails_about_closed
 from app.modules.bookings.models import Booking
 from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.states import BookingAction
@@ -88,9 +88,7 @@ async def tell_travelers(
     sessions: Sessions, booking_ids: Sequence[uuid.UUID], sender: EmailSender
 ) -> None:
     async with sessions() as session:
-        repo = BookingRepository(session)
-        found = [await repo.get(booking_id) for booking_id in booking_ids]
-        emails = [answer_email(booking) for booking in found if booking is not None]
+        emails = await emails_about_closed(session, booking_ids)
     await send_quietly(sender, *emails)  # without holding a connection: it can be slow
 
 

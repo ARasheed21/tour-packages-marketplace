@@ -11,7 +11,12 @@ from app.core.email import Email
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
 from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.modules.audit.service import record_audit
-from app.modules.bookings.emails import answer_email, request_email
+from app.modules.bookings.emails import (
+    answer_email,
+    cancelled_email_to_provider,
+    cancelled_email_to_traveler,
+    request_email,
+)
 from app.modules.bookings.models import IDEMPOTENCY_CONSTRAINT, Booking, BookingStatus
 from app.modules.bookings.repository import BookingFilters, BookingRepository
 from app.modules.bookings.schemas import AdminBookingCancel, AdminBookingComplete, BookingCreate
@@ -211,9 +216,12 @@ class BookingService:
     ) -> Booking:
         booking = await self._get(booking_id)
         if isinstance(data, AdminBookingCancel):
-            return await self._act(
+            booking = await self._act(
                 booking, BookingAction.cancel, admin, request, reason=data.reason
             )
+            self.emails.append(cancelled_email_to_traveler(booking))
+            self.emails.append(await cancelled_email_to_provider(self.session, booking))
+            return booking
         return await self._act(booking, BookingAction.complete, admin, request)
 
     # --- helpers ---------------------------------------------------------------------

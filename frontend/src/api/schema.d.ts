@@ -206,7 +206,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Suspend Provider */
+        /**
+         * Suspend Provider
+         * @description Takes the provider's tours offline and closes requests still waiting for an answer.
+         *     The travelers are told by email.
+         */
         post: operations["suspend_provider_api_v1_admin_providers__provider_id__suspend_post"];
         delete?: never;
         options?: never;
@@ -486,7 +490,8 @@ export interface paths {
         /**
          * Set User Status
          * @description Suspending ends every session of the account at once. An approved provider's tours go
-         *     offline, and requests still waiting for an answer are closed.
+         *     offline, and requests still waiting for an answer are closed. Whoever waited for the
+         *     suspended person is told by email.
          */
         patch: operations["set_user_status_api_v1_admin_users__user_id__status_patch"];
         trace?: never;
