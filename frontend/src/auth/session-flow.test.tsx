@@ -1,7 +1,7 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 
-import { API, makeUser, signedInAs } from "@/test/handlers";
+import { API, makeUser, signedInAs, tokenFor } from "@/test/handlers";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/server";
 
@@ -61,5 +61,37 @@ describe("Session", () => {
       await within(screen.getByRole("banner")).findByRole("link", { name: "Log in" }),
     ).toBeInTheDocument();
     expect(loggedOut).toBe(true);
+  });
+
+  it("sends a person to their own page when the remembered page is for another role", async () => {
+    const provider = makeUser({
+      role: "provider",
+      provider: { id: "p1", business_name: "Nile Trips", approval_status: "pending" },
+    });
+    server.use(http.post(`${API}/auth/login`, () => HttpResponse.json(tokenFor(provider))));
+    // A traveler's page, opened while signed out: the login page remembers it.
+    const { user, router } = renderApp("/account/bookings");
+
+    await user.type(await screen.findByLabelText("Email"), "nile@example.com");
+    await user.type(screen.getByLabelText("Password"), "Passw0rd!");
+    await user.click(screen.getByRole("button", { name: "Log in" }));
+
+    expect(await screen.findByRole("heading", { name: "Provider dashboard" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/provider");
+  });
+
+  it("goes to the home page after logging out of a protected page", async () => {
+    server.use(...signedInAs(makeUser()));
+    const { user, router } = renderApp("/account/bookings");
+
+    await user.click(await screen.findByRole("button", { name: /Account menu/ }));
+    const menu = await screen.findByRole("menu");
+    await user.click(within(menu).getByRole("menuitem", { name: "Log out" }));
+
+    await within(screen.getByRole("banner")).findByRole("link", { name: "Log in" });
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/");
+    });
+    expect(router.state.location.search).toBe("");
   });
 });

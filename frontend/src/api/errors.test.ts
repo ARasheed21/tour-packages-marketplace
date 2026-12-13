@@ -41,6 +41,11 @@ describe("errorMessage", () => {
     expect(errorMessage(error)).toBe("The email or password is wrong.");
   });
 
+  it("says the server can't be reached when a gateway answers instead of the API", () => {
+    const error = toApiError("Bad Gateway", response(502));
+    expect(errorMessage(error)).toMatch(/couldn't reach the server/);
+  });
+
   it("shows the request ID for server failures, so they can be found in the logs", () => {
     const error = new ApiError({
       code: "INTERNAL_ERROR",

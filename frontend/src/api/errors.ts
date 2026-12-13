@@ -116,6 +116,10 @@ export function errorMessage(error: unknown): string {
   }
   const known = MESSAGES[error.code];
   if (known) return known;
+  // A gateway answered instead of the API: the API is off (on a PC) or still waking up (hosted).
+  if (error.code === "UNEXPECTED_RESPONSE" && [502, 503, 504].includes(error.status)) {
+    return "We couldn't reach the server. It may be starting up, so try again in a few seconds.";
+  }
   if (error.status >= 500 || error.code === "UNEXPECTED_RESPONSE") {
     return error.requestId
       ? `Something went wrong on our side. Reference: ${error.requestId}`
