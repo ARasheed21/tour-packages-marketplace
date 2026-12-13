@@ -87,6 +87,7 @@ test("the keyboard alone is enough to log in, move around and log out", async ({
   await page.keyboard.press("Enter");
   await expect(page.getByRole("menuitem", { name: "My bookings" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("menuitem", { name: "My profile" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "My profile" })).toBeVisible();
   await expect(page.getByRole("main")).toBeFocused();
@@ -94,7 +95,9 @@ test("the keyboard alone is enough to log in, move around and log out", async ({
 
   await menu.focus();
   await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "My bookings" })).toBeFocused();
   await page.keyboard.press("End");
+  await expect(page.getByRole("menuitem", { name: "Log out" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("link", { name: "Log in" }).first()).toBeVisible();
 });

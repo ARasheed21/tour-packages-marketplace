@@ -26,6 +26,11 @@ async function servePhotos(context: BrowserContext): Promise<void> {
   });
 }
 
+/** A photo that is still on its way when a test ends is nobody's problem. */
+async function stopServingPhotos(context: BrowserContext): Promise<void> {
+  await context.unrouteAll({ behavior: "ignoreErrors" });
+}
+
 /**
  * Remembers what goes wrong without being visible: broken scripts, anything the security headers
  * refuse, and answers of the API that mean a bug.
@@ -55,6 +60,7 @@ export const test = base.extend<Fixtures>({
       const problems: string[] = [];
       await prepare(context, problems);
       await provide(problems);
+      await stopServingPhotos(context);
       expect(problems).toEqual([]);
     },
     { auto: true },
@@ -67,7 +73,10 @@ export const test = base.extend<Fixtures>({
       await prepare(context, problems);
       return context.newPage();
     });
-    for (const context of contexts) await context.close();
+    for (const context of contexts) {
+      await stopServingPhotos(context);
+      await context.close();
+    }
   },
 });
 

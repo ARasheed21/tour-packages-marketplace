@@ -127,7 +127,9 @@ test("a tour from the provider's first visit to the traveler's review", async ({
 
   await test.step("the traveler reviews it, and everyone can read that", async () => {
     await traveler.reload();
-    await traveler.getByLabel(/^4 stars/).check({ force: true });
+    const fourStars = traveler.getByRole("radio", { name: /^4 stars/ });
+    await traveler.locator("label").filter({ has: fourStars }).click();
+    await expect(fourStars).toBeChecked();
     await traveler.getByLabel("Comment").fill("Floating in the salt lake was the best part.");
     await traveler.getByRole("button", { name: "Send review" }).click();
     await expect(traveler.getByRole("button", { name: "Send review" })).toBeHidden();
