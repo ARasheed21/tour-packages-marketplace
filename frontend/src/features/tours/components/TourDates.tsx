@@ -25,7 +25,7 @@ export function TourDates({ tourId }: { tourId: string }) {
       </div>
     );
   }
-  if (dates.isError) {
+  if (dates.isLoadingError) {
     return (
       <LoadError
         title="The dates didn't load"

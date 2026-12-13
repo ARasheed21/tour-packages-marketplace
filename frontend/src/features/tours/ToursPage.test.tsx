@@ -166,4 +166,23 @@ describe("Tour list", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(router.state.location.search).toBe("?length=1&min_rating=3");
   });
+
+  it("keeps the panel open while its price is wrong, and applies a right one", async () => {
+    recordSearches();
+    const { user, router } = renderApp("/tours");
+    await user.click(await screen.findByRole("button", { name: "Filters" }));
+    const panel = await screen.findByRole("dialog", { name: "Filters" });
+    const price = within(panel).getByLabelText("Lowest price");
+    const show = within(panel).getByRole("button", { name: "Show tours" });
+
+    await user.type(price, "abc");
+    await user.click(show);
+    expect(within(panel).getByText("Use a number, such as 50.")).toBeInTheDocument();
+
+    await user.clear(price);
+    await user.type(price, "50");
+    await user.click(show);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(router.state.location.search).toBe("?min_price=50");
+  });
 });

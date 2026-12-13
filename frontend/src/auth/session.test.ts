@@ -4,7 +4,7 @@ import { api, unwrap } from "@/api/client";
 import { API, apiError, makeUser, tokenFor } from "@/test/handlers";
 import { server } from "@/test/server";
 
-import { onSessionChange, refreshSession, restoreSession } from "./session";
+import { askAgainLater, onSessionChange, refreshSession, restoreSession } from "./session";
 import { getAccessToken, setAccessToken } from "./token";
 
 describe("refreshSession", () => {
@@ -67,6 +67,35 @@ describe("restoreSession", () => {
     calls = 0;
     server.use(answer(500));
     await expect(restoreSession([1, 1])).rejects.toMatchObject({ status: 500 });
+    expect(calls).toBe(1);
+  });
+});
+
+describe("askAgainLater", () => {
+  it("signs the person in when the API comes back after all", async () => {
+    let calls = 0;
+    server.use(
+      http.post(`${API}/auth/refresh`, () => {
+        calls += 1;
+        return calls < 3
+          ? new HttpResponse("Bad gateway", { status: 502 })
+          : HttpResponse.json(tokenFor(makeUser(), "late"));
+      }),
+    );
+    await askAgainLater(() => false, [1, 1, 1, 1]);
+    expect(calls).toBe(3);
+    expect(getAccessToken()).toBe("late");
+  });
+
+  it("stops once it is known who is signed in", async () => {
+    let calls = 0;
+    server.use(
+      http.post(`${API}/auth/refresh`, () => {
+        calls += 1;
+        return new HttpResponse("Bad gateway", { status: 502 });
+      }),
+    );
+    await askAgainLater(() => calls === 1, [1, 1, 1]);
     expect(calls).toBe(1);
   });
 });

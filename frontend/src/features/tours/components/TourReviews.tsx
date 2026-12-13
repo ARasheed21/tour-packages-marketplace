@@ -67,7 +67,7 @@ function ReviewList({ reviews }: { reviews: Review[] }) {
       {reviews.map((review) => (
         <li key={review.id} className="py-4 first:pt-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="font-semibold">{review.reviewer_name}</span>
+            <span className="min-w-0 font-semibold wrap-anywhere">{review.reviewer_name}</span>
             <Stars rating={review.rating} />
             <time dateTime={review.created_at} className="text-sm text-muted-foreground">
               {formatMonth(review.created_at)}

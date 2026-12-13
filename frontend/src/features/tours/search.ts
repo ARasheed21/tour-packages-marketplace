@@ -68,11 +68,16 @@ function price(value: string | null): string | null {
   return value && isPrice(value) ? value : null;
 }
 
+/** Counts an emoji as one character, as the API does. Half an emoji can't be sent, so it goes. */
+function searchText(value: string | null): string | null {
+  const clean = (value ?? "").replaceAll(/\0|\p{Surrogate}/gu, "").trim();
+  return Array.from(clean).slice(0, MAX_QUERY_LENGTH).join("").trim() || null;
+}
+
 /** Reads the filters from an address. Anything the API would refuse is ignored. */
 export function readFilters(params: URLSearchParams): TourFilters {
-  const q = (params.get("q") ?? "").replaceAll("\0", "").trim().slice(0, MAX_QUERY_LENGTH).trim();
   return {
-    q: q || null,
+    q: searchText(params.get("q")),
     destination: slug(params.get("destination")),
     category: slug(params.get("category")),
     minPrice: price(params.get("min_price")),

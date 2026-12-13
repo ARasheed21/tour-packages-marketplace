@@ -1,10 +1,21 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 
+import { isTemporary } from "@/api/errors";
+
 import { AuthContext, type AuthState, type AuthStatus } from "./AuthContext";
-import { onSessionChange, refreshSession, restoreSession, type User } from "./session";
+import {
+  askAgainLater,
+  onSessionChange,
+  refreshSession,
+  restoreSession,
+  type User,
+} from "./session";
 
 const CHANNEL = "tpm-auth";
+
+/** Queries that answer the same to everybody. All others belong to the person who is signed in. */
+const PUBLIC_DATA: readonly unknown[] = ["tours", "catalog"];
 
 /**
  * Restores the session from the refresh cookie on start, and keeps every tab in step: when one
@@ -18,6 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL);
     let previousId: string | null | undefined;
+    let stopped = false;
 
     const unsubscribe = onSessionChange((next) => {
       setUser(next);
@@ -25,7 +37,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const nextId = next?.id ?? null;
       if (previousId !== undefined && previousId !== nextId) {
         // Another person's data must never stay on screen.
-        queryClient.clear();
+        queryClient.removeQueries({
+          predicate: ({ queryKey }) => !PUBLIC_DATA.includes(queryKey[0]),
+        });
+        queryClient.getMutationCache().clear();
         channel?.postMessage(nextId);
       }
       previousId = nextId;
@@ -38,12 +53,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       };
     }
 
-    restoreSession().catch(() => {
+    restoreSession().catch((error: unknown) => {
+      if (stopped) return;
       // The API could not be reached. Pages still work for visitors; protected pages ask to log in.
       setStatus("signedOut");
+      if (isTemporary(error)) void askAgainLater(() => stopped || previousId !== undefined);
     });
 
     return () => {
+      stopped = true;
       unsubscribe();
       channel?.close();
     };

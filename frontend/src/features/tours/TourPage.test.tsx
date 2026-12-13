@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 
 import { API, apiError, page } from "@/test/handlers";
@@ -142,5 +142,29 @@ describe("Tour page", () => {
     const dates = await screen.findByRole("region", { name: "Dates" });
     expect(await within(dates).findByRole("alert")).toHaveTextContent("req-123");
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+  });
+
+  it("keeps the tour on screen when asking again fails", async () => {
+    serveTour();
+    const { queryClient } = renderApp(PATH);
+    await screen.findByText("Comment 1");
+    await screen.findByText("3 places left");
+
+    const failing = () => apiError(500, "INTERNAL_ERROR");
+    server.use(
+      http.get(`${API}/tours/${ID}`, failing),
+      http.get(`${API}/tours/${ID}/dates`, failing),
+    );
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: ["tours"] });
+      // The page hears about it a moment later.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(queryClient.getQueryState(["tours", "detail", ID])?.status).toBe("error");
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Valley of the Kings Day Tour" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("3 places left")).toBeInTheDocument();
   });
 });

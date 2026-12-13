@@ -1,7 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Compass, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 
 import { Button } from "@/components/ui/button";
@@ -120,8 +120,10 @@ function SearchText({
 /** Below the desktop width the filters sit in a panel from the bottom of the screen. */
 function PhoneFilters({ filters, onChange }: { filters: TourFilters; onChange: Change }) {
   const count = activeFilterCount(filters);
+  const [open, setOpen] = useState(false);
+  const priceFormId = useId();
   return (
-    <Dialog.Root>
+    <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>
         <Button variant="outline" className="h-12 flex-1 bg-surface sm:flex-none lg:hidden">
           <SlidersHorizontal aria-hidden />
@@ -144,12 +146,18 @@ function PhoneFilters({ filters, onChange }: { filters: TourFilters; onChange: C
             </Dialog.Close>
           </div>
           <div className="overflow-y-auto p-5">
-            <FilterPanel filters={filters} onChange={onChange} />
+            <FilterPanel
+              filters={filters}
+              onChange={onChange}
+              priceFormId={priceFormId}
+              onApplied={() => setOpen(false)}
+            />
           </div>
           <div className="border-t border-border p-4">
-            <Dialog.Close asChild>
-              <Button className="w-full">Show tours</Button>
-            </Dialog.Close>
+            {/* Sends the price form, so a wrong price keeps the panel open with its message. */}
+            <Button type="submit" form={priceFormId} className="w-full">
+              Show tours
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

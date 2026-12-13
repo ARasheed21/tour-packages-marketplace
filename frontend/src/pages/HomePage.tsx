@@ -120,7 +120,7 @@ function HomeTours() {
   const newest = useQuery(NEWEST);
   const destinations = useQuery(destinationsQuery);
 
-  const failed = newest.isError ? newest : featured.isError ? featured : null;
+  const failed = newest.isLoadingError ? newest : featured.isLoadingError ? featured : null;
   if (failed) {
     return (
       <Section title="Tours">

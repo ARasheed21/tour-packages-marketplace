@@ -19,7 +19,7 @@ A change to both the API and the website reaches the two hosts at slightly diffe
    - `PROXY_SECRET` in Cloudflare → the Worker → Settings → Variables and Secrets, type **Secret**
    - `PROXY_SECRET` in Railway → the service → Variables
 
-With the secret the API believes the visitor's address that the Worker sends. Without it everything still works, but all visitors share one rate limit: five new accounts a minute for everybody. Nobody outside can use a made-up address, because they don't have the secret.
+With the secret the API believes the visitor's address that the Worker sends. Without it everything still works, but all visitors share one rate limit: five new accounts and 30 page loads by signed-in people a minute for everybody, and above that signed-in people look signed out. So set it before you share the address. Nobody outside can use a made-up address, because they don't have the secret.
 
 To check it, log in on the website and look at `ip_address` of that login in the audit log. It must be your own address, as <https://www.cloudflare.com/cdn-cgi/trace> shows it.
 

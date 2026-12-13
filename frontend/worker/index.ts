@@ -21,7 +21,7 @@ async function passOn(request: Request, env: Env): Promise<Response> {
   if (env.PROXY_SECRET && visitor) {
     target.headers.set("X-Visitor-IP", visitor);
     target.headers.set("X-Proxy-Secret", env.PROXY_SECRET);
-  } else {
+  } else if (!env.PROXY_SECRET) {
     console.warn("PROXY_SECRET is not set: all visitors share one rate limit.");
   }
 

@@ -88,6 +88,12 @@ export function isTemporary(error: unknown): boolean {
   return error instanceof ApiError && [0, 502, 503, 504].includes(error.status);
 }
 
+/**
+ * How long to wait before each new try after a temporary failure. The hosted API sleeps when idle
+ * and needs a moment to start. Pages and the session use the same waits, so they recover together.
+ */
+export const WAKE_UP_WAITS_MS: readonly number[] = [1000, 2000, 4000, 8000];
+
 export function networkError(): ApiError {
   return new ApiError({
     code: "NETWORK_ERROR",

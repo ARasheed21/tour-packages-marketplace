@@ -31,8 +31,9 @@ function LoadedTour({ tourId }: { tourId: string }) {
   const tour = useQuery(tourQuery(tourId));
 
   if (tour.isPending) return <TourSkeleton />;
-  if (tour.isError) {
-    if (tour.error instanceof ApiError && tour.error.status === 404) return <TourGone />;
+  if (tour.error instanceof ApiError && tour.error.status === 404) return <TourGone />;
+  // A tour that is already on screen stays there when asking for news fails.
+  if (tour.isLoadingError) {
     return (
       <div className="mx-auto max-w-page px-4 py-10 sm:px-6">
         <LoadError
@@ -282,7 +283,7 @@ function Provider({ provider }: { provider: Tour["provider"] }) {
         <div className="min-w-0">
           <p className="font-semibold wrap-anywhere">{provider.business_name}</p>
           {provider.location ? (
-            <p className="text-sm text-muted-foreground">{provider.location}</p>
+            <p className="text-sm wrap-anywhere text-muted-foreground">{provider.location}</p>
           ) : null}
           {provider.description ? (
             <p className="mt-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-line">

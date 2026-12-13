@@ -19,5 +19,5 @@ export function renderApp(path = "/") {
       </AuthProvider>
     </QueryClientProvider>,
   );
-  return { ...view, router, user };
+  return { ...view, router, user, queryClient };
 }

@@ -50,7 +50,17 @@ function FilterSelect({
 }
 
 /** Two fields that apply when the person leaves them or presses Enter, not on every key. */
-function PriceFilter({ filters, onChange }: { filters: TourFilters; onChange: Change }) {
+function PriceFilter({
+  filters,
+  onChange,
+  formId,
+  onApplied,
+}: {
+  filters: TourFilters;
+  onChange: Change;
+  formId?: string;
+  onApplied?: () => void;
+}) {
   const applied = `${filters.minPrice ?? ""}|${filters.maxPrice ?? ""}`;
   const [shown, setShown] = useState(applied);
   const [min, setMin] = useState(filters.minPrice ?? "");
@@ -66,32 +76,37 @@ function PriceFilter({ filters, onChange }: { filters: TourFilters; onChange: Ch
     setError(null);
   }
 
-  const apply = () => {
+  /** Returns whether the range was right. */
+  const apply = (): boolean => {
     const low = min.trim();
     const high = max.trim();
     if ((low && !isPrice(low)) || (high && !isPrice(high))) {
       setError("Use a number, such as 50.");
-    } else if (low && high && Number(high) < Number(low)) {
-      setError("The highest price is below the lowest.");
-    } else {
-      setError(null);
-      if (`${low}|${high}` !== applied) onChange({ minPrice: low || null, maxPrice: high || null });
+      return false;
     }
+    if (low && high && Number(high) < Number(low)) {
+      setError("The highest price is below the lowest.");
+      return false;
+    }
+    setError(null);
+    if (`${low}|${high}` !== applied) onChange({ minPrice: low || null, maxPrice: high || null });
+    return true;
   };
 
   const field = {
     type: "text",
     inputMode: "decimal" as const,
     autoComplete: "off",
-    onBlur: apply,
+    onBlur: () => void apply(),
     "aria-invalid": error ? true : undefined,
     "aria-describedby": error ? errorId : undefined,
   };
   return (
     <form
+      id={formId}
       onSubmit={(event) => {
         event.preventDefault();
-        apply();
+        if (apply()) onApplied?.();
       }}
     >
       <fieldset>
@@ -124,7 +139,18 @@ function PriceFilter({ filters, onChange }: { filters: TourFilters; onChange: Ch
   );
 }
 
-export function FilterPanel({ filters, onChange }: { filters: TourFilters; onChange: Change }) {
+/** A submit button with `form={priceFormId}` elsewhere applies the price, then calls `onApplied`. */
+export function FilterPanel({
+  filters,
+  onChange,
+  priceFormId,
+  onApplied,
+}: {
+  filters: TourFilters;
+  onChange: Change;
+  priceFormId?: string;
+  onApplied?: () => void;
+}) {
   const destinations = useQuery(destinationsQuery);
   const categories = useQuery(categoriesQuery);
   const named = (items: { slug: string; name: string }[] | undefined): Option[] =>
@@ -153,7 +179,12 @@ export function FilterPanel({ filters, onChange }: { filters: TourFilters; onCha
         options={LENGTHS}
         onChange={(length) => onChange({ length })}
       />
-      <PriceFilter filters={filters} onChange={onChange} />
+      <PriceFilter
+        filters={filters}
+        onChange={onChange}
+        formId={priceFormId}
+        onApplied={onApplied}
+      />
       <FilterSelect
         label="Rating"
         any="Any rating"

@@ -30,6 +30,13 @@ describe("readFilters", () => {
     expect(read(`destination=${"a".repeat(81)}`)).toEqual(NO_FILTERS);
   });
 
+  it("never cuts an emoji in half, which no address can hold", () => {
+    expect(read(`q=${"a".repeat(99)}🐪🐪`).q).toBe(`${"a".repeat(99)}🐪`);
+    const broken = new URLSearchParams();
+    broken.get = (key) => (key === "q" ? "nile\ud83d" : null);
+    expect(readFilters(broken).q).toBe("nile");
+  });
+
   it("trims and shortens the search text", () => {
     expect(read("q=%20%20nile%00%20").q).toBe("nile");
     expect(read(`q=${"a".repeat(150)}`).q).toHaveLength(100);

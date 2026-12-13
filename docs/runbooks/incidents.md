@@ -11,7 +11,8 @@ Every answer has an `X-Request-ID` header, and errors repeat it as `request_id`.
 | Railway says the service is stopped | The month's $5 is used up, or the 30-day trial ended | Railway → Usage. After the trial, choose the Free plan and redeploy |
 | Nobody gets emails | `email_failed` in the logs has an error code | `no_script`: the Google script's deployment is gone or not open to anyone. `wrong_key`: `EMAIL_SCRIPT_KEY`. `daily_limit`: Gmail's 100 a day. `script_failed`: look under **Executions** in the script. If the log says `email_sent`, look in the spam folder |
 | Many `429` for everybody | All visitors share one address | Check that `PROXY_SECRET` is the same in Railway and [Cloudflare](website.md), then `CLIENT_IP_HEADER`, and `ip_address` in the audit log |
-| The website opens, but says it can't reach the server | The API is down, or the website's 100,000 requests of the day are used up | Open `/ready` of the API. Then Cloudflare → the Worker → Metrics |
+| The website opens, but says it can't reach the server | The API is down | Open `/ready` of the API |
+| The website opens, but everything says "Something went wrong on our side" without a reference | The website's 100,000 requests of the day are used up | Cloudflare → the Worker → Metrics. It works again at midnight UTC |
 | Requests are not closed after 48 hours | `booking_expiry_failed` or `booking_close_failed` in the logs | Read the traceback |
 
 ## A secret leaked
