@@ -9,3 +9,4 @@ One short page per decision that would be expensive to change. The full design i
 4. [Keyset pagination](0004-keyset-pagination.md)
 5. [Background work inside the API process](0005-background-loop.md)
 6. [The contract and the access rules are generated and tested](0006-generated-contract.md)
+7. [The website and the API share one address](0007-frontend-same-origin.md)

@@ -1,0 +1,125 @@
+import type { components } from "./schema";
+
+type ErrorBody = components["schemas"]["ErrorBody"];
+
+export interface FieldProblem {
+  field: string;
+  reason: string;
+}
+
+/** Codes the app makes up itself, for failures that never reached the API. */
+export type ClientErrorCode = "NETWORK_ERROR" | "UNEXPECTED_RESPONSE";
+
+/** An error from the API (or from the way to it), decided on by `code`, never by `message`. */
+export class ApiError extends Error {
+  readonly code: string;
+  readonly status: number;
+  readonly details: ErrorBody["details"];
+  readonly requestId: string | null;
+  readonly retryAfterSeconds: number | null;
+
+  constructor(options: {
+    code: string;
+    message: string;
+    status: number;
+    details?: ErrorBody["details"];
+    requestId?: string | null;
+    retryAfterSeconds?: number | null;
+  }) {
+    super(options.message);
+    this.name = "ApiError";
+    this.code = options.code;
+    this.status = options.status;
+    this.details = options.details ?? null;
+    this.requestId = options.requestId ?? null;
+    this.retryAfterSeconds = options.retryAfterSeconds ?? null;
+  }
+
+  /** The per-field problems of a VALIDATION_ERROR, with paths like "email" or "items.0.name". */
+  get fieldProblems(): FieldProblem[] {
+    if (!Array.isArray(this.details)) return [];
+    return this.details.filter(
+      (item): item is FieldProblem =>
+        typeof item === "object" &&
+        item !== null &&
+        typeof (item as FieldProblem).field === "string" &&
+        typeof (item as FieldProblem).reason === "string",
+    );
+  }
+}
+
+function isErrorEnvelope(value: unknown): value is { error: ErrorBody } {
+  if (typeof value !== "object" || value === null || !("error" in value)) return false;
+  const inner: unknown = value.error;
+  return (
+    typeof inner === "object" &&
+    inner !== null &&
+    typeof (inner as ErrorBody).code === "string" &&
+    typeof (inner as ErrorBody).message === "string"
+  );
+}
+
+/** Turns whatever came back for a failed request into an ApiError. */
+export function toApiError(body: unknown, response: Response): ApiError {
+  const retryAfter = Number(response.headers.get("Retry-After"));
+  const retryAfterSeconds = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null;
+  if (isErrorEnvelope(body)) {
+    return new ApiError({
+      code: body.error.code,
+      message: body.error.message,
+      status: response.status,
+      details: body.error.details,
+      requestId: body.error.request_id ?? response.headers.get("X-Request-ID"),
+      retryAfterSeconds,
+    });
+  }
+  // A proxy or a sleeping server answered, not FastAPI.
+  return new ApiError({
+    code: "UNEXPECTED_RESPONSE",
+    message: `The server answered with status ${response.status}.`,
+    status: response.status,
+    requestId: response.headers.get("X-Request-ID"),
+    retryAfterSeconds,
+  });
+}
+
+export function networkError(): ApiError {
+  return new ApiError({
+    code: "NETWORK_ERROR",
+    message: "The server could not be reached.",
+    status: 0,
+  });
+}
+
+const MESSAGES: Record<string, string> = {
+  INVALID_CREDENTIALS: "The email or password is wrong.",
+  EMAIL_ALREADY_REGISTERED: "There is already an account with this email. Log in instead.",
+  ACCOUNT_SUSPENDED: "This account is suspended. Contact support if you think this is a mistake.",
+  INVALID_RESET_TOKEN: "This reset code is wrong, already used or expired. Ask for a new one.",
+  REFRESH_TOKEN_REUSED: "For your safety you were signed out. Please log in again.",
+  UNAUTHENTICATED: "Please log in to continue.",
+  FORBIDDEN: "Your account can't open this page.",
+  NOT_FOUND: "We couldn't find that.",
+  SERVER_BUSY: "Many people are signing in right now. Try again in a few seconds.",
+  DB_UNAVAILABLE: "The service is starting up. Try again in a few seconds.",
+  NETWORK_ERROR: "We couldn't reach the server. Check your connection and try again.",
+  VALIDATION_ERROR: "Some fields need attention.",
+};
+
+/** A message for people. Unknown failures carry the request ID so they can be found in the logs. */
+export function errorMessage(error: unknown): string {
+  if (!(error instanceof ApiError)) return "Something went wrong. Please try again.";
+  if (error.code === "RATE_LIMITED") {
+    return error.retryAfterSeconds
+      ? `Too many attempts. Try again in ${error.retryAfterSeconds} seconds.`
+      : "Too many attempts. Try again in a minute.";
+  }
+  const known = MESSAGES[error.code];
+  if (known) return known;
+  if (error.status >= 500 || error.code === "UNEXPECTED_RESPONSE") {
+    return error.requestId
+      ? `Something went wrong on our side. Reference: ${error.requestId}`
+      : "Something went wrong on our side. Please try again.";
+  }
+  return error.message;
+}

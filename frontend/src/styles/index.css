@@ -1,0 +1,114 @@
+/* Poppins, self-hosted (Latin only), so no request goes to Google and no layout shift waits on it. */
+@import "@fontsource/poppins/latin-300.css";
+@import "@fontsource/poppins/latin-400.css";
+@import "@fontsource/poppins/latin-500.css";
+@import "@fontsource/poppins/latin-600.css";
+@import "@fontsource/poppins/latin-700.css";
+@import "tailwindcss";
+
+/*
+ * Design tokens. The look follows the reference site in docs/frontend/design-system.md:
+ * deep navy for action and headings, turquoise as a small accent, cool grey page, white surfaces,
+ * generous rounding and soft navy-tinted shadows. Colours that failed contrast checks there were
+ * darkened here; the doc lists each change.
+ */
+@theme {
+  --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: "Poppins", ui-sans-serif, system-ui, sans-serif;
+
+  --color-background: #f0f2f5;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f4f6f9;
+  --color-field: #f4f6f9;
+  --color-foreground: #1a2332;
+  --color-heading: #003366;
+  --color-muted: #eef1f6;
+  --color-muted-foreground: #556275;
+  --color-border: #e8ecf2;
+  --color-border-strong: #e2e5ea;
+  --color-input: #cbd5e1;
+
+  --color-primary: #003366;
+  --color-primary-hover: #002244;
+  --color-primary-light: #0a4a7a;
+  --color-primary-soft: #eef3f8;
+  --color-primary-foreground: #ffffff;
+  --color-ring: #003366;
+
+  /* Turquoise is decoration and text on navy only: on white it has 1.6:1 contrast. */
+  --color-accent: #40e0d0;
+  --color-accent-hover: #35c4b8;
+  --color-accent-deep: #14b8a6;
+  --color-accent-foreground: #003366;
+  /* The reference site's own link teal, readable on white (5.5:1). */
+  --color-accent-text: #0f766e;
+
+  --color-footer: #0d2b45;
+  --color-footer-foreground: rgb(255 255 255 / 0.72);
+
+  --color-danger: #dc2626;
+  --color-danger-soft: #fef2f2;
+  --color-success: #15803d;
+  --color-success-soft: #f0fdf4;
+  --color-star: #f5b301;
+
+  --radius-control: 10px;
+  --radius-button: 12px;
+  --radius-input: 12px;
+  --radius-card: 16px;
+  --radius-panel: 24px;
+
+  --shadow-card: 0 1px 3px rgb(0 51 102 / 0.04), 0 4px 12px rgb(0 51 102 / 0.05);
+  --shadow-raised: 0 4px 20px rgb(0 51 102 / 0.08), 0 1px 4px rgb(0 51 102 / 0.04);
+  --shadow-overlay: 0 12px 40px rgb(0 51 102 / 0.1);
+  --shadow-panel: 0 20px 50px rgb(0 0 0 / 0.12);
+  --shadow-button: 0 4px 14px rgb(0 51 102 / 0.22);
+  --shadow-button-hover: 0 6px 18px rgb(0 51 102 / 0.3);
+  --shadow-menu:
+    0 4px 6px -1px rgb(0 0 0 / 0.06), 0 20px 50px -8px rgb(15 61 104 / 0.18),
+    0 0 0 1px rgb(15 61 104 / 0.06);
+
+  --container-page: 1320px;
+  --container-nav: 1400px;
+
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply min-h-dvh bg-background font-sans text-base text-foreground antialiased;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-heading text-heading;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+  /* Form controls don't inherit the font by default. */
+  input,
+  textarea,
+  select,
+  button {
+    font: inherit;
+  }
+  :focus-visible {
+    outline-color: var(--color-ring);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

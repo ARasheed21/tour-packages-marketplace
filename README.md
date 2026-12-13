@@ -5,7 +5,7 @@ A marketplace where approved tour providers publish tour packages, travelers sen
 Monorepo:
 
 - `backend/`: FastAPI + PostgreSQL API. See [backend/README.md](backend/README.md) for setup.
-- `frontend/`: React app (later phase)
+- `frontend/`: React website. See [frontend/README.md](frontend/README.md) for setup, and the [design system](docs/frontend/design-system.md)
 - `docs/`: product spec, design docs, ADRs, runbooks
 
 Current design: [docs/superpowers/specs/2026-12-11-backend-mvp-design.md](docs/superpowers/specs/2026-12-11-backend-mvp-design.md)

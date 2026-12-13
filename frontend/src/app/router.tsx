@@ -1,0 +1,131 @@
+import { createBrowserRouter, type RouteObject } from "react-router";
+
+import { RedirectIfSignedIn, RequireAuth } from "@/auth/RequireAuth";
+import { AppLayout } from "@/components/layout/AppLayout";
+import { PageSpinner } from "@/components/ui/spinner";
+import { HomePage } from "@/pages/HomePage";
+import { RouteError } from "@/pages/RouteError";
+import { NotFoundPage } from "@/pages/StatusPage";
+
+/*
+ * Only the home page ships in the first download. Every other page is fetched when it is first
+ * opened, so a visitor from a search result doesn't wait for the forms and dashboards.
+ */
+export const routes: RouteObject[] = [
+  {
+    element: <AppLayout />,
+    hydrateFallbackElement: <PageSpinner label="Loading" />,
+    children: [
+      {
+        errorElement: <RouteError />,
+        children: [
+          { index: true, element: <HomePage /> },
+          {
+            path: "login",
+            lazy: async () => {
+              const { LoginPage } = await import("@/features/auth/LoginPage");
+              return {
+                element: (
+                  <RedirectIfSignedIn>
+                    <LoginPage />
+                  </RedirectIfSignedIn>
+                ),
+              };
+            },
+          },
+          {
+            path: "register",
+            lazy: async () => {
+              const { RegisterPage } = await import("@/features/auth/RegisterPage");
+              return {
+                element: (
+                  <RedirectIfSignedIn>
+                    <RegisterPage />
+                  </RedirectIfSignedIn>
+                ),
+              };
+            },
+          },
+          {
+            path: "forgot-password",
+            lazy: async () => {
+              const { ForgotPasswordPage } = await import("@/features/auth/ForgotPasswordPage");
+              return { element: <ForgotPasswordPage /> };
+            },
+          },
+          {
+            path: "reset-password",
+            lazy: async () => {
+              const { ResetPasswordPage } = await import("@/features/auth/ResetPasswordPage");
+              return { element: <ResetPasswordPage /> };
+            },
+          },
+          {
+            path: "account/profile",
+            lazy: async () => {
+              const { ProfilePage } = await import("@/features/account/ProfilePage");
+              return {
+                element: (
+                  <RequireAuth>
+                    <ProfilePage />
+                  </RequireAuth>
+                ),
+              };
+            },
+          },
+          {
+            path: "account/bookings",
+            lazy: async () => {
+              const { TravelerBookingsPage } = await import("@/pages/RoleHomePages");
+              return {
+                element: (
+                  <RequireAuth roles={["traveler"]}>
+                    <TravelerBookingsPage />
+                  </RequireAuth>
+                ),
+              };
+            },
+          },
+          {
+            path: "provider",
+            lazy: async () => {
+              const { ProviderHomePage } = await import("@/pages/RoleHomePages");
+              return {
+                element: (
+                  <RequireAuth roles={["provider"]}>
+                    <ProviderHomePage />
+                  </RequireAuth>
+                ),
+              };
+            },
+          },
+          {
+            path: "admin",
+            lazy: async () => {
+              const { AdminHomePage } = await import("@/pages/RoleHomePages");
+              return {
+                element: (
+                  <RequireAuth roles={["admin"]}>
+                    <AdminHomePage />
+                  </RequireAuth>
+                ),
+              };
+            },
+          },
+          {
+            path: "forbidden",
+            lazy: async () => {
+              const { ForbiddenPage } = await import("@/pages/StatusPage");
+              return { element: <ForbiddenPage /> };
+            },
+          },
+          { path: "*", element: <NotFoundPage /> },
+        ],
+      },
+    ],
+  },
+];
+
+export function createAppRouter() {
+  return createBrowserRouter(routes);
+}
