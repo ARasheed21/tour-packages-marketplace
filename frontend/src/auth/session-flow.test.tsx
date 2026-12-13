@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 
 import { API, makeUser, signedInAs, tokenFor } from "@/test/handlers";
+import { makeProfile } from "@/test/provider";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/server";
 
@@ -68,7 +69,12 @@ describe("Session", () => {
       role: "provider",
       provider: { id: "p1", business_name: "Nile Trips", approval_status: "pending" },
     });
-    server.use(http.post(`${API}/auth/login`, () => HttpResponse.json(tokenFor(provider))));
+    server.use(
+      http.post(`${API}/auth/login`, () => HttpResponse.json(tokenFor(provider))),
+      http.get(`${API}/provider/profile`, () =>
+        HttpResponse.json(makeProfile({ approval_status: "pending" })),
+      ),
+    );
     // A traveler's page, opened while signed out: the login page remembers it.
     const { user, router } = renderApp("/account/bookings");
 

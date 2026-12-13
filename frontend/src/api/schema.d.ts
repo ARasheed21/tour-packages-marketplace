@@ -1845,6 +1845,11 @@ export interface components {
          *     Email and phone are null until the booking is accepted.
          */
         ProviderBookingOut: {
+            /**
+             * Answer Due At
+             * @description You can accept a pending request until this moment at the latest. Null once it is answered.
+             */
+            answer_due_at?: string | null;
             /** Cancellation Reason */
             cancellation_reason: string | null;
             /** Cancelled At */

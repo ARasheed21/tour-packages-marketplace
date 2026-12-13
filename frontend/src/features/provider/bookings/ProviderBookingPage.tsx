@@ -1,0 +1,254 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { SearchX } from "lucide-react";
+import { useRef } from "react";
+import { Link, useParams } from "react-router";
+import { z } from "zod";
+
+import { ActionDialog } from "@/components/ui/action-dialog";
+import { BackLink } from "@/components/ui/back-link";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/input";
+import { LoadOne } from "@/components/ui/load-one";
+import { Quote, Section } from "@/components/ui/section";
+import { EmptyState } from "@/components/ui/states";
+import { optionalText } from "@/features/auth/schemas";
+import { DateLeaf } from "@/features/bookings/components/DateLeaf";
+import { Details } from "@/features/bookings/components/Details";
+import { StatusBadge } from "@/features/bookings/components/StatusBadge";
+import { formatDate, formatMoment, formatPrice, formatTravelers } from "@/lib/format";
+import { isUuid } from "@/lib/uuid";
+import { useDocumentTitle } from "@/lib/use-document-title";
+
+import {
+  acceptBooking,
+  completeBooking,
+  keepProviderBooking,
+  type ProviderBooking,
+  providerBookingQuery,
+  rejectBooking,
+} from "../api";
+import { ownTourPath, providerBookingsPath } from "../paths";
+import { useCanSell } from "../use-profile";
+import { canAccept, canComplete, PROVIDER_STATUS_LABEL, providerStatusText } from "./status";
+
+const NOTE_MAX = 2000;
+const TEXT_LINK = "text-primary underline underline-offset-4";
+
+export function ProviderBookingPage() {
+  const { bookingId = "" } = useParams();
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      {isUuid(bookingId) ? <Loaded key={bookingId} id={bookingId} /> : <BookingGone />}
+    </div>
+  );
+}
+
+function Loaded({ id }: { id: string }) {
+  return (
+    <LoadOne query={useQuery(providerBookingQuery(id))} what="booking" gone={<BookingGone />}>
+      {(booking) => <BookingDetails booking={booking} />}
+    </LoadOne>
+  );
+}
+
+function BookingGone() {
+  useDocumentTitle("Booking not found");
+  return (
+    <EmptyState
+      icon={<SearchX aria-hidden />}
+      title="We couldn't find this booking"
+      action={
+        <Button asChild>
+          <Link to={providerBookingsPath()}>See all bookings</Link>
+        </Button>
+      }
+    >
+      It may belong to another business, or the address is mistyped.
+    </EmptyState>
+  );
+}
+
+function BookingDetails({ booking }: { booking: ProviderBooking }) {
+  useDocumentTitle(`${booking.contact_name}, ${booking.tour.title}`);
+  const now = new Date();
+  const status = useRef<HTMLDivElement>(null);
+  const over = booking.status === "cancelled" || booking.status === "rejected";
+
+  return (
+    <>
+      <BackLink to={providerBookingsPath()}>Bookings</BackLink>
+      <div className="mt-3 flex items-start gap-4 sm:gap-5">
+        <DateLeaf date={booking.date} faded={over} />
+        <div className="min-w-0">
+          <h1 className="text-[clamp(1.35rem,2.5vw,1.75rem)] leading-tight font-bold wrap-anywhere">
+            {booking.contact_name}, {formatTravelers(booking.number_of_travelers)}
+          </h1>
+          <p className="mt-1 wrap-anywhere text-muted-foreground">
+            {booking.tour.title}, {formatDate(booking.date)}
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-6 grid gap-5">
+        <Card className="p-5 sm:p-6">
+          {/* Takes the keyboard focus after an answer, when the buttons are gone. */}
+          <div ref={status} tabIndex={-1} className="focus:outline-none">
+            <StatusBadge status={booking.status} label={PROVIDER_STATUS_LABEL[booking.status]} />
+            <p className="mt-3 max-w-prose wrap-anywhere">{providerStatusText(booking, now)}</p>
+          </div>
+          {booking.traveler_note ? (
+            <Quote title={`Note from ${booking.contact_name}`}>{booking.traveler_note}</Quote>
+          ) : null}
+          {booking.provider_note ? (
+            <Quote title="Message to the traveler">{booking.provider_note}</Quote>
+          ) : null}
+          {booking.cancellation_reason ? (
+            <Quote title="Reason for cancelling">{booking.cancellation_reason}</Quote>
+          ) : null}
+          <Answers booking={booking} now={now} onClosed={() => status.current?.focus()} />
+        </Card>
+
+        <TravelerContact booking={booking} />
+
+        <Section title="Details">
+          <Details
+            rows={[
+              [
+                "Tour",
+                <Link key="tour" to={ownTourPath(booking.tour.id)} className={TEXT_LINK}>
+                  {booking.tour.title}
+                </Link>,
+              ],
+              [
+                "Date",
+                <Link
+                  key="date"
+                  to={providerBookingsPath({ tour: booking.tour.id, date: booking.date })}
+                  className={TEXT_LINK}
+                >
+                  {formatDate(booking.date)}
+                </Link>,
+              ],
+              ["Travelers", formatTravelers(booking.number_of_travelers)],
+              ["Price per person", formatPrice(booking.unit_price, booking.currency)],
+              ["Total", formatPrice(booking.total_price, booking.currency)],
+              ["Requested", formatMoment(booking.created_at)],
+              ["Cancelled", booking.cancelled_at ? formatMoment(booking.cancelled_at) : null],
+            ]}
+          />
+        </Section>
+      </div>
+    </>
+  );
+}
+
+/** The windows stay when the booking changes meanwhile, so they can say what happened. */
+function Answers({
+  booking,
+  now,
+  onClosed,
+}: {
+  booking: ProviderBooking;
+  now: Date;
+  onClosed: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const canSell = useCanSell();
+  const shared = {
+    backLabel: "Back to the booking",
+    onRefused: () => void queryClient.invalidateQueries({ queryKey: ["provider"] }),
+    onClosed,
+  };
+  const keep = (changed: ProviderBooking) => keepProviderBooking(queryClient, changed);
+  const what = `${booking.contact_name}, ${formatTravelers(booking.number_of_travelers)}, ${formatDate(booking.date)}.`;
+  const waiting = canSell && booking.status === "pending";
+  return (
+    <div className="mt-5 flex flex-wrap gap-3 empty:hidden">
+      <ActionDialog
+        {...shared}
+        label="Accept"
+        confirmLabel="Accept request"
+        button={{ variant: "primary" }}
+        offered={waiting && canAccept(booking, now)}
+        title="Accept this request?"
+        description={`${what} You then see their email and phone, and expect them on that day.`}
+        field={{
+          name: "note",
+          label: "Message to the traveler",
+          optional: true,
+          hint: "For example where and when you meet.",
+          schema: optionalText(NOTE_MAX),
+          input: <Textarea rows={3} />,
+        }}
+        run={async (note) => keep(await acceptBooking(booking.id, note))}
+      />
+      <ActionDialog
+        {...shared}
+        label="Decline"
+        confirmLabel="Decline request"
+        danger
+        offered={waiting}
+        title="Decline this request?"
+        description={`${what} The places become free again, and this can't be undone.`}
+        field={{
+          name: "note",
+          label: "Reason",
+          hint: "The traveler reads it.",
+          schema: z
+            .string()
+            .trim()
+            .min(1, "Tell the traveler why.")
+            .max(NOTE_MAX, `Use at most ${NOTE_MAX} characters.`),
+          input: <Textarea rows={3} />,
+        }}
+        run={async (note) => keep(await rejectBooking(booking.id, note))}
+      />
+      <ActionDialog
+        {...shared}
+        label="Mark as completed"
+        button={{ variant: "primary" }}
+        offered={canSell && canComplete(booking, now)}
+        title="Mark this booking as completed?"
+        description={`${what} Do this once the trip took place. It can't be undone.`}
+        run={async () => keep(await completeBooking(booking.id))}
+      />
+    </div>
+  );
+}
+
+/** The API gives these only once the booking is accepted. */
+function TravelerContact({ booking }: { booking: ProviderBooking }) {
+  const { contact_email: email, contact_phone: phone } = booking;
+  if (!email && !phone) return null;
+  return (
+    <Section title={`Contact ${booking.contact_name}`}>
+      <Details
+        rows={[
+          [
+            "Email",
+            email ? (
+              <a key="email" className={TEXT_LINK} href={`mailto:${email}`}>
+                {email}
+              </a>
+            ) : null,
+          ],
+          [
+            "Phone",
+            phone ? (
+              <a key="phone" className={TEXT_LINK} href={`tel:${phone.replace(/[^\d+]/g, "")}`}>
+                {phone}
+              </a>
+            ) : null,
+          ],
+        ]}
+      />
+      {booking.status === "accepted" ? (
+        <p className="mt-4 text-sm text-muted-foreground">
+          If you can't run this trip, tell the traveler first. Only our team can cancel an accepted
+          booking for you.
+        </p>
+      ) : null}
+    </Section>
+  );
+}

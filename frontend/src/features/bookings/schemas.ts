@@ -50,7 +50,7 @@ export function bookingSchema(maxGroup: number, dates: readonly TourDate[]) {
     });
 }
 
-export const cancelSchema = z.object({ reason: optionalText(NOTE_MAX) });
+export const cancelReason = optionalText(NOTE_MAX);
 
 export const reviewSchema = z.object({
   rating: z

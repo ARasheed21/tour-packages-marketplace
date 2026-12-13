@@ -1980,6 +1980,19 @@
       "ProviderBookingOut": {
         "description": "A booking as the tour's provider sees it.\n\nEmail and phone are null until the booking is accepted.",
         "properties": {
+          "answer_due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "You can accept a pending request until this moment at the latest. Null once it is answered.",
+            "title": "Answer Due At"
+          },
           "cancellation_reason": {
             "anyOf": [
               {

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { formatPrice, formatTravelers } from "@/lib/format";
@@ -7,8 +8,27 @@ import { bookingPath } from "../paths";
 import { DateLeaf } from "./DateLeaf";
 import { StatusBadge } from "./StatusBadge";
 
-/** One booking in the list. The title's link covers the whole card. */
-export function BookingCard({ booking }: { booking: Booking }) {
+type Shown = Pick<
+  Booking,
+  "status" | "date" | "tour" | "number_of_travelers" | "total_price" | "currency"
+>;
+
+/** One booking in a list. The title's link covers the whole card. */
+export function BookingRow({
+  booking,
+  to,
+  who,
+  statusLabel,
+  children,
+}: {
+  booking: Shown;
+  to: string;
+  /** The other side: the provider for a traveler, and the traveler for a provider. */
+  who: string;
+  statusLabel?: string;
+  /** What comes next, under the status. */
+  children?: ReactNode;
+}) {
   const over = booking.status === "cancelled" || booking.status === "rejected";
   return (
     <article className="relative flex gap-4 rounded-card border border-border bg-surface p-4 shadow-card transition-shadow hover:shadow-raised sm:items-center sm:p-5">
@@ -17,15 +37,13 @@ export function BookingCard({ booking }: { booking: Booking }) {
         <div className="min-w-0">
           <h2 className="line-clamp-2 text-[1.0625rem] leading-snug font-semibold wrap-anywhere">
             <Link
-              to={bookingPath(booking.id)}
+              to={to}
               className="after:absolute after:inset-0 after:rounded-card focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-ring"
             >
               {booking.tour.title}
             </Link>
           </h2>
-          <p className="mt-0.5 truncate text-sm text-muted-foreground">
-            {booking.provider.business_name}
-          </p>
+          <p className="mt-0.5 truncate text-sm text-muted-foreground">{who}</p>
           <p className="mt-1 text-sm">
             {formatTravelers(booking.number_of_travelers)},{" "}
             <span className="font-semibold text-accent-text">
@@ -34,12 +52,20 @@ export function BookingCard({ booking }: { booking: Booking }) {
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
-          <StatusBadge status={booking.status} />
-          {booking.status === "completed" && !booking.review ? (
-            <span className="text-sm font-semibold text-primary">Write a review</span>
-          ) : null}
+          <StatusBadge status={booking.status} label={statusLabel} />
+          {children}
         </div>
       </div>
     </article>
+  );
+}
+
+export function BookingCard({ booking }: { booking: Booking }) {
+  return (
+    <BookingRow booking={booking} to={bookingPath(booking.id)} who={booking.provider.business_name}>
+      {booking.status === "completed" && !booking.review ? (
+        <span className="text-sm font-semibold text-primary">Write a review</span>
+      ) : null}
+    </BookingRow>
   );
 }

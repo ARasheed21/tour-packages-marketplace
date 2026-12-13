@@ -58,8 +58,9 @@ src/
   auth/         session: tokens, refresh, the signed-in person, page guards
   app/          providers and routes
   components/   ui/ (buttons, fields...), layout/ (header, footer), brand/
-  features/     pages with their forms and logic: auth/, account/, tours/, bookings/
-  pages/        simple pages: home, role dashboards, errors
+  features/     pages with their forms and logic: auth/, account/, tours/,
+                bookings/ (travelers), provider/ (dashboard, own tours, dates, answers)
+  pages/        simple pages: home, admin start page, errors
   styles/       design tokens
   test/         pretend API and render helpers
 worker/         the small Cloudflare program that serves the site and passes /api on

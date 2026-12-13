@@ -13,7 +13,13 @@ const LOOK: Record<BookingStatus, { Icon: LucideIcon; box: string; icon: string 
   cancelled: { Icon: Ban, box: "bg-surface-muted", icon: "text-muted-foreground" },
 };
 
-export function StatusBadge({ status }: { status: BookingStatus }) {
+export function StatusBadge({
+  status,
+  label = STATUS_LABEL[status],
+}: {
+  status: BookingStatus;
+  label?: string;
+}) {
   const { Icon, box, icon } = LOOK[status];
   return (
     <span
@@ -23,7 +29,7 @@ export function StatusBadge({ status }: { status: BookingStatus }) {
       )}
     >
       <Icon className={cn("size-3.5", icon)} aria-hidden />
-      {STATUS_LABEL[status]}
+      {label}
     </span>
   );
 }

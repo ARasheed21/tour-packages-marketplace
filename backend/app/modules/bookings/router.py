@@ -187,8 +187,9 @@ async def list_provider_bookings(
         date_to=date_to,
     )
     rows, next_cursor = await BookingService(session).list_page(filters, page)
+    settings = await load_settings(session)
     return Page[ProviderBookingOut](
-        items=[ProviderBookingOut.build(b) for b in rows],
+        items=[ProviderBookingOut.build(b, settings) for b in rows],
         page=PageInfo(limit=page.limit, next_cursor=next_cursor),
     )
 
@@ -198,7 +199,7 @@ async def get_provider_booking(
     booking_id: uuid.UUID, user: ProviderUser, session: SessionDep
 ) -> ProviderBookingOut:
     booking = await BookingService(session).get_for_provider(user, booking_id)
-    return ProviderBookingOut.build(booking)
+    return ProviderBookingOut.build(booking, await load_settings(session))
 
 
 @provider_router.post(
@@ -218,7 +219,7 @@ async def accept_booking(
     service = BookingService(session)
     booking = await service.accept(user, booking_id, note, request)
     emails.send_later(service, user)
-    return ProviderBookingOut.build(booking)
+    return ProviderBookingOut.build(booking, await load_settings(session))
 
 
 @provider_router.post(
@@ -237,7 +238,7 @@ async def reject_booking(
     service = BookingService(session)
     booking = await service.reject(user, booking_id, body.note, request)
     emails.send_later(service, user)
-    return ProviderBookingOut.build(booking)
+    return ProviderBookingOut.build(booking, await load_settings(session))
 
 
 @provider_router.post(
@@ -249,7 +250,7 @@ async def complete_booking(
     booking_id: uuid.UUID, user: ApprovedProvider, session: SessionDep, request: Request
 ) -> ProviderBookingOut:
     booking = await BookingService(session).complete(user, booking_id, request)
-    return ProviderBookingOut.build(booking)
+    return ProviderBookingOut.build(booking, await load_settings(session))
 
 
 # --- admin ---------------------------------------------------------------------
