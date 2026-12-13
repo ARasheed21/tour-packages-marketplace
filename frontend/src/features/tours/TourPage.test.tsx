@@ -1,0 +1,146 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+
+import { API, apiError, page } from "@/test/handlers";
+import { renderApp } from "@/test/render";
+import { server } from "@/test/server";
+import { makeTour } from "@/test/tours";
+
+const ID = "01a26763-cfcd-7502-80a1-227baac96ac5";
+const PATH = `/tours/${ID}/valley-of-the-kings-day-tour-124a5a`;
+
+function review(n: number, comment: string | null = `Comment ${n}`) {
+  return {
+    id: `r${n}`,
+    rating: 5,
+    comment,
+    reviewer_name: "Mona H.",
+    created_at: "2026-11-20T10:00:00Z",
+  };
+}
+
+function serveTour({
+  tour = makeTour(),
+  dates = [{ id: "a", date: "2026-12-20", available_capacity: 3 }],
+  reviews = [review(1)],
+}: {
+  tour?: ReturnType<typeof makeTour>;
+  dates?: { id: string; date: string; available_capacity: number }[];
+  reviews?: ReturnType<typeof review>[];
+} = {}) {
+  server.use(
+    http.get(`${API}/tours/${ID}`, () => HttpResponse.json(tour)),
+    http.get(`${API}/tours/${ID}/dates`, () => HttpResponse.json(dates)),
+    http.get(`${API}/tours/${ID}/reviews`, () => HttpResponse.json(page(reviews))),
+  );
+}
+
+describe("Tour page", () => {
+  it("shows everything a visitor needs to decide", async () => {
+    serveTour();
+    renderApp(PATH);
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Valley of the Kings Day Tour" }),
+    ).toBeInTheDocument();
+    expect(document.title).toMatch(/^Valley of the Kings Day Tour/);
+    const main = screen.getByRole("main");
+    for (const text of [
+      "$65",
+      "Up to 12 people",
+      "Luxor main square",
+      "Local guide",
+      "Tips",
+      "Free up to 24 hours before.",
+      "Nile Adventures",
+    ])
+      expect(main).toHaveTextContent(text);
+    const dates = screen.getByRole("region", { name: "Dates" });
+    expect(await within(dates).findByText("Sun, Dec 20, 2026")).toBeInTheDocument();
+    expect(dates).toHaveTextContent("3 places left");
+    const reviews = screen.getByRole("region", { name: "Reviews" });
+    expect(await within(reviews).findByText("Comment 1")).toBeInTheDocument();
+    expect(reviews).toHaveTextContent("Mona H.");
+  });
+
+  it("marks full dates and folds a long list", async () => {
+    serveTour({
+      dates: Array.from({ length: 9 }, (_, i) => ({
+        id: `d${i}`,
+        date: `2026-12-${20 + i}`,
+        available_capacity: i === 0 ? 0 : 5,
+      })),
+    });
+    const { user } = renderApp(PATH);
+    const dates = await screen.findByRole("region", { name: "Dates" });
+
+    expect(await within(dates).findByText("Sold out")).toBeInTheDocument();
+    expect(within(dates).getAllByRole("listitem")).toHaveLength(6);
+    await user.click(within(dates).getByRole("button", { name: "Show all 9 dates" }));
+    expect(within(dates).getAllByRole("listitem")).toHaveLength(9);
+  });
+
+  it("works for a new tour without photos, dates, reviews or a policy", async () => {
+    serveTour({
+      tour: makeTour({
+        images: [],
+        review_count: 0,
+        average_rating: "0.00",
+        cancellation_policy: null,
+        included_items: [],
+        excluded_items: [],
+      }),
+      dates: [],
+      reviews: [],
+    });
+    renderApp(PATH);
+
+    expect(await screen.findByText("No dates are open right now.")).toBeInTheDocument();
+    expect(screen.getAllByText("No reviews yet").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Not included")).not.toBeInTheDocument();
+    expect(screen.queryByText("Cancellation")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /photo/i })).not.toBeInTheDocument();
+  });
+
+  it("opens the photos full screen and moves with the arrow keys", async () => {
+    serveTour();
+    const { user } = renderApp(PATH);
+    await user.click(await screen.findByRole("button", { name: "Open photo 1 of 2" }));
+
+    const viewer = await screen.findByRole("dialog", { name: /Photos of Valley/ });
+    expect(within(viewer).getByRole("img", { name: "Tomb entrance" })).toBeInTheDocument();
+    await user.keyboard("{ArrowRight}");
+    expect(within(viewer).getByText("2 of 2")).toBeInTheDocument();
+    await user.keyboard("{ArrowRight}");
+    expect(within(viewer).getByText("1 of 2")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("corrects an old name in the address", async () => {
+    serveTour();
+    const { router } = renderApp(`/tours/${ID}`);
+    await screen.findByRole("heading", { level: 1 });
+    await waitFor(() => expect(router.state.location.pathname).toBe(PATH));
+  });
+
+  it.each([ID, "not-an-id"])("explains a tour that is gone (%s)", async (id) => {
+    server.use(http.get(`${API}/tours/*`, () => apiError(404, "NOT_FOUND")));
+    renderApp(`/tours/${id}/some-tour`);
+    expect(
+      await screen.findByRole("heading", { name: "This tour is not available" }),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("main")).getByRole("link", { name: "See all tours" }),
+    ).toHaveAttribute("href", "/tours");
+  });
+
+  it("keeps the page when only the dates fail", async () => {
+    serveTour();
+    server.use(http.get(`${API}/tours/${ID}/dates`, () => apiError(500, "INTERNAL_ERROR")));
+    renderApp(PATH);
+    const dates = await screen.findByRole("region", { name: "Dates" });
+    expect(await within(dates).findByRole("alert")).toHaveTextContent("req-123");
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+  });
+});

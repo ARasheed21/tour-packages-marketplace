@@ -83,6 +83,11 @@ export function toApiError(body: unknown, response: Response): ApiError {
   });
 }
 
+/** Whether a second try can work: the network failed, or the hosted API is still waking up. */
+export function isTemporary(error: unknown): boolean {
+  return error instanceof ApiError && [0, 502, 503, 504].includes(error.status);
+}
+
 export function networkError(): ApiError {
   return new ApiError({
     code: "NETWORK_ERROR",

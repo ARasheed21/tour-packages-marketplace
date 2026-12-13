@@ -1,4 +1,4 @@
-import { networkError, toApiError } from "@/api/errors";
+import { isTemporary, networkError, toApiError } from "@/api/errors";
 import type { components } from "@/api/schema";
 
 import { setAccessToken } from "./token";
@@ -61,4 +61,22 @@ export function refreshSession(): Promise<TokenResponse | null> {
     inFlight = null;
   });
   return inFlight;
+}
+
+/**
+ * The first refresh after a page load. The hosted API sleeps when idle and may answer 502 while it
+ * starts, so this waits and asks again before the person is shown as signed out.
+ */
+export async function restoreSession(
+  waitsMs: readonly number[] = [1000, 2000, 4000],
+): Promise<TokenResponse | null> {
+  for (const wait of waitsMs) {
+    try {
+      return await refreshSession();
+    } catch (error) {
+      if (!isTemporary(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+  return refreshSession();
 }

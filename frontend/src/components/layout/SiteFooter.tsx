@@ -7,6 +7,7 @@ const COLUMNS: { title: string; links: { to: string; label: string }[] }[] = [
   {
     title: "Travelers",
     links: [
+      { to: "/tours", label: "Browse tours" },
       { to: "/register", label: "Create an account" },
       { to: "/login", label: "Log in" },
     ],

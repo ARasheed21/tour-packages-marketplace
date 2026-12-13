@@ -62,7 +62,7 @@ Passwords have a maximum length, so hashing cannot be made slow.
 
 All SQL goes through SQLAlchemy with bound parameters, and `%` and `_` in searches are escaped. There
 are no templates and no shell commands, and file names of uploads are never used. Stored text
-is returned as JSON, so **the frontend has to escape it** like any other text.
+is returned as JSON, and the website escapes it like any other text.
 
 ### Can the server be made to call an internal address?
 
@@ -81,6 +81,19 @@ revoked (`security/test_refresh.py`). Resetting a password ends all sessions at
 once, including access tokens that have not expired, and every other reset code
 (`integration/test_review_fixes.py`). Logging out ends the refresh token, while the access token runs
 out by itself.
+
+### Can someone get around a limit by making up an address?
+
+Visitors reach the API through the website's server on Cloudflare, which sends their address and a
+secret. The API ignores the address without the right secret, and then uses the one Railway's edge
+writes. The website's server removes both headers from what a visitor sends
+(`unit/test_client_ip.py`, `security/test_limits.py`, and `frontend/worker/index.test.ts`).
+
+### Can text or a link from a provider run code in a visitor's browser?
+
+React escapes all text, and nothing is inserted as HTML. The website's content security policy
+allows scripts from its own address only (`frontend/public/_headers`). Logos load only from `https`
+addresses, without telling that website which page the visitor is on.
 
 ### Can another website use a visitor's session?
 

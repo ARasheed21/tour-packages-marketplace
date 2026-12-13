@@ -1,0 +1,36 @@
+# The website on Cloudflare
+
+The website runs on Cloudflare's free plan, which needs no credit card: the pages are plain files, and a small [Worker](../../frontend/worker/index.ts) passes `/api/*` on to the API on Railway. Why one address: [ADR 7](../adr/0007-frontend-same-origin.md).
+
+## Every change
+
+Merge a pull request to `main`. Cloudflare builds `frontend/` and puts it live in a few minutes. Open the website and look at a tour.
+
+A change to both the API and the website reaches the two hosts at slightly different times. Add new things to the API first, in their own pull request, when the website can't work without them.
+
+## The first setup
+
+1. **Cloudflare → Workers & Pages → Create → import a repository:** allow access to this repository only, then set:
+   - Project name `tour-packages` (the `name` in [wrangler.jsonc](../../frontend/wrangler.jsonc)), production branch `main`
+   - Build command `npm run build`, deploy command `npx wrangler deploy`, root directory `frontend`
+   - Builds for other branches: off
+   - Under the build settings, **Build watch paths:** include `frontend/*`
+2. **One secret on both sides.** Make it with `openssl rand -hex 32`, and save the same value as
+   - `PROXY_SECRET` in Cloudflare → the Worker → Settings → Variables and Secrets, type **Secret**
+   - `PROXY_SECRET` in Railway → the service → Variables
+
+With the secret the API believes the visitor's address that the Worker sends. Without it everything still works, but all visitors share one rate limit: five new accounts a minute for everybody. Nobody outside can use a made-up address, because they don't have the secret.
+
+To check it, log in on the website and look at `ip_address` of that login in the audit log. It must be your own address, as <https://www.cloudflare.com/cdn-cgi/trace> shows it.
+
+## Rolling back
+
+Cloudflare → the Worker → **Deployments** → the last good version → **⋮** → **Rollback**. It takes effect at once. The next merge to `main` deploys again, so revert the bad change on GitHub too.
+
+## Limits of the free plan
+
+100,000 API requests a day. Over that, the pages still open but the API answers `429` until midnight UTC. Page files are unlimited, and there are 3,000 build minutes a month.
+
+## Trying the hosted version on a PC
+
+`npm run preview:worker` in `frontend/` builds the website and runs it as Cloudflare would, with the live API. Use `npx wrangler dev --var API_ORIGIN:http://localhost:8000` after a build to use the API on your PC.

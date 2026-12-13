@@ -31,8 +31,19 @@ export function apiError(status: number, code: string, details: unknown = null) 
   );
 }
 
+export function page<T>(items: T[], nextCursor: string | null = null) {
+  return { items, page: { limit: 12, next_cursor: nextCursor, prev_cursor: null } };
+}
+
 /** No refresh cookie: the visitor is signed out. */
 export const signedOut = [http.post(`${API}/auth/refresh`, () => apiError(401, "UNAUTHENTICATED"))];
+
+/** A marketplace without any tours, destinations or categories yet. */
+export const emptyMarketplace = [
+  http.get(`${API}/tours`, () => HttpResponse.json(page([]))),
+  http.get(`${API}/destinations`, () => HttpResponse.json([])),
+  http.get(`${API}/categories`, () => HttpResponse.json([])),
+];
 
 /** A valid refresh cookie for this user: the app restores the session on start. */
 export function signedInAs(user: User) {

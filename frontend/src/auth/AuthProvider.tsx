@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 import { AuthContext, type AuthState, type AuthStatus } from "./AuthContext";
-import { onSessionChange, refreshSession, type User } from "./session";
+import { onSessionChange, refreshSession, restoreSession, type User } from "./session";
 
 const CHANNEL = "tpm-auth";
 
@@ -38,7 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       };
     }
 
-    refreshSession().catch(() => {
+    restoreSession().catch(() => {
       // The API could not be reached. Pages still work for visitors; protected pages ask to log in.
       setStatus("signedOut");
     });

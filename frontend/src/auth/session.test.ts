@@ -4,7 +4,7 @@ import { api, unwrap } from "@/api/client";
 import { API, apiError, makeUser, tokenFor } from "@/test/handlers";
 import { server } from "@/test/server";
 
-import { onSessionChange, refreshSession } from "./session";
+import { onSessionChange, refreshSession, restoreSession } from "./session";
 import { getAccessToken, setAccessToken } from "./token";
 
 describe("refreshSession", () => {
@@ -35,6 +35,39 @@ describe("refreshSession", () => {
     stop();
     expect(getAccessToken()).toBeNull();
     expect(seen).toEqual([null]);
+  });
+});
+
+describe("restoreSession", () => {
+  it("waits for an API that is still waking up, so nobody looks signed out", async () => {
+    let calls = 0;
+    server.use(
+      http.post(`${API}/auth/refresh`, () => {
+        calls += 1;
+        return calls < 3
+          ? new HttpResponse("Bad gateway", { status: 502 })
+          : HttpResponse.json(tokenFor(makeUser(), "fresh"));
+      }),
+    );
+    await expect(restoreSession([1, 1, 1])).resolves.toMatchObject({ access_token: "fresh" });
+    expect(calls).toBe(3);
+  });
+
+  it("gives up in the end, and at once when trying again can't help", async () => {
+    let calls = 0;
+    const answer = (status: number) =>
+      http.post(`${API}/auth/refresh`, () => {
+        calls += 1;
+        return new HttpResponse("", { status });
+      });
+    server.use(answer(503));
+    await expect(restoreSession([1, 1])).rejects.toMatchObject({ status: 503 });
+    expect(calls).toBe(3);
+
+    calls = 0;
+    server.use(answer(500));
+    await expect(restoreSession([1, 1])).rejects.toMatchObject({ status: 500 });
+    expect(calls).toBe(1);
   });
 });
 

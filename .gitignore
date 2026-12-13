@@ -24,3 +24,6 @@ Thumbs.db
 
 # Local dev Postgres (Docker fallback)
 .localdb/
+# Cloudflare: local state and secrets
+.wrangler/
+.dev.vars*

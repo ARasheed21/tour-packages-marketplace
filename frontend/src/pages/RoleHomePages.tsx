@@ -4,30 +4,10 @@ import type { ReactNode } from "react";
 import { useAuth } from "@/auth/AuthContext";
 import type { User } from "@/auth/session";
 import { Alert } from "@/components/ui/alert";
-import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/states";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
 import { DashboardShell } from "./DashboardShell";
-
-function EmptyState({
-  icon,
-  title,
-  children,
-}: {
-  icon: ReactNode;
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <Card className="flex flex-col items-center px-6 py-12 text-center">
-      <span className="grid size-12 place-items-center rounded-full bg-primary-soft text-primary [&_svg]:size-6">
-        {icon}
-      </span>
-      <h2 className="mt-4 text-lg font-semibold">{title}</h2>
-      <p className="mt-1 max-w-md text-sm text-muted-foreground">{children}</p>
-    </Card>
-  );
-}
 
 export function TravelerBookingsPage() {
   useDocumentTitle("My bookings");

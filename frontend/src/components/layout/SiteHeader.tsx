@@ -1,5 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { Briefcase, Home, LogIn, LogOut, Menu, UserPlus, X } from "lucide-react";
+import { Briefcase, Compass, Home, LogIn, LogOut, Menu, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router";
 
@@ -13,7 +13,10 @@ import { accountMenu, type NavItem } from "./nav";
 import { UserMenu } from "./UserMenu";
 
 function mainLinks(signedIn: boolean): NavItem[] {
-  const links: NavItem[] = [{ to: "/", label: "Home", Icon: Home }];
+  const links: NavItem[] = [
+    { to: "/", label: "Home", Icon: Home },
+    { to: "/tours", label: "Tours", Icon: Compass },
+  ];
   if (!signedIn)
     links.push({ to: "/register?as=provider", label: "List your tours", Icon: Briefcase });
   return links;
@@ -53,7 +56,7 @@ export function SiteHeader() {
                 {label}
               </Link>
             ) : (
-              <NavLink key={to} to={to} end className={desktopLink}>
+              <NavLink key={to} to={to} end={to !== "/tours"} className={desktopLink}>
                 {label}
               </NavLink>
             ),
@@ -120,7 +123,7 @@ export function SiteHeader() {
                   <NavLink
                     key={to}
                     to={to}
-                    end
+                    end={to !== "/tours"}
                     onClick={() => setDrawerOpen(false)}
                     className={({ isActive }) =>
                       cn(

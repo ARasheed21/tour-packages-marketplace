@@ -1,12 +1,12 @@
 import { QueryClient } from "@tanstack/react-query";
 
-import { ApiError } from "@/api/errors";
+import { isTemporary } from "@/api/errors";
 
-/** Retries only what can succeed on a second try: the network, or a server that is waking up. */
+/** After 1, 2, 4 and 8 seconds. The hosted API sleeps when idle and needs a moment to start. */
+const MAX_RETRIES = 4;
+
 function shouldRetry(failureCount: number, error: unknown): boolean {
-  if (failureCount >= 2) return false;
-  if (!(error instanceof ApiError)) return false;
-  return error.status === 0 || error.status === 502 || error.status === 503 || error.status === 504;
+  return failureCount < MAX_RETRIES && isTemporary(error);
 }
 
 export function createQueryClient(): QueryClient {
