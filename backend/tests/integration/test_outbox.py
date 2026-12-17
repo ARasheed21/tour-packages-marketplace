@@ -11,8 +11,9 @@ from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from fastapi import FastAPI
 from httpx import AsyncClient
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+from sqlalchemy.orm import Session
 
 import app.core.outbox as outbox_module
 from app.contracts.events import (
@@ -78,12 +79,18 @@ async def test_publish_then_commit_leaves_one_pending_row(db_session: AsyncSessi
 
 
 async def test_publish_then_rollback_leaves_nothing(db_session: AsyncSession) -> None:
-    async with db_session.begin_nested():
-        await publish(db_session, _tour_approved(), actor_id=None)
-        await db_session.flush()
-        assert len(await _rows(db_session)) == 1
-        # Roll the savepoint back, as an aborted request would.
-        await db_session.rollback()
+    await publish(db_session, _tour_approved(), actor_id=None)
+    await db_session.flush()
+    assert len(await _rows(db_session)) == 1
+    await db_session.rollback()
+    assert await _rows(db_session) == []
+
+
+async def test_publish_in_a_rolled_back_savepoint_leaves_nothing(db_session: AsyncSession) -> None:
+    nested = await db_session.begin_nested()
+    await publish(db_session, _tour_approved(), actor_id=None)
+    await db_session.flush()
+    await nested.rollback()
     assert await _rows(db_session) == []
 
 
@@ -142,9 +149,11 @@ async def test_envelope_id_is_a_uuid7(db_session: AsyncSession) -> None:
 
 @pytest.fixture
 def wakeup() -> Iterator[asyncio.Event]:
+    previous = outbox_module._wakeup_target  # noqa: SLF001
     event = asyncio.Event()
     install_wakeup(event)
     yield event
+    outbox_module._wakeup_target = previous  # noqa: SLF001
 
 
 async def test_wakeup_is_set_after_a_commit_that_published(
@@ -184,11 +193,50 @@ async def test_wakeup_is_not_set_after_a_rollback(
     assert not wakeup.is_set()  # the flag went with the rolled-back transaction
 
 
-async def test_installing_twice_registers_one_listener_and_targets_the_latest() -> None:
-    first, second = asyncio.Event(), asyncio.Event()
-    install_wakeup(first)
+async def test_installing_twice_registers_one_listener_and_targets_the_latest(
+    wakeup: asyncio.Event,
+) -> None:
+    second = asyncio.Event()
+    install_wakeup(second)
     install_wakeup(second)
     assert outbox_module._wakeup_target is second  # noqa: SLF001
+    assert event.contains(Session, "after_commit", outbox_module._after_commit)  # noqa: SLF001
+    assert event.contains(
+        Session,
+        "after_transaction_end",
+        outbox_module._after_transaction_end,  # noqa: SLF001
+    )
+
+
+async def test_releasing_a_savepoint_does_not_wake_before_the_outer_commit(
+    wakeup: asyncio.Event, db_session: AsyncSession
+) -> None:
+    async with db_session.begin_nested():
+        await publish(db_session, _tour_approved(), actor_id=None)
+    assert not wakeup.is_set()  # the savepoint was released, nothing is committed
+    await db_session.commit()
+    assert wakeup.is_set()
+
+
+async def test_outer_rollback_after_a_released_savepoint_never_wakes(
+    wakeup: asyncio.Event, db_session: AsyncSession
+) -> None:
+    async with db_session.begin_nested():
+        await publish(db_session, _tour_approved(), actor_id=None)
+    await db_session.rollback()
+    await db_session.commit()
+    assert not wakeup.is_set()
+
+
+async def test_closing_a_session_without_commit_clears_the_flag(
+    wakeup: asyncio.Event, engine: AsyncEngine
+) -> None:
+    async with AsyncSession(engine) as session:
+        await publish(session, _tour_approved(), actor_id=None)
+        await session.close()
+        assert "published" not in session.info
+        await session.commit()
+    assert not wakeup.is_set()
 
 
 async def test_create_app_installs_a_wakeup(app: FastAPI) -> None:

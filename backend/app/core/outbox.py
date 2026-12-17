@@ -110,13 +110,18 @@ _listening = False
 
 
 def _after_commit(session: Session) -> None:
+    # SQLAlchemy also dispatches after_commit when a savepoint is released. Only the commit
+    # of the outermost transaction makes the event visible to the worker.
+    if session.in_nested_transaction():
+        return
     if session.info.pop("published", False) and _wakeup_target is not None:
         _wakeup_target.set()
 
 
-def _after_soft_rollback(session: Session, previous: SessionTransaction) -> None:
-    # A rolled-back savepoint leaves the outer transaction (and its events) alive.
-    if previous.parent is None:
+def _after_transaction_end(session: Session, transaction: SessionTransaction) -> None:
+    # The outermost transaction ended (after a commit the flag is already gone): a rollback or
+    # close discards its events, so nobody should be woken for them. Savepoints keep the flag.
+    if transaction.parent is None:
         session.info.pop("published", None)
 
 
@@ -126,5 +131,5 @@ def install_wakeup(wakeup: asyncio.Event) -> None:
     _wakeup_target = wakeup
     if not _listening:
         event.listen(Session, "after_commit", _after_commit)
-        event.listen(Session, "after_soft_rollback", _after_soft_rollback)
+        event.listen(Session, "after_transaction_end", _after_transaction_end)
         _listening = True
