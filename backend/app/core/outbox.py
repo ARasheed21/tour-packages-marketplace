@@ -206,6 +206,7 @@ class OutboxRelay(Step):
         return list(self._subscribers.get(event_type, ()))
 
     async def run(self, sessions: Sessions) -> StepResult:
+        # available_at is the database clock, now the app clock: skew only delays by the skew.
         now = self._clock()
         async with sessions() as session, session.begin():
             due = (

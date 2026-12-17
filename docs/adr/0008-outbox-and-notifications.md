@@ -15,7 +15,8 @@ writes commit together with the "processed" mark, so an event takes effect exact
 separate service is the end state but needs a third deployment and service-to-service auth.
 
 **Consequences.** Nothing new to run or pay for. The worker catches up after the server sleeps, with
-the scheduled tick as a backstop. Events and the error kept on failure hold no personal data in logs,
+a scheduled tick as a backstop that arrives with the notifications module in N2; until then a late
+retry of an event runs on the next publishing commit or restart. Events and the error kept on failure hold no personal data in logs,
 audit or `last_error` (the class name and SQLSTATE only). There is one consumer, so no per-consumer
 progress table: add one with the second consumer. To extract the service later, move
 `app/contracts` and the module out, and replace the in-process subscriber with an HTTP relay that POSTs the

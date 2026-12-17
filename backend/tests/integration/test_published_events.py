@@ -134,6 +134,20 @@ async def test_accept_publishes_with_account_emails(
     assert "typed@elsewhere.org" not in str(event)
 
 
+async def test_an_address_email_validation_rejects_does_not_block_the_change(
+    client: AsyncClient, db_session: AsyncSession, traveler: User, provider: User, tour: Tour
+) -> None:
+    booking = await _booking(db_session, traveler, tour)
+    traveler.email = "omar@nile.test"  # EmailStr rejects the reserved .test domain
+    await db_session.flush()
+    r = await client.post(
+        f"{PROVIDER}/{booking.id}/accept", headers=auth_headers(provider), json={"note": "ok"}
+    )
+    assert r.status_code == 200, r.text
+    event = await _one(db_session, "BookingAccepted")
+    assert event["data"]["traveler"]["email"] == "omar@nile.test"
+
+
 async def test_reject_publishes_cause_provider(
     client: AsyncClient, db_session: AsyncSession, traveler: User, provider: User, tour: Tour
 ) -> None:

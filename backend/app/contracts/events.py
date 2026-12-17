@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, Field
 
 
 class UnknownEvent(Exception):
@@ -14,7 +14,8 @@ class UnknownEvent(Exception):
 
 class Recipient(BaseModel):
     user_id: UUID
-    email: EmailStr
+    # A plain str: a stored address that fails today's validator must not block a business change.
+    email: str = Field(json_schema_extra={"format": "email"})
     name: str
     locale: str = "en"
 
