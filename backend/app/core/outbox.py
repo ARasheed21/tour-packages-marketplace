@@ -1,17 +1,21 @@
-"""Transactional outbox (spec D§7.3, D§9.5): publish() and the wake-up hook.
+"""Transactional outbox (spec D§7.3, D§7.4, D§9.5): publish(), the wake-up hook and the relay.
 
 An event is inserted in the same transaction as the change that caused it, so it exists
-if and only if that change was committed. A relay (a later task) delivers it.
+if and only if that change was committed. The relay, a worker step, hands it to its
+subscribers.
 """
 
 import asyncio
+import random
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
+import structlog
 from pydantic import BaseModel
-from sqlalchemy import Enum, Index, Text, event, func, text
+from sqlalchemy import Enum, Index, Text, event, func, select, text, update
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +26,13 @@ from app.contracts.events import EVENT_TYPES, Envelope
 from app.core.clock import utc_now
 from app.core.db import Base
 from app.core.request_id import request_id_ctx
+from app.core.worker import Sessions, Step, StepResult, backoff_delay
+
+log = structlog.get_logger()
+
+MAX_EVENT_ATTEMPTS = 5
+BATCH_SIZE = 50
+_MAX_ERROR_LENGTH = 500
 
 
 class OutboxStatus(StrEnum):
@@ -133,3 +144,102 @@ def install_wakeup(wakeup: asyncio.Event) -> None:
         event.listen(Session, "after_commit", _after_commit)
         event.listen(Session, "after_transaction_end", _after_transaction_end)
         _listening = True
+
+
+# --- relay -------------------------------------------------------------------------------
+Subscriber = Callable[[AsyncSession, Envelope], Awaitable[None]]
+
+
+async def log_event(session: AsyncSession, envelope: Envelope) -> None:
+    """The subscriber of every event until the notifications module exists."""
+    log.info("event_received", event_id=str(envelope.id), event_type=envelope.type)
+
+
+def _describe(exc: Exception) -> str:
+    # The class and the message only: never the event's payload.
+    return f"{type(exc).__name__}: {exc}"[:_MAX_ERROR_LENGTH]
+
+
+class OutboxRelay(Step):
+    """Hands due events to their subscribers (D§7.4).
+
+    One transaction per batch, a SAVEPOINT per event: a subscriber's writes are committed
+    together with the event's `processed` mark, so each event takes effect exactly once,
+    and one bad event never holds up the others. SKIP LOCKED lets several relays run.
+    """
+
+    name = "outbox"
+
+    def __init__(
+        self,
+        *,
+        batch_size: int = BATCH_SIZE,
+        clock: Callable[[], datetime] = utc_now,
+        rng: Callable[[], float] = random.random,
+    ) -> None:
+        self._subscribers: dict[str, list[Subscriber]] = {}
+        self._batch_size = batch_size
+        self._clock = clock
+        self._rng = rng
+
+    def subscribe(self, event_type: str, fn: Subscriber) -> None:
+        if event_type not in EVENT_TYPES:
+            raise ValueError(f"{event_type} is not a registered event")
+        self._subscribers.setdefault(event_type, []).append(fn)
+
+    def subscribers(self, event_type: str) -> list[Subscriber]:
+        return list(self._subscribers.get(event_type, ()))
+
+    async def run(self, sessions: Sessions) -> StepResult:
+        now = self._clock()
+        async with sessions() as session, session.begin():
+            due = (
+                select(OutboxEvent.id, OutboxEvent.type, OutboxEvent.attempts, OutboxEvent.payload)
+                .where(OutboxEvent.status == OutboxStatus.pending, OutboxEvent.available_at <= now)
+                .order_by(OutboxEvent.available_at, OutboxEvent.id)
+                .limit(self._batch_size)
+                .with_for_update(skip_locked=True)
+            )
+            rows = (await session.execute(due)).all()
+            for event_id, event_type, attempts, payload in rows:
+                try:
+                    async with session.begin_nested():
+                        envelope = Envelope.model_validate(payload)
+                        for fn in self._subscribers.get(event_type, ()):
+                            await fn(session, envelope)
+                except Exception as exc:
+                    await self._failed(session, event_id, event_type, attempts + 1, exc, now)
+                else:
+                    await session.execute(
+                        update(OutboxEvent)
+                        .where(OutboxEvent.id == event_id)
+                        .values(status=OutboxStatus.processed, processed_at=now)
+                    )
+            next_due = await session.scalar(
+                select(func.min(OutboxEvent.available_at)).where(
+                    OutboxEvent.status == OutboxStatus.pending
+                )
+            )
+        return StepResult(done=len(rows), next_due=next_due)
+
+    async def _failed(
+        self,
+        session: AsyncSession,
+        event_id: uuid.UUID,
+        event_type: str,
+        attempts: int,
+        exc: Exception,
+        now: datetime,
+    ) -> None:
+        dead = attempts >= MAX_EVENT_ATTEMPTS
+        values: dict[str, Any] = {"attempts": attempts, "last_error": _describe(exc)}
+        if dead:
+            values["status"] = OutboxStatus.dead
+        else:
+            values["available_at"] = now + backoff_delay(attempts, self._rng)
+        await session.execute(update(OutboxEvent).where(OutboxEvent.id == event_id).values(values))
+        fields = {"event_id": str(event_id), "event_type": event_type, "attempts": attempts}
+        if dead:
+            log.error("event_dead", **fields, error_type=type(exc).__name__)
+        else:
+            log.warning("event_failed", **fields, error_type=type(exc).__name__)

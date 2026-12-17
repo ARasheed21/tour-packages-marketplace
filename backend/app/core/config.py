@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     metrics_token: SecretStr | None = None
     # How often unanswered booking requests are looked for and closed. 0 turns it off.
     booking_expiry_interval_seconds: int = 300
+    # "inline": the API process relays events and sends notifications in the background.
+    # "off": it does not (tests, or a separate `python -m app.worker`).
+    notifications_worker: Literal["inline", "off"] = "inline"
 
     # Uploaded images: a public S3-compatible bucket if one is named, else local disk at /media.
     s3_bucket: str | None = None
