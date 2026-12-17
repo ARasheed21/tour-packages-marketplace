@@ -30,11 +30,13 @@ from sqlalchemy.ext.asyncio import (  # noqa: E402
 
 from app.core.config import get_settings  # noqa: E402
 from app.core.db import get_session  # noqa: E402
+from app.core.email import FailoverEmailSender, ProviderHealth  # noqa: E402
 from app.core.outbox import OutboxEvent  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.modules.audit.models import AuditEvent  # noqa: E402
 from app.modules.bookings.models import Booking  # noqa: E402
 from app.modules.catalog.models import Category, Destination  # noqa: E402
+from app.modules.notifications.models import Notification, NotificationPreference  # noqa: E402
 from app.modules.reviews.models import Review  # noqa: E402
 from app.modules.settings.models import PlatformSetting  # noqa: E402
 from app.modules.tours.models import Tour  # noqa: E402
@@ -91,6 +93,8 @@ async def delete_everything(session: AsyncSession) -> None:
         Category,
         Destination,
         AuditEvent,
+        Notification,  # its deliveries and attempts go with it
+        NotificationPreference,
         OutboxEvent,
         PlatformSetting,
         User,
@@ -187,6 +191,9 @@ class FakeEmailSender:
 
 @pytest.fixture
 def outbox(app: FastAPI) -> list[tuple[str, str, str]]:
+    """Every email the app sends, directly or through notifications (after `drain`)."""
     sender = FakeEmailSender()
-    app.state.email_sender = sender
+    failover = FailoverEmailSender([("fake", sender)], ProviderHealth())
+    app.state.email_sender = failover
+    app.state.delivery_step.sender = failover
     return sender.sent

@@ -15,12 +15,9 @@ from app.core.deps import (
 from app.core.error_catalog import UNAPPROVED, documents
 from app.core.pagination import AdminPage, AdminPageInfo, Page, PageInfo, PageParamsDep
 from app.core.rate_limit import RateLimiterDep
-from app.modules.bookings.delivery import BookingEmailsDep
-from app.modules.bookings.emails import emails_about_cancelled
 from app.modules.bookings.models import BookingStatus
 from app.modules.bookings.repository import BookingFilters
 from app.modules.bookings.schemas import (
-    AdminBookingCancel,
     AdminBookingOut,
     AdminBookingUpdate,
     BookingAccept,
@@ -74,12 +71,9 @@ async def create_booking(
     user: TravelerUser,
     session: SessionDep,
     request: Request,
-    emails: BookingEmailsDep,
     idempotency_key: IdempotencyKey = None,
 ) -> BookingOut:
-    service = BookingService(session)
-    booking = await service.create(user, body, request, idempotency_key)
-    emails.send_later(session, service.emails, user.id)
+    booking = await BookingService(session).create(user, body, request, idempotency_key)
     return BookingOut.build(booking, await load_settings(session))
 
 
@@ -173,13 +167,10 @@ async def accept_booking(
     user: ApprovedProvider,
     session: SessionDep,
     request: Request,
-    emails: BookingEmailsDep,
     body: BookingAccept | None = None,
 ) -> ProviderBookingOut:
     note = body.note if body else None
-    service = BookingService(session)
-    booking = await service.accept(user, booking_id, note, request)
-    emails.send_later(session, service.emails, user.id)
+    booking = await BookingService(session).accept(user, booking_id, note, request)
     return ProviderBookingOut.build(booking, await load_settings(session))
 
 
@@ -194,11 +185,8 @@ async def reject_booking(
     user: ApprovedProvider,
     session: SessionDep,
     request: Request,
-    emails: BookingEmailsDep,
 ) -> ProviderBookingOut:
-    service = BookingService(session)
-    booking = await service.reject(user, booking_id, body.note, request)
-    emails.send_later(session, service.emails, user.id)
+    booking = await BookingService(session).reject(user, booking_id, body.note, request)
     return ProviderBookingOut.build(booking, await load_settings(session))
 
 
@@ -264,9 +252,6 @@ async def update_booking_as_admin(
     admin: AdminUser,
     session: SessionDep,
     request: Request,
-    emails: BookingEmailsDep,
 ) -> AdminBookingOut:
     booking = await BookingService(session).update_as_admin(admin, booking_id, body, request)
-    if isinstance(body, AdminBookingCancel):
-        emails.write_later(session, lambda: emails_about_cancelled(session, booking_id), admin.id)
     return AdminBookingOut.model_validate(booking)

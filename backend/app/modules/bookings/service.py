@@ -7,14 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import utc_today
 from app.core.db import violated_constraint
-from app.core.email import Email
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
 from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.modules.audit.service import record_audit
-from app.modules.bookings.emails import (
-    answer_email,
-    request_email,
-)
 from app.modules.bookings.events import publish_booking_change
 from app.modules.bookings.models import IDEMPOTENCY_CONSTRAINT, Booking, BookingStatus
 from app.modules.bookings.repository import BookingFilters, BookingRepository
@@ -51,8 +46,6 @@ class BookingService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
         self.repo = BookingRepository(session)
-        # About changes that are saved. The caller sends them after its response.
-        self.emails: list[Email] = []
 
     async def create(
         self,
@@ -116,9 +109,7 @@ class BookingService:
             self.session, booking, BookingStatus.pending, actor_id=traveler_id
         )
         await self.session.commit()
-        booking = await self._get(booking.id)
-        self.emails.append(await request_email(self.session, booking))
-        return booking
+        return await self._get(booking.id)
 
     async def _check_open_requests(self, traveler_id: uuid.UUID) -> None:
         """Requests hold places, so nobody may pile them up. Needs the traveler's lock."""
@@ -196,9 +187,7 @@ class BookingService:
         note: str | None,
         request: Request | None,
     ) -> Booking:
-        booking = await self._act(booking, action, user, request, note=note)
-        self.emails.append(answer_email(booking))
-        return booking
+        return await self._act(booking, action, user, request, note=note)
 
     async def complete(self, user: User, booking_id: uuid.UUID, request: Request | None) -> Booking:
         booking = await self._lock_for_answer(user, booking_id)

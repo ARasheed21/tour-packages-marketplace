@@ -18,7 +18,6 @@ from app.core.outbox import (
     OutboxRelay,
     OutboxStatus,
     Subscriber,
-    log_event,
     publish,
 )
 from app.core.worker import Worker
@@ -60,13 +59,14 @@ async def test_the_app_logs_every_event_it_relays(
 ) -> None:
     [event_id] = await _publish(db_session)
 
-    assert _relay(app).subscribers("TourApproved") == [log_event]
-    assert await drain() == {"outbox": 1}
+    # The notification service hears every event its rules name.
+    assert len(_relay(app).subscribers("TourApproved")) == 1
+    assert (await drain())["outbox"] == 1
 
     row = await _row(db_session, event_id)
     assert row.status is OutboxStatus.processed
     assert row.processed_at is not None
-    assert await drain() == {"outbox": 0}
+    assert (await drain())["outbox"] == 0
 
 
 async def test_an_event_is_processed_after_its_subscribers_ran(
@@ -114,7 +114,7 @@ async def test_a_failing_subscriber_backs_off_without_blocking_the_others(
 
     _relay(app).subscribe("TourApproved", subscriber)
     before = utc_now()
-    assert await drain() == {"outbox": 3}
+    assert (await drain())["outbox"] == 3
     after = utc_now()
 
     failed = await _row(db_session, bad)
@@ -149,14 +149,14 @@ async def test_after_five_failures_the_event_is_dead(
             .where(OutboxEvent.id == event_id)
             .values(available_at=utc_now() - timedelta(seconds=1))
         )
-        assert await drain() == {"outbox": 1}
+        assert (await drain())["outbox"] == 1
         row = await _row(db_session, event_id)
         assert row.attempts == attempt
         expected = OutboxStatus.dead if attempt == MAX_EVENT_ATTEMPTS else OutboxStatus.pending
         assert row.status is expected
 
     assert row.last_error == "RuntimeError"
-    assert await drain() == {"outbox": 0}  # a dead event is never tried again
+    assert (await drain())["outbox"] == 0  # a dead event is never tried again
     out = capsys.readouterr().out
     assert "event_dead" in out and str(event_id) in out
     assert EMAIL not in out

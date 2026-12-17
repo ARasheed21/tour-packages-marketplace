@@ -1,18 +1,22 @@
-"""Who is told when an admin ends a booking, or a suspension closes requests."""
+"""Who is told when an admin ends a booking, or a suspension closes requests.
+
+Emails go through notifications: the worker sends them, so each test drains it first."""
 
 from typing import Any
 
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
-from limits import parse
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import rate_limit
-from app.core.rate_limit import RateLimiter
+from app.core.email import EmailRefusedError, FailoverEmailSender, ProviderHealth
 from app.modules.bookings.models import Booking, BookingStatus
+from app.modules.notifications.models import DeliveryStatus, NotificationDelivery
+from app.modules.notifications.service import NotificationService
 from app.modules.tours.models import Tour, TourStatus
 from app.modules.users.models import User, UserRole
+from tests.conftest import Drain
 from tests.factories import make_booking, make_provider, make_tour, make_tour_date, make_user
 from tests.helpers import auth_headers
 
@@ -72,6 +76,7 @@ async def test_an_admins_cancellation_is_emailed_to_both_sides(
     client: AsyncClient,
     db_session: AsyncSession,
     outbox: Outbox,
+    drain: Drain,
     admin: User,
     traveler: User,
     tour: Tour,
@@ -85,6 +90,7 @@ async def test_an_admins_cancellation_is_emailed_to_both_sides(
             json={"status": "cancelled", "reason": "Sandstorm"},
         )
         assert r.status_code == expected, r.text
+        await drain()
     assert [to for to, _, _ in outbox] == [MONA, OWNER]
     for _, subject, text in outbox:
         assert "cancelled" in subject
@@ -93,19 +99,25 @@ async def test_an_admins_cancellation_is_emailed_to_both_sides(
         assert "@" not in text and "+201000000" not in text and "Mona" not in text
 
 
-async def test_one_email_that_cannot_be_written_stops_nothing_else(
+async def test_one_email_that_cannot_be_sent_stops_nothing_else(
+    app: FastAPI,
     client: AsyncClient,
     db_session: AsyncSession,
     outbox: Outbox,
+    drain: Drain,
     admin: User,
     traveler: User,
     tour: Tour,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    async def broken(*_: object) -> None:
-        raise RuntimeError("no connection")
+    sent: Outbox = []
 
-    monkeypatch.setattr("app.modules.bookings.emails.cancelled_email_to_provider", broken)
+    class Picky:
+        async def send(self, to: str, subject: str, body: str) -> None:
+            if to == OWNER:
+                raise EmailRefusedError(500, None)
+            sent.append((to, subject, body))
+
+    app.state.delivery_step.sender = FailoverEmailSender([("picky", Picky())], ProviderHealth())
     booking = await _book(db_session, traveler, tour)
     r = await client.patch(
         f"/api/v1/admin/bookings/{booking.id}",
@@ -114,13 +126,19 @@ async def test_one_email_that_cannot_be_written_stops_nothing_else(
     )
     assert r.status_code == 200, r.text
     assert r.json()["status"] == "cancelled"
-    assert [to for to, _, _ in outbox] == [MONA]
+    await drain()
+    assert [to for to, _, _ in sent] == [MONA]
+    statuses = await db_session.scalars(
+        select(NotificationDelivery.status).where(NotificationDelivery.address == OWNER)
+    )
+    assert list(statuses) == [DeliveryStatus.failed]  # and tried again later
 
 
 async def test_completing_sends_nothing(
     client: AsyncClient,
     db_session: AsyncSession,
     outbox: Outbox,
+    drain: Drain,
     admin: User,
     traveler: User,
     tour: Tour,
@@ -132,6 +150,7 @@ async def test_completing_sends_nothing(
         json={"status": "completed"},
     )
     assert r.status_code == 200, r.text
+    await drain()
     assert outbox == []
 
 
@@ -140,6 +159,7 @@ async def test_travelers_hear_that_a_suspended_provider_cannot_answer(
     client: AsyncClient,
     db_session: AsyncSession,
     outbox: Outbox,
+    drain: Drain,
     admin: User,
     provider: User,
     traveler: User,
@@ -159,6 +179,7 @@ async def test_travelers_hear_that_a_suspended_provider_cannot_answer(
             headers=auth_headers(admin),
         )
     assert r.status_code == 200, r.text
+    await drain()
     assert sorted(to for to, _, _ in outbox) == [MONA, "second@example.com"]
     for _, subject, text in outbox:
         assert "not accepted" in subject
@@ -169,6 +190,7 @@ async def test_providers_hear_that_a_suspended_traveler_will_not_come(
     client: AsyncClient,
     db_session: AsyncSession,
     outbox: Outbox,
+    drain: Drain,
     admin: User,
     traveler: User,
     tour: Tour,
@@ -177,7 +199,8 @@ async def test_providers_hear_that_a_suspended_traveler_will_not_come(
     await _book(db_session, traveler, tour, S.accepted, days=9)  # stays
     r = await _suspend_account(client, admin, traveler)
     assert r.status_code == 200, r.text
-    [(to, subject, text)] = outbox
+    await drain()
+    [(to, subject, text)] = outbox  # the suspended traveler is not told
     assert to == OWNER and "cancelled" in subject
     assert "no longer available" in text and "fraud" not in text
 
@@ -187,24 +210,32 @@ async def test_closing_emails_have_the_same_daily_limit(
     client: AsyncClient,
     db_session: AsyncSession,
     outbox: Outbox,
+    drain: Drain,
     admin: User,
     traveler: User,
     tour: Tour,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(rate_limit, "BOOKING_EMAILS", parse("2/day"))
-    app.state.rate_limiter = RateLimiter(enabled=True)
+    monkeypatch.setattr(app.state.settings, "notification_email_daily_cap", 2)
     for days in range(3, 7):
         await _book(db_session, traveler, tour, days=days)
     r = await _suspend_account(client, admin, traveler)
     assert r.status_code == 200, r.text
+    await drain()
     assert len(outbox) == 2
+    reasons = await db_session.scalars(
+        select(NotificationDelivery.skip_reason).where(
+            NotificationDelivery.status == DeliveryStatus.skipped
+        )
+    )
+    assert list(reasons) == ["daily_cap", "daily_cap"]
 
 
 async def test_a_suspension_stands_when_its_emails_cannot_be_written(
     client: AsyncClient,
     db_session: AsyncSession,
     outbox: Outbox,
+    drain: Drain,
     admin: User,
     traveler: User,
     tour: Tour,
@@ -213,10 +244,11 @@ async def test_a_suspension_stands_when_its_emails_cannot_be_written(
     async def broken(*_: object) -> None:
         raise RuntimeError("no template")
 
-    monkeypatch.setattr("app.modules.bookings.emails.cancelled_email_to_provider", broken)
+    monkeypatch.setattr(NotificationService, "ingest", broken)
     booking = await _book(db_session, traveler, tour)
     r = await _suspend_account(client, admin, traveler)
     assert r.status_code == 200, r.text
+    await drain()
     assert outbox == []
     await db_session.refresh(booking)
     assert booking.status is S.cancelled

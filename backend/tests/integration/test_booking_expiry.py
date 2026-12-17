@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.clock import utc_now
 from app.core.config import get_settings
+from app.core.email import FailoverEmailSender, ProviderHealth
 from app.core.errors import AppError
 from app.main import create_app
 from app.modules.audit.models import AuditEvent
@@ -154,7 +155,7 @@ async def test_the_loop_survives_a_failing_sweep(
         raise ConnectionError("the database is asleep")
 
     monkeypatch.setattr(closing, "close_unanswered", sweep)
-    task = asyncio.create_task(run_expiry_loop(sessions, 0.01, FakeEmailSender()))
+    task = asyncio.create_task(run_expiry_loop(sessions, 0.01))
     for _ in range(3):
         await asyncio.wait_for(calls.get(), 5)
     task.cancel()
@@ -164,8 +165,13 @@ async def test_the_loop_survives_a_failing_sweep(
 
 async def test_the_app_runs_the_loop_while_it_is_up(world: World) -> None:
     booking = await world.booking(hours_old=49)
-    app = create_app(get_settings().model_copy(update={"booking_expiry_interval_seconds": 3600}))
-    sender = app.state.email_sender = FakeEmailSender()
+    app = create_app(
+        get_settings().model_copy(
+            update={"booking_expiry_interval_seconds": 3600, "notifications_worker": "inline"}
+        )
+    )
+    sender = FakeEmailSender()
+    app.state.delivery_step.sender = FailoverEmailSender([("fake", sender)], ProviderHealth())
     before = asyncio.all_tasks()
     async with app.router.lifespan_context(app):
         assert len(asyncio.all_tasks() - before) >= 1

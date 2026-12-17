@@ -167,7 +167,7 @@ async def test_the_retried_event_is_relayed(
     await db_session.flush()
     await client.post(f"{URL}/{dead.id}/retry", headers=auth_headers(admin))
 
-    assert await drain() == {"outbox": 1}
+    assert (await drain())["outbox"] == 1
 
 
 def _envelope(event_id: UUID) -> dict[str, Any]:

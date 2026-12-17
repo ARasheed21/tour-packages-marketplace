@@ -1,16 +1,19 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
+from functools import cache
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.events import EVENT_TYPES
 from app.core.alerts import ErrorAlerts
 from app.core.config import Settings, get_settings
 from app.core.db import create_engine_from_settings, create_sessionmaker
-from app.core.email import create_email_sender
+from app.core.email import ProviderHealth, create_email_sender
 from app.core.errors import ErrorEnvelope, register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.metrics import Metrics
@@ -20,11 +23,12 @@ from app.core.middleware import (
     SecurityHeadersMiddleware,
 )
 from app.core.openapi import install_openapi
-from app.core.outbox import OutboxRelay, install_wakeup, log_event
+from app.core.outbox import OutboxRelay, install_wakeup
 from app.core.rate_limit import RateLimiter
 from app.core.request_id import RequestIdMiddleware
 from app.core.storage import create_storage
 from app.core.worker import Worker
+from app.integrations.notifications import UserDirectory
 from app.modules.audit.router import admin_router as audit_admin_router
 from app.modules.auth.router import router as auth_router
 from app.modules.bookings.closing import run_expiry_loop
@@ -35,6 +39,13 @@ from app.modules.catalog.router import admin_router as catalog_admin_router
 from app.modules.catalog.router import public_router as catalog_public_router
 from app.modules.events_admin.router import admin_router as events_admin_router
 from app.modules.health.router import router as health_router
+from app.modules.jobs.router import router as jobs_router
+from app.modules.notifications.consumer import make_consumer
+from app.modules.notifications.delivery import DeliveryStep
+from app.modules.notifications.router import router as notifications_router
+from app.modules.notifications.service import NotificationService
+from app.modules.notifications.subscriptions import Subscriptions
+from app.modules.notifications.templates import TemplateRegistry
 from app.modules.providers.router import admin_router as providers_admin_router
 from app.modules.providers.router import provider_router
 from app.modules.reviews.router import admin_router as reviews_admin_router
@@ -48,6 +59,7 @@ from app.modules.users.router import admin_router as users_admin_router
 from app.modules.users.router import router as users_router
 
 API_PREFIX = "/api/v1"
+NOTIFICATION_CONFIG = Path(__file__).resolve().parent / "notification_config"
 
 
 @asynccontextmanager
@@ -55,9 +67,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Close unanswered booking requests and run the notifications worker in the background."""
     interval = app.state.settings.booking_expiry_interval_seconds
     loop = (
-        asyncio.create_task(
-            run_expiry_loop(app.state.sessionmaker, interval, app.state.email_sender)
-        )
+        asyncio.create_task(run_expiry_loop(app.state.sessionmaker, interval))
         if interval > 0
         else None
     )
@@ -89,16 +99,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = create_engine_from_settings(settings)
     app.state.sessionmaker = create_sessionmaker(app.state.engine)
     app.state.metrics = Metrics()
-    app.state.email_sender = create_email_sender(settings)
+    app.state.email_sender = create_email_sender(settings, ProviderHealth())
     app.state.error_alerts = ErrorAlerts(settings.alert_email)
     app.state.rate_limiter = RateLimiter(enabled=settings.environment != "test")
     app.state.storage = create_storage(settings)
     app.state.notification_wakeup = asyncio.Event()
     install_wakeup(app.state.notification_wakeup)
-    app.state.outbox_relay = OutboxRelay()
-    for event_type in EVENT_TYPES:
-        app.state.outbox_relay.subscribe(event_type, log_event)
-    app.state.worker = Worker(app.state.sessionmaker, [app.state.outbox_relay])
+    _install_notifications(app, settings)
     register_exception_handlers(app)
     # Starlette runs the last-added middleware first: RequestId wraps everything.
     app.add_middleware(BodySizeLimitMiddleware)
@@ -139,8 +146,40 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(settings_admin_router, prefix=API_PREFIX)
     app.include_router(audit_admin_router, prefix=API_PREFIX)
     app.include_router(events_admin_router, prefix=API_PREFIX)
+    app.include_router(notifications_router, prefix=API_PREFIX)
+    app.include_router(jobs_router)
     if not settings.s3_bucket:
         files = StaticFiles(directory=settings.media_root, check_dir=False)
         app.mount("/media", files, name="media")
     install_openapi(app)
     return app
+
+
+def _install_notifications(app: FastAPI, settings: Settings) -> None:
+    """The outbox relay hands events to the notification service; the delivery step sends its
+    emails. Both run in one worker. A broken template or rule stops the start here."""
+    registry, subscriptions = _notification_config()
+    directory = UserDirectory()
+
+    def service(session: AsyncSession) -> NotificationService:
+        return NotificationService(session, registry, directory, settings)
+
+    app.state.notification_service = service
+    app.state.outbox_relay = OutboxRelay()
+    consumer = make_consumer(subscriptions, service)
+    for event_type in sorted(subscriptions.event_types):
+        app.state.outbox_relay.subscribe(event_type, consumer)
+    app.state.delivery_step = DeliveryStep(app.state.email_sender, metrics=app.state.metrics)
+    app.state.worker = Worker(
+        app.state.sessionmaker, [app.state.outbox_relay, app.state.delivery_step]
+    )
+
+
+@cache
+def _notification_config() -> tuple[TemplateRegistry, Subscriptions]:
+    """Loaded once per process: the files do not change while it runs."""
+    registry = TemplateRegistry.load(NOTIFICATION_CONFIG / "templates")
+    subscriptions = Subscriptions.load(
+        NOTIFICATION_CONFIG / "subscriptions.toml", registry, EVENT_TYPES
+    )
+    return registry, subscriptions

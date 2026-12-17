@@ -7,8 +7,6 @@ from app.core.deps import AdminUser, ProviderUser, SessionDep
 from app.core.error_catalog import documents
 from app.core.pagination import AdminPage, AdminPageInfo, PageParamsDep
 from app.core.schemas import SearchText
-from app.modules.bookings.delivery import BookingEmailsDep
-from app.modules.bookings.emails import emails_about_closed
 from app.modules.providers.repository import ProviderFilters
 from app.modules.providers.schemas import (
     AdminProviderOut,
@@ -114,14 +112,8 @@ async def suspend_provider(
     admin: AdminUser,
     session: SessionDep,
     request: Request,
-    emails: BookingEmailsDep,
 ) -> AdminProviderOut:
     """Takes the provider's tours offline and closes requests still waiting for an answer.
-    The travelers are told by email."""
-    admin_id = admin.id
-    service = ProviderService(session)
-    answer = AdminProviderOut.model_validate(await service.suspend(provider_id, admin, request))
-    emails.write_later(
-        session, lambda: emails_about_closed(session, service.closed_requests), admin_id
-    )
-    return answer
+    The travelers are notified."""
+    profile = await ProviderService(session).suspend(provider_id, admin, request)
+    return AdminProviderOut.model_validate(profile)
