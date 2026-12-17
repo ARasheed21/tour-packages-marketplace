@@ -1,0 +1,34 @@
+{
+  "properties": {
+    "announcement_id": {
+      "format": "uuid",
+      "title": "Announcement Id",
+      "type": "string"
+    },
+    "audience": {
+      "enum": [
+        "all",
+        "travelers",
+        "providers"
+      ],
+      "title": "Audience",
+      "type": "string"
+    },
+    "body": {
+      "title": "Body",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "announcement_id",
+    "title",
+    "body",
+    "audience"
+  ],
+  "title": "AnnouncementPublishedData",
+  "type": "object"
+}

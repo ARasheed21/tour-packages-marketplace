@@ -1,0 +1,67 @@
+{
+  "$defs": {
+    "Recipient": {
+      "properties": {
+        "email": {
+          "format": "email",
+          "title": "Email",
+          "type": "string"
+        },
+        "locale": {
+          "default": "en",
+          "title": "Locale",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "user_id": {
+          "format": "uuid",
+          "title": "User Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "user_id",
+        "email",
+        "name"
+      ],
+      "title": "Recipient",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "provider": {
+      "$ref": "#/$defs/Recipient"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reason"
+    },
+    "tour_id": {
+      "format": "uuid",
+      "title": "Tour Id",
+      "type": "string"
+    },
+    "tour_title": {
+      "title": "Tour Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "tour_id",
+    "tour_title",
+    "reason",
+    "provider"
+  ],
+  "title": "TourRejectedData",
+  "type": "object"
+}
