@@ -118,6 +118,7 @@ class UserAdminService:
                 actor_id=admin_id,
                 request=request,
                 audit_reason="traveler_suspended",
+                cancelled_by="system",
                 reason=_TRAVELER_UNAVAILABLE,
             )
         return await self.get(user_id)

@@ -14,6 +14,7 @@ from app.core.clock import utc_now
 from app.core.email import EmailSender, send_quietly
 from app.core.errors import ConflictError
 from app.modules.bookings.emails import emails_about_closed
+from app.modules.bookings.events import CancelledBy
 from app.modules.bookings.models import Booking
 from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.states import BookingAction
@@ -33,6 +34,7 @@ async def close_pending(
     actor_id: uuid.UUID | None,
     audit_reason: str,
     request: Request | None = None,
+    cancelled_by: CancelledBy | None = None,
     **texts: Any,
 ) -> list[uuid.UUID]:
     """Apply an action to many requests and return the ones it closed.
@@ -51,6 +53,7 @@ async def close_pending(
                 actor_id=actor_id,
                 request=request,
                 audit_reason=audit_reason,
+                cancelled_by=cancelled_by,
                 **texts,
             )
             await session.commit()

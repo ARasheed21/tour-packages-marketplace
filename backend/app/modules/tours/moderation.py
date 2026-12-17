@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ConflictError, NotFoundError
 from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.modules.audit.service import record_audit
+from app.modules.tours.events import publish_tour_decision
 from app.modules.tours.models import Tour, TourStatus
 from app.modules.tours.repository import TourRepository
 from app.modules.tours.states import TourAction, next_status
@@ -75,6 +76,14 @@ class TourModerationService:
         await apply_action(
             self.session, tour, action, actor_id=admin.id, request=request, reason=reason
         )
+        if action in (TourAction.approve, TourAction.reject):
+            await publish_tour_decision(
+                self.session,
+                tour,
+                approved=action is TourAction.approve,
+                reason=reason,
+                actor_id=admin.id,
+            )
         await self.session.commit()
         return await self.get(tour_id)
 

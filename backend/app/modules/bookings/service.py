@@ -15,6 +15,7 @@ from app.modules.bookings.emails import (
     answer_email,
     request_email,
 )
+from app.modules.bookings.events import publish_booking_change
 from app.modules.bookings.models import IDEMPOTENCY_CONSTRAINT, Booking, BookingStatus
 from app.modules.bookings.repository import BookingFilters, BookingRepository
 from app.modules.bookings.schemas import AdminBookingCancel, AdminBookingComplete, BookingCreate
@@ -110,6 +111,9 @@ class BookingService:
             entity_id=booking.id,
             metadata={"to": BookingStatus.pending.value, "travelers": data.number_of_travelers},
             request=request,
+        )
+        await publish_booking_change(
+            self.session, booking, BookingStatus.pending, actor_id=traveler_id
         )
         await self.session.commit()
         booking = await self._get(booking.id)

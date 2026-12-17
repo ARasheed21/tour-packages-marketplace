@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.clock import utc_now
 from app.core.errors import ConflictError
 from app.modules.audit.service import record_audit
+from app.modules.bookings.events import CancelledBy, publish_booking_change
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.states import BookingAction, cancellation_deadline, next_status
@@ -47,11 +48,13 @@ async def apply_action(
     reason: str | None = None,
     audit_reason: str | None = None,
     cutoff_hours: int | None = None,
+    cancelled_by: CancelledBy | None = None,
 ) -> None:
     """Move a booking to its next status, with everything that follows from it.
 
     Takes the tour, date and booking locks itself, so the booking passed in may be stale.
     With cutoff_hours, an accepted booking can only be cancelled that long before its date.
+    cancelled_by overrides who the cancellation event names (default: from the actor).
     The caller has checked who may do this, and commits."""
     tour, date, booking = await BookingRepository(session).lock_for_change(booking)
     previous = booking.status
@@ -84,6 +87,15 @@ async def apply_action(
         metadata=metadata,
         request=request,
     )
+    # After every check above, so a refused action leaves no event behind.
+    await publish_booking_change(
+        session,
+        booking,
+        target,
+        actor_id=actor_id,
+        cause="no_answer" if action is BookingAction.expire else "provider",
+        cancelled_by=cancelled_by,
+    )
 
 
 async def reject_pending_of_provider(
@@ -114,5 +126,8 @@ async def reject_pending_of_provider(
                 "reason": "provider_suspended",
             },
             request=request,
+        )
+        await publish_booking_change(
+            session, booking, S.rejected, actor_id=actor_id, cause="provider_unavailable"
         )
     return [booking.id for booking in bookings]

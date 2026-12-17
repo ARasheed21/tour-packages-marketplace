@@ -8,6 +8,7 @@ from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.modules.audit.service import record_audit
 from app.modules.bookings.models import BookingStatus
 from app.modules.bookings.repository import BookingRepository
+from app.modules.reviews.events import publish_review_submitted
 from app.modules.reviews.models import Review, ReviewStatus
 from app.modules.reviews.repository import ReviewFilters, ReviewRepository
 from app.modules.reviews.schemas import ReviewCreate
@@ -36,6 +37,7 @@ class ReviewService:
         )
         self.session.add(review)
         await self.repo.recompute_rating(tour)
+        await publish_review_submitted(self.session, review, tour, actor_id=user.id)
         await self.session.commit()
         await self.session.refresh(review)
         return review
