@@ -25,10 +25,13 @@ from schemathesis.specs.openapi.checks import (
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from uuid6 import uuid7
 
+from app.contracts.notifications import Category as NotificationCategory
+from app.contracts.notifications import Priority
 from app.core.config import get_settings
 from app.core.outbox import OutboxEvent, OutboxStatus
 from app.main import create_app
 from app.modules.bookings.models import BookingStatus
+from app.modules.notifications.models import Notification
 from app.modules.tours.models import TourStatus
 from app.modules.users.models import UserRole
 from scripts.access_matrix import ACCESS, Access
@@ -75,6 +78,18 @@ async def _rows(session: AsyncSession) -> tuple[dict[Access, dict[str, str]], di
         id=uuid7(), type="TourApproved", version=1, payload={}, status=OutboxStatus.dead
     )
     session.add(dead)
+    notice = Notification(
+        recipient_id=str(traveler.id),
+        type="booking_accepted",
+        category=NotificationCategory.bookings,
+        priority=Priority.high,
+        data={},
+        title="Booking accepted",
+        body="Nile Cruise is confirmed.",
+        in_app=True,
+        idempotency_key=f"test:{uuid7()}",
+    )
+    session.add(notice)
     await session.commit()
     assert spare.provider_profile is not None
     p = auth_headers(provider)
@@ -100,6 +115,7 @@ async def _rows(session: AsyncSession) -> tuple[dict[Access, dict[str, str]], di
         "booking_id": booking.id,
         "review_id": review.id,
         "event_id": dead.id,
+        "notification_id": notice.id,
     }
     return accounts, {name: str(value) for name, value in ids.items()}
 

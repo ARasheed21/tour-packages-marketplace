@@ -1,0 +1,19 @@
+category = "account"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "Your provider profile was not approved"
+body = "{{ business_name }} was not approved.{% if reason %} Reason: {{ reason }}{% endif %}"
+link = "/provider/profile"
+
+[email]
+subject = "Your provider profile was not approved"
+body = """
+Your provider profile for {{ business_name }} was not approved.
+{% if reason %}
+
+Reason: {{ reason }}
+{% endif %}
+
+You can update your profile here: {{ site_url }}{{ link }}
+"""

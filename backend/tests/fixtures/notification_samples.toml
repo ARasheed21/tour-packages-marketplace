@@ -1,0 +1,48 @@
+# Data each template is rendered with in tests/unit/test_templates.py: what its rule passes.
+[_booking]
+booking_id = "01939b2e-0000-7000-8000-000000000001"
+tour_id = "01939b2e-0000-7000-8000-000000000002"
+tour_title = "Nile Cruise"
+tour_date = "2026-12-20"
+travelers = 2
+total_price = "300.00"
+recipient = { name = "Pat", locale = "en" }
+
+[booking_created]
+recipient_role = "provider"
+
+[booking_accepted]
+note = "Meet at the gate."
+recipient_role = "traveler"
+
+[booking_rejected]
+note = "Fully booked."
+cause = "provider"
+recipient_role = "traveler"
+
+[booking_cancelled]
+reason = "Sandstorm"
+cancelled_by = "admin"
+recipient_role = "traveler"
+
+[provider_approved]
+provider_id = "01939b2e-0000-7000-8000-000000000003"
+business_name = "Nile Tours"
+recipient = { name = "Pat", locale = "en" }
+
+[provider_rejected]
+provider_id = "01939b2e-0000-7000-8000-000000000003"
+business_name = "Nile Tours"
+reason = "No licence number."
+recipient = { name = "Pat", locale = "en" }
+
+[tour_approved]
+tour_id = "01939b2e-0000-7000-8000-000000000002"
+tour_title = "Nile Cruise"
+recipient = { name = "Pat", locale = "en" }
+
+[tour_rejected]
+tour_id = "01939b2e-0000-7000-8000-000000000002"
+tour_title = "Nile Cruise"
+reason = "Add photos."
+recipient = { name = "Pat", locale = "en" }

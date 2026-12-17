@@ -19,6 +19,12 @@ class Metrics:
         self._requests = Counter(
             "http_requests", "HTTP requests answered.", labels, registry=self.registry
         )
+        self._deliveries = Counter(
+            "notifications_deliveries",
+            "Tries to deliver a notification, by channel, provider and outcome.",
+            ("channel", "provider", "outcome"),
+            registry=self.registry,
+        )
         self._seconds = Histogram(
             "http_request_duration_seconds",
             "Time to answer a request.",
@@ -30,6 +36,9 @@ class Metrics:
         known = (method if method in _METHODS else "other", route or "unmatched")
         self._requests.labels(*known, str(status)).inc()
         self._seconds.labels(*known).observe(seconds)
+
+    def delivery(self, channel: str, provider: str, outcome: str) -> None:
+        self._deliveries.labels(channel, provider, outcome).inc()
 
     def render(self) -> bytes:
         return generate_latest(self.registry)

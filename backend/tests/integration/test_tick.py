@@ -1,0 +1,119 @@
+"""POST /internal/tick: the scheduled jobs (spec D§11)."""
+
+import asyncio
+from collections import Counter
+from datetime import timedelta
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+from httpx import AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.clock import utc_now
+from app.core.rate_limit import RateLimiter
+from app.modules.bookings.models import Booking, BookingStatus
+from app.modules.notifications.models import DeliveryStatus, NotificationDelivery
+from app.modules.tours.models import TourStatus
+from tests.factories import make_booking, make_provider, make_tour, make_tour_date, make_user
+
+Sessions = async_sessionmaker[AsyncSession]
+URL = "/internal/tick"
+TOKEN = "t" * 40
+AUTH = {"Authorization": f"Bearer {TOKEN}"}
+
+
+@pytest.fixture
+def token(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
+    from pydantic import SecretStr
+
+    monkeypatch.setattr(app.state.settings, "jobs_token", SecretStr(TOKEN))
+
+
+async def _overdue(session: AsyncSession, email: str = "mona@example.com") -> Booking:
+    provider = await make_provider(session)
+    tour = await make_tour(session, provider, status=TourStatus.published)
+    date = await make_tour_date(session, tour)
+    traveler = await make_user(session, email=email)
+    return await make_booking(
+        session, traveler, tour, date, created_at=utc_now() - timedelta(hours=49)
+    )
+
+
+@pytest.mark.parametrize(
+    "headers", [{}, {"Authorization": "Bearer wrong"}, {"Authorization": TOKEN}]
+)
+async def test_without_the_token_it_does_not_exist(
+    client: AsyncClient, db_session: AsyncSession, token: None, headers: dict[str, str]
+) -> None:
+    booking = await _overdue(db_session)
+    r = await client.post(URL, headers=headers)
+    assert (r.status_code, r.json()["error"]["code"]) == (404, "NOT_FOUND")
+    await db_session.refresh(booking)
+    assert booking.status is BookingStatus.pending
+
+
+async def test_unset_token_means_no_tick(client: AsyncClient) -> None:
+    r = await client.post(URL, headers=AUTH)
+    assert r.status_code == 404
+
+
+async def test_a_tick_expires_requests_and_sends_their_emails(
+    client: AsyncClient, db_session: AsyncSession, token: None, outbox: Any
+) -> None:
+    booking = await _overdue(db_session)
+    r = await client.post(URL, headers=AUTH)
+    assert r.status_code == 200, r.text
+    assert r.json() == {"jobs": {"expire_bookings": 1, "events": 1, "deliveries": 1}}
+    await db_session.refresh(booking)
+    assert booking.status is BookingStatus.rejected
+    [(to, subject, text)] = outbox
+    assert to == "mona@example.com" and "not accepted" in subject
+    assert "did not answer within 48 hours" in text
+
+
+async def test_a_failing_job_does_not_stop_the_others(
+    client: AsyncClient, token: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def broken(*_: Any) -> list[Any]:
+        raise ConnectionError("asleep")
+
+    monkeypatch.setattr("app.modules.jobs.router.close_unanswered", broken)
+    r = await client.post(URL, headers=AUTH)
+    assert r.json() == {"jobs": {"expire_bookings": -1, "events": 0, "deliveries": 0}}
+
+
+async def test_the_seventh_tick_in_a_minute_is_refused(
+    app: FastAPI, client: AsyncClient, token: None
+) -> None:
+    app.state.rate_limiter = RateLimiter(enabled=True)
+    for _ in range(6):
+        assert (await client.post(URL, headers=AUTH)).status_code == 200
+    r = await client.post(URL, headers=AUTH)
+    assert (r.status_code, r.json()["error"]["code"]) == (429, "RATE_LIMITED")
+
+
+async def test_two_ticks_at_once_do_everything_once(
+    app: FastAPI, client: AsyncClient, sessions: Sessions, token: None, outbox: Any
+) -> None:
+    app.state.worker.sessions = sessions  # real connections, as in production
+    async with sessions() as s:
+        ids = [(await _overdue(s, f"t{i}@example.com")).id for i in range(4)]
+        await s.commit()
+    first, second = await asyncio.gather(
+        client.post(URL, headers=AUTH), client.post(URL, headers=AUTH)
+    )
+    assert first.status_code == second.status_code == 200
+    expired = first.json()["jobs"]["expire_bookings"] + second.json()["jobs"]["expire_bookings"]
+    assert expired == 4
+    async with sessions() as s:
+        statuses = (await s.scalars(select(Booking.status).where(Booking.id.in_(ids)))).all()
+        assert set(statuses) == {BookingStatus.rejected}
+        sent = (
+            await s.scalars(
+                select(NotificationDelivery.status).where(NotificationDelivery.address.is_not(None))
+            )
+        ).all()
+    assert sent == [DeliveryStatus.sent] * 4
+    assert sorted(Counter(to for to, _, _ in outbox).values()) == [1] * 4

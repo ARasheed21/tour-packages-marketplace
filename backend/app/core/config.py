@@ -57,6 +57,12 @@ class Settings(BaseSettings):
     # "inline": the API process relays events and sends notifications in the background.
     # "off": it does not (tests, or a separate `python -m app.worker`).
     notifications_worker: Literal["inline", "off"] = "inline"
+    # The website, for links in emails.
+    site_url: str = "http://localhost:5173"
+    # Emails to one address per UTC day. Over it, more are recorded as skipped.
+    notification_email_daily_cap: int = 50
+    # Calls POST /internal/tick (the scheduled jobs). Unset: the tick answers 404.
+    jobs_token: SecretStr | None = None
 
     # Uploaded images: a public S3-compatible bucket if one is named, else local disk at /media.
     s3_bucket: str | None = None
@@ -68,8 +74,10 @@ class Settings(BaseSettings):
     media_root: str = "uploads"
     media_base_url: str = "http://localhost:8000/media"
 
-    # Emails are sent through Mailjet if it has keys, else through a script in a Google account
-    # (scripts/gmail_sender.gs) if that is named, else they are only logged.
+    # Emails go through the providers in this order, each only if its settings are complete:
+    # a script in a Google account (scripts/gmail_sender.gs) and Mailjet. When one fails or is
+    # out of quota the next is tried. With none, emails are only logged.
+    email_providers: list[Literal["gmail_script", "mailjet"]] = ["gmail_script", "mailjet"]
     mailjet_api_key: SecretStr | None = None
     mailjet_secret_key: SecretStr | None = None
     email_from: str | None = None  # for Mailjet. The script uses its owner's address
@@ -94,6 +102,18 @@ class Settings(BaseSettings):
         if len(v.get_secret_value().encode()) < 32:
             raise ValueError("JWT_SECRET must be at least 32 bytes")
         return v
+
+    @field_validator("jobs_token")
+    @classmethod
+    def _jobs_token_long_enough(cls, v: SecretStr | None) -> SecretStr | None:
+        if v is not None and len(v.get_secret_value().encode()) < 32:
+            raise ValueError("JOBS_TOKEN must be at least 32 bytes")
+        return v
+
+    @field_validator("site_url")
+    @classmethod
+    def _no_trailing_slash(cls, v: str) -> str:
+        return v.rstrip("/")
 
     @field_validator("proxy_secret")
     @classmethod

@@ -1,0 +1,22 @@
+# To the provider. Never the traveler's name or contact details: those come with accepting.
+category = "bookings"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "New booking request"
+body = "{{ tour_title }} on {{ tour_date | date }}, {{ travelers }} {{ 'traveler' if travelers == 1 else 'travelers' }}. Accept or reject it soon."
+link = "/provider/bookings/{{ booking_id }}"
+
+[email]
+subject = "New booking request"
+body = """
+You have a new booking request.
+
+Tour: {{ tour_title }}
+Date: {{ tour_date | date }}
+Travelers: {{ travelers }}
+
+Please accept or reject it soon. Requests that stay unanswered are closed.
+
+See the request: {{ site_url }}{{ link }}
+"""

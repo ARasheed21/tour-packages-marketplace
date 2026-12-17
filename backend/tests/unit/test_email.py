@@ -130,13 +130,22 @@ async def test_a_failure_is_logged_without_private_data(monkeypatch: pytest.Monk
     assert "sara@" not in text and "123" not in text and "the-" not in text
 
 
+def _kinds(sender: email.FailoverEmailSender) -> list[tuple[str, type]]:
+    return [(name, type(s)) for name, s in sender.senders]
+
+
 def test_sender_follows_the_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = get_settings()
-    assert isinstance(create_email_sender(settings), LoggingEmailSender)
-    monkeypatch.setenv("EMAIL_SCRIPT_URL", SCRIPT)
-    monkeypatch.setenv("EMAIL_SCRIPT_KEY", "key")
-    assert isinstance(create_email_sender(type(settings)(_env_file=None)), GmailScriptSender)
+    assert _kinds(create_email_sender(settings)) == [("log", LoggingEmailSender)]
     monkeypatch.setenv("MAILJET_API_KEY", "key")
     monkeypatch.setenv("MAILJET_SECRET_KEY", "secret")
     monkeypatch.setenv("EMAIL_FROM", "no-reply@x.com")
-    assert isinstance(create_email_sender(type(settings)(_env_file=None)), MailjetEmailSender)
+    only_mailjet = create_email_sender(type(settings)(_env_file=None))
+    assert _kinds(only_mailjet) == [("mailjet", MailjetEmailSender)]
+    monkeypatch.setenv("EMAIL_SCRIPT_URL", SCRIPT)
+    monkeypatch.setenv("EMAIL_SCRIPT_KEY", "key")
+    both = create_email_sender(type(settings)(_env_file=None))
+    assert _kinds(both) == [("gmail_script", GmailScriptSender), ("mailjet", MailjetEmailSender)]
+    monkeypatch.setenv("EMAIL_PROVIDERS", '["mailjet", "gmail_script"]')
+    flipped = create_email_sender(type(settings)(_env_file=None))
+    assert _kinds(flipped) == [("mailjet", MailjetEmailSender), ("gmail_script", GmailScriptSender)]

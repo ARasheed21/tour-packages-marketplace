@@ -5,17 +5,17 @@ from typing import Any
 import pytest
 from fastapi import BackgroundTasks, FastAPI
 from httpx import AsyncClient
-from limits import parse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import alerts, rate_limit
+from app.core import alerts
 from app.core.alerts import ErrorAlerts
 from app.core.rate_limit import RateLimiter
 from app.modules.audit.models import AuditEvent
 from app.modules.bookings.models import Booking
 from app.modules.tours.models import Tour, TourDate, TourStatus
 from app.modules.users.models import User, UserRole
+from tests.conftest import Drain
 from tests.factories import (
     DEFAULT_PASSWORD,
     make_booking,
@@ -62,7 +62,7 @@ async def date(db_session: AsyncSession, tour: Tour) -> TourDate:
 
 
 async def test_a_request_is_emailed_to_the_provider_once(
-    client: AsyncClient, outbox: Outbox, traveler: User, tour: Tour, date: TourDate
+    client: AsyncClient, outbox: Outbox, drain: Drain, traveler: User, tour: Tour, date: TourDate
 ) -> None:
     body = {
         "tour_id": str(tour.id),
@@ -76,6 +76,7 @@ async def test_a_request_is_emailed_to_the_provider_once(
     for _ in range(2):  # a repeated request is the same booking
         r = await client.post("/api/v1/bookings", headers=headers, json=body)
         assert r.status_code == 201, r.text
+    await drain()
     [(to, subject, text)] = outbox
     assert (to, subject) == ("owner@nile.example.com", "New booking request")
     assert tour.title in text and "Travelers: 3" in text
@@ -84,7 +85,7 @@ async def test_a_request_is_emailed_to_the_provider_once(
 
 
 async def test_a_refused_request_sends_nothing(
-    client: AsyncClient, outbox: Outbox, traveler: User, tour: Tour, date: TourDate
+    client: AsyncClient, outbox: Outbox, drain: Drain, traveler: User, tour: Tour, date: TourDate
 ) -> None:
     body = {
         "tour_id": str(tour.id),
@@ -96,6 +97,7 @@ async def test_a_refused_request_sends_nothing(
     }
     r = await client.post("/api/v1/bookings", headers=auth_headers(traveler), json=body)
     assert r.status_code == 422
+    await drain()
     assert outbox == []
 
 
@@ -106,6 +108,7 @@ async def test_an_answer_is_emailed_to_the_traveler(
     client: AsyncClient,
     db_session: AsyncSession,
     outbox: Outbox,
+    drain: Drain,
     provider: User,
     traveler: User,
     tour: Tour,
@@ -122,6 +125,7 @@ async def test_an_answer_is_emailed_to_the_traveler(
     assert r.status_code == 200, r.text
     r = await client.post(url, headers=headers, json={"note": "Again"})
     assert r.status_code == 409
+    await drain()
     [(to, subject, text)] = outbox
     assert to == "mona@example.com"
     assert word in subject and "Meet at the gate." in text
@@ -131,13 +135,13 @@ async def test_booking_emails_have_a_daily_limit(
     app: FastAPI,
     client: AsyncClient,
     outbox: Outbox,
+    drain: Drain,
     traveler: User,
     tour: Tour,
     date: TourDate,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(rate_limit, "BOOKING_EMAILS", parse("2/day"))
-    app.state.rate_limiter = RateLimiter(enabled=True)
+    monkeypatch.setattr(app.state.settings, "notification_email_daily_cap", 2)
     headers = auth_headers(traveler)
     for _ in range(4):  # requesting and cancelling over and over
         body = {
@@ -152,29 +156,8 @@ async def test_booking_emails_have_a_daily_limit(
         assert r.status_code == 201  # the booking itself always goes through
         r = await client.post(f"/api/v1/bookings/{r.json()['id']}/cancel", headers=headers)
         assert r.status_code == 200
-    assert len(outbox) == 2
-
-
-async def test_sending_holds_no_database_connection(
-    app: FastAPI,
-    client: AsyncClient,
-    db_session: AsyncSession,
-    provider: User,
-    traveler: User,
-    tour: Tour,
-    date: TourDate,
-) -> None:
-    busy: list[bool] = []
-
-    class Sender:
-        async def send(self, *_: str) -> None:
-            busy.append(db_session.in_transaction())
-
-    app.state.email_sender = Sender()
-    booking = await make_booking(db_session, traveler, tour, date)
-    url = f"/api/v1/provider/bookings/{booking.id}/accept"
-    assert (await client.post(url, headers=auth_headers(provider))).status_code == 200
-    assert busy == [False]
+    await drain()
+    assert len(outbox) == 2  # of 8: each request and each cancellation tells the provider
 
 
 # --- error alerts ----------------------------------------------------------------

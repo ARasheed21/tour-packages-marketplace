@@ -9,11 +9,21 @@ Every answer has an `X-Request-ID` header, and errors repeat it as `request_id`.
 | The deploy never gets healthy | A migration or a setting | Read the deploy log. A wrong setting is named there. [Roll back](rollback.md) |
 | `500 INTERNAL_ERROR` | A bug, or the image bucket refuses | Search the logs for the request id |
 | Railway says the service is stopped | The month's $5 is used up, or the 30-day trial ended | Railway → Usage. After the trial, choose the Free plan and redeploy |
-| Nobody gets emails | `email_failed` in the logs has an error code | `no_script`: the Google script's deployment is gone or not open to anyone. `wrong_key`: `EMAIL_SCRIPT_KEY`. `daily_limit`: Gmail's 100 a day. `script_failed`: look under **Executions** in the script. If the log says `email_sent`, look in the spam folder |
+| Nobody gets emails | `email_provider_failed` or `email_failed` in the logs has an error code. `delivery_dead` means one email gave up; see below | `no_script`: the Google script's deployment is gone or not open to anyone. `wrong_key`: `EMAIL_SCRIPT_KEY`. `daily_limit`: Gmail's 100 a day. `script_failed`: look under **Executions** in the script. If the log says `email_sent`, look in the spam folder |
 | Many `429` for everybody | All visitors share one address | Check that `PROXY_SECRET` is the same in Railway and [Cloudflare](website.md), then `CLIENT_IP_HEADER`, and `ip_address` in the audit log |
 | The website opens, but says it can't reach the server | The API is down | Open `/ready` of the API |
 | The website opens, but everything says "Something went wrong on our side" without a reference | The website's 100,000 requests of the day are used up | Cloudflare → the Worker → Metrics. It works again at midnight UTC |
-| Requests are not closed after 48 hours | `booking_expiry_failed` or `booking_close_failed` in the logs | Read the traceback |
+| Requests are not closed after 48 hours | The tick did not run, or `booking_close_failed` in the logs | GitHub → **Actions → Jobs**: is it enabled, did the last run pass? Then read the traceback |
+| The tick step of **Jobs** fails with `404` | `JOBS_TOKEN` differs between Railway and the GitHub secret, or is missing in one | Set both to the same value ([how](deploy.md#the-scheduled-tick)) |
+| Notifications stopped arriving | An event or email is `dead` | See [dead events and emails](#dead-events-and-emails) |
+
+## Dead events and emails
+
+Every change publishes an event; the worker turns it into notifications, and each email is tried up to 6 times over about 5 hours, through Gmail and then Mailjet.
+
+- **An event is dead** (5 failed tries): `event_dead` in the logs. `GET /api/v1/admin/events?status=dead` lists them with `last_error`, such as `TemplateError: booking_accepted.email.body` (a template needs data the event does not have). Fix the cause and deploy, then `POST /api/v1/admin/events/{id}/retry`.
+- **An email is dead**: `delivery_dead` in the logs, with the delivery id, provider and error code. `bad_address` or a Mailjet `4xx` will not get better. A run of `http_401`, `wrong_key` or `no_script` means the provider's settings are wrong: fix them in Railway. Retrying dead emails from the admin site comes with the next phase.
+- **Both providers are out of quota**: emails wait until after midnight UTC and are then sent. They do not go dead for that.
 
 ## A secret leaked
 
@@ -22,13 +32,14 @@ Every answer has an `X-Request-ID` header, and errors repeat it as `request_id`.
 - **Image bucket key:** Neon → Connect → Storage → rotate, then update Railway.
 - **`PROXY_SECRET`:** make a new one and save it in Railway and in Cloudflare. Until both match, visitors of the website share one rate limit.
 - **Email script key:** run `setup` in the Google script again, then update `EMAIL_SCRIPT_KEY` in Railway.
+- **`JOBS_TOKEN`:** make a new one and save it in Railway and as the GitHub secret.
 - **An admin's account:** suspend it as another admin, then use `create_admin.py --reset-password` ([how](deploy.md)).
 
 ## Watching it
 
 `/metrics` has request counts and timings for Prometheus. Two things report problems by themselves:
 
-- **The API or its database is down:** the [Uptime](../../.github/workflows/uptime.yml) workflow asks `/ready` every 3 hours, and GitHub emails the person who last changed its schedule when that fails. It is not more often because each check wakes the free server and uses Neon's hours. GitHub turns the schedule off after 60 days without activity in the repository: turn it on again under **Actions**.
+- **The API or its database is down:** the [Jobs](../../.github/workflows/jobs.yml) workflow asks `/ready` every 2 hours, and GitHub emails the person who last changed its schedule when that fails. It is not more often because each check wakes the free server and uses Neon's hours. GitHub turns the schedule off after 60 days without activity in the repository: turn it on again under **Actions → Jobs**.
 - **A request ended in an unexpected error:** the API emails `ALERT_EMAIL` with the request id, at most once an hour. This needs [emails](deploy.md#turning-on-emails) to be on. The hour starts again when the server restarts.
 
 Before real customers arrive, use a monitoring service that checks every minute, on a plan that does not sleep.

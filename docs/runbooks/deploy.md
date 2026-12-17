@@ -46,14 +46,18 @@ PATH=/app/.venv/bin:$PATH python scripts/create_admin.py --reset-password
 | `CLIENT_IP_HEADER` | `x-real-ip`. Where the visitor's address is. Railway's edge overwrites it. Only safe while no other service runs in the same Railway project |
 | `PROXY_SECRET` | Secret, 32 characters or more. The same value as in Cloudflare. With it the API believes the visitor's address that the [website's server](website.md) sends |
 | `FORWARDED_ALLOW_IPS` | `100.64.0.0/10`. The proxies whose `X-Forwarded-Proto` is believed |
-| `BOOKING_EXPIRY_INTERVAL_SECONDS` | `900`. Every check wakes the database, and its free hours are limited |
+| `BOOKING_EXPIRY_INTERVAL_SECONDS` | `0`. Unanswered requests are closed by the [scheduled tick](#the-scheduled-tick) instead, which wakes the database far less often. Requests may close up to 2 hours after their 48 hours |
+| `JOBS_TOKEN` | Secret, 32 characters or more: `openssl rand -hex 32`. The same value as the GitHub secret of the [scheduled tick](#the-scheduled-tick). Without it the tick answers `404` |
+| `SITE_URL` | `https://tour-packages.ara4eed21.workers.dev`. The website, for the links in emails |
 | `NOTIFICATIONS_WORKER` | `inline` (the default). The API relays events in the background, and touches the database only when something is due within 15 minutes. `off` only with a separate `python -m app.worker` process |
 | `S3_BUCKET`, `S3_REGION` | `tour-images`, `eu-central-1` |
 | `S3_ENDPOINT_URL` | From Neon. Public: every image address starts with it |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Secret, from Neon. Without `S3_BUCKET`, images go to the server's disk and are lost at every restart |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first admin. Remove the password after the first login |
-| `EMAIL_SCRIPT_URL`, `EMAIL_SCRIPT_KEY` | Secret. Real emails, sent from a Gmail account: reset codes, booking requests and their answers, error alerts. Without these or Mailjet's, emails are only logged. See [below](#turning-on-emails) |
-| `MAILJET_API_KEY`, `MAILJET_SECRET_KEY`, `EMAIL_FROM` | Instead of the script, once there is a domain. They win if both are set |
+| `EMAIL_SCRIPT_URL`, `EMAIL_SCRIPT_KEY` | Secret. Real emails, sent from a Gmail account: reset codes, booking notifications, error alerts. Without these or Mailjet's, emails are only logged. See [below](#turning-on-emails) |
+| `MAILJET_API_KEY`, `MAILJET_SECRET_KEY`, `EMAIL_FROM` | A second way to send. When the Gmail script fails or reaches its daily limit, the email goes through Mailjet |
+| `EMAIL_PROVIDERS` | Optional. The order to try them in, default `["gmail_script","mailjet"]`. A provider without its settings is left out |
+| `NOTIFICATION_EMAIL_DAILY_CAP` | Optional, default `50`. Emails to one address per UTC day; more are recorded as skipped |
 | `ALERT_EMAIL` | Optional, needs one of the two above. Who gets an email about unexpected errors, at most once an hour |
 | `CORS_ORIGINS` | Leave it out. Our website reaches the API through its own address. This is a JSON list of other websites that may call the API with a visitor's cookie |
 
@@ -73,9 +77,20 @@ Whoever has both the address and the key can send emails as that Gmail account, 
 
 For real customers, use a domain and [Mailjet](https://www.mailjet.com): confirm the sender under **Senders & Domains**, and set `MAILJET_API_KEY`, `MAILJET_SECRET_KEY` and `EMAIL_FROM`. The Mailjet connection has not been used with a real account yet.
 
+## The scheduled tick
+
+[jobs.yml](../../.github/workflows/jobs.yml) runs every 2 hours on GitHub. It asks `/ready` (a failure emails whoever last changed the schedule), then calls `POST /internal/tick` with `JOBS_TOKEN`, which closes unanswered booking requests and sends any notification emails still due. It answers with how many of each it did.
+
+1. Make a token: `openssl rand -hex 32`.
+2. Railway → Variables: `JOBS_TOKEN` = the token, and `BOOKING_EXPIRY_INTERVAL_SECONDS` = `0`.
+3. GitHub → the repository → **Settings → Secrets and variables → Actions → New repository secret**: `JOBS_TOKEN` = the same token.
+4. **Actions → Jobs → Run workflow** once. Both steps should pass.
+
+GitHub turns a schedule off after 60 days without activity in the repository. Turn it on again under **Actions → Jobs → Enable workflow**. GitHub can also start a scheduled run up to about 30 minutes late.
+
 ## Limits of the free plans
 
 - Railway: $5 of usage a month. When it is used up, the API stops until the next month. Nothing is billed.
 - The API sleeps after 5 to 10 idle minutes. The next request is slow, and may even get a `502` once.
-- While it sleeps, unanswered booking requests are not closed. It catches up as soon as it wakes.
+- While it sleeps, nothing runs. The next tick or request wakes it, and it then sends whatever was waiting.
 - Neon: 1 GB database, 5 GB images, 100 compute hours a month, and a restore window of 6 hours.

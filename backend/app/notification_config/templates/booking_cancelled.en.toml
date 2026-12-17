@@ -1,0 +1,33 @@
+# To either side; recipient_role says who reads it. The actor is never told (subscriptions).
+# cancelled_by: traveler | provider | admin | system (a suspended traveler's open requests).
+category = "bookings"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "{{ 'Your booking was cancelled' if recipient_role == 'traveler' else 'A booking was cancelled' }}"
+body = "{% if recipient_role == 'traveler' %}{{ 'Our team' if cancelled_by == 'admin' else 'The provider' }} cancelled your booking of {{ tour_title }} on {{ tour_date | date }}.{% else %}A booking of {{ tour_title }} on {{ tour_date | date }} was cancelled. The places are free again.{% endif %}"
+link = "{{ '/account/bookings/' if recipient_role == 'traveler' else '/provider/bookings/' }}{{ booking_id }}"
+
+[email]
+subject = "{{ 'Your booking was cancelled' if recipient_role == 'traveler' else 'A booking was cancelled' }}"
+body = """
+{% if recipient_role == 'traveler' %}
+{{ 'Our team' if cancelled_by == 'admin' else 'The provider' }} cancelled your booking.
+{% else %}
+A booking of your tour was cancelled.
+{% endif %}
+
+Tour: {{ tour_title }}
+Date: {{ tour_date | date }}
+Travelers: {{ travelers }}
+{% if reason %}
+
+Reason: {{ reason }}
+{% endif %}
+{% if recipient_role != 'traveler' %}
+
+The places are free again.
+{% endif %}
+
+{{ 'See your booking' if recipient_role == 'traveler' else 'See the booking' }}: {{ site_url }}{{ link }}
+"""

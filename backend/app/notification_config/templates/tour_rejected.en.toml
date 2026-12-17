@@ -1,0 +1,19 @@
+category = "tours"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "Tour not approved"
+body = "{{ tour_title }} needs changes before it can be published.{% if reason %} Reason: {{ reason }}{% endif %}"
+link = "/provider/tours/{{ tour_id }}"
+
+[email]
+subject = "Your tour was not approved"
+body = """
+Your tour {{ tour_title }} was not approved yet.
+{% if reason %}
+
+Reason: {{ reason }}
+{% endif %}
+
+Make the changes and submit it again: {{ site_url }}{{ link }}
+"""

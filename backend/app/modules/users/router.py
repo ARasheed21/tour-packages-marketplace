@@ -7,8 +7,6 @@ from app.core.deps import AdminUser, CurrentUser, SessionDep
 from app.core.error_catalog import documents
 from app.core.pagination import AdminPage, AdminPageInfo, PageParamsDep
 from app.core.schemas import SearchText
-from app.modules.bookings.delivery import BookingEmailsDep
-from app.modules.bookings.emails import emails_about_closed
 from app.modules.users.admin import UserAdminService, UserFilters
 from app.modules.users.models import UserRole, UserStatus
 from app.modules.users.schemas import UpdateMeRequest, UserOut, UserStatusUpdate
@@ -67,16 +65,11 @@ async def set_user_status(
     admin: AdminUser,
     session: SessionDep,
     request: Request,
-    emails: BookingEmailsDep,
 ) -> UserOut:
     """Suspending ends every session of the account at once. An approved provider's tours go
     offline, and requests still waiting for an answer are closed. Whoever waited for the
-    suspended person is told by email."""
-    admin_id = admin.id
-    service = UserAdminService(session)
-    user = await service.set_status(user_id, body.status, body.reason, admin, request)
-    answer = UserOut.from_user(user)
-    emails.write_later(
-        session, lambda: emails_about_closed(session, service.closed_requests), admin_id
+    suspended person is notified."""
+    user = await UserAdminService(session).set_status(
+        user_id, body.status, body.reason, admin, request
     )
-    return answer
+    return UserOut.from_user(user)

@@ -1,0 +1,25 @@
+# To the traveler. cause: provider (they said no), no_answer (expired), provider_unavailable
+# (an admin suspended the provider). For the last two the note is the platform's own text.
+category = "bookings"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "{{ 'Booking request closed' if cause != 'provider' else 'Booking not accepted' }}"
+body = "{% if cause == 'no_answer' %}The provider did not answer in time{% elif cause == 'provider_unavailable' %}This provider is no longer available{% else %}The provider could not accept{% endif %}: {{ tour_title }} on {{ tour_date | date }}."
+link = "/account/bookings/{{ booking_id }}"
+
+[email]
+subject = "Your booking request was not accepted"
+body = """
+Your booking request was not accepted.
+
+Tour: {{ tour_title }}
+Date: {{ tour_date | date }}
+Travelers: {{ travelers }}
+{% if note %}
+
+{{ 'Message: ' if cause == 'provider' else '' }}{{ note }}
+{% endif %}
+
+See your booking: {{ site_url }}{{ link }}
+"""

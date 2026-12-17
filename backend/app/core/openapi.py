@@ -16,7 +16,7 @@ def _implied_errors(operation: dict[str, Any]) -> dict[int, list[str]]:
     if operation.get("security"):
         errors[401] = ["UNAUTHENTICATED", "TOKEN_EXPIRED"]
         errors[403] = ["ACCOUNT_SUSPENDED"]
-        if operation["tags"] != ["me"]:  # everything else is for one role
+        if operation["tags"] not in (["me"], ["notifications"]):  # the rest is for one role
             errors[403].append("FORBIDDEN")
     if any(p["in"] == "path" for p in parameters):
         errors[404] = ["NOT_FOUND"]
