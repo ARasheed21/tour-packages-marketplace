@@ -47,6 +47,7 @@ PATH=/app/.venv/bin:$PATH python scripts/create_admin.py --reset-password
 | `PROXY_SECRET` | Secret, 32 characters or more. The same value as in Cloudflare. With it the API believes the visitor's address that the [website's server](website.md) sends |
 | `FORWARDED_ALLOW_IPS` | `100.64.0.0/10`. The proxies whose `X-Forwarded-Proto` is believed |
 | `BOOKING_EXPIRY_INTERVAL_SECONDS` | `900`. Every check wakes the database, and its free hours are limited |
+| `NOTIFICATIONS_WORKER` | `inline` (the default). The API relays events in the background, and touches the database only when something is due within 15 minutes. `off` only with a separate `python -m app.worker` process |
 | `S3_BUCKET`, `S3_REGION` | `tour-images`, `eu-central-1` |
 | `S3_ENDPOINT_URL` | From Neon. Public: every image address starts with it |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Secret, from Neon. Without `S3_BUCKET`, images go to the server's disk and are lost at every restart |

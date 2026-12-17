@@ -10,3 +10,4 @@ One short page per decision that would be expensive to change. The full design i
 5. [Background work inside the API process](0005-background-loop.md)
 6. [The contract and the access rules are generated and tested](0006-generated-contract.md)
 7. [The website and the API share one address](0007-frontend-same-origin.md)
+8. [A transactional outbox and an in-process worker for notifications](0008-outbox-and-notifications.md)

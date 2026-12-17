@@ -1,0 +1,54 @@
+"""Write each event's JSON Schema to docs/events/. Use --check in CI to fail on drift."""
+
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # allow `python scripts/x.py`
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel
+
+from app.contracts.events import EVENT_TYPES, Envelope
+
+OUTPUT_DIR = Path(__file__).resolve().parents[2] / "docs" / "events"
+
+
+def models() -> dict[str, type[BaseModel]]:
+    return {"Envelope": Envelope, **EVENT_TYPES}
+
+
+def render(name: str) -> str:
+    schema: dict[str, Any] = models()[name].model_json_schema(mode="serialization")
+    return json.dumps(schema, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+def path_for(name: str) -> Path:
+    return OUTPUT_DIR / f"{name}.schema.json"
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if "--check" in args:
+        stale = [
+            name
+            for name in models()
+            if not path_for(name).exists()
+            or path_for(name).read_text(encoding="utf-8") != render(name)
+        ]
+        if stale:
+            print(f"Out of date: {', '.join(stale)}. Run: uv run python scripts/export_events.py")
+            return 1
+        return 0
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    for name in models():
+        path_for(name).write_text(render(name), encoding="utf-8", newline="\n")
+    print(f"Wrote {len(models())} schemas to {OUTPUT_DIR}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

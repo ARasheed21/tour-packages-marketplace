@@ -1,5 +1,5 @@
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 
 import pytest
@@ -15,6 +15,8 @@ os.environ.setdefault(
 )
 
 os.environ.setdefault("CORS_ORIGINS", '["http://localhost:5173"]')
+# Tests run the worker themselves (the drain fixture), never in the background.
+os.environ.setdefault("NOTIFICATIONS_WORKER", "off")
 
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
@@ -28,6 +30,7 @@ from sqlalchemy.ext.asyncio import (  # noqa: E402
 
 from app.core.config import get_settings  # noqa: E402
 from app.core.db import get_session  # noqa: E402
+from app.core.outbox import OutboxEvent  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.modules.audit.models import AuditEvent  # noqa: E402
 from app.modules.bookings.models import Booking  # noqa: E402
@@ -88,6 +91,7 @@ async def delete_everything(session: AsyncSession) -> None:
         Category,
         Destination,
         AuditEvent,
+        OutboxEvent,
         PlatformSetting,
         User,
     ):
@@ -121,7 +125,25 @@ def app(db_session: AsyncSession, media_root: Path) -> FastAPI:
         yield db_session
 
     application.dependency_overrides[get_session] = _override_session
+    # The worker sees the test's rows, and its writes roll back with them (Ruling 2).
+    application.state.worker.sessions = async_sessionmaker(
+        bind=db_session.bind, join_transaction_mode="create_savepoint", expire_on_commit=False
+    )
     return application
+
+
+Drain = Callable[[], Awaitable[dict[str, int]]]
+
+
+@pytest.fixture
+def drain(app: FastAPI) -> Drain:
+    """Run the app's worker until nothing is left to do, as the background task would."""
+
+    async def _drain() -> dict[str, int]:
+        result: dict[str, int] = await app.state.worker.drain(10)
+        return result
+
+    return _drain
 
 
 @pytest.fixture

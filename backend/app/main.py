@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from app.contracts.events import EVENT_TYPES
 from app.core.alerts import ErrorAlerts
 from app.core.config import Settings, get_settings
 from app.core.db import create_engine_from_settings, create_sessionmaker
@@ -19,9 +20,11 @@ from app.core.middleware import (
     SecurityHeadersMiddleware,
 )
 from app.core.openapi import install_openapi
+from app.core.outbox import OutboxRelay, install_wakeup, log_event
 from app.core.rate_limit import RateLimiter
 from app.core.request_id import RequestIdMiddleware
 from app.core.storage import create_storage
+from app.core.worker import Worker
 from app.modules.audit.router import admin_router as audit_admin_router
 from app.modules.auth.router import router as auth_router
 from app.modules.bookings.closing import run_expiry_loop
@@ -30,6 +33,7 @@ from app.modules.bookings.router import provider_router as provider_bookings_rou
 from app.modules.bookings.router import traveler_router as bookings_router
 from app.modules.catalog.router import admin_router as catalog_admin_router
 from app.modules.catalog.router import public_router as catalog_public_router
+from app.modules.events_admin.router import admin_router as events_admin_router
 from app.modules.health.router import router as health_router
 from app.modules.providers.router import admin_router as providers_admin_router
 from app.modules.providers.router import provider_router
@@ -48,7 +52,7 @@ API_PREFIX = "/api/v1"
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Close unanswered booking requests in the background while the API is up."""
+    """Close unanswered booking requests and run the notifications worker in the background."""
     interval = app.state.settings.booking_expiry_interval_seconds
     loop = (
         asyncio.create_task(
@@ -57,11 +61,17 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         if interval > 0
         else None
     )
+    worker = (
+        asyncio.create_task(app.state.worker.run_forever(app.state.notification_wakeup))
+        if app.state.settings.notifications_worker == "inline"
+        else None
+    )
     yield
-    if loop is not None:
-        loop.cancel()
-        with suppress(asyncio.CancelledError):
-            await loop
+    for task in (loop, worker):
+        if task is not None:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
     await app.state.engine.dispose()
 
 
@@ -83,6 +93,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.error_alerts = ErrorAlerts(settings.alert_email)
     app.state.rate_limiter = RateLimiter(enabled=settings.environment != "test")
     app.state.storage = create_storage(settings)
+    app.state.notification_wakeup = asyncio.Event()
+    install_wakeup(app.state.notification_wakeup)
+    app.state.outbox_relay = OutboxRelay()
+    for event_type in EVENT_TYPES:
+        app.state.outbox_relay.subscribe(event_type, log_event)
+    app.state.worker = Worker(app.state.sessionmaker, [app.state.outbox_relay])
     register_exception_handlers(app)
     # Starlette runs the last-added middleware first: RequestId wraps everything.
     app.add_middleware(BodySizeLimitMiddleware)
@@ -122,6 +138,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(users_admin_router, prefix=API_PREFIX)
     app.include_router(settings_admin_router, prefix=API_PREFIX)
     app.include_router(audit_admin_router, prefix=API_PREFIX)
+    app.include_router(events_admin_router, prefix=API_PREFIX)
     if not settings.s3_bucket:
         files = StaticFiles(directory=settings.media_root, check_dir=False)
         app.mount("/media", files, name="media")

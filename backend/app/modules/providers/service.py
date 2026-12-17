@@ -8,6 +8,7 @@ from app.core.errors import ConflictError, ForbiddenError, NotFoundError
 from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.modules.audit.service import record_audit
 from app.modules.bookings.workflow import reject_pending_of_provider
+from app.modules.providers.events import publish_provider_decision
 from app.modules.providers.repository import ProviderFilters, ProviderRepository
 from app.modules.providers.schemas import ProviderProfileUpdate
 from app.modules.tours.repository import TourRepository
@@ -178,6 +179,14 @@ class ProviderService:
                 "ACCOUNT_SUSPENDED", "Reactivate this provider's user account first."
             )
         await self._apply(profile, target, admin, request, action, reason)
+        if target in (A.approved, A.rejected):
+            await publish_provider_decision(
+                self.session,
+                profile,
+                approved=target is A.approved,
+                reason=reason,
+                actor_id=admin.id,
+            )
         await self.session.commit()
         await self.session.refresh(profile)
         return profile
