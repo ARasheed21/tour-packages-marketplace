@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import (  # noqa: E402
 
 from app.core.config import get_settings  # noqa: E402
 from app.core.db import get_session  # noqa: E402
+from app.core.outbox import OutboxEvent  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.modules.audit.models import AuditEvent  # noqa: E402
 from app.modules.bookings.models import Booking  # noqa: E402
@@ -88,6 +89,7 @@ async def delete_everything(session: AsyncSession) -> None:
         Category,
         Destination,
         AuditEvent,
+        OutboxEvent,
         PlatformSetting,
         User,
     ):

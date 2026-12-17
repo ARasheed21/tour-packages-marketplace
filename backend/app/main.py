@@ -19,6 +19,7 @@ from app.core.middleware import (
     SecurityHeadersMiddleware,
 )
 from app.core.openapi import install_openapi
+from app.core.outbox import install_wakeup
 from app.core.rate_limit import RateLimiter
 from app.core.request_id import RequestIdMiddleware
 from app.core.storage import create_storage
@@ -83,6 +84,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.error_alerts = ErrorAlerts(settings.alert_email)
     app.state.rate_limiter = RateLimiter(enabled=settings.environment != "test")
     app.state.storage = create_storage(settings)
+    app.state.notification_wakeup = asyncio.Event()
+    install_wakeup(app.state.notification_wakeup)
     register_exception_handlers(app)
     # Starlette runs the last-added middleware first: RequestId wraps everything.
     app.add_middleware(BodySizeLimitMiddleware)
