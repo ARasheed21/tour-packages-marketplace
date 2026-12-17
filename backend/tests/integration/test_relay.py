@@ -17,6 +17,7 @@ from app.core.outbox import (
     OutboxEvent,
     OutboxRelay,
     OutboxStatus,
+    Subscriber,
     log_event,
     publish,
 )
@@ -120,7 +121,7 @@ async def test_a_failing_subscriber_backs_off_without_blocking_the_others(
     assert failed.status is OutboxStatus.pending
     assert failed.attempts == 1
     assert before + timedelta(seconds=48) <= failed.available_at <= after + timedelta(seconds=72)
-    assert failed.last_error is not None and failed.last_error.startswith("ValueError: ")
+    assert failed.last_error == "ValueError"  # the class only: the message named an email
     for event_id in good:
         assert (await _row(db_session, event_id)).status is OutboxStatus.processed
     assert sorted(written) == sorted(good)
@@ -154,7 +155,7 @@ async def test_after_five_failures_the_event_is_dead(
         expected = OutboxStatus.dead if attempt == MAX_EVENT_ATTEMPTS else OutboxStatus.pending
         assert row.status is expected
 
-    assert row.last_error == "RuntimeError: template missing"
+    assert row.last_error == "RuntimeError"
     assert await drain() == {"outbox": 0}  # a dead event is never tried again
     out = capsys.readouterr().out
     assert "event_dead" in out and str(event_id) in out
@@ -167,14 +168,36 @@ async def test_the_error_kept_is_short_and_has_no_payload(
     [event_id] = await _publish(db_session)
 
     async def subscriber(session: AsyncSession, envelope: Envelope) -> None:
-        raise KeyError("x" * 5000)
+        raise KeyError(f"{EMAIL} " + "x" * 5000)
+
+    _relay(app).subscribe("TourApproved", subscriber)
+    await drain()
+
+    row = await _row(db_session, event_id)
+    assert row.last_error == "KeyError"
+    assert EMAIL not in row.last_error and "x" * 10 not in row.last_error
+
+
+async def test_a_database_error_keeps_the_driver_class_and_sqlstate_but_not_the_detail(
+    app: FastAPI, db_session: AsyncSession, drain: Drain
+) -> None:
+    [event_id] = await _publish(db_session)
+
+    async def subscriber(session: AsyncSession, envelope: Envelope) -> None:
+        # The driver's DETAIL line shows the key's value: here, an email.
+        for _ in range(2):
+            session.add(
+                OutboxEvent(id=uuid4(), type="Side", version=1, payload={}, dedupe_key=EMAIL)
+            )
+            await session.flush()
 
     _relay(app).subscribe("TourApproved", subscriber)
     await drain()
 
     row = await _row(db_session, event_id)
     assert row.last_error is not None
-    assert row.last_error.startswith("KeyError: ") and len(row.last_error) <= 500
+    assert row.last_error.startswith("IntegrityError: ")
+    assert "UniqueViolation" in row.last_error and "sqlstate 23505" in row.last_error
     assert EMAIL not in row.last_error
 
 
@@ -203,19 +226,30 @@ async def test_two_relays_at_once_call_each_subscriber_exactly_once(
     async with sessions() as s:
         ids = await _publish(s, 40)
     calls: Counter[UUID] = Counter()
+    started: set[int] = set()
+    both_started = asyncio.Event()
 
-    async def subscriber(session: AsyncSession, envelope: Envelope) -> None:
-        calls[envelope.id] += 1
-        await asyncio.sleep(0)  # let the other relay run in between
+    def subscriber_of(number: int) -> Subscriber:
+        async def subscriber(session: AsyncSession, envelope: Envelope) -> None:
+            calls[envelope.id] += 1
+            # Each relay holds its claimed rows until the other has claimed some too, so the
+            # second one must have skipped the locked ones. The timeout only guards the test.
+            started.add(number)
+            if len(started) == 2:
+                both_started.set()
+            await asyncio.wait_for(both_started.wait(), timeout=10)
+
+        return subscriber
 
     workers = []
-    for _ in range(2):
+    for number in range(2):
         relay = OutboxRelay(batch_size=5)
-        relay.subscribe("TourApproved", subscriber)
+        relay.subscribe("TourApproved", subscriber_of(number))
         workers.append(Worker(sessions, [relay]))
 
     done = await asyncio.gather(*(w.drain(30) for w in workers))
 
+    assert all(d["outbox"] > 0 for d in done)
     assert sum(d["outbox"] for d in done) == 40
     assert calls == Counter({event_id: 1 for event_id in ids})
     async with sessions() as s:

@@ -23,8 +23,10 @@ from schemathesis.specs.openapi.checks import (
     status_code_conformance,
 )
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from uuid6 import uuid7
 
 from app.core.config import get_settings
+from app.core.outbox import OutboxEvent, OutboxStatus
 from app.main import create_app
 from app.modules.bookings.models import BookingStatus
 from app.modules.tours.models import TourStatus
@@ -69,6 +71,10 @@ async def _rows(session: AsyncSession) -> tuple[dict[Access, dict[str, str]], di
     booking = await make_booking(session, traveler, tour, date)
     done = await make_booking(session, traveler, tour, past, status=BookingStatus.completed)
     review = await make_review(session, done)
+    dead = OutboxEvent(
+        id=uuid7(), type="TourApproved", version=1, payload={}, status=OutboxStatus.dead
+    )
+    session.add(dead)
     await session.commit()
     assert spare.provider_profile is not None
     p = auth_headers(provider)
@@ -93,6 +99,7 @@ async def _rows(session: AsyncSession) -> tuple[dict[Access, dict[str, str]], di
         "image_id": tour.images[0].id,
         "booking_id": booking.id,
         "review_id": review.id,
+        "event_id": dead.id,
     }
     return accounts, {name: str(value) for name, value in ids.items()}
 

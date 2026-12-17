@@ -33,6 +33,7 @@ from app.modules.bookings.router import provider_router as provider_bookings_rou
 from app.modules.bookings.router import traveler_router as bookings_router
 from app.modules.catalog.router import admin_router as catalog_admin_router
 from app.modules.catalog.router import public_router as catalog_public_router
+from app.modules.events_admin.router import admin_router as events_admin_router
 from app.modules.health.router import router as health_router
 from app.modules.providers.router import admin_router as providers_admin_router
 from app.modules.providers.router import provider_router
@@ -137,6 +138,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(users_admin_router, prefix=API_PREFIX)
     app.include_router(settings_admin_router, prefix=API_PREFIX)
     app.include_router(audit_admin_router, prefix=API_PREFIX)
+    app.include_router(events_admin_router, prefix=API_PREFIX)
     if not settings.s3_bucket:
         files = StaticFiles(directory=settings.media_root, check_dir=False)
         app.mount("/media", files, name="media")

@@ -129,6 +129,46 @@ export interface paths {
         patch: operations["update_destination_api_v1_admin_destinations__destination_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Events
+         * @description Events in the outbox, newest first. The payload is never shown.
+         */
+        get: operations["list_events_api_v1_admin_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/events/{event_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Event
+         * @description Queue a dead event again, from the start. Only dead events can be retried.
+         */
+        post: operations["retry_event_api_v1_admin_events__event_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/providers": {
         parameters: {
             query?: never;
@@ -1205,6 +1245,35 @@ export interface components {
              */
             updated_at: string;
         };
+        /**
+         * AdminEventOut
+         * @description An outbox event without its payload, which holds people's personal data.
+         */
+        AdminEventOut: {
+            /** Actor Id */
+            actor_id: string | null;
+            /** Attempts */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Error */
+            last_error: string | null;
+            /** Processed At */
+            processed_at: string | null;
+            status: components["schemas"]["OutboxStatus"];
+            /** Type */
+            type: string;
+            /** Version */
+            version: number;
+        };
         /** AdminPageInfo */
         AdminPageInfo: {
             /** Limit */
@@ -1223,6 +1292,12 @@ export interface components {
         AdminPage_AdminBookingOut_: {
             /** Items */
             items: components["schemas"]["AdminBookingOut"][];
+            page: components["schemas"]["AdminPageInfo"];
+        };
+        /** AdminPage[AdminEventOut] */
+        AdminPage_AdminEventOut_: {
+            /** Items */
+            items: components["schemas"]["AdminEventOut"][];
             page: components["schemas"]["AdminPageInfo"];
         };
         /** AdminPage[AdminProviderOut] */
@@ -1758,6 +1833,11 @@ export interface components {
             /** Password */
             password: string;
         };
+        /**
+         * OutboxStatus
+         * @enum {string}
+         */
+        OutboxStatus: "pending" | "processed" | "dead";
         /** PageInfo */
         PageInfo: {
             /** Limit */
@@ -3424,6 +3504,163 @@ export interface operations {
             };
             /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_events_api_v1_admin_events_get: {
+        parameters: {
+            query?: {
+                /** @description Dead events are the ones that need attention. */
+                status?: components["schemas"]["OutboxStatus"];
+                /** @description For example "BookingCreated". */
+                type?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPage_AdminEventOut_"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
+             *     - `INVALID_CURSOR`: The cursor is damaged or belongs to another sort order.
+             */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    retry_event_api_v1_admin_events__event_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminEventOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else.
+             *     - `NOT_FOUND`: It does not exist, or it belongs to somebody else.
+             */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `INVALID_STATE_TRANSITION`: The current status does not allow this action. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

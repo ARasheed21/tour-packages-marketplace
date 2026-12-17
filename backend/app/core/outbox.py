@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from sqlalchemy import Enum, Index, Text, event, func, select, text, update
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, Session, SessionTransaction, mapped_column
 from uuid6 import uuid7
@@ -63,7 +64,9 @@ class OutboxEvent(Base):
     )
     attempts: Mapped[int] = mapped_column(default=0, server_default="0")
     available_at: Mapped[datetime] = mapped_column(server_default=func.now())
-    last_error: Mapped[str | None] = mapped_column(Text)  # class name and our own message only
+    last_error: Mapped[str | None] = mapped_column(
+        Text
+    )  # exception class names only, never a message
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     processed_at: Mapped[datetime | None]
 
@@ -148,6 +151,9 @@ def install_wakeup(wakeup: asyncio.Event) -> None:
 
 # --- relay -------------------------------------------------------------------------------
 Subscriber = Callable[[AsyncSession, Envelope], Awaitable[None]]
+"""``async fn(session, envelope)``. A subscriber runs inside the relay's transaction and
+savepoint: it must not commit or roll back the session. Raising fails the event, and the
+savepoint undoes the subscriber's writes."""
 
 
 async def log_event(session: AsyncSession, envelope: Envelope) -> None:
@@ -156,8 +162,17 @@ async def log_event(session: AsyncSession, envelope: Envelope) -> None:
 
 
 def _describe(exc: Exception) -> str:
-    # The class and the message only: never the event's payload.
-    return f"{type(exc).__name__}: {exc}"[:_MAX_ERROR_LENGTH]
+    """What is kept of a failure: class names and a SQLSTATE, never a message.
+
+    Messages can carry personal data (a database's DETAIL shows key values, a subscriber's
+    own message may name an email), so str(exc) is never stored.
+    """
+    name = type(exc).__name__
+    if isinstance(exc, DBAPIError) and exc.orig is not None:
+        orig = exc.orig
+        code = getattr(orig, "sqlstate", None) or getattr(orig, "pgcode", None)
+        name = f"{name}: {type(orig).__name__}" + (f" (sqlstate {code})" if code else "")
+    return name[:_MAX_ERROR_LENGTH]
 
 
 class OutboxRelay(Step):
