@@ -156,18 +156,17 @@ savepoint: it must not commit or roll back the session. Raising fails the event,
 savepoint undoes the subscriber's writes."""
 
 
-async def log_event(session: AsyncSession, envelope: Envelope) -> None:
-    """The subscriber of every event until the notifications module exists."""
-    log.info("event_received", event_id=str(envelope.id), event_type=envelope.type)
-
-
 def _describe(exc: Exception) -> str:
-    """What is kept of a failure: class names and a SQLSTATE, never a message.
+    """What is kept of a failure: class names, a SQLSTATE and a `public_detail`, never a message.
 
     Messages can carry personal data (a database's DETAIL shows key values, a subscriber's
     own message may name an email), so str(exc) is never stored.
     """
     name = type(exc).__name__
+    # Our own exceptions may name what failed without data, such as "booking_accepted.email.body".
+    detail = getattr(exc, "public_detail", None)
+    if isinstance(detail, str) and detail:
+        name = f"{name}: {detail}"
     if isinstance(exc, DBAPIError) and exc.orig is not None:
         orig = exc.orig
         code = getattr(orig, "sqlstate", None) or getattr(orig, "pgcode", None)
