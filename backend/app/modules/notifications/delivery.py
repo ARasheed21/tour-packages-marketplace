@@ -1,0 +1,227 @@
+"""The delivery step: claim due emails, send them, record what happened (spec D§9.1, D§9.2).
+
+Claiming and recording are two short transactions; the send between them holds no database
+connection. A claimed delivery is `sending` with a lease: no other worker takes it until the
+lease ends, and a result is only saved while the row is still the one this worker claimed.
+"""
+
+import random
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+import structlog
+from sqlalchemy import and_, func, insert, or_, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.contracts.notifications import Channel
+from app.core.clock import utc_now
+from app.core.email import FailoverEmailSender, Outcome, ProviderHealth, ProviderTry, next_midnight
+from app.core.logging import mask_email
+from app.core.metrics import Metrics
+from app.core.worker import Sessions, Step, StepResult, backoff_delay
+from app.modules.notifications.channels.email import EmailChannel
+from app.modules.notifications.models import (
+    AttemptOutcome,
+    DeliveryStatus,
+    NotificationAttempt,
+    NotificationDelivery,
+)
+
+log = structlog.get_logger()
+
+MAX_ATTEMPTS = 6
+LEASE = timedelta(minutes=2)
+BATCH_SIZE = 20
+QUOTA_JITTER = timedelta(minutes=10)
+
+D = NotificationDelivery
+_RETRYABLE = (DeliveryStatus.pending, DeliveryStatus.failed)
+
+
+@dataclass(frozen=True)
+class _Claimed:
+    id: uuid.UUID
+    address: str | None
+    subject: str | None
+    body: str | None
+    attempts: int
+
+
+def next_state(
+    attempts: int,
+    tries: list[ProviderTry],
+    now: datetime,
+    health: ProviderHealth,
+    rng: Callable[[], float] = random.random,
+) -> tuple[DeliveryStatus, datetime | None, int]:
+    """(status, next_attempt_at, attempts to store) after attempt number `attempts`."""
+    outcomes = [t.outcome for t in tries]
+    if Outcome.sent in outcomes:
+        return DeliveryStatus.sent, None, attempts
+    if outcomes and outcomes[-1] is Outcome.permanent:
+        return DeliveryStatus.dead, None, attempts
+    if not tries:
+        # Every provider is left out for now (breaker or quota): not this email's fault.
+        when = health.next_available_at() or now + backoff_delay(1, rng)
+        return DeliveryStatus.pending, when, attempts - 1
+    if all(o is Outcome.quota for o in outcomes):
+        # A full quota is not the email's fault either: try after midnight, attempt given back.
+        return DeliveryStatus.pending, next_midnight(now) + QUOTA_JITTER * rng(), attempts - 1
+    if attempts >= MAX_ATTEMPTS:
+        return DeliveryStatus.dead, None, attempts
+    return DeliveryStatus.failed, now + backoff_delay(attempts, rng), attempts
+
+
+class DeliveryStep(Step):
+    name = "deliveries"
+
+    def __init__(
+        self,
+        sender: FailoverEmailSender,
+        *,
+        metrics: Metrics | None = None,
+        batch_size: int = BATCH_SIZE,
+        clock: Callable[[], datetime] = utc_now,
+        rng: Callable[[], float] = random.random,
+    ) -> None:
+        self.sender = sender  # public: tests swap in a fake
+        self._metrics = metrics
+        self._batch_size = batch_size
+        self._clock = clock
+        self._rng = rng
+
+    async def run(self, sessions: Sessions) -> StepResult:
+        claimed = await self._claim(sessions)
+        channel = EmailChannel(self.sender)
+        for delivery in claimed:
+            tries = await self._send(channel, delivery)
+            await self._record(sessions, delivery, tries)
+        async with sessions() as session, session.begin():
+            next_due = await _next_due(session)
+        return StepResult(done=len(claimed), next_due=next_due)
+
+    async def _claim(self, sessions: Sessions) -> list[_Claimed]:
+        now = self._clock()
+        async with sessions() as session, session.begin():
+            due = (
+                select(D.id)
+                .where(
+                    D.channel == Channel.email,
+                    or_(
+                        and_(D.status.in_(_RETRYABLE), D.next_attempt_at <= now),
+                        and_(D.status == DeliveryStatus.sending, D.lease_until < now),
+                    ),
+                )
+                .order_by(D.priority, D.next_attempt_at, D.id)
+                .limit(self._batch_size)
+                .with_for_update(skip_locked=True)
+            )
+            ids = list((await session.execute(due)).scalars())
+            if not ids:
+                return []
+            rows = await session.execute(
+                update(D)
+                .where(D.id.in_(ids))
+                .values(
+                    status=DeliveryStatus.sending,
+                    attempts=D.attempts + 1,
+                    lease_until=now + LEASE,
+                    updated_at=func.now(),
+                )
+                .returning(D.id, D.address, D.subject, D.body, D.attempts)
+            )
+            claimed = {r.id: _Claimed(r.id, r.address, r.subject, r.body, r.attempts) for r in rows}
+        return [claimed[i] for i in ids]  # in the claim order
+
+    async def _send(self, channel: EmailChannel, delivery: _Claimed) -> list[ProviderTry]:
+        if not (delivery.address and delivery.subject and delivery.body is not None):
+            now = self._clock()  # nothing to send with: retrying will not help
+            return [ProviderTry("none", Outcome.permanent, "incomplete", now, now)]
+        return await channel.deliver(delivery.id, delivery.address, delivery.subject, delivery.body)
+
+    async def _record(
+        self, sessions: Sessions, delivery: _Claimed, tries: list[ProviderTry]
+    ) -> None:
+        now = self._clock()
+        status, next_at, attempts = next_state(
+            delivery.attempts, tries, now, self.sender.health, self._rng
+        )
+        sent = next((t for t in tries if t.outcome is Outcome.sent), None)
+        last = tries[-1] if tries else None
+        values: dict[str, object] = {
+            "status": status,
+            "attempts": attempts,
+            "lease_until": None,
+            "updated_at": func.now(),
+            "provider": last.provider if last else None,
+            "last_error_code": None if sent else (last.error_code if last else "no_provider"),
+        }
+        if next_at is not None:
+            values["next_attempt_at"] = next_at
+        if sent is not None:
+            values |= {"sent_at": sent.finished_at, "provider_message_id": sent.message_id}
+        async with sessions() as session, session.begin():
+            # Only while this worker still holds it: a worker that comes back after its lease
+            # ended finds the row claimed again (attempts moved on) and changes nothing.
+            result = await session.execute(
+                update(D)
+                .where(
+                    D.id == delivery.id,
+                    D.status == DeliveryStatus.sending,
+                    D.attempts == delivery.attempts,
+                )
+                .values(values)
+            )
+            if result.rowcount != 1:  # type: ignore[attr-defined]
+                log.warning("delivery_result_stale", delivery_id=str(delivery.id))
+                return
+            if tries:
+                await session.execute(
+                    insert(NotificationAttempt),
+                    [
+                        {
+                            "delivery_id": delivery.id,
+                            "attempt": delivery.attempts,
+                            "provider": t.provider,
+                            "started_at": t.started_at,
+                            "finished_at": t.finished_at,
+                            "outcome": AttemptOutcome(t.outcome.value),
+                            "error_code": t.error_code,
+                        }
+                        for t in tries
+                    ],
+                )
+        self._report(delivery, tries, status)
+
+    def _report(self, delivery: _Claimed, tries: list[ProviderTry], status: DeliveryStatus) -> None:
+        for t in tries:
+            if self._metrics is not None:
+                self._metrics.delivery(Channel.email.value, t.provider, t.outcome.value)
+        fields = {
+            "delivery_id": str(delivery.id),
+            "attempt": delivery.attempts,
+            "to": mask_email(delivery.address or ""),
+            "provider": tries[-1].provider if tries else None,
+            "code": tries[-1].error_code if tries else None,
+        }
+        if status is DeliveryStatus.sent:
+            log.info("delivery_sent", **fields)
+        elif status is DeliveryStatus.dead:
+            log.error("delivery_dead", **fields)
+        else:
+            log.warning("delivery_failed", status=status.value, **fields)
+
+
+async def _next_due(session: AsyncSession) -> datetime | None:
+    retry = await session.scalar(
+        select(func.min(D.next_attempt_at)).where(
+            D.channel == Channel.email, D.status.in_(_RETRYABLE)
+        )
+    )
+    lease = await session.scalar(
+        select(func.min(D.lease_until)).where(D.status == DeliveryStatus.sending)
+    )
+    dues = [d for d in (retry, lease) if d is not None]
+    return min(dues, default=None)
