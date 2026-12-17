@@ -1,0 +1,55 @@
+"""POST /internal/tick: the scheduled work, called every 2 hours by .github/workflows/jobs.yml.
+
+Not in the API documentation. Without the right JOBS_TOKEN it answers 404, like a route that
+does not exist. Safe to call twice at once: every job skips rows another one holds.
+"""
+
+import secrets
+from typing import Any
+
+from fastapi import APIRouter, Request
+
+from app.core import rate_limit
+from app.core.config import Settings
+from app.core.errors import NotFoundError
+from app.core.jobs import Job, run_jobs
+from app.core.rate_limit import RateLimiter
+from app.core.worker import Sessions, Worker
+from app.modules.bookings.closing import close_unanswered
+
+router = APIRouter(include_in_schema=False)
+
+TICK_BUDGET = 25.0  # seconds; GitHub's curl waits 60
+
+
+def _authorised(request: Request, settings: Settings) -> bool:
+    if settings.jobs_token is None:
+        return False
+    expected = f"Bearer {settings.jobs_token.get_secret_value()}"
+    given = request.headers.get("Authorization", "")
+    return secrets.compare_digest(given.encode(), expected.encode())
+
+
+def tick_jobs(sessions: Sessions, worker: Worker) -> list[Job]:
+    async def expire_bookings(_: float) -> int:
+        return len(await close_unanswered(sessions))
+
+    async def drain(left: float) -> dict[str, int]:
+        # Also sends what the expiry above just queued.
+        done = await worker.drain(left)
+        return {"events": done.get("outbox", 0), "deliveries": done.get("deliveries", 0)}
+
+    return [Job("expire_bookings", expire_bookings), Job("worker", drain)]
+
+
+@router.post("/internal/tick")
+async def tick(request: Request) -> dict[str, Any]:
+    settings: Settings = request.app.state.settings
+    if not _authorised(request, settings):
+        raise NotFoundError()
+    limiter: RateLimiter = request.app.state.rate_limiter
+    limiter.hit(rate_limit.TICK, "tick")
+    worker: Worker = request.app.state.worker
+    # The worker's sessions: the background work's own connections, never a request's.
+    jobs = tick_jobs(worker.sessions, worker)
+    return {"jobs": await run_jobs(jobs, TICK_BUDGET)}

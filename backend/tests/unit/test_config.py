@@ -96,3 +96,18 @@ def test_short_proxy_secret_is_refused() -> None:
     with pytest.raises(ValidationError, match="PROXY_SECRET"):
         _settings(proxy_secret="short")
     _settings(proxy_secret=SECRET)
+
+
+def test_short_jobs_token_is_refused() -> None:
+    with pytest.raises(ValidationError, match="JOBS_TOKEN"):
+        _settings(jobs_token="short")
+    assert _settings(jobs_token=SECRET).jobs_token is not None
+
+
+def test_notification_defaults() -> None:
+    settings = _settings(site_url="https://tours.example/")
+    assert settings.site_url == "https://tours.example"
+    assert settings.email_providers == ["gmail_script", "mailjet"]
+    assert settings.notification_email_daily_cap == 50
+    with pytest.raises(ValidationError):
+        _settings(email_providers=["carrier_pigeon"])
