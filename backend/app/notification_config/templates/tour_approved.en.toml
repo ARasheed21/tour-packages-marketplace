@@ -1,0 +1,15 @@
+category = "tours"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "Tour published"
+body = "{{ tour_title }} was approved and is now visible to travelers."
+link = "/provider/tours/{{ tour_id }}"
+
+[email]
+subject = "Your tour was approved"
+body = """
+Your tour {{ tour_title }} was approved and is now visible to travelers.
+
+See it: {{ site_url }}{{ link }}
+"""

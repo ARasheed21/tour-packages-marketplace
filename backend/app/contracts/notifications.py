@@ -40,7 +40,9 @@ class NotificationRequest(BaseModel):
     recipient_id: str
     type: str
     data: dict[str, Any]
+    # One channel only (a direct send), or a subscription rule's narrower list.
     channel: Channel | None = None
+    channels: list[Channel] | None = None
     recipient: RecipientContact | None = None
     idempotency_key: str
     source_event_id: UUID | None = None

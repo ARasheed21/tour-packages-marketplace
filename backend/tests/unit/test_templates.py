@@ -1,0 +1,148 @@
+"""Notification texts (spec D§8.2): every template renders, and nothing renders half-filled."""
+
+import tomllib
+from pathlib import Path
+from typing import Any
+
+import pytest
+from jinja2.exceptions import SecurityError, UndefinedError
+
+from app.main import NOTIFICATION_CONFIG
+from app.modules.notifications.templates import (
+    TemplateConfigError,
+    TemplateError,
+    TemplateRegistry,
+    UnknownTemplate,
+    format_date,
+    format_money,
+)
+
+TEMPLATES = NOTIFICATION_CONFIG / "templates"
+SAMPLES_FILE = Path(__file__).resolve().parents[1] / "fixtures" / "notification_samples.toml"
+SITE = {"site_url": "https://tours.example"}
+
+
+def _samples() -> dict[str, dict[str, Any]]:
+    raw = tomllib.loads(SAMPLES_FILE.read_text(encoding="utf-8"))
+    booking = raw.pop("_booking")
+    return {
+        name: {**(booking if name.startswith("booking_") else {}), **values}
+        for name, values in raw.items()
+    }
+
+
+SAMPLES = _samples()
+REGISTRY = TemplateRegistry.load(TEMPLATES)
+
+
+def test_every_template_has_sample_data() -> None:
+    assert set(SAMPLES) == REGISTRY.types
+
+
+@pytest.mark.parametrize("type_", sorted(SAMPLES))
+def test_every_template_renders_with_its_sample_data(type_: str) -> None:
+    rendered = REGISTRY.render(type_, "en", SAMPLES[type_] | SITE)
+    assert rendered.title and rendered.body
+    assert rendered.link and rendered.link.startswith("/")
+    assert rendered.subject and "\n" not in rendered.subject
+    assert rendered.email_body and f"https://tours.example{rendered.link}" in rendered.email_body
+    assert "\n\n\n" not in rendered.email_body
+
+
+def test_the_wording_carries_over_from_the_old_emails() -> None:
+    accepted = REGISTRY.render("booking_accepted", "en", SAMPLES["booking_accepted"] | SITE)
+    assert accepted.subject == "Your booking request was accepted"
+    assert "Date: 20 December 2026" in (accepted.email_body or "")
+    assert "Message: Meet at the gate." in (accepted.email_body or "")
+    provider = SAMPLES["booking_cancelled"] | {"recipient_role": "provider"} | SITE
+    cancelled = REGISTRY.render("booking_cancelled", "en", provider)
+    assert cancelled.subject == "A booking was cancelled"
+    assert "The places are free again." in (cancelled.email_body or "")
+    assert cancelled.link == f"/provider/bookings/{provider['booking_id']}"
+
+
+@pytest.mark.parametrize(
+    ("cause", "words"),
+    [
+        ("provider", "Message: Fully booked."),
+        ("no_answer", "did not answer"),
+        ("provider_unavailable", "no longer available"),
+    ],
+)
+def test_a_rejection_words_its_cause(cause: str, words: str) -> None:
+    note = {
+        "provider": "Fully booked.",
+        "no_answer": "The provider did not answer within 48 hours, so this request was closed.",
+        "provider_unavailable": "This provider is no longer available, so it was closed.",
+    }[cause]
+    data = SAMPLES["booking_rejected"] | {"cause": cause, "note": note} | SITE
+    rendered = REGISTRY.render("booking_rejected", "en", data)
+    assert rendered.subject == "Your booking request was not accepted"
+    assert words in (rendered.email_body or "")
+
+
+def test_a_missing_variable_names_the_part_and_sends_nothing() -> None:
+    data = {k: v for k, v in SAMPLES["booking_accepted"].items() if k != "note"} | SITE
+    with pytest.raises(TemplateError) as caught:
+        REGISTRY.render("booking_accepted", "en", data)
+    assert caught.value.where == "booking_accepted.email.body"
+    assert str(caught.value) == "booking_accepted.email.body"  # no data in it
+    assert isinstance(caught.value.__cause__, UndefinedError)
+
+
+def test_the_sandbox_refuses_internals(tmp_path: Path) -> None:
+    (tmp_path / "sneaky.en.toml").write_text(
+        'category = "bookings"\nchannels = ["in_app"]\n'
+        '[in_app]\ntitle = "{{ \'\'.__class__.__mro__ }}"\nbody = "x"\n',
+        encoding="utf-8",
+    )
+    registry = TemplateRegistry.load(tmp_path)
+    with pytest.raises(TemplateError) as caught:
+        registry.render("sneaky", "en", {})
+    assert isinstance(caught.value.__cause__, SecurityError)
+
+
+def test_an_unknown_locale_falls_back_to_english() -> None:
+    data = SAMPLES["tour_approved"] | SITE
+    assert REGISTRY.render("tour_approved", "fr", data) == REGISTRY.render(
+        "tour_approved", "en", data
+    )
+    with pytest.raises(UnknownTemplate):
+        REGISTRY.get("no_such_type")
+
+
+@pytest.mark.parametrize(
+    ("text", "complaint"),
+    [
+        (
+            'category = "bookings"\nchannels = ["in_app"]\n[in_app]\ntitle = "{{ x"\nbody = "y"\n',
+            "",
+        ),
+        ('category = "nope"\nchannels = ["in_app"]\n[in_app]\ntitle = "x"\nbody = "y"\n', ""),
+        (
+            'category = "tours"\nchannels = ["in_app", "email"]\n'
+            '[in_app]\ntitle = "x"\nbody = "y"\n',
+            "no [email]",
+        ),
+        ('category = "tours"\nchannels = ["in_app"]\n[in_app]\ntitle = "x"\n', "needs"),
+    ],
+)
+def test_a_broken_template_file_stops_the_load_and_is_named(
+    tmp_path: Path, text: str, complaint: str
+) -> None:
+    (tmp_path / "broken.en.toml").write_text(text, encoding="utf-8")
+    with pytest.raises(TemplateConfigError, match="broken.en.toml") as caught:
+        TemplateRegistry.load(tmp_path)
+    assert complaint in str(caught.value)
+
+
+def test_variables_lists_what_the_data_must_hold() -> None:
+    variables = REGISTRY.variables("booking_accepted")
+    assert {"tour_title", "note", "tour_date", "booking_id"} <= variables
+    assert not {"site_url", "link"} & variables
+
+
+def test_filters() -> None:
+    assert format_date("2026-12-07") == "7 December 2026"
+    assert format_money("150") == "USD 150.00"
+    assert format_money("1500.5") == "USD 1,500.50"

@@ -1,0 +1,50 @@
+# Who hears about what (spec D§8.3). The person who caused an event is never told about it.
+# recipient: a Recipient field of the event's data. channels: narrows the template's channels.
+# unless: skip the rule when a data field has one of these values.
+
+[[rule]]
+event = "ProviderApproved"
+template = "provider_approved"
+recipient = "provider"
+
+[[rule]]
+event = "ProviderRejected"
+template = "provider_rejected"
+recipient = "provider"
+
+[[rule]]
+event = "TourApproved"
+template = "tour_approved"
+recipient = "provider"
+
+[[rule]]
+event = "TourRejected"
+template = "tour_rejected"
+recipient = "provider"
+
+[[rule]]
+event = "BookingCreated"
+template = "booking_created"
+recipient = "provider"
+
+[[rule]]
+event = "BookingAccepted"
+template = "booking_accepted"
+recipient = "traveler"
+
+[[rule]]
+event = "BookingRejected"
+template = "booking_rejected"
+recipient = "traveler"
+
+# A suspended traveler's open requests are cancelled by the platform: only the provider hears.
+[[rule]]
+event = "BookingCancelled"
+template = "booking_cancelled"
+recipient = "traveler"
+unless = { cancelled_by = ["system"] }
+
+[[rule]]
+event = "BookingCancelled"
+template = "booking_cancelled"
+recipient = "provider"

@@ -1,0 +1,17 @@
+category = "account"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "Your provider profile was approved"
+body = "{{ business_name }} can now publish tours and take bookings."
+link = "/provider"
+
+[email]
+subject = "Your provider profile was approved"
+body = """
+Your provider profile for {{ business_name }} was approved.
+
+You can now submit tours for review and take bookings.
+
+Go to your provider area: {{ site_url }}{{ link }}
+"""

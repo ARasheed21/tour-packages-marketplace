@@ -1,0 +1,24 @@
+# To the traveler.
+category = "bookings"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "Booking accepted"
+body = "{{ tour_title }} on {{ tour_date | date }} is confirmed for {{ travelers }} {{ 'traveler' if travelers == 1 else 'travelers' }}."
+link = "/account/bookings/{{ booking_id }}"
+
+[email]
+subject = "Your booking request was accepted"
+body = """
+Your booking request was accepted.
+
+Tour: {{ tour_title }}
+Date: {{ tour_date | date }}
+Travelers: {{ travelers }}
+{% if note %}
+
+Message: {{ note }}
+{% endif %}
+
+See your booking: {{ site_url }}{{ link }}
+"""
