@@ -42,6 +42,7 @@ from app.modules.health.router import router as health_router
 from app.modules.jobs.router import router as jobs_router
 from app.modules.notifications.consumer import make_consumer
 from app.modules.notifications.delivery import DeliveryStep
+from app.modules.notifications.router import preferences_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.notifications.service import NotificationService
 from app.modules.notifications.subscriptions import Subscriptions
@@ -147,6 +148,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(audit_admin_router, prefix=API_PREFIX)
     app.include_router(events_admin_router, prefix=API_PREFIX)
     app.include_router(notifications_router, prefix=API_PREFIX)
+    app.include_router(preferences_router, prefix=API_PREFIX)
     app.include_router(jobs_router)
     if not settings.s3_bucket:
         files = StaticFiles(directory=settings.media_root, check_dir=False)

@@ -775,6 +775,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/notification-preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Preferences
+         * @description Which categories the caller also gets by email.
+         */
+        get: operations["get_preferences_api_v1_me_notification_preferences_get"];
+        /**
+         * Update Preferences
+         * @description Turn emails on or off per category. Answers with the whole new list.
+         */
+        put: operations["update_preferences_api_v1_me_notification_preferences_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications": {
         parameters: {
             query?: never;
@@ -2051,6 +2075,39 @@ export interface components {
              * @description Show travelers the provider's email and phone on their own accepted and completed bookings.
              */
             show_provider_contact_to_travelers?: boolean;
+        };
+        /** PreferenceIn */
+        PreferenceIn: {
+            category: components["schemas"]["Category"];
+            /** Email */
+            email: boolean;
+        };
+        /** PreferenceOut */
+        PreferenceOut: {
+            category: components["schemas"]["Category"];
+            /** Email */
+            email: boolean;
+            /**
+             * Locked
+             * @description Emails of this category cannot be turned off.
+             */
+            locked: boolean;
+        };
+        /**
+         * Preferences
+         * @description Which kinds of notification also come by email. The inbox always has all of them.
+         */
+        Preferences: {
+            /** Items */
+            items: components["schemas"]["PreferenceOut"][];
+        };
+        /**
+         * PreferencesUpdate
+         * @description Only the categories you send change.
+         */
+        PreferencesUpdate: {
+            /** Items */
+            items: components["schemas"]["PreferenceIn"][];
         };
         /**
          * ProviderBookingOut
@@ -6673,6 +6730,140 @@ export interface operations {
             /**
              * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
              *     - `INVALID_CURSOR`: The cursor is damaged or belongs to another sort order.
+             */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_preferences_api_v1_me_notification_preferences_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `ACCOUNT_SUSPENDED`: An admin suspended this account. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    update_preferences_api_v1_me_notification_preferences_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferencesUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `ACCOUNT_SUSPENDED`: An admin suspended this account. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
+             *     - `PREFERENCE_LOCKED`: Emails of this category cannot be turned on or off.
              */
             422: {
                 headers: {

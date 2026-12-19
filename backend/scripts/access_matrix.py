@@ -71,6 +71,8 @@ _OPERATIONS: dict[Access, str] = {
     Access.user: """
         GET /api/v1/me
         PATCH /api/v1/me
+        GET /api/v1/me/notification-preferences
+        PUT /api/v1/me/notification-preferences
         GET /api/v1/notifications
         GET /api/v1/notifications/unread-count
         POST /api/v1/notifications/{notification_id}/read

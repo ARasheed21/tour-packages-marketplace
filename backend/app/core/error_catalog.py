@@ -57,6 +57,7 @@ CATALOG = (
     ErrorInfo(422, "INVALID_IMAGE_ORDER", "The list must name every image of the tour once."),
     ErrorInfo(422, "INVALID_RESET_TOKEN", "The reset code is wrong, used or expired."),
     ErrorInfo(422, "INVALID_SLUG", "No slug can be made from this name. Send one."),
+    ErrorInfo(422, "PREFERENCE_LOCKED", "Emails of this category cannot be turned on or off."),
     ErrorInfo(422, "TOUR_INCOMPLETE", "Required fields are missing. `details.missing` lists them."),
     ErrorInfo(422, "VALIDATION_ERROR", "Fields are missing or wrong. `details` lists them."),
     ErrorInfo(429, "RATE_LIMITED", "Too many requests. Wait for `Retry-After` seconds."),
