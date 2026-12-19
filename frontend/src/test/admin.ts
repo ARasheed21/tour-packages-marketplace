@@ -80,6 +80,7 @@ export function makeEvent(
 ): Schemas["AuditEventOut"] {
   return {
     id: "e1",
+    seq: 1,
     actor: { id: ADMIN_ID, name: "Ahmed Admin", email: "admin@example.com" },
     action: "tour.approved",
     entity_type: "tour",

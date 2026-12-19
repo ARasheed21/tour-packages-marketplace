@@ -20,7 +20,7 @@ os.environ.setdefault("NOTIFICATIONS_WORKER", "off")
 
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
-from sqlalchemy import delete, text  # noqa: E402
+from sqlalchemy import delete, text, update  # noqa: E402
 from sqlalchemy.ext.asyncio import (  # noqa: E402
     AsyncEngine,
     AsyncSession,
@@ -34,7 +34,7 @@ from app.core.email import FailoverEmailSender, ProviderHealth  # noqa: E402
 from app.core.outbox import OutboxEvent  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.modules.announcements.models import Announcement  # noqa: E402
-from app.modules.audit.models import AuditEvent  # noqa: E402
+from app.modules.audit.models import AuditChain, AuditEvent  # noqa: E402
 from app.modules.bookings.models import Booking  # noqa: E402
 from app.modules.catalog.models import Category, Destination  # noqa: E402
 from app.modules.notifications.models import Notification, NotificationPreference  # noqa: E402
@@ -108,6 +108,11 @@ async def delete_everything(session: AsyncSession) -> None:
         User,
     ):
         await session.execute(delete(model))
+    await session.execute(
+        update(AuditChain).values(
+            head_seq=0, head_hash=None, anchor_seq=0, anchor_hash=None, sealed_at=None
+        )
+    )
     await session.commit()
 
 

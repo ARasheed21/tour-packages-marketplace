@@ -170,31 +170,33 @@ One commit per module. The tests for that module must pass after each one.
 
 ### Task A2.1: migration 0012 and canonical form
 
-- [ ] `seq BIGINT GENERATED ALWAYS AS IDENTITY` (existing rows get numbers in `created_at, id` order: add it as a plain column, fill it with `row_number()`, then attach the identity with `START WITH max+1`), unique index on `seq`, `hash BYTEA NULL`, table `audit_chain` with one row (id = 1, nothing sealed yet).
-- [ ] `seal.canonical_json(row) -> bytes`: `json.dumps` with `sort_keys=True`, `separators=(",", ":")`, `ensure_ascii=False`, over `seq, id, created_at (ISO, UTC, microseconds), actor_id, actor_type, action, entity_type, entity_id, changes, reason, note, metadata, request_id, source`. Leave out `ip_address`, `user_agent`, `hash`. Unit test with a fixed vector that must never change.
-- [ ] Commit.
+- [x] `seq BIGINT GENERATED ALWAYS AS IDENTITY` (existing rows get numbers in `created_at, id` order: add it as a plain column, fill it with `row_number()`, then attach the identity with `START WITH max+1`), unique index on `seq`, `hash BYTEA NULL`, table `audit_chain` with one row (id = 1, nothing sealed yet).
+- [x] `seal.canonical_json(row) -> bytes`: `json.dumps` with `sort_keys=True`, `separators=(",", ":")`, `ensure_ascii=False`, over `seq, id, created_at (ISO, UTC, microseconds), actor_id, actor_type, action, entity_type, entity_id, changes, reason, note, metadata, request_id, source`. Leave out `ip_address`, `user_agent`, `hash`. Unit test with a fixed vector that must never change.
+- [x] Commit.
 
 ### Task A2.2: seal job
 
-- [ ] `seal(sessions, now) -> dict`: one transaction, `SELECT ... FROM audit_chain WHERE id = 1 FOR UPDATE`, `SET LOCAL audit.maintenance = 'on'`, then take unsealed rows with `seq > head_seq` and `created_at < now - 5 min`, ordered by `seq`, `LIMIT 2000`. Stop at the first gap in `seq` whose neighbours are younger than 1 hour. An older gap is a rolled-back insert: identity values are never reused, so skip it. For each row: `hash = sha256(prev || canonical_json(row))`, update the row, then update the head. Return `{"audit_sealed": n}` and `audit_head: {seq, hash_hex}`.
-- [ ] Job `audit_seal` after `audit_retention`. The tick response includes `audit_head`, and `.github/workflows/jobs.yml` prints it in the log.
-- [ ] Tests: seal 3 rows, then 2 more continue the chain; two concurrent seals produce one chain (second waits on the lock, seals nothing new); a gap from a rolled-back transaction older than 1 hour is skipped, a newer one stops sealing.
-- [ ] Commit.
+- [x] `seal(sessions, now) -> dict`: one transaction, `SELECT ... FROM audit_chain WHERE id = 1 FOR UPDATE`, `SET LOCAL audit.maintenance = 'on'`, then take unsealed rows with `seq > head_seq` and `created_at < now - 5 min`, ordered by `seq`, `LIMIT 2000`. Stop at the first gap in `seq` whose neighbours are younger than 1 hour. An older gap is a rolled-back insert: identity values are never reused, so skip it. For each row: `hash = sha256(prev || canonical_json(row))`, update the row, then update the head. Return `{"audit_sealed": n}` and `audit_head: {seq, hash_hex}`.
+- [x] Job `audit_seal` after `audit_retention`. The tick response includes `audit_head`, and `.github/workflows/jobs.yml` prints it in the log.
+- [x] Tests: seal 3 rows, then 2 more continue the chain; two concurrent seals produce one chain (second waits on the lock, seals nothing new); a gap from a rolled-back transaction older than 1 hour is skipped, a newer one stops sealing.
+- [x] Commit.
 
 ### Task A2.3: retention with the anchor
 
-- [ ] Step 3 of `purge` deletes only sealed rows (`seq <= head_seq`), in `seq` order, and sets `anchor_seq, anchor_hash` to the last deleted chained row's values.
-- [ ] Step 1 (IP wipe) doesn't touch the hash, because the IP isn't part of it.
-- [ ] Step 2 (session rows after 90 days) would leave holes in the chain, so session actions (`user.logged_in`, `user.password_reset`) are **kept out of the chain**: seal and verify skip them, and their `hash` stays NULL (A§10).
-- [ ] Tests: retention then verify passes; anchor moves.
-- [ ] Commit.
+- [x] Step 3 of `purge` deletes only sealed rows (`seq <= head_seq`), in `seq` order, and sets `anchor_seq, anchor_hash` to the last deleted chained row's values.
+- [x] Step 1 (IP wipe) doesn't touch the hash, because the IP isn't part of it.
+- [x] Step 2 (session rows after 90 days) would leave holes in the chain, so session actions (`user.logged_in`, `user.password_reset`) are **kept out of the chain**: seal and verify skip them, and their `hash` stays NULL (A§10).
+- [x] Tests: retention then verify passes; anchor moves.
+- [x] Commit.
 
 ### Task A2.4: verify endpoint and website
 
-- [ ] `GET /admin/audit-events/verify?from_seq=` (admin only, rate limited like other admin reads): starts at `max(from_seq, anchor_seq)` with the matching previous hash, checks up to 5000 rows or 10 s, returns `{ok, checked, first_bad_seq, next_from_seq, head_seq}`. Access matrix, OpenAPI, docs.
-- [ ] Test: tamper with one row's `changes` (maintenance on), verify reports that `seq`. Delete a sealed row in the middle, verify reports the gap.
-- [ ] Website: a "Check integrity" button on the Audit log page that calls verify until `next_from_seq` is null, with a progress line, then "All N entries check out", or "Entry #seq doesn't match its seal".
+- [x] `GET /admin/audit-events/verify?from_seq=` (admin only, rate limited like other admin reads): starts at `max(from_seq, anchor_seq)` with the matching previous hash, checks up to 5000 rows or 10 s, returns `{ok, checked, first_bad_seq, next_from_seq, head_seq}`. Access matrix, OpenAPI, docs.
+- [x] Test: tamper with one row's `changes` (maintenance on), verify reports that `seq`. Delete a sealed row in the middle, verify reports the gap.
+- [x] Website: a "Check integrity" button on the Audit log page that calls verify until `next_from_seq` is null, with a progress line, then "All N entries check out", or "Entry #seq doesn't match its seal".
 - [ ] Commit, PR `feat/audit-a2`, CI green, merge, check on production. **Stop for Ahmed to test.**
+
+As built: the tick's `audit_sealed` count sits with the others, and `audit_head` is a key of the tick's answer next to `jobs`. Retention deletes from the start of the chain only, so an old entry behind a newer one waits. A changed entry is reported at its own `seq`, a removed one at the next `seq`, removed newest ones at the head. Verify is limited to 30 calls a minute per admin (admin reads had no limit to copy).
 
 **Definition of done, A2:**
 

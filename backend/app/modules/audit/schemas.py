@@ -17,6 +17,7 @@ class AuditActorOut(ResponseModel):
 
 class AuditEventOut(ResponseModel):
     id: uuid.UUID
+    seq: Annotated[int, Field(description="The entry's number, in the order entries were written.")]
     actor: Annotated[
         AuditActorOut | None,
         Field(description="Null when the system did it, such as closing an unanswered request."),
@@ -48,6 +49,7 @@ class AuditEventOut(ResponseModel):
             actor = AuditActorOut(id=event.actor_id, name=name, email=email)
         return cls(
             id=event.id,
+            seq=event.seq,
             actor=actor,
             actor_type=cast(ActorType, event.actor_type),
             action=event.action,
@@ -62,3 +64,19 @@ class AuditEventOut(ResponseModel):
             request_id=event.request_id,
             created_at=event.created_at,
         )
+
+
+class AuditVerifyOut(ResponseModel):
+    ok: Annotated[bool, Field(description="False when an entry doesn't match its seal.")]
+    checked: Annotated[int, Field(description="How many sealed entries this call checked.")]
+    first_bad_seq: Annotated[
+        int | None,
+        Field(description="The first entry that doesn't match: changed, or after a removed one."),
+    ]
+    next_from_seq: Annotated[
+        int | None,
+        Field(description="Call again with this `from_seq` to go on. Null when the check is done."),
+    ]
+    head_seq: Annotated[
+        int, Field(description="The last sealed entry. Newer ones aren't sealed yet.")
+    ]

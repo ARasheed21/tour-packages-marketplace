@@ -138,9 +138,12 @@ on purpose: they describe the API and contain no data.
 
 Every change by an admin is written to the audit log in the same transaction, with the person, the
 time, the address and the request id. The API cannot change or delete audit events, and a trigger in
-the database refuses it too, except in the transaction of the retention job
+the database refuses it too, except in the transactions of the retention and seal jobs
 (`integration/test_audit_guard.py`). Someone with the database password could still remove the
-trigger. Sign-ups, logins, password resets and profile changes are recorded too. Admins cannot
+trigger, so every entry is also sealed into a hash chain a few minutes after it is written, and the
+scheduled jobs print the chain's head in the GitHub Actions log. "Check integrity" on the Audit log
+page finds a changed or removed entry, and rewriting the whole chain no longer matches the heads in
+that log (`integration/test_audit_seal.py`, [the chain](audit/README.md#tamper-evidence)). Sign-ups, logins, password resets and profile changes are recorded too. Admins cannot
 suspend themselves, so the platform always keeps an active one.
 
 ### Does the audit log keep personal data?

@@ -48,14 +48,43 @@ new verb for a new meaning, and never rename one: old entries keep the old name.
 ## Append-only
 
 A trigger refuses every `UPDATE`, `DELETE` and `TRUNCATE` of `audit_events`, except in a
-transaction that ran `SET LOCAL audit.maintenance = 'on'`. Only retention and the tests' cleanup
-do, and a test fails if other code tries. This protects against mistakes. It does not stop someone
+transaction that ran `SET LOCAL audit.maintenance = 'on'`. Only retention, the seal job and the
+tests' cleanup do, and a test fails if other code tries. This protects against mistakes. It does not stop someone
 who has the database password, because the application's user owns the table.
+
+## Tamper evidence
+
+The trigger stops mistakes. The hash chain shows what someone with the database password did.
+
+- Every entry gets a `seq` from the database, in the order entries are written. A number is never
+  given twice, even when the insert rolls back (migration 0012 numbered the old entries by time).
+- `seal.seal()` runs in every tick, after retention. In `seq` order, it sets each entry's
+  `hash = sha256(previous hash || canonical_json(entry))`, for up to 2000 entries, and moves the
+  head in `audit_chain`. It locks that row, so two runs make one chain.
+- `canonical_json` covers every column except `ip_address` and `user_agent` (retention wipes them)
+  and `hash`: sorted keys, no spaces, UTF-8, times in UTC to the microsecond. A test vector in
+  `tests/unit/test_audit_seal.py` must never change, or every seal breaks.
+- **Late entries.** A transaction that started earlier can commit a lower `seq` later. So entries
+  younger than 5 minutes wait, and sealing stops at a missing number while either side of it is
+  younger than an hour. An older missing number is a rolled-back insert, and sealing goes past it.
+- **Sign-ins and password resets stay out of the chain.** Retention deletes them after 90 days,
+  which would leave holes in it. Their `hash` stays null; they're the least worth forging.
+- **The anchor.** Retention deletes only sealed entries, oldest `seq` first and never past a newer
+  one, and moves `anchor_seq`/`anchor_hash` in `audit_chain` to the last one it deleted. The check
+  starts there.
+- **The check.** `GET /admin/audit-events/verify?from_seq=` recomputes up to 5000 entries or 10
+  seconds per call and answers `{ok, checked, first_bad_seq, next_from_seq, head_seq}`. Call it
+  again with `next_from_seq` until that is null. "Check integrity" on the Audit log page does. A
+  changed entry is reported at its own `seq`, a removed one at the `seq` after it, and removed
+  newest entries at the head.
+- **The witness.** The tick answers with `audit_head: {seq, hash}`, and the Jobs workflow prints it.
+  GitHub keeps those logs for 90 days. If someone rewrites the chain and its head, the heads
+  printed there no longer match the database.
 
 ## Retention
 
-`retention.purge()` runs at the end of every scheduled tick, at most 1000 rows per step. The tick
-answers with the three counts.
+`retention.purge()` runs near the end of every scheduled tick, at most 1000 rows per step. The
+tick answers with the three counts. Old entries are deleted only once they are sealed.
 
 | Step | Default | Setting | Count |
 | --- | --- | --- | --- |
@@ -81,7 +110,8 @@ Provide:
    `app/integrations/audit.py`, set as `app.state.audit_actors`.
 2. `AUDIT_SOURCE` and, if the defaults don't suit, the three retention settings.
 3. `AuditContextMiddleware`, inside whatever finds the visitor's real address.
-4. `purge` in the project's scheduler.
+4. `purge`, then `seal`, in the project's scheduler, and the tick's `audit_head` printed somewhere
+   that keeps it.
 5. A `record()` next to each change.
 
 ## If it becomes a service of its own

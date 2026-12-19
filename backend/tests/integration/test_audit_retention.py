@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.clock import utc_now
 from app.modules.audit.models import AuditEvent
 from app.modules.audit.retention import purge
+from app.modules.audit.seal import seal
 
 Sessions = async_sessionmaker[AsyncSession]
 NOW = utc_now()
@@ -54,10 +55,12 @@ async def test_both_sides_of_each_limit(
     db_session: AsyncSession, worker_sessions: Sessions
 ) -> None:
     minute = 1 / 1440
+    # Oldest first, as entries are written: deletion follows the chain from its start.
+    db_session.add_all([_event(730 + minute, ip=None), _event(730 - minute, ip=None)])
     for action in ("user.logged_in", "user.password_reset", "tour.approved"):
         db_session.add_all([_event(90 + minute, action), _event(90 - minute, action)])
-    db_session.add_all([_event(730 + minute, ip=None), _event(730 - minute, ip=None)])
     await db_session.flush()
+    await seal(worker_sessions, NOW)  # only sealed entries are deleted
 
     assert await purge(worker_sessions, NOW) == {
         "audit_ip_wiped": 3,
@@ -77,10 +80,11 @@ async def test_both_sides_of_each_limit(
 async def test_a_run_takes_a_limited_number_per_step(
     db_session: AsyncSession, worker_sessions: Sessions
 ) -> None:
-    db_session.add_all(_event(100 + i) for i in range(3))
-    db_session.add_all(_event(200 + i, "user.logged_in", ip=None) for i in range(3))
-    db_session.add_all(_event(800 + i, ip=None) for i in range(3))
+    db_session.add_all(_event(802 - i, ip=None) for i in range(3))
+    db_session.add_all(_event(202 - i, "user.logged_in", ip=None) for i in range(3))
+    db_session.add_all(_event(102 - i) for i in range(3))
     await db_session.flush()
+    await seal(worker_sessions, NOW)
     counts = [list((await purge(worker_sessions, NOW, limit=2)).values()) for _ in range(3)]
     assert counts == [[2, 2, 2], [1, 1, 1], [0, 0, 0]]
 
@@ -88,6 +92,7 @@ async def test_a_run_takes_a_limited_number_per_step(
 async def test_the_guard_is_back_afterwards(sessions: Sessions) -> None:
     async with sessions() as s, s.begin():
         s.add_all([_event(800), _event(1)])
+    await seal(sessions, NOW)
     assert (await purge(sessions, NOW))["audit_deleted"] == 1
     async with sessions() as s:
         assert len(await _left(s)) == 1
@@ -102,9 +107,26 @@ async def test_the_tick_reports_the_counts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(app.state.settings, "jobs_token", SecretStr("t" * 40))
-    db_session.add_all([_event(100), _event(100, "user.logged_in"), _event(800, ip=None)])
+    db_session.add_all([_event(800, ip=None), _event(100), _event(100, "user.logged_in")])
     await db_session.flush()
-    r = await client.post("/internal/tick", headers={"Authorization": "Bearer " + "t" * 40})
-    jobs = r.json()["jobs"]
-    assert list(jobs)[-3:] == ["audit_ip_wiped", "audit_sessions_deleted", "audit_deleted"]
-    assert [jobs[k] for k in list(jobs)[-3:]] == [2, 1, 1]
+    names = ["audit_ip_wiped", "audit_sessions_deleted", "audit_deleted", "audit_sealed"]
+
+    async def tick() -> list[int]:
+        h = {"Authorization": "Bearer " + "t" * 40}
+        jobs = (await client.post("/internal/tick", headers=h)).json()["jobs"]
+        assert list(jobs)[-4:] == names
+        return [jobs[k] for k in names]
+
+    # Retention runs before the seal, so the old entry goes in the next tick.
+    assert await tick() == [2, 1, 0, 2]
+    assert await tick() == [0, 0, 1, 0]
+
+
+async def test_deleting_follows_the_chain_from_its_start(
+    db_session: AsyncSession, worker_sessions: Sessions
+) -> None:
+    """An old entry behind a newer one waits for it, so nothing old is left before the anchor."""
+    db_session.add_all([_event(100, ip=None), _event(800, ip=None)])
+    await db_session.flush()
+    await seal(worker_sessions, NOW)
+    assert (await purge(worker_sessions, NOW))["audit_deleted"] == 0

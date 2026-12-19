@@ -2,9 +2,11 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 
 import { ADMIN_ID, adminPage, asAdmin, makeEvent, serveList } from "@/test/admin";
-import { API, makeUser } from "@/test/handlers";
+import { API, apiError, makeUser } from "@/test/handlers";
 import { TOUR_ID } from "@/test/provider";
 import { renderApp } from "@/test/render";
+
+import type { AuditVerdict } from "../api";
 import { server } from "@/test/server";
 
 describe("Audit log", () => {
@@ -227,5 +229,77 @@ describe("Audit log", () => {
     renderApp("/admin/audit-log?from=0001-01-01&to=9999-12-31");
     expect(await screen.findByText("1 entry")).toBeInTheDocument();
     expect(asked).toEqual([""]);
+  });
+
+  describe("Check integrity", () => {
+    function serveVerdicts(...verdicts: Partial<AuditVerdict>[]) {
+      const asked: (string | null)[] = [];
+      server.use(
+        http.get(`${API}/admin/audit-events/verify`, ({ request }) => {
+          asked.push(new URL(request.url).searchParams.get("from_seq"));
+          const next = verdicts[asked.length - 1];
+          return HttpResponse.json({
+            ok: true,
+            checked: 0,
+            first_bad_seq: null,
+            next_from_seq: null,
+            head_seq: 0,
+            ...next,
+          });
+        }),
+      );
+      return asked;
+    }
+
+    beforeEach(() => {
+      const { handler } = serveList("/admin/audit-events", () => adminPage([makeEvent()]));
+      server.use(handler);
+    });
+
+    it("checks the whole log, a part at a time", async () => {
+      const asked = serveVerdicts(
+        { checked: 5000, next_from_seq: 5000, head_seq: 7001 },
+        { checked: 2000, head_seq: 7001 },
+      );
+      renderApp("/admin/audit-log");
+      fireEvent.click(await screen.findByRole("button", { name: "Check integrity" }));
+      expect(await screen.findByText("All 7,000 entries check out.")).toBeInTheDocument();
+      expect(screen.getByText(/Up to entry #7001/)).toBeInTheDocument();
+      expect(asked).toEqual([null, "5000"]);
+      expect(screen.getByRole("button", { name: "Check integrity" })).toBeEnabled();
+    });
+
+    it("points to the entry that doesn't match", async () => {
+      serveVerdicts(
+        { checked: 5000, next_from_seq: 5000, head_seq: 9000 },
+        { ok: false, checked: 12, first_bad_seq: 5012, head_seq: 9000 },
+      );
+      renderApp("/admin/audit-log");
+      fireEvent.click(await screen.findByRole("button", { name: "Check integrity" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Entry #5012 doesn't match its seal.",
+      );
+    });
+
+    it("says when nothing is sealed yet", async () => {
+      serveVerdicts({});
+      renderApp("/admin/audit-log");
+      fireEvent.click(await screen.findByRole("button", { name: "Check integrity" }));
+      expect(await screen.findByText(/Nothing is sealed yet/)).toBeInTheDocument();
+    });
+
+    it("says when the check couldn't finish", async () => {
+      server.use(http.get(`${API}/admin/audit-events/verify`, () => apiError(429, "RATE_LIMITED")));
+      renderApp("/admin/audit-log");
+      fireEvent.click(await screen.findByRole("button", { name: "Check integrity" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("The check couldn't finish.");
+    });
+
+    it("shows each entry's number", async () => {
+      serveVerdicts({});
+      renderApp("/admin/audit-log");
+      fireEvent.click(await screen.findByText("Technical details"));
+      expect(screen.getByText("#1")).toBeInTheDocument();
+    });
   });
 });

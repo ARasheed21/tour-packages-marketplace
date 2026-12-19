@@ -31,4 +31,11 @@ jobs:
           curl --fail --silent --show-error --max-time 60
           --retry 2 --retry-delay 20
           -X POST -H "Authorization: Bearer $JOBS_TOKEN"
+          --output tick.json
           "$API/internal/tick"
+      # The audit log's chain head, kept here as an outside witness (docs/audit/README.md): if
+      # the database's history is rewritten later, it no longer leads to the heads in these logs.
+      - name: Results
+        run: |
+          jq '.jobs' tick.json
+          echo "audit_head: $(jq -c '.audit_head' tick.json)"
