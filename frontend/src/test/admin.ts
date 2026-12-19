@@ -92,6 +92,30 @@ export function makeEvent(
   };
 }
 
+export const NOTIFICATION_ID = "01a27000-0000-7000-8000-000000000010";
+
+export function makeDelivery(
+  overrides: Partial<Schemas["AdminDeliveryOut"]> = {},
+): Schemas["AdminDeliveryOut"] {
+  return {
+    id: "d1",
+    notification_id: NOTIFICATION_ID,
+    recipient_id: TRAVELER_ID,
+    type: "booking_accepted",
+    channel: "email",
+    status: "dead",
+    skip_reason: null,
+    attempts: 6,
+    provider: "mailjet",
+    last_error_code: "http_500",
+    address_masked: "m***@example.com",
+    next_attempt_at: null,
+    sent_at: null,
+    created_at: "2026-12-18T10:00:00Z",
+    ...overrides,
+  };
+}
+
 /** Answers a list, and notes what it was asked for, without the page size. */
 export function serveList(path: string, answer: (query: URLSearchParams) => object) {
   const asked: string[] = [];

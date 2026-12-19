@@ -353,6 +353,14 @@ export const routes: RouteObject[] = [
                 },
               },
               {
+                path: "notifications",
+                lazy: async () => {
+                  const { NotificationsAdminPage } =
+                    await import("@/features/admin/notifications/NotificationsAdminPage");
+                  return { element: <NotificationsAdminPage /> };
+                },
+              },
+              {
                 path: "settings",
                 lazy: async () => {
                   const { SettingsPage } = await import("@/features/admin/settings/SettingsPage");

@@ -139,6 +139,7 @@ const MESSAGES: Record<string, string> = {
   PAYLOAD_TOO_LARGE: "This photo is larger than 5 MB.",
   IMAGE_TOO_LARGE: "This photo has too many pixels. Make it smaller first.",
   UNSUPPORTED_MEDIA_TYPE: "This isn't a JPEG, PNG or WebP photo.",
+  NOTHING_TO_RETRY: "There is no failed email left to send again.",
   PREFERENCE_LOCKED: "Emails of this kind can't be turned on or off.",
   NETWORK_ERROR: "We couldn't reach the server. Check your connection and try again.",
   VALIDATION_ERROR: "Some fields need attention.",
