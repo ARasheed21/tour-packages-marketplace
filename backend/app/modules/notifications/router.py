@@ -1,14 +1,29 @@
-"""The signed-in user's inbox and preferences (spec D§10). Always the caller's own."""
+"""The signed-in user's inbox and preferences, always the caller's own, and the
+admin tools (spec D§10)."""
 
+import datetime as dt
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
+from pydantic import AfterValidator, StringConstraints
 
-from app.core.deps import CurrentUser, SessionDep
+from app.contracts.notifications import Channel
+from app.core.deps import AdminUser, CurrentUser, SessionDep, idempotency_header
 from app.core.error_catalog import documents
 from app.core.errors import NotFoundError, UnprocessableError
-from app.core.pagination import Page, PageInfo, PageParamsDep
+from app.core.pagination import (
+    AdminPage,
+    AdminPageInfo,
+    Page,
+    PageInfo,
+    PageParamsDep,
+    encode_cursor,
+    id_from_cursor,
+)
+from app.core.schemas import reject_nul
+from app.modules.notifications.admin import DeliveryFilters, NotificationAdminService
+from app.modules.notifications.models import DeliveryStatus
 from app.modules.notifications.preferences import LOCKED, can_set_email, effective
 from app.modules.notifications.repository import (
     InboxRepository,
@@ -17,6 +32,11 @@ from app.modules.notifications.repository import (
     read_cursor,
 )
 from app.modules.notifications.schemas import (
+    AdminDeliveryOut,
+    AdminNotificationOut,
+    DirectDeliveryOut,
+    DirectNotification,
+    DirectNotificationOut,
     NotificationOut,
     PreferenceOut,
     Preferences,
@@ -25,6 +45,7 @@ from app.modules.notifications.schemas import (
 )
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
+admin_router = APIRouter(prefix="/admin/notifications", tags=["admin: notifications"])
 preferences_router = APIRouter(prefix="/me/notification-preferences", tags=["notifications"])
 
 
@@ -102,3 +123,97 @@ async def update_preferences(
     await repo.set_email(str(user.id), choices)
     await session.commit()
     return await _preferences(repo, str(user.id))
+
+
+# --- admin ---------------------------------------------------------------------
+
+_Word = Annotated[str, StringConstraints(max_length=200), AfterValidator(reject_nul)]
+_DirectKey = Annotated[
+    str | None,
+    idempotency_header(
+        "A unique value per notification, such as a UUID. Sending the same request again with "
+        "the same key returns the first notification instead of a second one."
+    ),
+]
+
+
+def _admin_service(request: Request, session: SessionDep) -> NotificationAdminService:
+    return NotificationAdminService(session, request.app.state.notification_audit)
+
+
+_AdminService = Annotated[NotificationAdminService, Depends(_admin_service)]
+
+
+@admin_router.get("", response_model=AdminPage[AdminDeliveryOut])
+async def list_deliveries(
+    _: AdminUser,
+    service: _AdminService,
+    page: PageParamsDep,
+    status: Annotated[
+        DeliveryStatus | None, Query(description="`dead` ones need attention.")
+    ] = None,
+    channel: Channel | None = None,
+    type: Annotated[_Word | None, Query(description='For example "booking_accepted".')] = None,  # noqa: A002
+    recipient_id: Annotated[_Word | None, Query(description="A user's id.")] = None,
+    date_from: Annotated[dt.date | None, Query(description="First day included, in UTC.")] = None,
+    date_to: Annotated[dt.date | None, Query(description="Last day included, in UTC.")] = None,
+) -> AdminPage[AdminDeliveryOut]:
+    """Every delivery of every notification, newest first."""
+    filters = DeliveryFilters(status, channel, type, recipient_id, date_from, date_to)
+    rows = await service.list_page(filters, page.limit, id_from_cursor(page.cursor))
+    items = rows[: page.limit]
+    more = len(rows) > page.limit
+    return AdminPage[AdminDeliveryOut](
+        items=[AdminDeliveryOut.build(*row) for row in items],
+        page=AdminPageInfo(
+            limit=page.limit,
+            next_cursor=encode_cursor({"id": str(items[-1][0].id)}) if more else None,
+            total=await service.count(filters),
+        ),
+    )
+
+
+@admin_router.post(
+    "",
+    responses=documents(
+        "NOT_FOUND", "IDEMPOTENCY_CONFLICT", "TEMPLATE_DATA_INVALID", "UNKNOWN_TEMPLATE"
+    ),
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=DirectNotificationOut,
+)
+async def send_notification(
+    body: DirectNotification,
+    admin: AdminUser,
+    service: _AdminService,
+    session: SessionDep,
+    request: Request,
+    idempotency_key: _DirectKey = None,
+) -> DirectNotificationOut:
+    """Send one person a notification of any type. Their preferences and the daily limit still
+    apply, so an email can come back as `skipped`."""
+    ingest = request.app.state.notification_service(session)
+    result = await service.send(ingest, body, admin.id, idempotency_key, request)
+    return DirectNotificationOut(
+        id=result.notification_id,
+        deliveries=[DirectDeliveryOut(channel=c, status=s) for c, s in result.deliveries],
+    )
+
+
+@admin_router.get("/{notification_id}", response_model=AdminNotificationOut)
+async def get_notification(
+    notification_id: uuid.UUID, _: AdminUser, service: _AdminService
+) -> AdminNotificationOut:
+    """One notification with its deliveries and every attempt."""
+    return await service.detail(notification_id)
+
+
+@admin_router.post(
+    "/{notification_id}/retry",
+    responses=documents("NOTHING_TO_RETRY"),
+    response_model=AdminNotificationOut,
+)
+async def retry_notification(
+    notification_id: uuid.UUID, admin: AdminUser, service: _AdminService, request: Request
+) -> AdminNotificationOut:
+    """Queue its failed and dead emails again, from the start."""
+    return await service.retry(notification_id, admin.id, request)

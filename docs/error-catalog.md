@@ -24,10 +24,11 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 409 | `CANNOT_CHANGE_OWN_STATUS` | Admins cannot suspend or reactivate themselves. |
 | 409 | `CAPACITY_BELOW_RESERVED` | More places than that are already reserved. |
 | 409 | `EMAIL_ALREADY_REGISTERED` | There is already an account with this email. |
-| 409 | `IDEMPOTENCY_CONFLICT` | The key was already used for a different booking. |
+| 409 | `IDEMPOTENCY_CONFLICT` | The key was already used for a different request. |
 | 409 | `INSUFFICIENT_CAPACITY` | The tour date does not have enough places left. |
 | 409 | `INVALID_STATE_TRANSITION` | The current status does not allow this action. |
 | 409 | `NAME_TAKEN` | Another category has this name. |
+| 409 | `NOTHING_TO_RETRY` | The notification has no failed email to send again. |
 | 409 | `PROVIDER_NOT_APPROVED` | The provider of this tour is not approved. |
 | 409 | `REVIEW_ALREADY_EXISTS` | This booking already has a review. |
 | 409 | `REVIEW_NOT_ALLOWED` | Only completed bookings can be reviewed. |
@@ -54,7 +55,9 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 422 | `INVALID_RESET_TOKEN` | The reset code is wrong, used or expired. |
 | 422 | `INVALID_SLUG` | No slug can be made from this name. Send one. |
 | 422 | `PREFERENCE_LOCKED` | Emails of this category cannot be turned on or off. |
+| 422 | `TEMPLATE_DATA_INVALID` | `data` does not fit the notification type. `details.missing` lists absent variables, or `details.part` names the text that could not be written. |
 | 422 | `TOUR_INCOMPLETE` | Required fields are missing. `details.missing` lists them. |
+| 422 | `UNKNOWN_TEMPLATE` | There is no notification type with this name. |
 | 422 | `VALIDATION_ERROR` | Fields are missing or wrong. `details` lists them. |
 | 429 | `RATE_LIMITED` | Too many requests. Wait for `Retry-After` seconds. |
 | 500 | `INTERNAL_ERROR` | Something broke. Report the `request_id`. |

@@ -18,12 +18,21 @@ from app.modules.notifications.models import DeliveryStatus, Notification, Notif
 from app.modules.notifications.ports import RecipientDirectory
 from app.modules.notifications.preferences import EMAIL_ALLOWED, LOCKED, PRIORITY, email_enabled
 from app.modules.notifications.repository import PreferenceRepository
-from app.modules.notifications.templates import Rendered, TemplateRegistry
+from app.modules.notifications.templates import Rendered, Template, TemplateRegistry
 
 log = structlog.get_logger()
 
 # The channels this version can deliver.
 SUPPORTED = (Channel.in_app, Channel.email)
+
+
+def deliverable(template: Template) -> list[Channel]:
+    """The template's channels that this version can deliver its category by."""
+    return [
+        c
+        for c in template.channels
+        if c in SUPPORTED and (c is not Channel.email or template.category in EMAIL_ALLOWED)
+    ]
 
 
 class RecipientNotFound(Exception):
@@ -69,21 +78,22 @@ class NotificationService:
         template = self.registry.get(request.type, contact.locale)
         channels = [
             c
-            for c in template.channels
-            if c in SUPPORTED
-            and (c is not Channel.email or template.category in EMAIL_ALLOWED)
-            and (request.channels is None or c in request.channels)
+            for c in deliverable(template)
+            if (request.channels is None or c in request.channels)
             and (request.channel is None or c == request.channel)
         ]
         context = {**request.data, "site_url": self.settings.site_url}
         rendered = self.registry.render(request.type, contact.locale, context)
         priority = PRIORITY[template.category]
 
+        # The directory's spelling of the id: the inbox is looked up by it.
+        recipient_id = contact.user_id
+
         stmt = (
             pg_insert(Notification)
             .values(
                 id=uuid7(),
-                recipient_id=request.recipient_id,
+                recipient_id=recipient_id,
                 type=request.type,
                 category=template.category,
                 priority=priority,
@@ -117,7 +127,7 @@ class NotificationService:
                 row.provider = "in_app"
             else:
                 await self._prepare_email(
-                    row, request.recipient_id, contact, template.category, rendered, now
+                    row, recipient_id, contact, template.category, rendered, now
                 )
             self.session.add(row)
             deliveries.append((channel, row.status))

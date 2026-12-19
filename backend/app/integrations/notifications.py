@@ -49,7 +49,7 @@ class UserDirectory:
         user = await session.get(User, user_id)
         if user is None or user.status is UserStatus.suspended:
             return None
-        return RecipientContact(user_id=recipient_id, email=user.email or None, name=user.name)
+        return RecipientContact(user_id=str(user.id), email=user.email or None, name=user.name)
 
 
 # --- announcements ---------------------------------------------------------------

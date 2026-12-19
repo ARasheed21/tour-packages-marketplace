@@ -31,6 +31,7 @@ from app.core.worker import Worker
 from app.integrations.notifications import AnnouncementFanout, UserDirectory
 from app.modules.announcements.router import admin_router as announcements_admin_router
 from app.modules.audit.router import admin_router as audit_admin_router
+from app.modules.audit.service import record_audit
 from app.modules.auth.router import router as auth_router
 from app.modules.bookings.closing import run_expiry_loop
 from app.modules.bookings.router import admin_router as bookings_admin_router
@@ -43,6 +44,7 @@ from app.modules.health.router import router as health_router
 from app.modules.jobs.router import router as jobs_router
 from app.modules.notifications.consumer import make_consumer
 from app.modules.notifications.delivery import DeliveryStep
+from app.modules.notifications.router import admin_router as notifications_admin_router
 from app.modules.notifications.router import preferences_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.notifications.service import NotificationService
@@ -151,6 +153,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(announcements_admin_router, prefix=API_PREFIX)
     app.include_router(notifications_router, prefix=API_PREFIX)
     app.include_router(preferences_router, prefix=API_PREFIX)
+    app.include_router(notifications_admin_router, prefix=API_PREFIX)
     app.include_router(jobs_router)
     if not settings.s3_bucket:
         files = StaticFiles(directory=settings.media_root, check_dir=False)
@@ -169,6 +172,7 @@ def _install_notifications(app: FastAPI, settings: Settings) -> None:
         return NotificationService(session, registry, directory, settings)
 
     app.state.notification_service = service
+    app.state.notification_audit = record_audit
     app.state.outbox_relay = OutboxRelay()
     consumer = make_consumer(subscriptions, service)
     for event_type in sorted(subscriptions.event_types):
