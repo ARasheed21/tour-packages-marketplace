@@ -16,7 +16,7 @@ from app.core.errors import NotFoundError
 from app.core.jobs import Job, run_jobs
 from app.core.rate_limit import RateLimiter
 from app.core.worker import Sessions, Worker
-from app.integrations.notifications import scan_reminders
+from app.integrations.notifications import purge, scan_reminders
 from app.modules.bookings.closing import close_unanswered
 
 router = APIRouter(include_in_schema=False)
@@ -44,10 +44,14 @@ def tick_jobs(sessions: Sessions, worker: Worker) -> list[Job]:
         done = await worker.drain(left)
         return {"events": done.get("outbox", 0), "deliveries": done.get("deliveries", 0)}
 
+    async def retention(_: float) -> int:
+        return await purge(sessions, utc_now())
+
     return [
         Job("expire_bookings", expire_bookings),
         Job("reminders", reminders),
         Job("worker", drain),
+        Job("retention", retention),
     ]
 
 

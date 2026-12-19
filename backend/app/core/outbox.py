@@ -26,6 +26,7 @@ from uuid6 import uuid7
 from app.contracts.events import EVENT_TYPES, Envelope
 from app.core.clock import utc_now
 from app.core.db import Base
+from app.core.metrics import Metrics
 from app.core.request_id import request_id_ctx
 from app.core.worker import Sessions, Step, StepResult, backoff_delay
 
@@ -187,11 +188,13 @@ class OutboxRelay(Step):
     def __init__(
         self,
         *,
+        metrics: Metrics | None = None,
         batch_size: int = BATCH_SIZE,
         clock: Callable[[], datetime] = utc_now,
         rng: Callable[[], float] = random.random,
     ) -> None:
         self._subscribers: dict[str, list[Subscriber]] = {}
+        self._metrics = metrics
         self._batch_size = batch_size
         self._clock = clock
         self._rng = rng
@@ -207,6 +210,7 @@ class OutboxRelay(Step):
     async def run(self, sessions: Sessions) -> StepResult:
         # available_at is the database clock, now the app clock: skew only delays by the skew.
         now = self._clock()
+        outcomes: list[tuple[str, str]] = []
         async with sessions() as session, session.begin():
             due = (
                 select(OutboxEvent.id, OutboxEvent.type, OutboxEvent.attempts, OutboxEvent.payload)
@@ -223,18 +227,24 @@ class OutboxRelay(Step):
                         for fn in self._subscribers.get(event_type, ()):
                             await fn(session, envelope)
                 except Exception as exc:
-                    await self._failed(session, event_id, event_type, attempts + 1, exc, now)
+                    dead = await self._failed(session, event_id, event_type, attempts + 1, exc, now)
+                    outcomes.append((event_type, "dead" if dead else "failed"))
                 else:
                     await session.execute(
                         update(OutboxEvent)
                         .where(OutboxEvent.id == event_id)
                         .values(status=OutboxStatus.processed, processed_at=now)
                     )
+                    outcomes.append((event_type, "processed"))
             next_due = await session.scalar(
                 select(func.min(OutboxEvent.available_at)).where(
                     OutboxEvent.status == OutboxStatus.pending
                 )
             )
+        if self._metrics is not None:  # only now is any of it true
+            for event_type, outcome in outcomes:
+                known = event_type if event_type in EVENT_TYPES else "other"
+                self._metrics.event(known, outcome)
         return StepResult(done=len(rows), next_due=next_due)
 
     async def _failed(
@@ -245,7 +255,8 @@ class OutboxRelay(Step):
         attempts: int,
         exc: Exception,
         now: datetime,
-    ) -> None:
+    ) -> bool:
+        """Whether that was its last attempt."""
         dead = attempts >= MAX_EVENT_ATTEMPTS
         values: dict[str, Any] = {"attempts": attempts, "last_error": _describe(exc)}
         if dead:
@@ -258,3 +269,12 @@ class OutboxRelay(Step):
             log.error("event_dead", **fields, error_type=type(exc).__name__)
         else:
             log.warning("event_failed", **fields, error_type=type(exc).__name__)
+        return dead
+
+
+async def oldest_pending_seconds(session: AsyncSession, now: datetime) -> float:
+    """The age of the oldest event that waits to be handled, or 0."""
+    oldest = await session.scalar(
+        select(func.min(OutboxEvent.created_at)).where(OutboxEvent.status == OutboxStatus.pending)
+    )
+    return max((now - oldest).total_seconds(), 0.0) if oldest is not None else 0.0

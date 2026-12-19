@@ -1,8 +1,11 @@
-"""Request counts and timings in the Prometheus format."""
+"""Request, event and notification counts in the Prometheus format."""
+
+from collections.abc import Mapping
 
 from prometheus_client import (
     CollectorRegistry,
     Counter,
+    Gauge,
     Histogram,
     generate_latest,
 )
@@ -25,6 +28,23 @@ class Metrics:
             ("channel", "provider", "outcome"),
             registry=self.registry,
         )
+        self._events = Counter(
+            "outbox_events",
+            "Events handed to their subscribers, by type and outcome.",
+            ("type", "outcome"),
+            registry=self.registry,
+        )
+        self._queue_depth = Gauge(
+            "notifications_queue_depth",
+            "Emails that are not sent, by status, when the worker last finished.",
+            ("status",),
+            registry=self.registry,
+        )
+        self._oldest_pending = Gauge(
+            "outbox_oldest_pending_seconds",
+            "Age of the oldest event still waiting, when the worker last finished.",
+            registry=self.registry,
+        )
         self._seconds = Histogram(
             "http_request_duration_seconds",
             "Time to answer a request.",
@@ -39,6 +59,15 @@ class Metrics:
 
     def delivery(self, channel: str, provider: str, outcome: str) -> None:
         self._deliveries.labels(channel, provider, outcome).inc()
+
+    def event(self, event_type: str, outcome: str) -> None:
+        self._events.labels(event_type, outcome).inc()
+
+    def queues(self, depth: Mapping[str, int], oldest_pending_seconds: float) -> None:
+        """The state of both queues. Every status must be in `depth`, also with 0."""
+        for status, count in depth.items():
+            self._queue_depth.labels(status).set(count)
+        self._oldest_pending.set(oldest_pending_seconds)
 
     def render(self) -> bytes:
         return generate_latest(self.registry)

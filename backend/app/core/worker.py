@@ -56,9 +56,11 @@ class Worker:
         *,
         clock: Callable[[], datetime] = utc_now,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        after_drain: Callable[[Sessions], Awaitable[None]] | None = None,
     ) -> None:
         self.sessions = sessions  # public: tests point it at their own connection
         self.steps = list(steps)
+        self.after_drain = after_drain  # such as updating gauges; may fail
         self._clock = clock
         self._sleep = sleep
 
@@ -95,6 +97,15 @@ class Worker:
         return {step.name: await step.run(self.sessions) for step in self.steps}
 
     async def _drain(self, budget_seconds: float) -> tuple[dict[str, int], datetime | None, bool]:
+        result = await self._work(budget_seconds)
+        if self.after_drain is not None:
+            try:
+                await self.after_drain(self.sessions)
+            except Exception as exc:
+                log.warning("after_drain_failed", exc_info=exc)
+        return result
+
+    async def _work(self, budget_seconds: float) -> tuple[dict[str, int], datetime | None, bool]:
         """Totals, the earliest next_due of the last pass, and whether the work ran out."""
         deadline = self._clock() + timedelta(seconds=budget_seconds)
         totals = {step.name: 0 for step in self.steps}

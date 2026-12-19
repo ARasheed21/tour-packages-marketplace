@@ -23,10 +23,13 @@ from app.core.worker import Sessions
 from app.modules.bookings.events import summary_of
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.notifications.consumer import ServiceFactory
+from app.modules.notifications.retention import purge
 from app.modules.providers.events import recipient_of
 from app.modules.reviews.models import Review
 from app.modules.tours.models import Tour, TourDate
 from app.modules.users.models import ProviderProfile, User, UserRole, UserStatus
+
+__all__ = ["AnnouncementFanout", "UserDirectory", "purge", "scan_reminders"]
 
 ANNOUNCEMENT_PAGE = 500
 REMINDER_LIMIT = 500  # per scan and tick
