@@ -3,9 +3,10 @@ import uuid
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.audit import AuditEntry
 from app.core.errors import ConflictError, NotFoundError
 from app.core.pagination import PageParams, id_from_cursor, split_page
-from app.modules.audit.service import record_audit
+from app.modules.audit.service import record
 from app.modules.bookings.models import BookingStatus
 from app.modules.bookings.repository import BookingRepository
 from app.modules.reviews.events import publish_review_submitted
@@ -69,14 +70,15 @@ class ReviewService:
             )
         review.status = target
         await self.repo.recompute_rating(tour)
-        await record_audit(
+        await record(
             self.session,
-            actor_id=admin.id,
-            action="review.hidden" if target is ReviewStatus.hidden else "review.restored",
-            entity_type="review",
-            entity_id=review.id,
-            metadata={"from": previous.value, "to": target.value},
-            request=request,
+            AuditEntry(
+                actor_id=admin.id,
+                action="review.hidden" if target is ReviewStatus.hidden else "review.restored",
+                entity_type="review",
+                entity_id=review.id,
+                changes={"status": [previous.value, target.value]},
+            ),
         )
         await self.session.commit()
         return await self._get(review_id)

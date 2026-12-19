@@ -4,6 +4,7 @@ from httpx import AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.audit.models import AuditEvent
 from app.modules.users.models import User
 
 URL = "/api/v1/auth/register"
@@ -100,3 +101,14 @@ async def test_provider_without_business_name_is_rejected(client: AsyncClient) -
     r = await client.post(URL, json=body)
     assert r.status_code == 422
     assert "business_name" in r.json()["error"]["details"][0]["field"]
+
+
+async def test_registration_is_audited(client: AsyncClient, db_session: AsyncSession) -> None:
+    ids = [(await client.post(URL, json=body)).json()["id"] for body in (traveler(), provider())]
+    assert (await client.post(URL, json=traveler())).status_code == 409  # leaves no entry
+    events = (await db_session.scalars(select(AuditEvent).order_by(AuditEvent.id))).all()
+    assert [(e.action, str(e.actor_id), str(e.entity_id)) for e in events] == [
+        ("user.registered", i, i) for i in ids
+    ]
+    assert [e.metadata_ for e in events] == [{"role": "traveler"}, {"role": "provider"}]
+    assert [e.changes for e in events] == [None, None]  # no name, email or phone

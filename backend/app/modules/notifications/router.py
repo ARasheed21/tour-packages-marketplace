@@ -192,7 +192,7 @@ async def send_notification(
     """Send one person a notification of any type. Their preferences and the daily limit still
     apply, so an email can come back as `skipped`."""
     ingest = request.app.state.notification_service(session)
-    result = await service.send(ingest, body, admin.id, idempotency_key, request)
+    result = await service.send(ingest, body, admin.id, idempotency_key)
     return DirectNotificationOut(
         id=result.notification_id,
         deliveries=[DirectDeliveryOut(channel=c, status=s) for c, s in result.deliveries],
@@ -213,7 +213,7 @@ async def get_notification(
     response_model=AdminNotificationOut,
 )
 async def retry_notification(
-    notification_id: uuid.UUID, admin: AdminUser, service: _AdminService, request: Request
+    notification_id: uuid.UUID, admin: AdminUser, service: _AdminService
 ) -> AdminNotificationOut:
     """Queue its failed and dead emails again, from the start."""
-    return await service.retry(notification_id, admin.id, request)
+    return await service.retry(notification_id, admin.id)

@@ -20,7 +20,7 @@ os.environ.setdefault("NOTIFICATIONS_WORKER", "off")
 
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
-from sqlalchemy import delete  # noqa: E402
+from sqlalchemy import delete, text  # noqa: E402
 from sqlalchemy.ext.asyncio import (  # noqa: E402
     AsyncEngine,
     AsyncSession,
@@ -86,7 +86,13 @@ async def db_session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
             await trans.rollback()
 
 
+async def allow_audit_changes(session: AsyncSession) -> None:
+    """Let the rest of this transaction change audit events, which a trigger refuses."""
+    await session.execute(text("SET LOCAL audit.maintenance = 'on'"))
+
+
 async def delete_everything(session: AsyncSession) -> None:
+    await allow_audit_changes(session)
     for model in (
         Review,
         Booking,

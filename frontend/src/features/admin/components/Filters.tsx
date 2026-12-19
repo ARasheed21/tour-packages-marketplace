@@ -50,12 +50,15 @@ export function SelectFilter({
   label,
   value,
   options,
+  all = "All",
 }: {
   /** The name in the address. */
   name: string;
   label: string;
   value: string | null;
   options: readonly (readonly [value: string, text: string])[];
+  /** What no choice is called. */
+  all?: string;
 }) {
   const { change } = useFilters();
   const id = `filter-${name}`;
@@ -67,7 +70,7 @@ export function SelectFilter({
         value={value ?? ""}
         onChange={(event) => change({ [name]: event.target.value })}
       >
-        <option value="">All</option>
+        <option value="">{all}</option>
         {options.map(([option, text]) => (
           <option key={option} value={option}>
             {text}

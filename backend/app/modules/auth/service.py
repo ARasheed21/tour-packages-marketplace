@@ -6,6 +6,7 @@ from fastapi import Request
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.audit import AuditEntry, JsonScalar
 from app.core.config import Settings
 from app.core.email import Email
 from app.core.errors import (
@@ -22,7 +23,7 @@ from app.core.security import (
     new_opaque_token,
     verify_password_async,
 )
-from app.modules.audit.service import record_audit
+from app.modules.audit.service import record
 from app.modules.auth.models import PasswordResetToken, RefreshToken
 from app.modules.auth.repository import AuthRepository
 from app.modules.auth.schemas import ProviderRegister, TravelerRegister
@@ -96,6 +97,8 @@ class AuthService:
             user.provider_profile = None
         self.repo.add(user)
         try:
+            await self.session.flush()
+            await self._audit(user, "user.registered", role=user.role.value)
             await self.session.commit()
         except IntegrityError as exc:  # concurrent registration with the same email
             await self.session.rollback()
@@ -116,18 +119,20 @@ class AuthService:
         if user.status is UserStatus.suspended:
             raise _suspended()
         pair = await self._issue_tokens(user, family_id=None)
-        await self._audit(user, "user.logged_in", request)
+        await self._audit(user, "user.logged_in")
         await self.session.commit()
         return pair
 
-    async def _audit(self, user: User, action: str, request: Request | None) -> None:
-        await record_audit(
+    async def _audit(self, user: User, action: str, **facts: JsonScalar) -> None:
+        await record(
             self.session,
-            actor_id=user.id,
-            action=action,
-            entity_type="user",
-            entity_id=user.id,
-            request=request,
+            AuditEntry(
+                actor_id=user.id,
+                action=action,
+                entity_type="user",
+                entity_id=user.id,
+                metadata={**facts} or None,
+            ),
         )
 
     async def _issue_refresh(
@@ -255,5 +260,5 @@ class AuthService:
         # All of them: a code from an earlier email must not work after this.
         await self.repo.use_reset_tokens(user.id, now)
         await self.repo.revoke_all_for_user(user.id, now)
-        await self._audit(user, "user.password_reset", request)
+        await self._audit(user, "user.password_reset")
         await self.session.commit()

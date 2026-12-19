@@ -25,3 +25,9 @@ Consumers accept the versions they know and dead-letter the rest
 - `Recipient.email` is always the account email, never a booking's `contact_email`.
 - `total_price` is a string in USD, for example `"150.00"`.
 - Contracts import only the standard library and pydantic.
+
+## Audit entries
+
+`AuditEntry.schema.json` (from `backend/app/contracts/audit.py`) is not an event. It is what
+modules write to the audit log, and what would travel through the outbox if the audit log became
+its own service: see [docs/audit](../audit/README.md).

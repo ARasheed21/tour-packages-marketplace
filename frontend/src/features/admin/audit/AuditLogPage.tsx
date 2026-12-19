@@ -12,6 +12,12 @@ import { listPath } from "../paths";
 import { useFilters } from "../use-filters";
 import { ENTITIES, eventLines, eventLink, eventTitle } from "./describe";
 
+/** Who did it, as the API calls them. */
+const DONE_BY = [
+  ["user", "People"],
+  ["system", "The system"],
+] as const;
+
 const TYPES = ENTITIES.map(([type]) => type);
 
 /** The first moment of a day where the admin is, or the last one. */
@@ -25,19 +31,25 @@ export function AuditLogPage() {
   const type = oneOf("type", TYPES);
   const entity = id("entity");
   const actor = id("actor");
+  const by = oneOf(
+    "by",
+    DONE_BY.map(([value]) => value),
+  );
   const from = day("from");
   const to = day("to");
   const filter = {
     type,
     entity,
     actor,
+    // One person is never the system.
+    by: actor ? null : by,
     from: moment(from, "00:00:00.000"),
     to: moment(to, "23:59:59.999"),
   };
   return (
     <DashboardShell
       title="Audit log"
-      description="Who changed what, newest first. Nobody can change or delete these entries."
+      description="Who changed what, newest first. Nobody can change these entries. Old ones are removed."
     >
       {actor ? <ByPerson id={actor} all={pathWith({ actor: null })} /> : null}
       {entity ? (
@@ -48,6 +60,9 @@ export function AuditLogPage() {
       <FilterBar>
         {/* One thing is always of the same kind. */}
         {entity ? null : <SelectFilter name="type" label="About" value={type} options={ENTITIES} />}
+        {actor ? null : (
+          <SelectFilter name="by" label="Done by" value={by} options={DONE_BY} all="Anyone" />
+        )}
         <DayRange labels={["From", "To"]} from={from} to={to} />
       </FilterBar>
       <AdminList

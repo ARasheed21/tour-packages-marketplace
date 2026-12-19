@@ -1,4 +1,5 @@
 import ast
+import sys
 from pathlib import Path
 
 APP = Path(__file__).resolve().parents[2] / "app"
@@ -52,6 +53,37 @@ def test_contracts_import_nothing_from_app() -> None:
     assert root.is_dir()
     bad = [(p.name, t) for p, t in _imports(root) if _is(t, "app")]
     assert not bad, bad
+
+
+def test_contracts_need_only_stdlib_and_pydantic() -> None:
+    allowed = sys.stdlib_module_names | {"pydantic"}
+    bad = [(p.name, t) for p, t in _imports(APP / "contracts") if t.split(".")[0] not in allowed]
+    assert not bad, bad
+
+
+def _outside_audit(target: str) -> bool:
+    """What the audit module may not import, so that another project can copy it (A§5)."""
+    own = ("app.core", "app.contracts", "app.modules.audit")
+    return _is(target, "app") and not any(_is(target, prefix) for prefix in own)
+
+
+def test_audit_imports_only_core_and_contracts() -> None:
+    root = APP / "modules" / "audit"
+    assert root.is_dir()
+    bad = [(p.name, t) for p, t in _imports(root) if _outside_audit(t)]
+    assert not bad, bad
+
+
+def test_the_audit_check_sees_the_difference() -> None:
+    for source in ("from app.modules.users.models import User", "from app import integrations"):
+        assert any(_outside_audit(t) for t in _targets(source, "app.modules.audit")), source
+    for source in (
+        "from app.core.db import Base",
+        "from app.contracts.audit import diff",
+        "from .models import AuditEvent",
+        "import uuid",
+    ):
+        assert not any(_outside_audit(t) for t in _targets(source, "app.modules.audit")), source
 
 
 def test_contracts_and_notifications_do_not_reach_into_marketplace() -> None:

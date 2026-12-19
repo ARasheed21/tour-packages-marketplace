@@ -1,31 +1,59 @@
-import uuid
-from typing import Any
+import json
 
-from fastapi import Request
+import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.audit import REDACTED, AuditEntry
+from app.core.audit_context import NO_CONTEXT, audit_context_ctx
+from app.core.config import get_settings
 from app.core.request_id import request_id_ctx
 from app.modules.audit.models import AuditEvent
 
+log = structlog.get_logger()
 
-async def record_audit(
-    session: AsyncSession,
-    *,
-    actor_id: uuid.UUID | None,
-    action: str,
-    entity_type: str,
-    entity_id: uuid.UUID | None,
-    metadata: dict[str, Any] | None = None,
-    request: Request | None = None,
-) -> AuditEvent:
-    """Add an audit event to the caller's transaction. The caller commits."""
+# Characters of JSON, not bytes: an Arabic text may be as long as an English one.
+MAX_ENTRY_SIZE = 8192
+
+
+def _size(entry: AuditEntry) -> int:
+    return len(json.dumps(entry.model_dump(mode="json"), ensure_ascii=False))
+
+
+def _within_limit(entry: AuditEntry) -> AuditEntry:
+    """Refuse an entry that is too large, or in production keep only its field names: auditing
+    must never break what is being audited."""
+    size = _size(entry)
+    if size <= MAX_ENTRY_SIZE:
+        return entry
+    if get_settings().environment != "production":
+        raise ValueError(f"The audit entry {entry.action} is too large ({size} characters).")
+    log.error("audit_entry_too_large", action=entry.action, size=size)
+    return entry.model_copy(
+        update={
+            "changes": entry.changes and {field: [REDACTED, REDACTED] for field in entry.changes},
+            "metadata": entry.metadata and dict.fromkeys(entry.metadata, REDACTED),
+        }
+    )
+
+
+async def record(session: AsyncSession, entry: AuditEntry) -> AuditEvent:
+    """Add an entry to the caller's transaction, before the commit. The caller commits."""
+    entry = _within_limit(entry)
+    # What the system does inside a request (the scheduled tick) is not the caller's doing.
+    context = NO_CONTEXT if entry.actor_type == "system" else audit_context_ctx.get()
     event = AuditEvent(
-        actor_id=actor_id,
-        action=action,
-        entity_type=entity_type,
-        entity_id=entity_id,
-        metadata_=metadata,
-        ip_address=request.client.host if request and request.client else None,
+        actor_id=entry.actor_id,
+        actor_type=entry.actor_type,
+        action=entry.action,
+        entity_type=entry.entity_type,
+        entity_id=entry.entity_id,
+        changes=entry.changes,
+        reason=entry.reason,
+        note=entry.note,
+        metadata_=entry.metadata,
+        source=get_settings().audit_source,
+        ip_address=context.ip,
+        user_agent=context.user_agent,
         request_id=request_id_ctx.get(),
     )
     session.add(event)

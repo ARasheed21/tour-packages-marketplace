@@ -4,9 +4,10 @@ from typing import Any
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.audit import AuditEntry, diff
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError
 from app.core.pagination import PageParams, id_from_cursor, split_page
-from app.modules.audit.service import record_audit
+from app.modules.audit.service import record
 from app.modules.bookings.workflow import reject_pending_of_provider
 from app.modules.providers.events import publish_provider_decision
 from app.modules.providers.repository import ProviderFilters, ProviderRepository
@@ -56,26 +57,21 @@ class ProviderService:
         if profile.approval_status is A.suspended:
             raise ForbiddenError("PROVIDER_SUSPENDED", "This provider account is suspended.")
         sent = data.model_dump(exclude_unset=True, mode="json")
-        changes = {k: v for k, v in sent.items() if getattr(profile, k) != v}
-        if changes:
-            # Names only, because the rest can be personal. A rename is kept in full: nobody
-            # reviews the new name, so an admin must be able to see the old one.
-            metadata: dict[str, Any] = {"fields": sorted(changes)}
-            if "business_name" in changes:
-                metadata["business_name"] = {
-                    "from": profile.business_name,
-                    "to": changes["business_name"],
-                }
-            for field, value in changes.items():
+        before = {field: getattr(profile, field) for field in sent}
+        # Names only, because the rest can be personal. A rename is kept in full: nobody
+        # reviews the new name, so an admin must be able to see the old one.
+        if changes := diff(before, sent, redact=sent.keys() - {"business_name"}):
+            for field, value in sent.items():
                 setattr(profile, field, value)
-            await record_audit(
+            await record(
                 self.session,
-                actor_id=user.id,
-                action="provider.profile_updated",
-                entity_type="provider",
-                entity_id=profile.id,
-                metadata=metadata,
-                request=request,
+                AuditEntry(
+                    actor_id=user.id,
+                    action="provider.profile_updated",
+                    entity_type="provider",
+                    entity_id=profile.id,
+                    changes=changes,
+                ),
             )
         await self.session.commit()
         await self.session.refresh(profile)
@@ -86,14 +82,15 @@ class ProviderService:
         self._check(profile, A.pending)
         profile.approval_status = A.pending
         profile.rejection_reason = None
-        await record_audit(
+        await record(
             self.session,
-            actor_id=user.id,
-            action="provider.resubmitted",
-            entity_type="provider",
-            entity_id=profile.id,
-            metadata={"from": A.rejected.value, "to": A.pending.value},
-            request=request,
+            AuditEntry(
+                actor_id=user.id,
+                action="provider.resubmitted",
+                entity_type="provider",
+                entity_id=profile.id,
+                changes={"status": [A.rejected.value, A.pending.value]},
+            ),
         )
         await self.session.commit()
         await self.session.refresh(profile)
@@ -204,17 +201,18 @@ class ProviderService:
         previous = profile.approval_status
         profile.approval_status = target
         profile.rejection_reason = reason if target is A.rejected else None
-        metadata: dict[str, Any] = {"from": previous.value, "to": target.value}
-        if reason is not None:
-            metadata["reason"] = reason
-        if target is A.suspended:
-            metadata |= await self._on_suspended(profile, admin, request)
-        await record_audit(
+        closed = (
+            await self._on_suspended(profile, admin, request) if target is A.suspended else None
+        )
+        await record(
             self.session,
-            actor_id=admin.id,
-            action=action,
-            entity_type="provider",
-            entity_id=profile.id,
-            metadata=metadata,
-            request=request,
+            AuditEntry(
+                actor_id=admin.id,
+                action=action,
+                entity_type="provider",
+                entity_id=profile.id,
+                changes={"status": [previous.value, target.value]},
+                note=reason,
+                metadata=closed,
+            ),
         )

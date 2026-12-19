@@ -56,9 +56,9 @@ async def test_defaults_then_changes(
 
     stmt = select(AuditEvent).where(AuditEvent.action == "settings.updated").order_by(AuditEvent.id)
     events = list((await db_session.execute(stmt)).scalars())
-    assert [e.metadata_ for e in events] == [
-        {"changes": {"cancellation_cutoff_hours": [24, 48]}},
-        {"changes": {"max_images_per_tour": [10, 3]}},
+    assert [e.changes for e in events] == [
+        {"cancellation_cutoff_hours": [24, 48]},
+        {"max_images_per_tour": [10, 3]},
     ]
     assert events[0].actor_id == admin.id
 
@@ -163,7 +163,7 @@ async def test_simultaneous_changes_are_audited_one_after_the_other(
 
     await asyncio.gather(*(change(n) for n in range(1, 7)))
     async with sessions() as s:
-        events = (await s.execute(select(AuditEvent.metadata_))).scalars()
-        changes = [e["changes"]["max_images_per_tour"] for e in events]
+        events = (await s.execute(select(AuditEvent.changes))).scalars()
+        changes = [e["max_images_per_tour"] for e in events]
     # Each change starts where another one ended, so no old value appears twice.
     assert len({old for old, _ in changes}) == 6

@@ -3,9 +3,10 @@ import uuid
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.audit import AuditEntry
 from app.core.clock import utc_now
 from app.core.errors import ConflictError
-from app.modules.audit.service import record_audit
+from app.modules.audit.service import record
 from app.modules.bookings.events import CancelledBy, publish_booking_change
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.bookings.repository import BookingRepository
@@ -74,18 +75,17 @@ async def apply_action(
     elif note is not None:
         booking.provider_note = note
 
-    metadata = {"from": previous.value, "to": target.value}
-    if audit_reason is not None:
-        metadata["reason"] = audit_reason
-    await record_audit(
+    await record(
         session,
-        actor_id=actor_id,
-        action=f"booking.{target.value}",
-        entity_type="booking",
-        entity_id=booking.id,
-        # Not the note or reason: people type phone numbers there. Both are on the booking.
-        metadata=metadata,
-        request=request,
+        AuditEntry(
+            actor_id=actor_id,
+            action=f"booking.{target.value}",
+            entity_type="booking",
+            entity_id=booking.id,
+            changes={"status": [previous.value, target.value]},
+            # Not the note or reason: people type phone numbers there. Both are on the booking.
+            reason=audit_reason,
+        ),
     )
     # After every check above, so a refused action leaves no event behind.
     await publish_booking_change(
@@ -114,18 +114,16 @@ async def reject_pending_of_provider(
         booking.status = S.rejected
         booking.provider_note = _PROVIDER_UNAVAILABLE
         dates[booking.tour_date_id].reserved_capacity -= booking.number_of_travelers
-        await record_audit(
+        await record(
             session,
-            actor_id=actor_id,
-            action="booking.rejected",
-            entity_type="booking",
-            entity_id=booking.id,
-            metadata={
-                "from": S.pending.value,
-                "to": S.rejected.value,
-                "reason": "provider_suspended",
-            },
-            request=request,
+            AuditEntry(
+                actor_id=actor_id,
+                action="booking.rejected",
+                entity_type="booking",
+                entity_id=booking.id,
+                changes={"status": [S.pending.value, S.rejected.value]},
+                reason="provider_suspended",
+            ),
         )
         await publish_booking_change(
             session, booking, S.rejected, actor_id=actor_id, cause="provider_unavailable"

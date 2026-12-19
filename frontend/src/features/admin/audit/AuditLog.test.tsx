@@ -17,21 +17,21 @@ describe("Audit log", () => {
         makeEvent({
           id: "e2",
           actor: null,
+          actor_type: "system",
           action: "booking.rejected",
           entity_type: "booking",
           entity_id: "b1",
-          metadata: { from: "pending", to: "rejected", reason: "no_answer" },
+          changes: { status: ["pending", "rejected"] },
+          reason: "no_answer",
         }),
         makeEvent({
           id: "e3",
           action: "settings.updated",
           entity_type: "settings",
           entity_id: null,
-          metadata: {
-            changes: {
-              max_images_per_tour: [10, 12],
-              show_provider_contact_to_travelers: [false, true],
-            },
+          changes: {
+            max_images_per_tour: [10, 12],
+            show_provider_contact_to_travelers: [false, true],
           },
         }),
         makeEvent({
@@ -39,7 +39,8 @@ describe("Audit log", () => {
           action: "provider.rejected",
           entity_type: "provider",
           entity_id: "p1",
-          metadata: { from: "pending", to: "rejected", reason: "No licence." },
+          changes: { status: ["pending", "rejected"] },
+          note: "No licence.",
         }),
         makeEvent({ id: "e5", action: "tour.teleported" }),
         makeEvent({
@@ -59,17 +60,100 @@ describe("Audit log", () => {
       screen.getByRole("heading", { name: "A booking request was closed automatically" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Nobody answered in time.")).toBeInTheDocument();
-    expect(screen.getByText("Photos per tour: 10, now 12")).toBeInTheDocument();
+    expect(screen.getByText("Photos per tour: 10 → 12")).toBeInTheDocument();
     expect(
-      screen.getByText("Show travelers how to contact the provider: no, now yes"),
+      screen.getByText("Show travelers how to contact the provider: no → yes"),
     ).toBeInTheDocument();
-    expect(screen.getByText("Reason: No licence.")).toBeInTheDocument();
+    expect(screen.getAllByText("Status: pending review → published")).not.toHaveLength(0);
+    expect(screen.getAllByText("Status: pending → rejected")).toHaveLength(2);
+    expect(screen.getByText("Reason (admins only): No licence.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Ahmed Admin: tour.teleported" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Ahmed Admin sent an announcement" })).toBeVisible();
     expect(screen.getAllByRole("link", { name: "Open the tour" })[0]).toHaveAttribute(
       "href",
       `/admin/tours/${TOUR_ID}`,
     );
+  });
+
+  it("says what changed, but not the personal part", async () => {
+    const { handler } = serveList("/admin/audit-events", () =>
+      adminPage([
+        makeEvent({
+          action: "user.profile_updated",
+          entity_type: "user",
+          changes: { name: ["Mona", "Mona Hassan"], phone: ["[hidden]", "[hidden]"] },
+        }),
+        makeEvent({
+          id: "e2",
+          action: "user.registered",
+          entity_type: "user",
+          changes: null,
+          metadata: { role: "provider" },
+        }),
+        makeEvent({
+          id: "e3",
+          action: "booking.created",
+          entity_type: "booking",
+          changes: { status: [null, "pending"] },
+          metadata: { travelers: 2 },
+        }),
+        makeEvent({
+          id: "e4",
+          action: "user.suspended",
+          entity_type: "user",
+          changes: { status: ["active", "suspended"] },
+          note: "Fake bookings",
+        }),
+        makeEvent({
+          id: "e5",
+          action: "category.updated",
+          entity_type: "category",
+          changes: { status: ["active", "inactive"] },
+        }),
+        makeEvent({
+          id: "e6",
+          action: "provider.approved",
+          entity_type: "provider",
+          changes: { status: ["suspended", "approved"] },
+        }),
+      ]),
+    );
+    server.use(handler);
+    renderApp("/admin/audit-log");
+    expect(
+      await screen.findByRole("heading", { name: "Ahmed Admin changed their account details" }),
+    ).toBeInTheDocument();
+    for (const line of [
+      "Name: Mona → Mona Hassan",
+      "Phone: changed",
+      "As a provider",
+      "Status: pending",
+      "2 travelers",
+      "Status: active → suspended",
+      "Reason (admins only): Fake bookings",
+      "Status: in use → not in use",
+    ])
+      expect(screen.getByText(line)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ahmed Admin signed up" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Ahmed Admin lifted the suspension of a provider" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/hidden/)).not.toBeInTheDocument();
+  });
+
+  it("shows only what people did, or the system", async () => {
+    const { asked, handler } = serveList("/admin/audit-events", () => adminPage([makeEvent()]));
+    server.use(handler);
+    const { user, router } = renderApp("/admin/audit-log");
+    const doneBy = await screen.findByLabelText("Done by");
+    expect(doneBy).toHaveDisplayValue("Anyone");
+    await user.selectOptions(doneBy, "The system");
+    await waitFor(() => expect(asked).toHaveLength(2));
+    expect(asked[1]).toBe("actor_type=system");
+    expect(router.state.location.search).toBe("?by=system");
+    await user.selectOptions(screen.getByLabelText("Done by"), "People");
+    await waitFor(() => expect(asked).toHaveLength(3));
+    expect(asked[2]).toBe("actor_type=user");
   });
 
   it("finds what one person did, by kind and by day", async () => {
@@ -121,9 +205,8 @@ describe("Audit log", () => {
           actor: { id: ADMIN_ID, name: null, email: null },
           action: "provider.suspended",
           entity_type: "provider",
+          changes: { status: ["approved", "suspended"] },
           metadata: {
-            from: "approved",
-            to: "suspended",
             unpublished_tour_ids: ["a", "b"],
             rejected_booking_ids: ["c"],
           },

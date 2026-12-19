@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.events import EVENT_TYPES
 from app.core.alerts import ErrorAlerts
+from app.core.audit_context import AuditContextMiddleware
 from app.core.clock import utc_now
 from app.core.config import Settings, get_settings
 from app.core.db import create_engine_from_settings, create_sessionmaker
@@ -29,10 +30,11 @@ from app.core.rate_limit import RateLimiter
 from app.core.request_id import RequestIdMiddleware
 from app.core.storage import create_storage
 from app.core.worker import Sessions, Worker
+from app.integrations.audit import UserActorDirectory
 from app.integrations.notifications import AnnouncementFanout, UserDirectory
 from app.modules.announcements.router import admin_router as announcements_admin_router
 from app.modules.audit.router import admin_router as audit_admin_router
-from app.modules.audit.service import record_audit
+from app.modules.audit.service import record
 from app.modules.auth.router import router as auth_router
 from app.modules.bookings.closing import run_expiry_loop
 from app.modules.bookings.router import admin_router as bookings_admin_router
@@ -110,6 +112,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.storage = create_storage(settings)
     app.state.notification_wakeup = asyncio.Event()
     install_wakeup(app.state.notification_wakeup)
+    app.state.audit_actors = UserActorDirectory()
     _install_notifications(app, settings)
     register_exception_handlers(app)
     # Starlette runs the last-added middleware first: RequestId wraps everything.
@@ -123,6 +126,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         expose_headers=["X-Request-ID", "Retry-After"],
     )
     app.add_middleware(SecurityHeadersMiddleware, hsts=settings.hosted)
+    app.add_middleware(AuditContextMiddleware)  # after ClientIp, which finds the address
     proxy_secret = settings.proxy_secret.get_secret_value() if settings.proxy_secret else None
     if settings.client_ip_header or proxy_secret:
         app.add_middleware(
@@ -173,7 +177,7 @@ def _install_notifications(app: FastAPI, settings: Settings) -> None:
         return NotificationService(session, registry, directory, settings)
 
     app.state.notification_service = service
-    app.state.notification_audit = record_audit
+    app.state.notification_audit = record
     app.state.outbox_relay = OutboxRelay(metrics=app.state.metrics)
     consumer = make_consumer(subscriptions, service)
     for event_type in sorted(subscriptions.event_types):

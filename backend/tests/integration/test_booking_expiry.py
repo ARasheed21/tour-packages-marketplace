@@ -90,7 +90,8 @@ async def test_only_old_unanswered_requests_close(sessions: Sessions, world: Wor
         stmt = select(AuditEvent).where(AuditEvent.entity_id == old)
         event = (await s.execute(stmt)).scalar_one()
     assert (event.action, event.actor_id) == ("booking.rejected", None)
-    assert event.metadata_ == {"from": "pending", "to": "rejected", "reason": "no_answer"}
+    assert event.changes == {"status": ["pending", "rejected"]}
+    assert (event.reason, event.actor_type) == ("no_answer", "system")
     assert await close_unanswered(sessions) == []
 
 

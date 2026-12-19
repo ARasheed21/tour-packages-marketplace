@@ -2,7 +2,7 @@ import os
 from functools import lru_cache
 from typing import Literal, Self
 
-from pydantic import SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
@@ -63,6 +63,14 @@ class Settings(BaseSettings):
     notification_email_daily_cap: int = 50
     # Calls POST /internal/tick (the scheduled jobs). Unset: the tick answers 404.
     jobs_token: SecretStr | None = None
+
+    # Which application wrote an audit entry, for when several share one log.
+    audit_source: str = "tour-marketplace"
+    # Days until an audit entry loses its address and browser, until sign-ins and password
+    # resets are deleted, and until everything else is.
+    audit_ip_retention_days: int = Field(default=90, ge=1)
+    audit_session_retention_days: int = Field(default=90, ge=1)
+    audit_retention_days: int = Field(default=730, ge=1)
 
     # Uploaded images: a public S3-compatible bucket if one is named, else local disk at /media.
     s3_bucket: str | None = None

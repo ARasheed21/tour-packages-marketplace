@@ -1,6 +1,9 @@
 from httpx import AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.audit import REDACTED
+from app.modules.audit.models import AuditEvent
 from tests.factories import make_provider, make_user
 from tests.helpers import auth_headers
 
@@ -64,3 +67,23 @@ async def test_patch_me_rejects_null_name(client: AsyncClient, db_session: Async
 async def test_me_requires_auth(client: AsyncClient) -> None:
     assert (await client.get(URL)).status_code == 401
     assert (await client.patch(URL, json={"name": "x"})).status_code == 401
+
+
+async def test_profile_changes_are_audited(client: AsyncClient, db_session: AsyncSession) -> None:
+    user = await make_user(db_session, name="Sara")
+    h = auth_headers(user)
+    for body in (
+        {"name": "Sara Ali", "phone": "+20111"},
+        {"name": "Sara Ali", "phone": "+20111"},  # no change, so nothing to record
+        {"phone": None},
+    ):
+        assert (await client.patch(URL, headers=h, json=body)).status_code == 200
+    events = (await db_session.scalars(select(AuditEvent).order_by(AuditEvent.id))).all()
+    assert [(e.action, e.actor_id, e.entity_id) for e in events] == [
+        ("user.profile_updated", user.id, user.id)
+    ] * 2
+    hidden = [REDACTED, REDACTED]
+    assert [e.changes for e in events] == [
+        {"name": ["Sara", "Sara Ali"], "phone": hidden},
+        {"phone": hidden},
+    ]

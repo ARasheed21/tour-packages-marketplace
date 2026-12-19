@@ -80,7 +80,7 @@ CI runs all of these on every pull request against a fresh Postgres 16, then bui
 
 - `GET` and `PATCH /admin/settings`: cancellation cutoff, hours until an unanswered request closes, open requests per traveler, images per tour, and whether travelers see a provider's contact details. Changes work at once.
 - `PATCH /admin/users/{user_id}/status` suspends or reactivates an account. Suspending signs the person out everywhere, closes their open requests, and takes a provider's tours offline. Reactivating a provider's account does not approve the provider again: do that separately.
-- `GET /admin/audit-events` shows who did what and when.
+- `GET /admin/audit-events` shows who did what and when, and what changed. The log is append-only, and old entries are removed: [`docs/audit`](../docs/audit/README.md).
 - Admin lists have a `total`.
 - When approving a tour, send the `submitted_at` you saw. If the provider has changed the tour since, you get `409 TOUR_CHANGED` instead of approving something you never read.
 

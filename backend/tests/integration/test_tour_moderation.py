@@ -109,11 +109,8 @@ async def test_full_review_path(
         ("tour.submitted", provider.id),
         ("tour.approved", admin.id),
     ]
-    assert events[1].metadata_ == {
-        "from": "pending_review",
-        "to": "rejected",
-        "reason": "Blurry photos",
-    }
+    assert events[1].changes == {"status": ["pending_review", "rejected"]}
+    assert events[1].note == "Blurry photos"
 
 
 async def test_hide_restore_archive(
@@ -145,9 +142,9 @@ async def test_feature_only_published(
         assert (r.status_code, r.json()["is_featured"]) == (200, True)
     r = await client.post(f"{ADMIN}/{live.id}/unfeature", headers=ha)
     assert r.json()["is_featured"] is False
-    assert [e.action for e in await _events(db_session, live.id)] == [
-        "tour.featured",
-        "tour.unfeatured",
+    assert [(e.action, e.changes) for e in await _events(db_session, live.id)] == [
+        ("tour.featured", {"featured": [False, True]}),
+        ("tour.unfeatured", {"featured": [True, False]}),
     ]
     r = await client.post(f"{ADMIN}/{draft.id}/feature", headers=ha)
     assert r.status_code == 409
@@ -213,8 +210,5 @@ async def test_suspending_a_provider_unpublishes_their_tours(
     assert event.metadata_ is not None
     unpublished = event.metadata_.pop("unpublished_tour_ids")
     assert sorted(unpublished) == sorted(str(t.id) for t in live)
-    assert event.metadata_ == {
-        "from": "approved",
-        "to": "suspended",
-        "rejected_booking_ids": [],
-    }
+    assert event.metadata_ == {"rejected_booking_ids": []}
+    assert event.changes == {"status": ["approved", "suspended"]}

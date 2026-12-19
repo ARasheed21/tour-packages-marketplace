@@ -137,9 +137,20 @@ on purpose: they describe the API and contain no data.
 ### Can an admin do damage without a trace?
 
 Every change by an admin is written to the audit log in the same transaction, with the person, the
-time, the address and the request id. The API cannot change or delete audit events. Logins,
-password resets and changes of a provider's profile are recorded too. Admins cannot
+time, the address and the request id. The API cannot change or delete audit events, and a trigger in
+the database refuses it too, except in the transaction of the retention job
+(`integration/test_audit_guard.py`). Someone with the database password could still remove the
+trigger. Sign-ups, logins, password resets and profile changes are recorded too. Admins cannot
 suspend themselves, so the platform always keeps an active one.
+
+### Does the audit log keep personal data?
+
+As little as possible. Emails and phone numbers show only as changed, and nothing that a traveler or
+provider typed is copied. The reason an admin types for a suspension, rejection or hiding is kept as
+a `note`, which only admins can read; the contract refuses a note on any other action
+(`unit/test_audit_contract.py`). Addresses and browsers are wiped after 90 days, logins and password
+resets are deleted after 90 days, and everything else after 2 years
+([retention](audit/README.md#retention)).
 
 ## Known gaps
 

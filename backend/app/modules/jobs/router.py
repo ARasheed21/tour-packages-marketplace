@@ -17,6 +17,7 @@ from app.core.jobs import Job, run_jobs
 from app.core.rate_limit import RateLimiter
 from app.core.worker import Sessions, Worker
 from app.integrations.notifications import purge, scan_reminders
+from app.modules.audit.retention import purge as purge_audit
 from app.modules.bookings.closing import close_unanswered
 
 router = APIRouter(include_in_schema=False)
@@ -47,11 +48,15 @@ def tick_jobs(sessions: Sessions, worker: Worker) -> list[Job]:
     async def retention(_: float) -> int:
         return await purge(sessions, utc_now())
 
+    async def audit_retention(_: float) -> dict[str, int]:
+        return await purge_audit(sessions, utc_now())
+
     return [
         Job("expire_bookings", expire_bookings),
         Job("reminders", reminders),
         Job("worker", drain),
         Job("retention", retention),
+        Job("audit_retention", audit_retention),
     ]
 
 

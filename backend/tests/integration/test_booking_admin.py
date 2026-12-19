@@ -99,7 +99,8 @@ async def test_admin_cancels_even_after_the_deadline(
     stmt = select(AuditEvent).where(AuditEvent.entity_id == booking.id)
     event = (await db_session.execute(stmt)).scalar_one()
     assert (event.action, event.actor_id) == ("booking.cancelled", admin.id)
-    assert event.metadata_ == {"from": "accepted", "to": "cancelled"}
+    assert event.changes == {"status": ["accepted", "cancelled"]}
+    assert (event.reason, event.note, event.metadata_) == (None, None, None)  # typed: not copied
 
 
 async def test_admin_completes_from_the_date_on(
@@ -171,6 +172,6 @@ async def test_suspending_a_provider_rejects_pending_bookings(
     events = list((await db_session.execute(stmt)).scalars())
     assert {e.entity_id for e in events} == {b.id for b in rejected}
     assert all(
-        e.metadata_ == {"from": "pending", "to": "rejected", "reason": "provider_suspended"}
+        (e.changes, e.reason) == ({"status": ["pending", "rejected"]}, "provider_suspended")
         for e in events
     )

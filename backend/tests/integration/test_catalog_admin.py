@@ -79,7 +79,7 @@ async def test_deactivate_hides_from_public_not_admin(
     inactive_only = (await client.get(CATS, headers=h, params={"status": "inactive"})).json()
     assert [c["id"] for c in inactive_only] == [created["id"]]
     events = await _events(db_session, "category.updated")
-    assert events[0].metadata_ == {"changes": {"status": ["active", "inactive"]}}
+    assert events[0].changes == {"status": ["active", "inactive"]}
 
 
 async def test_patch_unknown_category_is_404(client: AsyncClient, admin: User) -> None:
