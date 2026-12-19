@@ -11,6 +11,7 @@ import { TextLink } from "../components/OnePage";
 import { listPath } from "../paths";
 import { useFilters } from "../use-filters";
 import { ENTITIES, eventLines, eventLink, eventTitle } from "./describe";
+import { IntegrityCheck } from "./IntegrityCheck";
 
 /** Who did it, as the API calls them. */
 const DONE_BY = [
@@ -51,6 +52,7 @@ export function AuditLogPage() {
       title="Audit log"
       description="Who changed what, newest first. Nobody can change these entries. Old ones are removed."
     >
+      <IntegrityCheck />
       {actor ? <ByPerson id={actor} all={pathWith({ actor: null })} /> : null}
       {entity ? (
         <NarrowedTo to={pathWith({ entity: null, type: null })}>
@@ -123,6 +125,7 @@ function EventRow({ event }: { event: AuditEvent }) {
 
 function technical(event: AuditEvent): [string, string][] {
   const rows: [string, string | null | undefined][] = [
+    ["Entry", `#${event.seq}`],
     ["Action", event.action],
     ["Person", event.actor?.email],
     ["Id", event.entity_id],

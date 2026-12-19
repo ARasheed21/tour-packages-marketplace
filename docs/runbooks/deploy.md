@@ -81,7 +81,7 @@ For real customers, use a domain and [Mailjet](https://www.mailjet.com): confirm
 
 ## The scheduled tick
 
-[jobs.yml](../../.github/workflows/jobs.yml) runs every 2 hours on GitHub. It asks `/ready` (a failure emails whoever last changed the schedule), then calls `POST /internal/tick` with `JOBS_TOKEN`, which closes unanswered booking requests, queues reminders for tomorrow's tours and for reviews, sends any notification emails still due, removes old notification data, and [tidies the audit log](../audit/README.md#retention) (the three `audit_*` counts). It answers with how many of each it did; `-1` means that job failed and the log says why.
+[jobs.yml](../../.github/workflows/jobs.yml) runs every 2 hours on GitHub. It asks `/ready` (a failure emails whoever last changed the schedule), then calls `POST /internal/tick` with `JOBS_TOKEN`, which closes unanswered booking requests, queues reminders for tomorrow's tours and for reviews, sends any notification emails still due, removes old notification data, [tidies the audit log](../audit/README.md#retention) (the three `audit_*` counts), and [seals new audit entries](../audit/README.md#tamper-evidence) (`audit_sealed`). Its answer also has `audit_head`, which the workflow prints: keep it as the outside witness of the audit log. It answers with how many of each it did; `-1` means that job failed and the log says why.
 
 1. Make a token: `openssl rand -hex 32`.
 2. Railway → Variables: `JOBS_TOKEN` = the token, and `BOOKING_EXPIRY_INTERVAL_SECONDS` = `0`.

@@ -24,6 +24,7 @@ REFRESH = parse("30/minute")
 BOOKING_CREATE = parse("10/minute")  # per user
 IMAGE_UPLOAD = parse("20/minute")  # per user
 ANNOUNCEMENT = parse("10/hour")  # per admin
+AUDIT_VERIFY = parse("30/minute")  # per admin; one call checks up to 5000 entries
 TICK = parse("6/minute")  # the scheduled jobs, for everyone together
 SEARCH = parse("120/minute")  # generous: a household or an office can share one address
 

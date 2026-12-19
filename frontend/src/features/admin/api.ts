@@ -25,6 +25,7 @@ export type Category = Schemas["CategoryOut"];
 export type Destination = Schemas["DestinationOut"];
 export type Settings = Schemas["PlatformSettings"];
 export type AuditEvent = Schemas["AuditEventOut"];
+export type AuditVerdict = Schemas["AuditVerifyOut"];
 export type Delivery = Schemas["AdminDeliveryOut"];
 export type DeliveryStatus = Schemas["DeliveryStatus"];
 export type Channel = Schemas["Channel"];
@@ -453,6 +454,15 @@ export interface AuditFilter {
   /** Moments, such as "2026-12-13T22:00:00.000Z". */
   from: string | null;
   to: string | null;
+}
+
+/** One step of the integrity check: up to 5000 entries, from where the last step stopped. */
+export function verifyAudit(fromSeq: number | null): Promise<AuditVerdict> {
+  return unwrap(
+    api.GET("/api/v1/admin/audit-events/verify", {
+      params: { query: { from_seq: fromSeq } },
+    }),
+  );
 }
 
 export function auditQuery(filter: AuditFilter) {

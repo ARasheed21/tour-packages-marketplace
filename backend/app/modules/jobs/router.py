@@ -7,6 +7,7 @@ does not exist. Safe to call twice at once: every job skips rows another one hol
 import secrets
 from typing import Any
 
+import structlog
 from fastapi import APIRouter, Request
 
 from app.core import rate_limit
@@ -18,7 +19,11 @@ from app.core.rate_limit import RateLimiter
 from app.core.worker import Sessions, Worker
 from app.integrations.notifications import purge, scan_reminders
 from app.modules.audit.retention import purge as purge_audit
+from app.modules.audit.seal import head as audit_head
+from app.modules.audit.seal import seal as seal_audit
 from app.modules.bookings.closing import close_unanswered
+
+log = structlog.get_logger()
 
 router = APIRouter(include_in_schema=False)
 
@@ -51,12 +56,16 @@ def tick_jobs(sessions: Sessions, worker: Worker) -> list[Job]:
     async def audit_retention(_: float) -> dict[str, int]:
         return await purge_audit(sessions, utc_now())
 
+    async def audit_seal(_: float) -> dict[str, int]:
+        return {"audit_sealed": (await seal_audit(sessions, utc_now()))["audit_sealed"]}
+
     return [
         Job("expire_bookings", expire_bookings),
         Job("reminders", reminders),
         Job("worker", drain),
         Job("retention", retention),
         Job("audit_retention", audit_retention),
+        Job("audit_seal", audit_seal),
     ]
 
 
@@ -70,4 +79,13 @@ async def tick(request: Request) -> dict[str, Any]:
     worker: Worker = request.app.state.worker
     # The worker's sessions: the background work's own connections, never a request's.
     jobs = tick_jobs(worker.sessions, worker)
-    return {"jobs": await run_jobs(jobs, TICK_BUDGET)}
+    done = await run_jobs(jobs, TICK_BUDGET)
+    # Published in the GitHub Actions log: if the database's history is rewritten later, it no
+    # longer leads to the heads printed there (A§10).
+    head: dict[str, Any] | None = None
+    try:
+        async with worker.sessions() as session:
+            head = await audit_head(session)
+    except Exception as exc:  # the jobs' counts still matter more
+        log.error("audit_head_failed", exc_info=exc)
+    return {"jobs": done, "audit_head": head}

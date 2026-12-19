@@ -45,6 +45,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/audit-events/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Verify Audit Chain
+         * @description Recompute the seals of the log, from its oldest kept entry to the last sealed one: up to
+         *     5000 entries or 10 seconds per call. Entries are sealed by the scheduled jobs, a few minutes
+         *     after they're written. Sign-ins and password resets aren't sealed.
+         */
+        get: operations["verify_audit_chain_api_v1_admin_audit_events_verify_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/bookings": {
         parameters: {
             query?: never;
@@ -1874,10 +1896,43 @@ export interface components {
             /** Request Id */
             request_id: string | null;
             /**
+             * Seq
+             * @description The entry's number, in the order entries were written.
+             */
+            seq: number;
+            /**
              * Source
              * @description The application that wrote the entry.
              */
             source: string;
+        };
+        /** AuditVerifyOut */
+        AuditVerifyOut: {
+            /**
+             * Checked
+             * @description How many sealed entries this call checked.
+             */
+            checked: number;
+            /**
+             * First Bad Seq
+             * @description The first entry that doesn't match: changed, or after a removed one.
+             */
+            first_bad_seq: number | null;
+            /**
+             * Head Seq
+             * @description The last sealed entry. Newer ones aren't sealed yet.
+             */
+            head_seq: number;
+            /**
+             * Next From Seq
+             * @description Call again with this `from_seq` to go on. Null when the check is done.
+             */
+            next_from_seq: number | null;
+            /**
+             * Ok
+             * @description False when an entry doesn't match its seal.
+             */
+            ok: boolean;
         };
         /** Body_upload_tour_image_api_v1_provider_tours__tour_id__images_post */
         Body_upload_tour_image_api_v1_provider_tours__tour_id__images_post: {
@@ -3305,6 +3360,80 @@ export interface operations {
              *     - `INVALID_CURSOR`: The cursor is damaged or belongs to another sort order.
              */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    verify_audit_chain_api_v1_admin_audit_events_verify_get: {
+        parameters: {
+            query?: {
+                /** @description The `next_from_seq` of the previous call. */
+                from_seq?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditVerifyOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

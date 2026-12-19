@@ -6,12 +6,16 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import AfterValidator, AwareDatetime, StringConstraints
 
 from app.contracts.audit import ActorType
+from app.core import rate_limit
 from app.core.deps import AdminUser, SessionDep
+from app.core.error_catalog import documents
 from app.core.pagination import AdminPage, AdminPageInfo, PageParamsDep, id_from_cursor, split_page
+from app.core.rate_limit import RateLimiterDep
 from app.core.schemas import reject_nul
 from app.modules.audit.ports import ActorDirectory
 from app.modules.audit.repository import AuditFilters, AuditRepository
-from app.modules.audit.schemas import AuditEventOut
+from app.modules.audit.schemas import AuditEventOut, AuditVerifyOut
+from app.modules.audit.seal import verify
 
 admin_router = APIRouter(prefix="/admin/audit-events", tags=["admin: audit log"])
 
@@ -61,4 +65,34 @@ async def list_audit_events(
     return AdminPage[AuditEventOut](
         items=[AuditEventOut.build(e, actors) for e in items],
         page=AdminPageInfo(limit=page.limit, next_cursor=next_cursor, total=total),
+    )
+
+
+async def _limit_verify(admin: AdminUser, limiter: RateLimiterDep) -> None:
+    limiter.hit(rate_limit.AUDIT_VERIFY, "audit-verify", str(admin.id))
+
+
+@admin_router.get(
+    "/verify",
+    response_model=AuditVerifyOut,
+    responses=documents("RATE_LIMITED"),
+    dependencies=[Depends(_limit_verify)],
+)
+async def verify_audit_chain(
+    session: SessionDep,
+    from_seq: Annotated[
+        int | None,
+        Query(ge=0, le=2**63 - 1, description="The `next_from_seq` of the previous call."),
+    ] = None,
+) -> AuditVerifyOut:
+    """Recompute the seals of the log, from its oldest kept entry to the last sealed one: up to
+    5000 entries or 10 seconds per call. Entries are sealed by the scheduled jobs, a few minutes
+    after they're written. Sign-ins and password resets aren't sealed."""
+    result = await verify(session, from_seq)
+    return AuditVerifyOut(
+        ok=result.ok,
+        checked=result.checked,
+        first_bad_seq=result.first_bad_seq,
+        next_from_seq=result.next_from_seq,
+        head_seq=result.head_seq,
     )

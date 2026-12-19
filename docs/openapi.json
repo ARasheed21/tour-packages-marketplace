@@ -1426,6 +1426,11 @@
             ],
             "title": "Request Id"
           },
+          "seq": {
+            "description": "The entry's number, in the order entries were written.",
+            "title": "Seq",
+            "type": "integer"
+          },
           "source": {
             "description": "The application that wrote the entry.",
             "title": "Source",
@@ -1434,6 +1439,7 @@
         },
         "required": [
           "id",
+          "seq",
           "actor",
           "actor_type",
           "action",
@@ -1449,6 +1455,58 @@
           "created_at"
         ],
         "title": "AuditEventOut",
+        "type": "object"
+      },
+      "AuditVerifyOut": {
+        "properties": {
+          "checked": {
+            "description": "How many sealed entries this call checked.",
+            "title": "Checked",
+            "type": "integer"
+          },
+          "first_bad_seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first entry that doesn't match: changed, or after a removed one.",
+            "title": "First Bad Seq"
+          },
+          "head_seq": {
+            "description": "The last sealed entry. Newer ones aren't sealed yet.",
+            "title": "Head Seq",
+            "type": "integer"
+          },
+          "next_from_seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Call again with this `from_seq` to go on. Null when the check is done.",
+            "title": "Next From Seq"
+          },
+          "ok": {
+            "description": "False when an entry doesn't match its seal.",
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "checked",
+          "first_bad_seq",
+          "next_from_seq",
+          "head_seq"
+        ],
+        "title": "AuditVerifyOut",
         "type": "object"
       },
       "Body_upload_tour_image_api_v1_provider_tours__tour_id__images_post": {
@@ -5181,6 +5239,119 @@
           }
         ],
         "summary": "List Audit Events",
+        "tags": [
+          "admin: audit log"
+        ]
+      }
+    },
+    "/api/v1/admin/audit-events/verify": {
+      "get": {
+        "description": "Recompute the seals of the log, from its oldest kept entry to the last sealed one: up to\n5000 entries or 10 seconds per call. Entries are sealed by the scheduled jobs, a few minutes\nafter they're written. Sign-ins and password resets aren't sealed.",
+        "operationId": "verify_audit_chain_api_v1_admin_audit_events_verify_get",
+        "parameters": [
+          {
+            "description": "The `next_from_seq` of the previous call.",
+            "in": "query",
+            "name": "from_seq",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `next_from_seq` of the previous call.",
+              "title": "From Seq"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditVerifyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds.",
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Verify Audit Chain",
         "tags": [
           "admin: audit log"
         ]
