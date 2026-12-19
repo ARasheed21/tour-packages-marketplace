@@ -4325,7 +4325,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description A unique value per notification, such as a UUID. Sending the same request again with the same key returns the first notification instead of a second one. */
-                "Idempotency-Key"?: string | null;
+                "idempotency-key"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -6810,7 +6810,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description A unique value per booking attempt, such as a UUID. Sending the same request again with the same key returns the first booking instead of a second one. */
-                "Idempotency-Key"?: string | null;
+                "idempotency-key"?: string | null;
             };
             path?: never;
             cookie?: never;

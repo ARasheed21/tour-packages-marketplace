@@ -82,9 +82,8 @@ ApprovedProvider = Annotated[User, Depends(get_approved_provider)]
 
 
 def idempotency_header(description: str) -> Any:
-    """The Idempotency-Key header, for `Annotated[str | None, idempotency_header(...)]`."""
+    """The Idempotency-Key header. Name the parameter `idempotency_key`: the header follows it."""
     return Header(
-        alias="Idempotency-Key",
         min_length=1,
         max_length=255,
         pattern=r"^[\x21-\x7e]+$",
