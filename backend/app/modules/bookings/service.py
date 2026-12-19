@@ -5,11 +5,12 @@ from fastapi import Request
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.audit import AuditEntry
 from app.core.clock import utc_today
 from app.core.db import violated_constraint
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
 from app.core.pagination import PageParams, id_from_cursor, split_page
-from app.modules.audit.service import record_audit
+from app.modules.audit.service import record
 from app.modules.bookings.events import publish_booking_change
 from app.modules.bookings.models import IDEMPOTENCY_CONSTRAINT, Booking, BookingStatus
 from app.modules.bookings.repository import BookingFilters, BookingRepository
@@ -96,14 +97,16 @@ class BookingService:
                 if found is not None:
                     return found
             raise
-        await record_audit(
+        await record(
             self.session,
-            actor_id=traveler_id,
-            action="booking.created",
-            entity_type="booking",
-            entity_id=booking.id,
-            metadata={"to": BookingStatus.pending.value, "travelers": data.number_of_travelers},
-            request=request,
+            AuditEntry(
+                actor_id=traveler_id,
+                action="booking.created",
+                entity_type="booking",
+                entity_id=booking.id,
+                changes={"status": [None, BookingStatus.pending.value]},
+                metadata={"travelers": data.number_of_travelers},
+            ),
         )
         await publish_booking_change(
             self.session, booking, BookingStatus.pending, actor_id=traveler_id
