@@ -45,7 +45,7 @@ async def _load(session: AsyncSession, booking: Booking) -> tuple[Tour, TourDate
     return row[0], row[1], row[2], row[3]
 
 
-def _summary(booking: Booking, tour: Tour, date: TourDate) -> BookingSummary:
+def summary_of(booking: Booking, tour: Tour, date: TourDate) -> BookingSummary:
     return BookingSummary(
         booking_id=booking.id,
         tour_id=tour.id,
@@ -58,7 +58,7 @@ def _summary(booking: Booking, tour: Tour, date: TourDate) -> BookingSummary:
 
 async def booking_summary(session: AsyncSession, booking: Booking) -> BookingSummary:
     tour, date, _, _ = await _load(session, booking)
-    return _summary(booking, tour, date)
+    return summary_of(booking, tour, date)
 
 
 async def parties(session: AsyncSession, booking: Booking) -> tuple[Recipient, Recipient]:
@@ -79,7 +79,7 @@ async def publish_booking_change(
     """Queue the event for a booking that just reached `target`. Call it after every check
     that can fail and before the commit."""
     tour, date, traveler_user, provider_user = await _load(session, booking)
-    summary = _summary(booking, tour, date)
+    summary = summary_of(booking, tour, date)
     traveler, provider = recipient_of(traveler_user), recipient_of(provider_user)
     S = BookingStatus
     data: (

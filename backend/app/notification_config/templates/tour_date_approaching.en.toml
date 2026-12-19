@@ -1,0 +1,21 @@
+# The day before. To the traveler, and to the provider in the inbox only (subscriptions.toml);
+# recipient_role says who reads it.
+category = "reminders"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "{{ 'Your tour is tomorrow' if recipient_role == 'traveler' else 'Travelers arrive tomorrow' }}"
+body = "{{ tour_title }} on {{ starts_on | date }}, {{ travelers }} {{ 'traveler' if travelers == 1 else 'travelers' }}."
+link = "{{ '/account/bookings/' if recipient_role == 'traveler' else '/provider/bookings/' }}{{ booking_id }}"
+
+[email]
+subject = "{{ 'Your tour is tomorrow' if recipient_role == 'traveler' else 'Travelers arrive tomorrow' }}"
+body = """
+{{ 'Your tour is tomorrow.' if recipient_role == 'traveler' else 'Travelers arrive tomorrow.' }}
+
+Tour: {{ tour_title }}
+Date: {{ starts_on | date }}
+Travelers: {{ travelers }}
+
+{{ 'See your booking' if recipient_role == 'traveler' else 'See the booking' }}: {{ site_url }}{{ link }}
+"""

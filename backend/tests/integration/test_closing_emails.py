@@ -134,7 +134,7 @@ async def test_one_email_that_cannot_be_sent_stops_nothing_else(
     assert list(statuses) == [DeliveryStatus.failed]  # and tried again later
 
 
-async def test_completing_sends_nothing(
+async def test_completing_tells_only_the_traveler(
     client: AsyncClient,
     db_session: AsyncSession,
     outbox: Outbox,
@@ -151,7 +151,7 @@ async def test_completing_sends_nothing(
     )
     assert r.status_code == 200, r.text
     await drain()
-    assert outbox == []
+    assert [(to, subject) for to, subject, _ in outbox] == [(MONA, "How was your tour?")]
 
 
 @pytest.mark.parametrize("through", ["provider", "account"])

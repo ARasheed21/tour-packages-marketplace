@@ -48,3 +48,30 @@ unless = { cancelled_by = ["system"] }
 event = "BookingCancelled"
 template = "booking_cancelled"
 recipient = "provider"
+
+[[rule]]
+event = "BookingCompleted"
+template = "booking_completed"
+recipient = "traveler"
+
+[[rule]]
+event = "ReviewSubmitted"
+template = "review_submitted"
+recipient = "provider"
+
+[[rule]]
+event = "TourDateApproaching"
+template = "tour_date_approaching"
+recipient = "traveler"
+
+# One email per booking on a busy date would be a lot: the provider's inbox is enough.
+[[rule]]
+event = "TourDateApproaching"
+template = "tour_date_approaching"
+recipient = "provider"
+channels = ["in_app"]
+
+[[rule]]
+event = "ReviewReminderDue"
+template = "review_reminder"
+recipient = "traveler"

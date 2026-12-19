@@ -65,7 +65,9 @@ async def test_a_tick_expires_requests_and_sends_their_emails(
     booking = await _overdue(db_session)
     r = await client.post(URL, headers=AUTH)
     assert r.status_code == 200, r.text
-    assert r.json() == {"jobs": {"expire_bookings": 1, "events": 1, "deliveries": 1}}
+    assert r.json() == {
+        "jobs": {"expire_bookings": 1, "reminders": 0, "events": 1, "deliveries": 1}
+    }
     await db_session.refresh(booking)
     assert booking.status is BookingStatus.rejected
     [(to, subject, text)] = outbox
@@ -81,7 +83,9 @@ async def test_a_failing_job_does_not_stop_the_others(
 
     monkeypatch.setattr("app.modules.jobs.router.close_unanswered", broken)
     r = await client.post(URL, headers=AUTH)
-    assert r.json() == {"jobs": {"expire_bookings": -1, "events": 0, "deliveries": 0}}
+    assert r.json() == {
+        "jobs": {"expire_bookings": -1, "reminders": 0, "events": 0, "deliveries": 0}
+    }
 
 
 async def test_the_seventh_tick_in_a_minute_is_refused(

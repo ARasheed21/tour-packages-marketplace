@@ -19,7 +19,9 @@ from app.contracts.events import (
     Envelope,
     Recipient,
     TourApprovedData,
+    TourDateApproachingData,
 )
+from app.contracts.notifications import Channel
 from app.main import NOTIFICATION_CONFIG
 from app.modules.notifications.subscriptions import SubscriptionConfigError, Subscriptions
 from app.modules.notifications.templates import TemplateRegistry
@@ -121,7 +123,16 @@ def test_events_without_rules_ask_for_nothing() -> None:
     assert SUBSCRIPTIONS.requests_for(
         _envelope(TourApprovedData(tour_id=uuid4(), tour_title="x", provider=PROVIDER), None)
     )  # has a rule
-    assert "BookingCompleted" not in SUBSCRIPTIONS.event_types  # N3
+    assert Subscriptions([]).requests_for(_envelope(_cancelled("admin"), ADMIN)) == []
+
+
+def test_a_date_reminder_tells_both_but_emails_only_the_traveler() -> None:
+    data = TourDateApproachingData(
+        booking=SUMMARY, starts_on=SUMMARY.tour_date, traveler=TRAVELER, provider=PROVIDER
+    )
+    traveler, provider = SUBSCRIPTIONS.requests_for(_envelope(data, None))
+    assert (traveler.recipient_id, traveler.channels) == (T, None)
+    assert (provider.recipient_id, provider.channels) == (P, [Channel.in_app])
 
 
 RULE = '[[rule]]\nevent = "{event}"\ntemplate = "{template}"\nrecipient = "{recipient}"\n'
