@@ -16,8 +16,9 @@ from datetime import UTC, datetime
 from email_validator import EmailNotValidError, validate_email
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.audit import AuditEntry
 from app.core.security import hash_password
-from app.modules.audit.service import record_audit
+from app.modules.audit.service import record
 from app.modules.auth.repository import AuthRepository
 from app.modules.users.models import User, UserRole
 
@@ -43,13 +44,15 @@ async def create_admin(
                 raise ValueError(f"{existing.email} exists but is not an admin; not changing it.")
             existing.password_hash = hash_password(password)
             await repo.revoke_all_for_user(existing.id, datetime.now(UTC))
-            await record_audit(
+            await record(
                 session,
-                actor_id=None,
-                action="user.password_reset",
-                entity_type="user",
-                entity_id=existing.id,
-                metadata={"by": "create_admin.py"},
+                AuditEntry(
+                    actor_id=None,
+                    action="user.password_reset",
+                    entity_type="user",
+                    entity_id=existing.id,
+                    metadata={"by": "create_admin.py"},
+                ),
             )
             await session.commit()
         return existing, False
