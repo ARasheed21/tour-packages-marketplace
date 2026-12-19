@@ -36,7 +36,6 @@ async def test_an_admin_action_shows_up(
     assert item["actor"] == {"id": str(admin.id), "name": "Root", "email": "root@example.com"}
     assert (item["action"], item["entity_type"]) == ("provider.suspended", "provider")
     assert (item["entity_id"], item["request_id"]) == (profile_id, "req-77")
-    assert item["metadata"]["to"] == "suspended"
     assert item["ip_address"] == "127.0.0.1"
     assert item["created_at"]
 

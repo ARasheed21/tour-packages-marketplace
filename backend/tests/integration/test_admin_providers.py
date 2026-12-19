@@ -34,7 +34,7 @@ async def test_approve_pending_provider(
         await db_session.execute(select(AuditEvent).where(AuditEvent.action == "provider.approved"))
     ).scalar_one()
     assert event.actor_id == admin.id
-    assert event.metadata_ == {"from": "pending", "to": "approved"}
+    assert event.changes == {"status": ["pending", "approved"]}
 
     again = await client.post(f"{BASE}/{_pid(p)}/approve", headers=auth_headers(admin))
     assert again.status_code == 409
@@ -56,7 +56,8 @@ async def test_reject_requires_reason(
     event = (
         await db_session.execute(select(AuditEvent).where(AuditEvent.action == "provider.rejected"))
     ).scalar_one()
-    assert event.metadata_ == {"from": "pending", "to": "rejected", "reason": "No license"}
+    assert event.changes == {"status": ["pending", "rejected"]}
+    assert (event.note, event.reason) == ("No license", None)
 
 
 async def test_suspend_and_reinstate(

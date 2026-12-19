@@ -86,7 +86,8 @@ async def test_create_reserves_places_and_keeps_the_price(
     stmt = select(AuditEvent).where(AuditEvent.action == "booking.created")
     event = (await db_session.execute(stmt)).scalar_one()
     assert (str(event.entity_id), event.actor_id) == (body["id"], traveler.id)
-    assert event.metadata_ == {"to": "pending", "travelers": 3}
+    assert event.changes == {"status": [None, "pending"]}
+    assert event.metadata_ == {"travelers": 3}
 
 
 async def test_contact_phone_and_note_are_optional(

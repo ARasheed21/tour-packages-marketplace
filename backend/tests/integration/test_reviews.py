@@ -200,14 +200,14 @@ async def test_hide_and_restore(
     assert await _rating(client, tour) == ("0.00", 0)  # back to zero, never null
 
     stmt = (
-        select(AuditEvent.action, AuditEvent.metadata_)
+        select(AuditEvent.action, AuditEvent.changes)
         .where(AuditEvent.entity_type == "review")
         .order_by(AuditEvent.id)
         .limit(2)
     )
     assert [tuple(row) for row in await db_session.execute(stmt)] == [
-        ("review.hidden", {"from": "visible", "to": "hidden"}),
-        ("review.restored", {"from": "hidden", "to": "visible"}),
+        ("review.hidden", {"status": ["visible", "hidden"]}),
+        ("review.restored", {"status": ["hidden", "visible"]}),
     ]
 
 

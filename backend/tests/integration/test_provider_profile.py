@@ -92,7 +92,7 @@ async def test_resubmit_after_rejection(client: AsyncClient, db_session: AsyncSe
         )
     ).scalar_one()
     assert event.actor_id == provider.id
-    assert event.metadata_ == {"from": "rejected", "to": "pending"}
+    assert event.changes == {"status": ["rejected", "pending"]}
 
 
 @pytest.mark.parametrize("status", [ApprovalStatus.pending, ApprovalStatus.approved])

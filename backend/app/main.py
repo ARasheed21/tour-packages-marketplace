@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.events import EVENT_TYPES
 from app.core.alerts import ErrorAlerts
+from app.core.audit_context import AuditContextMiddleware
 from app.core.clock import utc_now
 from app.core.config import Settings, get_settings
 from app.core.db import create_engine_from_settings, create_sessionmaker
@@ -123,6 +124,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         expose_headers=["X-Request-ID", "Retry-After"],
     )
     app.add_middleware(SecurityHeadersMiddleware, hsts=settings.hosted)
+    app.add_middleware(AuditContextMiddleware)  # after ClientIp, which finds the address
     proxy_secret = settings.proxy_secret.get_secret_value() if settings.proxy_secret else None
     if settings.client_ip_header or proxy_secret:
         app.add_middleware(

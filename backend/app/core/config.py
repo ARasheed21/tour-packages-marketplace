@@ -64,6 +64,9 @@ class Settings(BaseSettings):
     # Calls POST /internal/tick (the scheduled jobs). Unset: the tick answers 404.
     jobs_token: SecretStr | None = None
 
+    # Which application wrote an audit entry, for when several share one log.
+    audit_source: str = "tour-marketplace"
+
     # Uploaded images: a public S3-compatible bucket if one is named, else local disk at /media.
     s3_bucket: str | None = None
     s3_endpoint_url: str | None = None

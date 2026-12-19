@@ -109,14 +109,12 @@ async def test_suspend_and_reactivate(
         .where(AuditEvent.entity_id == user.id, AuditEvent.action != "user.logged_in")
         .order_by(AuditEvent.id)
     )
-    events = [(e.action, e.actor_id, e.metadata_) for e in (await db_session.scalars(stmt)).all()]
+    events = [
+        (e.action, e.actor_id, e.changes, e.note) for e in (await db_session.scalars(stmt)).all()
+    ]
     assert events == [
-        (
-            "user.suspended",
-            admin.id,
-            {"from": "active", "to": "suspended", "reason": "Fake bookings"},
-        ),
-        ("user.reactivated", admin.id, {"from": "suspended", "to": "active"}),
+        ("user.suspended", admin.id, {"status": ["active", "suspended"]}, "Fake bookings"),
+        ("user.reactivated", admin.id, {"status": ["suspended", "active"]}, None),
     ]
 
 
@@ -187,7 +185,7 @@ async def test_suspending_a_traveler_frees_their_places(
     assert date.reserved_capacity == 3
     stmt = select(AuditEvent).where(AuditEvent.entity_id == waiting.id)
     event = (await db_session.execute(stmt)).scalar_one()
-    assert (event.actor_id, (event.metadata_ or {})["reason"]) == (admin.id, "traveler_suspended")
+    assert (event.actor_id, event.reason) == (admin.id, "traveler_suspended")
 
 
 async def test_two_admins_cannot_suspend_each_other(sessions: Sessions) -> None:

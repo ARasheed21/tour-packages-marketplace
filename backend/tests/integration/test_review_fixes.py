@@ -8,6 +8,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.audit import REDACTED
 from app.core import alerts
 from app.core.alerts import ErrorAlerts
 from app.core.rate_limit import RateLimiter
@@ -32,7 +33,7 @@ NEW_PASSWORD = "N3w-Passw0rd!"
 
 async def _events(session: AsyncSession, user: User) -> list[tuple[str, Any]]:
     stmt = select(AuditEvent).where(AuditEvent.actor_id == user.id).order_by(AuditEvent.id)
-    return [(e.action, e.metadata_) for e in (await session.execute(stmt)).scalars()]
+    return [(e.action, e.changes) for e in (await session.execute(stmt)).scalars()]
 
 
 # --- emails about bookings -------------------------------------------------------
@@ -300,12 +301,9 @@ async def test_profile_changes_are_audited(client: AsyncClient, db_session: Asyn
     assert await _events(db_session, provider) == [
         (
             "provider.profile_updated",
-            {
-                "fields": ["business_name", "phone"],
-                "business_name": {"from": "Nile Tours", "to": "Red Sea Divers"},
-            },
+            {"business_name": ["Nile Tours", "Red Sea Divers"], "phone": [REDACTED, REDACTED]},
         ),
-        ("provider.profile_updated", {"fields": ["phone"]}),
+        ("provider.profile_updated", {"phone": [REDACTED, REDACTED]}),
     ]
 
 
