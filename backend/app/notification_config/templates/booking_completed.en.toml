@@ -1,0 +1,16 @@
+# To the traveler, when their booking is marked as completed.
+category = "bookings"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "How was your tour?"
+body = "{{ tour_title }} is complete. Leave a review to help other travelers."
+link = "/account/bookings/{{ booking_id }}"
+
+[email]
+subject = "How was your tour?"
+body = """
+We hope you enjoyed {{ tour_title }} on {{ tour_date | date }}.
+
+Leave a review to help other travelers: {{ site_url }}{{ link }}
+"""

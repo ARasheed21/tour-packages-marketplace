@@ -1,0 +1,18 @@
+# To the traveler, some days after a completed tour that still has no review.
+category = "reminders"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "Share your experience"
+body = "You have not reviewed {{ tour_title }} yet. A few words help other travelers."
+link = "/account/bookings/{{ booking_id }}"
+
+[email]
+subject = "Would you like to review your tour?"
+body = """
+You took part in {{ tour_title }} on {{ tour_date | date }} and have not reviewed it yet. A few words help other travelers.
+
+Leave a review: {{ site_url }}{{ link }}
+
+We will not ask about this tour again.
+"""

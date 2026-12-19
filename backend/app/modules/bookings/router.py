@@ -2,7 +2,7 @@ import datetime as dt
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Query, Request, status
+from fastapi import APIRouter, Depends, Query, Request, status
 
 from app.core import rate_limit
 from app.core.deps import (
@@ -11,6 +11,7 @@ from app.core.deps import (
     ProviderUser,
     SessionDep,
     TravelerUser,
+    idempotency_header,
 )
 from app.core.error_catalog import UNAPPROVED, documents
 from app.core.pagination import AdminPage, AdminPageInfo, Page, PageInfo, PageParamsDep
@@ -37,12 +38,9 @@ admin_router = APIRouter(prefix="/admin/bookings", tags=["admin: bookings"])
 
 IdempotencyKey = Annotated[
     str | None,
-    Header(
-        min_length=1,
-        max_length=255,
-        pattern=r"^[\x21-\x7e]+$",
-        description="A unique value per booking attempt, such as a UUID. Sending the same "
-        "request again with the same key returns the first booking instead of a second one.",
+    idempotency_header(
+        "A unique value per booking attempt, such as a UUID. Sending the same "
+        "request again with the same key returns the first booking instead of a second one."
     ),
 ]
 

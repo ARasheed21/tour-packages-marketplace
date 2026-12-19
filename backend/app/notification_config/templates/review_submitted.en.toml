@@ -1,0 +1,16 @@
+# To the provider. The comment stays on the site: a hidden review must not live on in an inbox.
+category = "reviews"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "New review"
+body = "{{ tour_title }} got {{ rating }} out of 5 stars."
+link = "/provider/tours/{{ tour_id }}"
+
+[email]
+subject = "You have a new review"
+body = """
+A traveler reviewed your tour {{ tour_title }}: {{ rating }} out of 5 stars.
+
+See your tour: {{ site_url }}{{ link }}
+"""

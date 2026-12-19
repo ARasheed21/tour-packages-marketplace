@@ -1,16 +1,20 @@
-"""Reads and writes of the inbox: always one recipient's own in-app notifications."""
+"""Reads and writes of the inbox and the preferences: always one recipient's own."""
 
 import uuid
+from collections.abc import Mapping
 from datetime import datetime
 
 from sqlalchemy import func, select, tuple_, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.notifications import Category, Channel
 from app.core.clock import utc_now
 from app.core.pagination import decode_cursor, encode_cursor, invalid_cursor
-from app.modules.notifications.models import Notification
+from app.modules.notifications.models import Notification, NotificationPreference
 
 N = Notification
+P = NotificationPreference
 
 
 def read_cursor(cursor: str | None) -> tuple[datetime, uuid.UUID] | None:
@@ -71,4 +75,42 @@ class InboxRepository:
             update(N)
             .where(N.recipient_id == recipient_id, N.in_app, N.read_at.is_(None))
             .values(read_at=utc_now())
+        )
+
+
+class PreferenceRepository:
+    """Email preferences. In-app has none: it is never off."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def email(self, recipient_id: str) -> dict[Category, bool]:
+        """What this person has chosen. Categories they never touched are missing."""
+        rows = await self.session.execute(
+            select(P.category, P.enabled).where(
+                P.recipient_id == recipient_id, P.channel == Channel.email
+            )
+        )
+        return {category: enabled for category, enabled in rows}
+
+    async def set_email(self, recipient_id: str, choices: Mapping[Category, bool]) -> None:
+        if not choices:
+            return
+        # One order for everyone: two requests of one person cannot lock each other out.
+        stmt = pg_insert(P).values(
+            [
+                {
+                    "recipient_id": recipient_id,
+                    "category": category,
+                    "channel": Channel.email,
+                    "enabled": choices[category],
+                }
+                for category in sorted(choices)
+            ]
+        )
+        await self.session.execute(
+            stmt.on_conflict_do_update(
+                index_elements=["recipient_id", "category", "channel"],
+                set_={"enabled": stmt.excluded.enabled, "updated_at": func.now()},
+            )
         )

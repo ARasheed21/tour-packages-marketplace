@@ -7,7 +7,7 @@ lease ends, and a result is only saved while the row is still the one this worke
 
 import random
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -38,6 +38,7 @@ QUOTA_JITTER = timedelta(minutes=10)
 
 D = NotificationDelivery
 _RETRYABLE = (DeliveryStatus.pending, DeliveryStatus.failed)
+_UNSENT = (*_RETRYABLE, DeliveryStatus.sending, DeliveryStatus.dead)
 
 
 @dataclass(frozen=True)
@@ -82,12 +83,14 @@ class DeliveryStep(Step):
         sender: FailoverEmailSender,
         *,
         metrics: Metrics | None = None,
+        on_dead: Callable[[int], Awaitable[None]] | None = None,
         batch_size: int = BATCH_SIZE,
         clock: Callable[[], datetime] = utc_now,
         rng: Callable[[], float] = random.random,
     ) -> None:
         self.sender = sender  # public: tests swap in a fake
         self._metrics = metrics
+        self._on_dead = on_dead  # told how many, after each batch
         self._batch_size = batch_size
         self._clock = clock
         self._rng = rng
@@ -95,9 +98,13 @@ class DeliveryStep(Step):
     async def run(self, sessions: Sessions) -> StepResult:
         claimed = await self._claim(sessions)
         channel = EmailChannel(self.sender)
+        dead = 0
         for delivery in claimed:
             tries = await self._send(channel, delivery)
-            await self._record(sessions, delivery, tries)
+            status = await self._record(sessions, delivery, tries)
+            dead += status is DeliveryStatus.dead
+        if dead and self._on_dead is not None:
+            await self._on_dead(dead)
         async with sessions() as session, session.begin():
             next_due = await _next_due(session)
         return StepResult(done=len(claimed), next_due=next_due)
@@ -143,7 +150,8 @@ class DeliveryStep(Step):
 
     async def _record(
         self, sessions: Sessions, delivery: _Claimed, tries: list[ProviderTry]
-    ) -> None:
+    ) -> DeliveryStatus | None:
+        """The status saved, or None when another worker has taken over."""
         now = self._clock()
         status, next_at, attempts = next_state(
             delivery.attempts, tries, now, self.sender.health, self._rng
@@ -176,7 +184,7 @@ class DeliveryStep(Step):
             )
             if result.rowcount != 1:  # type: ignore[attr-defined]
                 log.warning("delivery_result_stale", delivery_id=str(delivery.id))
-                return
+                return None
             if tries:
                 await session.execute(
                     insert(NotificationAttempt),
@@ -194,6 +202,7 @@ class DeliveryStep(Step):
                     ],
                 )
         self._report(delivery, tries, status)
+        return status
 
     def _report(self, delivery: _Claimed, tries: list[ProviderTry], status: DeliveryStatus) -> None:
         for t in tries:
@@ -212,6 +221,16 @@ class DeliveryStep(Step):
             log.error("delivery_dead", **fields)
         else:
             log.warning("delivery_failed", status=status.value, **fields)
+
+
+async def queue_depth(session: AsyncSession) -> dict[str, int]:
+    """How many emails are not sent, for each such status."""
+    rows = await session.execute(
+        select(D.status, func.count())
+        .where(D.channel == Channel.email, D.status.in_(_UNSENT))
+        .group_by(D.status)
+    )
+    return {s.value: 0 for s in _UNSENT} | {status.value: count for status, count in rows}
 
 
 async def _next_due(session: AsyncSession) -> datetime | None:

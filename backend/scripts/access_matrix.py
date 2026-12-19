@@ -71,6 +71,8 @@ _OPERATIONS: dict[Access, str] = {
     Access.user: """
         GET /api/v1/me
         PATCH /api/v1/me
+        GET /api/v1/me/notification-preferences
+        PUT /api/v1/me/notification-preferences
         GET /api/v1/notifications
         GET /api/v1/notifications/unread-count
         POST /api/v1/notifications/{notification_id}/read
@@ -111,6 +113,7 @@ _OPERATIONS: dict[Access, str] = {
         POST /api/v1/provider/bookings/{booking_id}/complete
     """,
     Access.admin: """
+        POST /api/v1/admin/announcements
         GET /api/v1/admin/audit-events
         GET /api/v1/admin/bookings
         GET /api/v1/admin/bookings/{booking_id}
@@ -123,6 +126,10 @@ _OPERATIONS: dict[Access, str] = {
         PATCH /api/v1/admin/destinations/{destination_id}
         GET /api/v1/admin/events
         POST /api/v1/admin/events/{event_id}/retry
+        GET /api/v1/admin/notifications
+        POST /api/v1/admin/notifications
+        GET /api/v1/admin/notifications/{notification_id}
+        POST /api/v1/admin/notifications/{notification_id}/retry
         GET /api/v1/admin/providers
         GET /api/v1/admin/providers/{provider_id}
         POST /api/v1/admin/providers/{provider_id}/approve

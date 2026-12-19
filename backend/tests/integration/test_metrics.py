@@ -1,9 +1,22 @@
+from datetime import timedelta
+from typing import Any
+
 import pytest
+from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession
+from uuid6 import uuid7
 
+from app.contracts.events import Recipient, TourApprovedData
+from app.core import alerts
+from app.core.clock import utc_now
 from app.core.config import get_settings
+from app.core.email import EmailRefusedError, FailoverEmailSender, ProviderHealth
+from app.core.outbox import MAX_EVENT_ATTEMPTS, OutboxEvent, publish
 from app.main import create_app
+from tests.conftest import Drain
 
 
 async def test_metrics_count_requests_by_route(client: AsyncClient) -> None:
@@ -47,3 +60,138 @@ async def test_routes_are_known_behind_a_proxy() -> None:
         await c.get("/health", headers={"cf-connecting-ip": "203.0.113.7"})
         text = (await c.get("/metrics")).text
     assert 'http_requests_total{method="GET",route="/health",status="200"} 1.0' in text
+
+
+# --- notifications ---------------------------------------------------------------
+
+
+async def _approve(session: AsyncSession, email: str = "owner@example.com") -> None:
+    """An event that becomes one email."""
+    provider = Recipient(user_id=uuid7(), email=email, name="Nile Tours")
+    data = TourApprovedData(tour_id=uuid7(), tour_title="Alps", provider=provider)
+    await publish(session, data, actor_id=None)
+    await session.commit()
+
+
+async def test_a_drain_updates_the_queue_gauges(
+    app: FastAPI, client: AsyncClient, db_session: AsyncSession, drain: Drain, outbox: Any
+) -> None:
+    await _approve(db_session)
+    await drain()
+    text = (await client.get("/metrics")).text
+    assert 'outbox_events_total{outcome="processed",type="TourApproved"} 1.0' in text
+    for status in ("pending", "sending", "failed", "dead"):
+        assert f'notifications_queue_depth{{status="{status}"}} 0.0' in text
+    assert "outbox_oldest_pending_seconds 0.0" in text
+
+    app.state.delivery_step.sender.senders.clear()  # nobody takes the next one
+    await _approve(db_session)
+    db_session.add(  # fails, and waits for its next try
+        OutboxEvent(
+            id=uuid7(),
+            type="TourApproved",
+            version=1,
+            payload={"not": "an envelope"},
+            created_at=utc_now() - timedelta(minutes=10),
+        )
+    )
+    await db_session.commit()
+    await drain()
+    text = (await client.get("/metrics")).text
+    assert 'notifications_queue_depth{status="pending"} 1.0' in text
+    assert 'outbox_events_total{outcome="failed",type="TourApproved"} 1.0' in text
+    [line] = [x for x in text.splitlines() if x.startswith("outbox_oldest_pending_seconds ")]
+    assert 600 <= float(line.split()[1]) < 660
+
+
+async def test_dead_and_made_up_events_are_counted(
+    client: AsyncClient, db_session: AsyncSession, drain: Drain
+) -> None:
+    db_session.add(OutboxEvent(id=uuid7(), type="Made up", version=1, payload={}))
+    await db_session.commit()
+    for _ in range(MAX_EVENT_ATTEMPTS):
+        await db_session.execute(
+            update(OutboxEvent).values(available_at=utc_now() - timedelta(seconds=1))
+        )
+        await db_session.commit()
+        await drain()
+    text = (await client.get("/metrics")).text
+    assert 'outbox_events_total{outcome="dead",type="other"} 1.0' in text
+    assert "Made up" not in text
+
+
+async def test_a_broken_gauge_does_not_stop_the_worker(
+    app: FastAPI, db_session: AsyncSession, drain: Drain, outbox: Any
+) -> None:
+    async def broken(_: Any) -> None:
+        raise ConnectionError("asleep")
+
+    app.state.worker.after_drain = broken
+    await _approve(db_session)
+    assert (await drain())["deliveries"] == 1
+
+
+class _Refusing:
+    """Refuses everyone but the address that gets the alerts."""
+
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str, str]] = []
+
+    async def send(self, to: str, subject: str, body: str) -> None:
+        if to != "alerts@example.com":
+            raise EmailRefusedError(400, "bad_address")
+        self.sent.append((to, subject, body))
+
+
+@pytest.fixture
+def refusing(app: FastAPI) -> _Refusing:
+    sender = _Refusing()
+    failover = FailoverEmailSender([("fake", sender)], ProviderHealth())
+    app.state.email_sender = app.state.delivery_step.sender = failover
+    return sender
+
+
+async def test_dead_deliveries_alert_once_an_hour(
+    app: FastAPI,
+    db_session: AsyncSession,
+    drain: Drain,
+    refusing: _Refusing,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app.state.error_alerts.to = "alerts@example.com"
+    await _approve(db_session, "mona@example.com")
+    await _approve(db_session, "sara@example.com")
+    await drain()
+    [(_, subject, text)] = refusing.sent
+    assert subject == "Notification emails are failing"
+    assert text.startswith("2 emails") and "mona" not in text
+    await _approve(db_session)
+    await drain()
+    assert len(refusing.sent) == 1
+    later = alerts.time.monotonic() + alerts.COOLDOWN_SECONDS + 1
+    monkeypatch.setattr(alerts.time, "monotonic", lambda: later)
+    await _approve(db_session)
+    await drain()
+    assert len(refusing.sent) == 2
+
+
+async def test_an_api_error_does_not_hide_failing_deliveries(
+    app_with_boom_route: FastAPI,
+    client: AsyncClient,
+    db_session: AsyncSession,
+    drain: Drain,
+    refusing: _Refusing,
+) -> None:
+    app_with_boom_route.state.error_alerts.to = "alerts@example.com"
+    await client.get("/_test/boom")
+    await _approve(db_session)
+    await drain()
+    assert len(refusing.sent) == 2
+
+
+async def test_no_alert_without_an_address(
+    db_session: AsyncSession, drain: Drain, refusing: _Refusing
+) -> None:
+    await _approve(db_session)
+    await drain()
+    assert refusing.sent == []

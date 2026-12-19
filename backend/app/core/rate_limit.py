@@ -23,6 +23,7 @@ RESET_PASSWORD = parse("10/minute")
 REFRESH = parse("30/minute")
 BOOKING_CREATE = parse("10/minute")  # per user
 IMAGE_UPLOAD = parse("20/minute")  # per user
+ANNOUNCEMENT = parse("10/hour")  # per admin
 TICK = parse("6/minute")  # the scheduled jobs, for everyone together
 SEARCH = parse("120/minute")  # generous: a household or an office can share one address
 

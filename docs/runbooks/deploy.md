@@ -58,7 +58,7 @@ PATH=/app/.venv/bin:$PATH python scripts/create_admin.py --reset-password
 | `MAILJET_API_KEY`, `MAILJET_SECRET_KEY`, `EMAIL_FROM` | A second way to send. When the Gmail script fails or reaches its daily limit, the email goes through Mailjet |
 | `EMAIL_PROVIDERS` | Optional. The order to try them in, default `["gmail_script","mailjet"]`. A provider without its settings is left out |
 | `NOTIFICATION_EMAIL_DAILY_CAP` | Optional, default `50`. Emails to one address per UTC day; more are recorded as skipped |
-| `ALERT_EMAIL` | Optional, needs one of the two above. Who gets an email about unexpected errors, at most once an hour |
+| `ALERT_EMAIL` | Optional, needs one of the two above. Who gets an email about unexpected errors and about notification emails that could not be delivered, each at most once an hour |
 | `CORS_ORIGINS` | Leave it out. Our website reaches the API through its own address. This is a JSON list of other websites that may call the API with a visitor's cookie |
 
 The API refuses to start when hosted with the example secret, insecure cookies, a local database or a `CORS_ORIGINS` address that is not `https`.
@@ -79,7 +79,7 @@ For real customers, use a domain and [Mailjet](https://www.mailjet.com): confirm
 
 ## The scheduled tick
 
-[jobs.yml](../../.github/workflows/jobs.yml) runs every 2 hours on GitHub. It asks `/ready` (a failure emails whoever last changed the schedule), then calls `POST /internal/tick` with `JOBS_TOKEN`, which closes unanswered booking requests and sends any notification emails still due. It answers with how many of each it did.
+[jobs.yml](../../.github/workflows/jobs.yml) runs every 2 hours on GitHub. It asks `/ready` (a failure emails whoever last changed the schedule), then calls `POST /internal/tick` with `JOBS_TOKEN`, which closes unanswered booking requests, queues reminders for tomorrow's tours and for reviews, sends any notification emails still due, and removes old notification data. It answers with how many of each it did; `-1` means that job failed and the log says why.
 
 1. Make a token: `openssl rand -hex 32`.
 2. Railway → Variables: `JOBS_TOKEN` = the token, and `BOOKING_EXPIRY_INTERVAL_SECONDS` = `0`.

@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.events import EVENT_TYPES
 from app.core.alerts import ErrorAlerts
+from app.core.clock import utc_now
 from app.core.config import Settings, get_settings
 from app.core.db import create_engine_from_settings, create_sessionmaker
 from app.core.email import ProviderHealth, create_email_sender
@@ -23,13 +24,15 @@ from app.core.middleware import (
     SecurityHeadersMiddleware,
 )
 from app.core.openapi import install_openapi
-from app.core.outbox import OutboxRelay, install_wakeup
+from app.core.outbox import OutboxRelay, install_wakeup, oldest_pending_seconds
 from app.core.rate_limit import RateLimiter
 from app.core.request_id import RequestIdMiddleware
 from app.core.storage import create_storage
-from app.core.worker import Worker
-from app.integrations.notifications import UserDirectory
+from app.core.worker import Sessions, Worker
+from app.integrations.notifications import AnnouncementFanout, UserDirectory
+from app.modules.announcements.router import admin_router as announcements_admin_router
 from app.modules.audit.router import admin_router as audit_admin_router
+from app.modules.audit.service import record_audit
 from app.modules.auth.router import router as auth_router
 from app.modules.bookings.closing import run_expiry_loop
 from app.modules.bookings.router import admin_router as bookings_admin_router
@@ -41,7 +44,9 @@ from app.modules.events_admin.router import admin_router as events_admin_router
 from app.modules.health.router import router as health_router
 from app.modules.jobs.router import router as jobs_router
 from app.modules.notifications.consumer import make_consumer
-from app.modules.notifications.delivery import DeliveryStep
+from app.modules.notifications.delivery import DeliveryStep, queue_depth
+from app.modules.notifications.router import admin_router as notifications_admin_router
+from app.modules.notifications.router import preferences_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.notifications.service import NotificationService
 from app.modules.notifications.subscriptions import Subscriptions
@@ -100,7 +105,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.sessionmaker = create_sessionmaker(app.state.engine)
     app.state.metrics = Metrics()
     app.state.email_sender = create_email_sender(settings, ProviderHealth())
-    app.state.error_alerts = ErrorAlerts(settings.alert_email)
+    app.state.error_alerts = ErrorAlerts(settings.alert_email, lambda: app.state.email_sender)
     app.state.rate_limiter = RateLimiter(enabled=settings.environment != "test")
     app.state.storage = create_storage(settings)
     app.state.notification_wakeup = asyncio.Event()
@@ -146,7 +151,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(settings_admin_router, prefix=API_PREFIX)
     app.include_router(audit_admin_router, prefix=API_PREFIX)
     app.include_router(events_admin_router, prefix=API_PREFIX)
+    app.include_router(announcements_admin_router, prefix=API_PREFIX)
     app.include_router(notifications_router, prefix=API_PREFIX)
+    app.include_router(preferences_router, prefix=API_PREFIX)
+    app.include_router(notifications_admin_router, prefix=API_PREFIX)
     app.include_router(jobs_router)
     if not settings.s3_bucket:
         files = StaticFiles(directory=settings.media_root, check_dir=False)
@@ -165,13 +173,27 @@ def _install_notifications(app: FastAPI, settings: Settings) -> None:
         return NotificationService(session, registry, directory, settings)
 
     app.state.notification_service = service
-    app.state.outbox_relay = OutboxRelay()
+    app.state.notification_audit = record_audit
+    app.state.outbox_relay = OutboxRelay(metrics=app.state.metrics)
     consumer = make_consumer(subscriptions, service)
     for event_type in sorted(subscriptions.event_types):
         app.state.outbox_relay.subscribe(event_type, consumer)
-    app.state.delivery_step = DeliveryStep(app.state.email_sender, metrics=app.state.metrics)
+    app.state.outbox_relay.subscribe("AnnouncementPublished", AnnouncementFanout(service))
+    app.state.delivery_step = DeliveryStep(
+        app.state.email_sender,
+        metrics=app.state.metrics,
+        on_dead=app.state.error_alerts.deliveries_failing,
+    )
+
+    async def gauges(sessions: Sessions) -> None:
+        async with sessions() as session:
+            depth = await queue_depth(session)
+            app.state.metrics.queues(depth, await oldest_pending_seconds(session, utc_now()))
+
     app.state.worker = Worker(
-        app.state.sessionmaker, [app.state.outbox_relay, app.state.delivery_step]
+        app.state.sessionmaker,
+        [app.state.outbox_relay, app.state.delivery_step],
+        after_drain=gauges,
     )
 
 

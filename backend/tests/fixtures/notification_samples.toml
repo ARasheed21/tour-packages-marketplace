@@ -46,3 +46,30 @@ tour_id = "01939b2e-0000-7000-8000-000000000002"
 tour_title = "Nile Cruise"
 reason = "Add photos."
 recipient = { name = "Pat", locale = "en" }
+
+[booking_completed]
+recipient_role = "traveler"
+
+[tour_date_approaching]
+booking_id = "01939b2e-0000-7000-8000-000000000001"
+tour_title = "Nile Cruise"
+starts_on = "2026-12-20"
+travelers = 2
+recipient_role = "traveler"
+recipient = { name = "Pat", locale = "en" }
+
+[review_reminder]
+booking_id = "01939b2e-0000-7000-8000-000000000001"
+tour_title = "Nile Cruise"
+tour_date = "2026-12-20"
+recipient = { name = "Pat", locale = "en" }
+
+[review_submitted]
+tour_id = "01939b2e-0000-7000-8000-000000000002"
+tour_title = "Nile Cruise"
+rating = 4
+recipient = { name = "Pat", locale = "en" }
+
+[announcement]
+title = "New season"
+body = "Summer tours are open."

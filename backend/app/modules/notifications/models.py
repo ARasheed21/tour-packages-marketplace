@@ -134,7 +134,7 @@ class NotificationAttempt(UUIDPkMixin, Base):
 
 
 class NotificationPreference(Base):
-    """A missing row means the category's default (D§8.4). Written from N3 on."""
+    """A missing row means the category's default (D§8.4)."""
 
     __tablename__ = "notification_preferences"
 

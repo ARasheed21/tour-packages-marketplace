@@ -22,7 +22,7 @@ Every answer has an `X-Request-ID` header, and errors repeat it as `request_id`.
 Every change publishes an event; the worker turns it into notifications, and each email is tried up to 6 times over about 5 hours, through Gmail and then Mailjet.
 
 - **An event is dead** (5 failed tries): `event_dead` in the logs. `GET /api/v1/admin/events?status=dead` lists them with `last_error`, such as `TemplateError: booking_accepted.email.body` (a template needs data the event does not have). Fix the cause and deploy, then `POST /api/v1/admin/events/{id}/retry`.
-- **An email is dead**: `delivery_dead` in the logs, with the delivery id, provider and error code. `bad_address` or a Mailjet `4xx` will not get better. A run of `http_401`, `wrong_key` or `no_script` means the provider's settings are wrong: fix them in Railway. Retrying dead emails from the admin site comes with the next phase.
+- **An email is dead**: `delivery_dead` in the logs, with the delivery id, provider and error code. `bad_address` or a Mailjet `4xx` will not get better. A run of `http_401`, `wrong_key` or `no_script` means the provider's settings are wrong: fix them in Railway. `GET /api/v1/admin/notifications?status=dead` lists them, and `GET /api/v1/admin/notifications/{id}` shows every try. Once the cause is fixed, `POST /api/v1/admin/notifications/{id}/retry` sends one again. After 30 days the address is removed and it can no longer be retried.
 - **Both providers are out of quota**: emails wait until after midnight UTC and are then sent. They do not go dead for that.
 
 ## A secret leaked
@@ -37,9 +37,10 @@ Every change publishes an event; the worker turns it into notifications, and eac
 
 ## Watching it
 
-`/metrics` has request counts and timings for Prometheus. Two things report problems by themselves:
+`/metrics` has request counts and timings for Prometheus, and the state of the notifications: `notifications_queue_depth` by status, `outbox_oldest_pending_seconds` and `outbox_events_total` by type and outcome. The two gauges are from the last time the worker ran. Three things report problems by themselves:
 
 - **The API or its database is down:** the [Jobs](../../.github/workflows/jobs.yml) workflow asks `/ready` every 2 hours, and GitHub emails the person who last changed its schedule when that fails. It is not more often because each check wakes the free server and uses Neon's hours. GitHub turns the schedule off after 60 days without activity in the repository: turn it on again under **Actions → Jobs**.
 - **A request ended in an unexpected error:** the API emails `ALERT_EMAIL` with the request id, at most once an hour. This needs [emails](deploy.md#turning-on-emails) to be on. The hour starts again when the server restarts.
+- **Notification emails could not be delivered:** the API emails `ALERT_EMAIL` how many, also at most once an hour, and separately from the errors above. See [dead events and emails](#dead-events-and-emails). When every email provider is down, this email cannot arrive either: the log and `/metrics` still say it.
 
 Before real customers arrive, use a monitoring service that checks every minute, on a plan that does not sleep.

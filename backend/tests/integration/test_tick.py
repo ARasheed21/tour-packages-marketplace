@@ -10,8 +10,10 @@ from fastapi import FastAPI
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from uuid6 import uuid7
 
 from app.core.clock import utc_now
+from app.core.outbox import OutboxEvent, OutboxStatus
 from app.core.rate_limit import RateLimiter
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.notifications.models import DeliveryStatus, NotificationDelivery
@@ -65,7 +67,9 @@ async def test_a_tick_expires_requests_and_sends_their_emails(
     booking = await _overdue(db_session)
     r = await client.post(URL, headers=AUTH)
     assert r.status_code == 200, r.text
-    assert r.json() == {"jobs": {"expire_bookings": 1, "events": 1, "deliveries": 1}}
+    assert r.json() == {
+        "jobs": {"expire_bookings": 1, "reminders": 0, "events": 1, "deliveries": 1, "retention": 0}
+    }
     await db_session.refresh(booking)
     assert booking.status is BookingStatus.rejected
     [(to, subject, text)] = outbox
@@ -81,7 +85,15 @@ async def test_a_failing_job_does_not_stop_the_others(
 
     monkeypatch.setattr("app.modules.jobs.router.close_unanswered", broken)
     r = await client.post(URL, headers=AUTH)
-    assert r.json() == {"jobs": {"expire_bookings": -1, "events": 0, "deliveries": 0}}
+    assert r.json() == {
+        "jobs": {
+            "expire_bookings": -1,
+            "reminders": 0,
+            "events": 0,
+            "deliveries": 0,
+            "retention": 0,
+        }
+    }
 
 
 async def test_the_seventh_tick_in_a_minute_is_refused(
@@ -117,3 +129,21 @@ async def test_two_ticks_at_once_do_everything_once(
         ).all()
     assert sent == [DeliveryStatus.sent] * 4
     assert sorted(Counter(to for to, _, _ in outbox).values()) == [1] * 4
+
+
+async def test_a_tick_removes_old_events(
+    client: AsyncClient, db_session: AsyncSession, token: None
+) -> None:
+    db_session.add(
+        OutboxEvent(
+            id=uuid7(),
+            type="TourApproved",
+            version=1,
+            payload={},
+            status=OutboxStatus.processed,
+            processed_at=utc_now() - timedelta(days=31),
+        )
+    )
+    await db_session.flush()
+    assert (await client.post(URL, headers=AUTH)).json()["jobs"]["retention"] == 1
+    assert (await db_session.scalars(select(OutboxEvent.id))).all() == []

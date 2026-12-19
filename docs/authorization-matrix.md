@@ -44,6 +44,8 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `POST /api/v1/auth/refresh` | Refresh cookie |  |
 | `GET /api/v1/me` | Any signed-in user |  |
 | `PATCH /api/v1/me` | Any signed-in user |  |
+| `GET /api/v1/me/notification-preferences` | Any signed-in user |  |
+| `PUT /api/v1/me/notification-preferences` | Any signed-in user |  |
 | `GET /api/v1/notifications` | Any signed-in user |  |
 | `GET /api/v1/notifications/unread-count` | Any signed-in user |  |
 | `POST /api/v1/notifications/{notification_id}/read` | Any signed-in user |  |
@@ -74,6 +76,7 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `POST /api/v1/provider/bookings/{booking_id}/accept` | Approved provider | yes |
 | `POST /api/v1/provider/bookings/{booking_id}/reject` | Approved provider | yes |
 | `POST /api/v1/provider/bookings/{booking_id}/complete` | Approved provider | yes |
+| `POST /api/v1/admin/announcements` | Admin |  |
 | `GET /api/v1/admin/audit-events` | Admin |  |
 | `GET /api/v1/admin/bookings` | Admin |  |
 | `GET /api/v1/admin/bookings/{booking_id}` | Admin |  |
@@ -86,6 +89,10 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `PATCH /api/v1/admin/destinations/{destination_id}` | Admin |  |
 | `GET /api/v1/admin/events` | Admin |  |
 | `POST /api/v1/admin/events/{event_id}/retry` | Admin |  |
+| `GET /api/v1/admin/notifications` | Admin |  |
+| `POST /api/v1/admin/notifications` | Admin |  |
+| `GET /api/v1/admin/notifications/{notification_id}` | Admin |  |
+| `POST /api/v1/admin/notifications/{notification_id}/retry` | Admin |  |
 | `GET /api/v1/admin/providers` | Admin |  |
 | `GET /api/v1/admin/providers/{provider_id}` | Admin |  |
 | `POST /api/v1/admin/providers/{provider_id}/approve` | Admin |  |

@@ -1,11 +1,44 @@
-"""The marketplace's implementation of the notification service's ports."""
+"""The marketplace side of the notification service: who a recipient is, who an announcement
+goes to, and the reminders that no user action triggers."""
 
 import uuid
+from collections.abc import Callable
+from datetime import datetime, timedelta
 
+from pydantic import BaseModel
+from sqlalchemy import ColumnElement, String, cast, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
-from app.contracts.notifications import RecipientContact
-from app.modules.users.models import User, UserStatus
+from app.contracts.events import (
+    AnnouncementPublishedData,
+    Envelope,
+    ReviewReminderDueData,
+    TourDateApproachingData,
+    parse_data,
+)
+from app.contracts.notifications import Channel, NotificationRequest, RecipientContact
+from app.core.outbox import OutboxEvent, publish
+from app.core.worker import Sessions
+from app.modules.bookings.events import summary_of
+from app.modules.bookings.models import Booking, BookingStatus
+from app.modules.notifications.consumer import ServiceFactory
+from app.modules.notifications.retention import purge
+from app.modules.providers.events import recipient_of
+from app.modules.reviews.models import Review
+from app.modules.tours.models import Tour, TourDate
+from app.modules.users.models import ProviderProfile, User, UserRole, UserStatus
+
+__all__ = ["AnnouncementFanout", "UserDirectory", "purge", "scan_reminders"]
+
+ANNOUNCEMENT_PAGE = 500
+REMINDER_LIMIT = 500  # per scan and tick
+REMINDER_BATCH = 100  # per transaction
+REVIEW_REMINDER_AFTER = timedelta(days=3)
+# A processed event is deleted after 30 days (retention), and with it the dedupe key that says
+# "already asked". Tours older than this are left alone, so nobody is asked twice. It also
+# keeps the first run from writing to everyone who ever booked.
+REVIEW_REMINDER_UNTIL = timedelta(days=30)
 
 
 class UserDirectory:
@@ -19,4 +52,137 @@ class UserDirectory:
         user = await session.get(User, user_id)
         if user is None or user.status is UserStatus.suspended:
             return None
-        return RecipientContact(user_id=recipient_id, email=user.email or None, name=user.name)
+        return RecipientContact(user_id=str(user.id), email=user.email or None, name=user.name)
+
+
+# --- announcements ---------------------------------------------------------------
+
+_AUDIENCE_ROLE = {"travelers": UserRole.traveler, "providers": UserRole.provider}
+
+
+class AnnouncementFanout:
+    """The subscriber of AnnouncementPublished: one notification for everyone in the audience.
+
+    It runs in the relay's transaction, so an error undoes the whole announcement and the
+    relay starts it again. The key per person keeps even a second run from doubling it."""
+
+    def __init__(self, service_factory: ServiceFactory) -> None:
+        self._service = service_factory
+
+    async def __call__(self, session: AsyncSession, envelope: Envelope) -> None:
+        data = parse_data(envelope)
+        assert isinstance(data, AnnouncementPublishedData)  # what it is subscribed to
+        service = self._service(session)
+        after: uuid.UUID | None = None
+        while people := await self._page(session, data.audience, after):
+            for user_id, name in people:
+                await service.ingest(
+                    NotificationRequest(
+                        recipient_id=str(user_id),
+                        type="announcement",
+                        data={"title": data.title, "body": data.body},
+                        channel=Channel.in_app,
+                        recipient=RecipientContact(user_id=str(user_id), email=None, name=name),
+                        idempotency_key=f"evt:{envelope.id}:announcement:{user_id}",
+                        source_event_id=envelope.id,
+                    )
+                )
+            after = people[-1][0]
+
+    async def _page(
+        self, session: AsyncSession, audience: str, after: uuid.UUID | None
+    ) -> list[tuple[uuid.UUID, str]]:
+        stmt = select(User.id, User.name).where(User.status == UserStatus.active)
+        if audience in _AUDIENCE_ROLE:
+            stmt = stmt.where(User.role == _AUDIENCE_ROLE[audience])
+        if after is not None:
+            stmt = stmt.where(User.id > after)
+        rows = await session.execute(stmt.order_by(User.id).limit(ANNOUNCEMENT_PAGE))
+        return [(user_id, name) for user_id, name in rows]
+
+
+# --- reminders -------------------------------------------------------------------
+
+_Traveler, _Provider = aliased(User), aliased(User)
+_Build = Callable[[Booking, Tour, TourDate, User, User], BaseModel]
+
+
+def _approaching(
+    booking: Booking, tour: Tour, date: TourDate, traveler: User, provider: User
+) -> BaseModel:
+    return TourDateApproachingData(
+        booking=summary_of(booking, tour, date),
+        starts_on=date.date,
+        traveler=recipient_of(traveler),
+        provider=recipient_of(provider),
+    )
+
+
+def _review_due(
+    booking: Booking, tour: Tour, date: TourDate, traveler: User, provider: User
+) -> BaseModel:
+    return ReviewReminderDueData(
+        booking=summary_of(booking, tour, date), traveler=recipient_of(traveler)
+    )
+
+
+async def scan_reminders(sessions: Sessions, now: datetime, limit: int = REMINDER_LIMIT) -> int:
+    """Publish the reminders that are due and return how many. Running it again, or twice at
+    once, reminds nobody twice: each booking's event has a dedupe key."""
+    today = now.date()
+    approaching = await _scan(
+        sessions,
+        "TourDateApproaching",
+        _approaching,
+        limit,
+        Booking.status == BookingStatus.accepted,
+        TourDate.date == today + timedelta(days=1),
+    )
+    reviews = await _scan(
+        sessions,
+        "ReviewReminderDue",
+        _review_due,
+        limit,
+        Booking.status == BookingStatus.completed,
+        TourDate.date <= today - REVIEW_REMINDER_AFTER,
+        TourDate.date >= today - REVIEW_REMINDER_UNTIL,
+        _Traveler.status == UserStatus.active,  # the others cannot sign in to write one
+        ~select(Review.id).where(Review.booking_id == Booking.id).exists(),
+    )
+    return approaching + reviews
+
+
+async def _scan(
+    sessions: Sessions, event: str, build: _Build, limit: int, *due: ColumnElement[bool]
+) -> int:
+    key = literal(f"{event}:") + cast(Booking.id, String)
+    stmt = (
+        select(Booking, Tour, TourDate, _Traveler, _Provider)
+        .join(Tour, Tour.id == Booking.tour_id)
+        .join(TourDate, TourDate.id == Booking.tour_date_id)
+        .join(_Traveler, _Traveler.id == Booking.traveler_id)
+        .join(ProviderProfile, ProviderProfile.id == Tour.provider_id)
+        .join(_Provider, _Provider.id == ProviderProfile.user_id)
+        # Leaving out what was published is what lets the next tick go on after the limit.
+        .where(*due, ~select(OutboxEvent.id).where(OutboxEvent.dedupe_key == key).exists())
+        .order_by(Booking.id)
+        # Only the booking, the last lock in the marketplace's order: nobody cancels it between
+        # this check and the commit, and a booking someone is changing waits for the next tick.
+        .with_for_update(of=Booking, skip_locked=True)
+    )
+    seen = published = 0
+    while seen < limit:
+        async with sessions() as session, session.begin():
+            rows = (await session.execute(stmt.limit(min(REMINDER_BATCH, limit - seen)))).all()
+            for booking, tour, date, traveler, provider in rows:
+                event_id = await publish(
+                    session,
+                    build(booking, tour, date, traveler, provider),
+                    actor_id=None,
+                    dedupe_key=f"{event}:{booking.id}",
+                )
+                published += event_id is not None
+        if not rows:
+            break
+        seen += len(rows)
+    return published

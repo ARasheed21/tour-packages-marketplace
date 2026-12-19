@@ -1,7 +1,7 @@
 from collections.abc import Awaitable, Callable
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import Depends, Request
+from fastapi import Depends, Header, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -79,3 +79,13 @@ async def get_approved_provider(user: ProviderUser) -> User:
 
 
 ApprovedProvider = Annotated[User, Depends(get_approved_provider)]
+
+
+def idempotency_header(description: str) -> Any:
+    """The Idempotency-Key header. Name the parameter `idempotency_key`: the header follows it."""
+    return Header(
+        min_length=1,
+        max_length=255,
+        pattern=r"^[\x21-\x7e]+$",
+        description=description,
+    )

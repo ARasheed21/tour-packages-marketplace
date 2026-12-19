@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 from jinja2.exceptions import SecurityError, UndefinedError
 
+from app.contracts.notifications import Channel
 from app.main import NOTIFICATION_CONFIG
 from app.modules.notifications.templates import (
     TemplateConfigError,
@@ -43,6 +44,9 @@ def test_every_template_has_sample_data() -> None:
 def test_every_template_renders_with_its_sample_data(type_: str) -> None:
     rendered = REGISTRY.render(type_, "en", SAMPLES[type_] | SITE)
     assert rendered.title and rendered.body
+    if Channel.email not in REGISTRY.get(type_).channels:
+        assert rendered.subject is None and rendered.email_body is None
+        return
     assert rendered.link and rendered.link.startswith("/")
     assert rendered.subject and "\n" not in rendered.subject
     assert rendered.email_body and f"https://tours.example{rendered.link}" in rendered.email_body

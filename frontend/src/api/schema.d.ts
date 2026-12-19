@@ -4,6 +4,27 @@
  */
 
 export interface paths {
+    "/api/v1/admin/announcements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Announcement
+         * @description Tell everyone in the audience something, in their inbox on the site. It arrives within
+         *     seconds and cannot be taken back.
+         */
+        post: operations["create_announcement_api_v1_admin_announcements_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/audit-events": {
         parameters: {
             query?: never;
@@ -163,6 +184,71 @@ export interface paths {
          * @description Queue a dead event again, from the start. Only dead events can be retried.
          */
         post: operations["retry_event_api_v1_admin_events__event_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Deliveries
+         * @description Every delivery of every notification, newest first.
+         */
+        get: operations["list_deliveries_api_v1_admin_notifications_get"];
+        put?: never;
+        /**
+         * Send Notification
+         * @description Send one person a notification of any type. Their preferences and the daily limit still
+         *     apply, so an email can come back as `skipped`.
+         */
+        post: operations["send_notification_api_v1_admin_notifications_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/notifications/{notification_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Notification
+         * @description One notification with its deliveries and every attempt.
+         */
+        get: operations["get_notification_api_v1_admin_notifications__notification_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/notifications/{notification_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Notification
+         * @description Queue its failed and dead emails again, from the start.
+         */
+        post: operations["retry_notification_api_v1_admin_notifications__notification_id__retry_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -775,6 +861,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/notification-preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Preferences
+         * @description Which categories the caller also gets by email.
+         */
+        get: operations["get_preferences_api_v1_me_notification_preferences_get"];
+        /**
+         * Update Preferences
+         * @description Turn emails on or off per category. Answers with the whole new list.
+         */
+        put: operations["update_preferences_api_v1_me_notification_preferences_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications": {
         parameters: {
             query?: never;
@@ -1320,6 +1430,53 @@ export interface components {
             updated_at: string;
         };
         /**
+         * AdminDeliveryOut
+         * @description One channel of one notification. The address is masked and the texts are left out.
+         */
+        AdminDeliveryOut: {
+            /** Address Masked */
+            address_masked: string | null;
+            /** Attempts */
+            attempts: number;
+            channel: components["schemas"]["Channel"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Error Code */
+            last_error_code: string | null;
+            /**
+             * Next Attempt At
+             * @description Null when no further attempt is planned.
+             */
+            next_attempt_at: string | null;
+            /**
+             * Notification Id
+             * Format: uuid
+             */
+            notification_id: string;
+            /** Provider */
+            provider: string | null;
+            /** Recipient Id */
+            recipient_id: string;
+            /** Sent At */
+            sent_at: string | null;
+            /**
+             * Skip Reason
+             * @description `preference_off`, `daily_cap` or `no_address`, when skipped.
+             */
+            skip_reason: string | null;
+            status: components["schemas"]["DeliveryStatus"];
+            /** Type */
+            type: string;
+        };
+        /**
          * AdminEventOut
          * @description An outbox event without its payload, which holds people's personal data.
          */
@@ -1348,6 +1505,46 @@ export interface components {
             /** Version */
             version: number;
         };
+        /**
+         * AdminNotificationOut
+         * @description A notification as its reader sees it, and what happened to each delivery.
+         */
+        AdminNotificationOut: {
+            /**
+             * Attempts
+             * @description Oldest first.
+             */
+            attempts: components["schemas"]["AttemptOut"][];
+            /** Body */
+            body: string;
+            category: components["schemas"]["Category"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Deliveries */
+            deliveries: components["schemas"]["AdminDeliveryOut"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** In App */
+            in_app: boolean;
+            /** Link */
+            link: string | null;
+            /** Read At */
+            read_at: string | null;
+            /** Recipient Id */
+            recipient_id: string;
+            /** Source Event Id */
+            source_event_id: string | null;
+            /** Title */
+            title: string;
+            /** Type */
+            type: string;
+        };
         /** AdminPageInfo */
         AdminPageInfo: {
             /** Limit */
@@ -1366,6 +1563,12 @@ export interface components {
         AdminPage_AdminBookingOut_: {
             /** Items */
             items: components["schemas"]["AdminBookingOut"][];
+            page: components["schemas"]["AdminPageInfo"];
+        };
+        /** AdminPage[AdminDeliveryOut] */
+        AdminPage_AdminDeliveryOut_: {
+            /** Items */
+            items: components["schemas"]["AdminDeliveryOut"][];
             page: components["schemas"]["AdminPageInfo"];
         };
         /** AdminPage[AdminEventOut] */
@@ -1547,10 +1750,67 @@ export interface components {
             updated_at: string;
         };
         /**
+         * AnnouncementCreate
+         * @description Plain text. It goes to people's inboxes on the site, not to their email.
+         */
+        AnnouncementCreate: {
+            /**
+             * Audience
+             * @description Suspended accounts never get it.
+             * @enum {string}
+             */
+            audience: "all" | "travelers" | "providers";
+            /** Body */
+            body: string;
+            /** Title */
+            title: string;
+        };
+        /** AnnouncementOut */
+        AnnouncementOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /**
          * ApprovalStatus
          * @enum {string}
          */
         ApprovalStatus: "pending" | "approved" | "rejected" | "suspended";
+        /**
+         * AttemptOut
+         * @description One try of one email provider.
+         */
+        AttemptOut: {
+            /** Attempt */
+            attempt: number;
+            /**
+             * Delivery Id
+             * Format: uuid
+             */
+            delivery_id: string;
+            /** Error Code */
+            error_code: string | null;
+            /**
+             * Finished At
+             * Format: date-time
+             */
+            finished_at: string;
+            outcome: components["schemas"]["AttemptOutcome"];
+            /** Provider */
+            provider: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+        };
+        /**
+         * AttemptOutcome
+         * @enum {string}
+         */
+        AttemptOutcome: "sent" | "transient" | "permanent" | "quota";
         /** AuditActorOut */
         AuditActorOut: {
             /** Email */
@@ -1812,6 +2072,16 @@ export interface components {
             slug?: string;
             status?: components["schemas"]["CatalogStatus"];
         };
+        /**
+         * Channel
+         * @enum {string}
+         */
+        Channel: "email" | "in_app" | "sms" | "push";
+        /**
+         * DeliveryStatus
+         * @enum {string}
+         */
+        DeliveryStatus: "pending" | "sending" | "sent" | "failed" | "dead" | "skipped";
         /** DestinationCreate */
         DestinationCreate: {
             /** Country Code */
@@ -1865,6 +2135,46 @@ export interface components {
             /** Slug */
             slug?: string;
             status?: components["schemas"]["CatalogStatus"];
+        };
+        /** DirectDeliveryOut */
+        DirectDeliveryOut: {
+            channel: components["schemas"]["Channel"];
+            status: components["schemas"]["DeliveryStatus"];
+        };
+        /** DirectNotification */
+        DirectNotification: {
+            /**
+             * Channel
+             * @description Only this channel. Without it, all channels of the type.
+             */
+            channel?: ("email" | "in_app") | null;
+            /**
+             * Data
+             * @description A value for every variable the type's texts use.
+             */
+            data: {
+                [key: string]: unknown;
+            };
+            /**
+             * Recipient Id
+             * @description A user's id.
+             */
+            recipient_id: string;
+            /**
+             * Type
+             * @description For example "tour_approved".
+             */
+            type: string;
+        };
+        /** DirectNotificationOut */
+        DirectNotificationOut: {
+            /** Deliveries */
+            deliveries: components["schemas"]["DirectDeliveryOut"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
         };
         /** ErrorBody */
         ErrorBody: {
@@ -2051,6 +2361,39 @@ export interface components {
              * @description Show travelers the provider's email and phone on their own accepted and completed bookings.
              */
             show_provider_contact_to_travelers?: boolean;
+        };
+        /** PreferenceIn */
+        PreferenceIn: {
+            category: components["schemas"]["Category"];
+            /** Email */
+            email: boolean;
+        };
+        /** PreferenceOut */
+        PreferenceOut: {
+            category: components["schemas"]["Category"];
+            /** Email */
+            email: boolean;
+            /**
+             * Locked
+             * @description Emails of this category cannot be turned off.
+             */
+            locked: boolean;
+        };
+        /**
+         * Preferences
+         * @description Which kinds of notification also come by email. The inbox always has all of them.
+         */
+        Preferences: {
+            /** Items */
+            items: components["schemas"]["PreferenceOut"][];
+        };
+        /**
+         * PreferencesUpdate
+         * @description Only the categories you send change.
+         */
+        PreferencesUpdate: {
+            /** Items */
+            items: components["schemas"]["PreferenceIn"][];
         };
         /**
          * ProviderBookingOut
@@ -2782,6 +3125,99 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    create_announcement_api_v1_admin_announcements_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnnouncementCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnouncementOut"];
+                };
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     list_audit_events_api_v1_admin_audit_events_get: {
         parameters: {
             query?: {
@@ -3777,6 +4213,349 @@ export interface operations {
                 };
             };
             /** @description - `INVALID_STATE_TRANSITION`: The current status does not allow this action. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_deliveries_api_v1_admin_notifications_get: {
+        parameters: {
+            query?: {
+                /** @description `dead` ones need attention. */
+                status?: components["schemas"]["DeliveryStatus"] | null;
+                channel?: components["schemas"]["Channel"] | null;
+                /** @description For example "booking_accepted". */
+                type?: string | null;
+                /** @description A user's id. */
+                recipient_id?: string | null;
+                /** @description First day included, in UTC. */
+                date_from?: string | null;
+                /** @description Last day included, in UTC. */
+                date_to?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPage_AdminDeliveryOut_"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
+             *     - `INVALID_CURSOR`: The cursor is damaged or belongs to another sort order.
+             */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    send_notification_api_v1_admin_notifications_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A unique value per notification, such as a UUID. Sending the same request again with the same key returns the first notification instead of a second one. */
+                "idempotency-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectNotification"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectNotificationOut"];
+                };
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `IDEMPOTENCY_CONFLICT`: The key was already used for a different request. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
+             *     - `TEMPLATE_DATA_INVALID`: `data` does not fit the notification type. `details.missing` lists absent variables, or `details.part` names the text that could not be written.
+             *     - `UNKNOWN_TEMPLATE`: There is no notification type with this name.
+             */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_notification_api_v1_admin_notifications__notification_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notification_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminNotificationOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    retry_notification_api_v1_admin_notifications__notification_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notification_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminNotificationOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOTHING_TO_RETRY`: The notification has no failed email to send again. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6094,7 +6873,7 @@ export interface operations {
                 };
             };
             /**
-             * @description - `IDEMPOTENCY_CONFLICT`: The key was already used for a different booking.
+             * @description - `IDEMPOTENCY_CONFLICT`: The key was already used for a different request.
              *     - `INSUFFICIENT_CAPACITY`: The tour date does not have enough places left.
              *     - `TOO_MANY_OPEN_REQUESTS`: The traveler has as many open requests as allowed.
              *     - `TOUR_DATE_UNAVAILABLE`: The tour date is closed, cancelled or in the past.
@@ -6673,6 +7452,140 @@ export interface operations {
             /**
              * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
              *     - `INVALID_CURSOR`: The cursor is damaged or belongs to another sort order.
+             */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_preferences_api_v1_me_notification_preferences_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `ACCOUNT_SUSPENDED`: An admin suspended this account. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    update_preferences_api_v1_me_notification_preferences_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferencesUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `ACCOUNT_SUSPENDED`: An admin suspended this account. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
+             *     - `PREFERENCE_LOCKED`: Emails of this category cannot be turned on or off.
              */
             422: {
                 headers: {

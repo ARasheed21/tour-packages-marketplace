@@ -10,11 +10,13 @@ from typing import Any
 from fastapi import APIRouter, Request
 
 from app.core import rate_limit
+from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.errors import NotFoundError
 from app.core.jobs import Job, run_jobs
 from app.core.rate_limit import RateLimiter
 from app.core.worker import Sessions, Worker
+from app.integrations.notifications import purge, scan_reminders
 from app.modules.bookings.closing import close_unanswered
 
 router = APIRouter(include_in_schema=False)
@@ -34,12 +36,23 @@ def tick_jobs(sessions: Sessions, worker: Worker) -> list[Job]:
     async def expire_bookings(_: float) -> int:
         return len(await close_unanswered(sessions))
 
+    async def reminders(_: float) -> int:
+        return await scan_reminders(sessions, utc_now())
+
     async def drain(left: float) -> dict[str, int]:
-        # Also sends what the expiry above just queued.
+        # Also sends what the jobs above just queued.
         done = await worker.drain(left)
         return {"events": done.get("outbox", 0), "deliveries": done.get("deliveries", 0)}
 
-    return [Job("expire_bookings", expire_bookings), Job("worker", drain)]
+    async def retention(_: float) -> int:
+        return await purge(sessions, utc_now())
+
+    return [
+        Job("expire_bookings", expire_bookings),
+        Job("reminders", reminders),
+        Job("worker", drain),
+        Job("retention", retention),
+    ]
 
 
 @router.post("/internal/tick")
