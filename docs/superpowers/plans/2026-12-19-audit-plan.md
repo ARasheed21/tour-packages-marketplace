@@ -69,20 +69,20 @@ frontend/src/features/admin/audit/*           CHANGED  changes renderer, system 
 
 **Files:** `app/contracts/audit.py`, `tests/unit/test_audit_contract.py`, `tests/contract/test_boundaries.py`, `scripts/export_events.py` (or whatever writes `docs/events/`).
 
-- [ ] Write failing unit tests: action regex (`^[a-z_]+\.[a-z_]+$`, 3–80 chars); `actor_id=None` forces `actor_type="system"`, and `actor_type="user"` with `actor_id=None` is refused; `reason` regex `^[a-z_]{1,40}$`; `note` ≤ 500 chars and refused unless the action is in `ADMIN_NOTE_ACTIONS`; `metadata` only flat JSON scalars or lists of them.
-- [ ] Test `diff()`: unchanged fields are left out; enum → `.value`; `date`/`datetime` → ISO; `Decimal`/`UUID` → `str`; redacted field → `[REDACTED, REDACTED]`; field only in `after` → `[None, new]`.
-- [ ] Implement (A§6). `ADMIN_NOTE_ACTIONS = frozenset({"user.suspended", "provider.rejected", "provider.suspended", "tour.rejected", "tour.hidden", "review.hidden"})`. Check the real action list in `tours/workflow.py:_AUDIT_ACTIONS` and match it exactly.
-- [ ] Extend the boundary test: `app/modules/audit` may import only `app.core`, `app.contracts` and itself. It fails now (`repository.py` imports `User`). Mark it `xfail(strict=True)` until A1.5.
-- [ ] Add `AuditEntry` to the events JSON Schema export, and regenerate `docs/events/`.
-- [ ] Commit: `feat(audit): audit entry contract and diff helper`.
+- [x] Write failing unit tests: action regex (`^[a-z_]+\.[a-z_]+$`, 3–80 chars); `actor_id=None` forces `actor_type="system"`, and `actor_type="user"` with `actor_id=None` is refused; `reason` regex `^[a-z_]{1,40}$`; `note` ≤ 500 chars and refused unless the action is in `ADMIN_NOTE_ACTIONS`; `metadata` only flat JSON scalars or lists of them.
+- [x] Test `diff()`: unchanged fields are left out; enum → `.value`; `date`/`datetime` → ISO; `Decimal`/`UUID` → `str`; redacted field → `[REDACTED, REDACTED]`; field only in `after` → `[None, new]`.
+- [x] Implement (A§6). `ADMIN_NOTE_ACTIONS = frozenset({"user.suspended", "provider.rejected", "provider.suspended", "tour.rejected", "tour.hidden", "review.hidden"})`. Check the real action list in `tours/workflow.py:_AUDIT_ACTIONS` and match it exactly.
+- [x] Extend the boundary test: `app/modules/audit` may import only `app.core`, `app.contracts` and itself. It fails now (`repository.py` imports `User`). Mark it `xfail(strict=True)` until A1.5.
+- [x] Add `AuditEntry` to the events JSON Schema export, and regenerate `docs/events/`.
+- [x] Commit: `feat(audit): audit entry contract and diff helper`.
 
 ### Task A1.2: migration 0011 with backfill
 
 **Files:** `migrations/versions/0011_audit_service.py`, `app/modules/audit/models.py`, `tests/integration/test_migrate.py`.
 
-- [ ] Write the migration test first: downgrade to 0010, insert one row of each old shape (catalog `changes`, settings `changes` with `entity_id` NULL, status `from/to`, `from/to` + code `reason`, `from/to` + typed `reason`, provider profile `fields` + `business_name`, system actor with `actor_id` NULL, plain `metadata` such as `audience`), upgrade, assert the new columns, downgrade, assert the original JSON comes back.
-- [ ] Columns (A§7): `actor_type` text NOT NULL default 'user' + CHECK; `changes` JSONB; `reason` text; `note` text; `source` text NOT NULL default 'tour-marketplace'; `user_agent` varchar(200). Indexes `ix_audit_events_action_created` (action, created_at) and partial `ix_audit_events_ip_created` on created_at `WHERE ip_address IS NOT NULL`.
-- [ ] Backfill as five `op.execute` statements, in A§7 order. Known codes are a literal list in the migration (copied from `describe.ts` REASONS, plus `no_answer`, `provider_suspended`, `traveler_suspended`, `provider_unavailable`), never imported from app code. Example for status:
+- [x] Write the migration test first: downgrade to 0010, insert one row of each old shape (catalog `changes`, settings `changes` with `entity_id` NULL, status `from/to`, `from/to` + code `reason`, `from/to` + typed `reason`, provider profile `fields` + `business_name`, system actor with `actor_id` NULL, plain `metadata` such as `audience`), upgrade, assert the new columns, downgrade, assert the original JSON comes back.
+- [x] Columns (A§7): `actor_type` text NOT NULL default 'user' + CHECK; `changes` JSONB; `reason` text; `note` text; `source` text NOT NULL default 'tour-marketplace'; `user_agent` varchar(200). Indexes `ix_audit_events_action_created` (action, created_at) and partial `ix_audit_events_ip_created` on created_at `WHERE ip_address IS NOT NULL`.
+- [x] Backfill as five `op.execute` statements, in A§7 order. Known codes are a literal list in the migration (copied from `describe.ts` REASONS, plus `no_answer`, `provider_suspended`, `traveler_suspended`, `provider_unavailable`), never imported from app code. Example for status:
 
 ```sql
 UPDATE audit_events
@@ -92,62 +92,62 @@ SET changes = COALESCE(changes, '{}'::jsonb)
 WHERE metadata ? 'from' AND metadata ? 'to';
 ```
 
-- [ ] Provider profile: `changes = {business_name: [from, to]}` plus every other name in `metadata.fields` as `["[hidden]","[hidden]"]`; then remove `fields` and `business_name`. Downgrade rebuilds `fields` as the sorted keys of `changes`.
-- [ ] Create the trigger function and both triggers (A§7) at the end of upgrade. Downgrade drops them first.
-- [ ] Update `AuditEvent` to the new columns.
-- [ ] Run against a dump of production `audit_events` on local Postgres (5433). Ahmed exports it with `pg_dump --data-only -t audit_events`, or the RC session does it with the Neon URL he provides. Check `SELECT count(*) ... WHERE metadata ? 'from' OR metadata ? 'reason' OR metadata ? 'changes'` is 0 after upgrade.
-- [ ] Commit: `feat(audit): migrate audit_events to one change shape, append-only trigger`.
+- [x] Provider profile: `changes = {business_name: [from, to]}` plus every other name in `metadata.fields` as `["[hidden]","[hidden]"]`; then remove `fields` and `business_name`. Downgrade rebuilds `fields` as the sorted keys of `changes`.
+- [x] Create the trigger function and both triggers (A§7) at the end of upgrade. Downgrade drops them first.
+- [x] Update `AuditEvent` to the new columns.
+- [x] Run against a dump of production `audit_events` on local Postgres (5433). Ahmed exports it with `pg_dump --data-only -t audit_events`, or the RC session does it with the Neon URL he provides. Check `SELECT count(*) ... WHERE metadata ? 'from' OR metadata ? 'reason' OR metadata ? 'changes'` is 0 after upgrade.
+- [x] Commit: `feat(audit): migrate audit_events to one change shape, append-only trigger`.
 
 ### Task A1.3: append-only guard in tests and code
 
-- [ ] `tests/conftest.py:delete_everything`: `SET LOCAL audit.maintenance = 'on'` in the same transaction before `delete(AuditEvent)`.
-- [ ] Integration tests: UPDATE, DELETE and TRUNCATE each raise `insufficient_privilege` (SQLSTATE 42501) without maintenance, and work with it on in that transaction only (the next transaction is guarded again).
-- [ ] Grep test: only `audit/retention.py`, `audit/seal.py` and `tests/conftest.py` contain `audit.maintenance`.
-- [ ] Commit: `test(audit): append-only guard`.
+- [x] `tests/conftest.py:delete_everything`: `SET LOCAL audit.maintenance = 'on'` in the same transaction before `delete(AuditEvent)`.
+- [x] Integration tests: UPDATE, DELETE and TRUNCATE each raise `insufficient_privilege` (SQLSTATE 42501) without maintenance, and work with it on in that transaction only (the next transaction is guarded again).
+- [x] Grep test: only `audit/retention.py`, `audit/seal.py` and `tests/conftest.py` contain `audit.maintenance`.
+- [x] Commit: `test(audit): append-only guard`.
 
 ### Task A1.4: writer and context
 
 **Files:** `app/core/audit_context.py`, `app/modules/audit/service.py`, `app/main.py`.
 
-- [ ] Middleware sets `audit_context_ctx` = `(ip, user_agent[:200])` from the request. Register it next to the request-id middleware.
-- [ ] `record(session, entry) -> AuditEvent`: maps the entry to a row, adds `ip_address`, `user_agent`, `request_id`, `source` = `settings.AUDIT_SOURCE`, then `session.add`, `flush`. Size guard (A§8.1): serialised entry over 8 KB raises `ValueError` when `settings.ENV != "production"`. In production it logs `audit_entry_too_large` (action and size only) and stores `changes` as `{field: [REDACTED, REDACTED]}`.
-- [ ] `record_audit(...)` shim: same signature as today, converts `metadata.from/to`/`changes`/`reason` to an `AuditEntry` and calls `record()`. It ignores `request` (context comes from the middleware).
-- [ ] Tests: row written with context inside a request (use the test client); a system entry outside a request has NULL ip and user agent; rollback leaves no row; oversized entry raises in tests.
-- [ ] Commit: `feat(audit): record() writer with request context`.
+- [x] Middleware sets `audit_context_ctx` = `(ip, user_agent[:200])` from the request. Register it next to the request-id middleware.
+- [x] `record(session, entry) -> AuditEvent`: maps the entry to a row, adds `ip_address`, `user_agent`, `request_id`, `source` = `settings.AUDIT_SOURCE`, then `session.add`, `flush`. Size guard (A§8.1): serialised entry over 8 KB raises `ValueError` when `settings.ENV != "production"`. In production it logs `audit_entry_too_large` (action and size only) and stores `changes` as `{field: [REDACTED, REDACTED]}`.
+- [x] `record_audit(...)` shim: same signature as today, converts `metadata.from/to`/`changes`/`reason` to an `AuditEntry` and calls `record()`. It ignores `request` (context comes from the middleware).
+- [x] Tests: row written with context inside a request (use the test client); a system entry outside a request has NULL ip and user agent; rollback leaves no row; oversized entry raises in tests.
+- [x] Commit: `feat(audit): record() writer with request context`.
 
 ### Task A1.5: switch call sites, add new actions, cut the boundary
 
 One commit per module. The tests for that module must pass after each one.
 
-- [ ] auth (`_audit`), users/admin (suspend/reactivate: `changes.status`, `note` = typed reason), providers (3 sites: status, profile diff with `redact` = all fields except `business_name`), tours/workflow + moderation (`changes.status`, `changes.featured`, `note` for reject/hide), bookings/workflow (2 sites) + service (`changes.status`, `reason` code, `metadata.travelers`), reviews, catalog (use `diff()`), settings (use `diff()`), announcements, events_admin.
-- [ ] Notifications: `ports.AuditRecorder` becomes `async (session, entry: AuditEntry) -> object`; `admin.py` builds entries; `main.py` sets `app.state.notification_audit = record`.
-- [ ] New: `user.registered` in `auth/service.register` (actor = new user, `metadata.role`); `user.profile_updated` in `users/service.update_me` with `diff(redact={"email", "phone"})`, written only when something changed. Check the real field names on `UpdateMeRequest`.
-- [ ] `ports.ActorDirectory` (`async names(session, ids) -> dict[UUID, tuple[str, str | None]]`), `integrations/audit.UserActorDirectory` (the query moved from `repository.actors`), `app.state.audit_actors`, used by the router through a dependency. Remove the `User` import from `repository.py`. Remove `xfail` from the boundary test.
-- [ ] Delete the `record_audit` shim. `grep -r record_audit backend/` is empty.
-- [ ] Commit per module: `refactor(<module>): record audit entries through the contract`.
+- [x] auth (`_audit`), users/admin (suspend/reactivate: `changes.status`, `note` = typed reason), providers (3 sites: status, profile diff with `redact` = all fields except `business_name`), tours/workflow + moderation (`changes.status`, `changes.featured`, `note` for reject/hide), bookings/workflow (2 sites) + service (`changes.status`, `reason` code, `metadata.travelers`), reviews, catalog (use `diff()`), settings (use `diff()`), announcements, events_admin.
+- [x] Notifications: `ports.AuditRecorder` becomes `async (session, entry: AuditEntry) -> object`; `admin.py` builds entries; `main.py` sets `app.state.notification_audit = record`.
+- [x] New: `user.registered` in `auth/service.register` (actor = new user, `metadata.role`); `user.profile_updated` in `users/service.update_me` with `diff(redact={"email", "phone"})`, written only when something changed. Check the real field names on `UpdateMeRequest`.
+- [x] `ports.ActorDirectory` (`async names(session, ids) -> dict[UUID, tuple[str, str | None]]`), `integrations/audit.UserActorDirectory` (the query moved from `repository.actors`), `app.state.audit_actors`, used by the router through a dependency. Remove the `User` import from `repository.py`. Remove `xfail` from the boundary test.
+- [x] Delete the `record_audit` shim. `grep -r record_audit backend/` is empty.
+- [x] Commit per module: `refactor(<module>): record audit entries through the contract`.
 
 ### Task A1.6: read API and retention
 
-- [ ] `AuditEventOut` gains `actor_type`, `changes`, `reason`, `note`, `source`. `metadata` stays. The router gains the `actor_type` filter. Tests in `test_audit_log.py` for the new fields and filter, and for an admin seeing `note`.
-- [ ] `audit/retention.py:purge(sessions, now) -> dict[str, int]` (A§8.4): one transaction, `SET LOCAL audit.maintenance = 'on'`, three steps with `LIMIT 1000` through `ctid IN (SELECT ctid ... LIMIT 1000)`. It returns `{"audit_ip_wiped", "audit_sessions_deleted", "audit_deleted"}`.
-- [ ] Register `Job("audit_retention", ...)` last in `jobs/router.py:tick_jobs`. Test: rows on both sides of each boundary, batch limit respected, counts in the tick response.
-- [ ] Settings in `core/config.py`, `.env.example` and `docs/runbooks/deploy.md` (defaults are the production values, so nothing to set in Railway).
-- [ ] Regenerate OpenAPI, the access matrix docs, the error catalog and `schema.d.ts`.
-- [ ] Commit: `feat(audit): new fields in the admin API, retention job`.
+- [x] `AuditEventOut` gains `actor_type`, `changes`, `reason`, `note`, `source`. `metadata` stays. The router gains the `actor_type` filter. Tests in `test_audit_log.py` for the new fields and filter, and for an admin seeing `note`.
+- [x] `audit/retention.py:purge(sessions, now) -> dict[str, int]` (A§8.4): one transaction, `SET LOCAL audit.maintenance = 'on'`, three steps with `LIMIT 1000` through `ctid IN (SELECT ctid ... LIMIT 1000)`. It returns `{"audit_ip_wiped", "audit_sessions_deleted", "audit_deleted"}`.
+- [x] Register `Job("audit_retention", ...)` last in `jobs/router.py:tick_jobs`. Test: rows on both sides of each boundary, batch limit respected, counts in the tick response.
+- [x] Settings in `core/config.py`, `.env.example` and `docs/runbooks/deploy.md` (defaults are the production values, so nothing to set in Railway).
+- [x] Regenerate OpenAPI, the access matrix docs, the error catalog and `schema.d.ts`.
+- [x] Commit: `feat(audit): new fields in the admin API, retention job`.
 
 ### Task A1.7: website
 
-- [ ] `describe.ts`: one `describeChanges(changes)` → lines such as "status: pending → accepted", where `[hidden]` reads "changed". Remove the per-action metadata readers that the backfill made obsolete. Add labels for `user.registered`, `user.profile_updated`. Show `note` as "Reason (admins only)".
-- [ ] Audit log page: "Done by" filter (anyone / people / the system), mapped to `actor_type`.
-- [ ] `AuditLog.test.tsx`: changes renderer, a hidden field, the system filter, a note.
-- [ ] Commit: `feat(web): audit log reads one change shape`.
+- [x] `describe.ts`: one `describeChanges(changes)` → lines such as "status: pending → accepted", where `[hidden]` reads "changed". Remove the per-action metadata readers that the backfill made obsolete. Add labels for `user.registered`, `user.profile_updated`. Show `note` as "Reason (admins only)".
+- [x] Audit log page: "Done by" filter (anyone / people / the system), mapped to `actor_type`.
+- [x] `AuditLog.test.tsx`: changes renderer, a hidden field, the system filter, a note.
+- [x] Commit: `feat(web): audit log reads one change shape`.
 
 ### Task A1.8: reuse kit and docs
 
-- [ ] `docs/audit/README.md` (A§11 checklist, naming rule, privacy rules, retention table, outbox extraction path from A§9).
-- [ ] `docs/audit/schema.sql`: the final table, indexes and trigger, for a fresh project (made from `pg_dump --schema-only -t audit_events` on local Postgres after the migration).
-- [ ] `docs/threat-model.md` audit section: trigger, retention, `note` rule.
-- [ ] Copy the spec and this plan into `docs/superpowers/{specs,plans}/` if they aren't there yet.
+- [x] `docs/audit/README.md` (A§11 checklist, naming rule, privacy rules, retention table, outbox extraction path from A§9).
+- [x] `docs/audit/schema.sql`: the final table, indexes and trigger, for a fresh project (made from `pg_dump --schema-only -t audit_events` on local Postgres after the migration).
+- [x] `docs/threat-model.md` audit section: trigger, retention, `note` rule.
+- [x] Copy the spec and this plan into `docs/superpowers/{specs,plans}/` if they aren't there yet.
 - [ ] Commit, open PR `feat/audit-a1`, CI green, merge, check the live `/docs` and the admin Audit log page on production. **Stop for Ahmed to test.**
 
 **Definition of done, A1** (every item true, or A1 isn't done):
