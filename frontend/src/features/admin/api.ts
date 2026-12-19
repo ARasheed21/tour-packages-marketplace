@@ -449,6 +449,7 @@ export interface AuditFilter {
   type: string | null;
   entity: string | null;
   actor: string | null;
+  by: "user" | "system" | null;
   /** Moments, such as "2026-12-13T22:00:00.000Z". */
   from: string | null;
   to: string | null;
@@ -463,6 +464,7 @@ export function auditQuery(filter: AuditFilter) {
             entity_type: filter.type,
             entity_id: filter.entity,
             actor_id: filter.actor,
+            actor_type: filter.by,
             created_from: filter.from,
             created_to: filter.to,
             ...page,
