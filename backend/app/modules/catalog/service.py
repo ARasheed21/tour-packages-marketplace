@@ -7,10 +7,11 @@ from fastapi import Request
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.audit import AuditEntry, diff
 from app.core.db import violated_constraint
 from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.core.slugs import slugify
-from app.modules.audit.service import record_audit
+from app.modules.audit.service import record
 from app.modules.catalog.models import CatalogStatus, Category, Destination
 from app.modules.catalog.repository import CatalogRepository, T
 from app.modules.catalog.schemas import (
@@ -118,14 +119,15 @@ class CatalogService:
         async with self._unique_guard():
             self.session.add(item)
             await self.session.flush()
-        await record_audit(
+        await record(
             self.session,
-            actor_id=actor.id,
-            action=f"{entity}.created",
-            entity_type=entity,
-            entity_id=item.id,
-            metadata={"name": item.name, "slug": item.slug},
-            request=request,
+            AuditEntry(
+                actor_id=actor.id,
+                action=f"{entity}.created",
+                entity_type=entity,
+                entity_id=item.id,
+                metadata={"name": item.name, "slug": item.slug},
+            ),
         )
         await self.session.commit()
         await self.session.refresh(item)
@@ -142,26 +144,21 @@ class CatalogService:
         slug = changes.get("slug")
         if slug is not None and await self.repo.slug_taken(type(item), slug, item.id):
             raise _slug_taken()
-        diff: dict[str, list[Any]] = {}
-        for field, new in changes.items():
-            old = getattr(item, field)
-            if old != new:
-                diff[field] = [
-                    str(old) if old is not None else None,
-                    str(new) if new is not None else None,
-                ]
-                setattr(item, field, new)
+        changed = diff({field: getattr(item, field) for field in changes}, changes)
+        for field in changed:
+            setattr(item, field, changes[field])
         async with self._unique_guard():
             await self.session.flush()
-        if diff:
-            await record_audit(
+        if changed:
+            await record(
                 self.session,
-                actor_id=actor.id,
-                action=f"{entity}.updated",
-                entity_type=entity,
-                entity_id=item.id,
-                metadata={"changes": diff},
-                request=request,
+                AuditEntry(
+                    actor_id=actor.id,
+                    action=f"{entity}.updated",
+                    entity_type=entity,
+                    entity_id=item.id,
+                    changes=changed,
+                ),
             )
         await self.session.commit()
         await self.session.refresh(item)
