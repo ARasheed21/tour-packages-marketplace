@@ -1,16 +1,16 @@
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
 
 from fastapi import Request
 from sqlalchemy import Select, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.audit import AuditEntry
 from app.core.db import contains_pattern, count_rows
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError
 from app.core.pagination import PageParams, id_from_cursor, split_page
-from app.modules.audit.service import record_audit
+from app.modules.audit.service import record
 from app.modules.auth.repository import AuthRepository
 from app.modules.bookings.closing import close_pending
 from app.modules.bookings.repository import BookingRepository
@@ -96,17 +96,16 @@ class UserAdminService:
             providers = ProviderService(self.session)
             await providers.suspend_with_account(user.provider_profile.id, admin, request)
             self.closed_requests += providers.closed_requests
-        metadata: dict[str, Any] = {"from": previous.value, "to": target.value}
-        if reason is not None:
-            metadata["reason"] = reason
-        await record_audit(
+        await record(
             self.session,
-            actor_id=admin_id,
-            action="user.suspended" if target is UserStatus.suspended else "user.reactivated",
-            entity_type="user",
-            entity_id=user_id,
-            metadata=metadata,
-            request=request,
+            AuditEntry(
+                actor_id=admin_id,
+                action="user.suspended" if target is UserStatus.suspended else "user.reactivated",
+                entity_type="user",
+                entity_id=user_id,
+                changes={"status": [previous.value, target.value]},
+                note=reason,
+            ),
         )
         await self.session.commit()
         if target is UserStatus.suspended:
