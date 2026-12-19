@@ -4,9 +4,8 @@ A limited number of rows per table and run: the tick's time is short, and the ne
 """
 
 from datetime import datetime, timedelta
-from typing import Any
 
-from sqlalchemy import CursorResult, delete, select, update
+from sqlalchemy import delete, select, update
 
 from app.core.outbox import OutboxEvent, OutboxStatus
 from app.core.worker import Sessions
@@ -33,21 +32,24 @@ async def purge(sessions: Sessions, now: datetime, limit: int = LIMIT) -> int:
     )
     old_notifications = select(N.id).where(N.created_at < now - NOTIFICATIONS_KEPT)
 
-    def some(stmt: Any) -> Any:
-        return stmt.limit(limit).with_for_update(skip_locked=True).scalar_subquery()
-
     total = 0
-    for stmt in (
-        delete(E).where(E.id.in_(some(old_events))),
+    for old, change in (
+        (old_events, lambda ids: delete(E).where(E.id.in_(ids))),
         # Deliveries and attempts go with their notification.
-        delete(N).where(N.id.in_(some(old_notifications))),
+        (old_notifications, lambda ids: delete(N).where(N.id.in_(ids))),
         # updated_at keeps saying when the delivery reached its final state.
-        update(D)
-        .where(D.id.in_(some(old_addresses)))
-        .values(address=None, updated_at=D.updated_at),
+        (
+            old_addresses,
+            lambda ids: (
+                update(D).where(D.id.in_(ids)).values(address=None, updated_at=D.updated_at)
+            ),
+        ),
     ):
         async with sessions() as session, session.begin():
-            result = await session.execute(stmt.execution_options(synchronize_session=False))
-            assert isinstance(result, CursorResult)
-            total += result.rowcount
+            # Read first: as a subquery of the change, PostgreSQL may run it again for every
+            # row, and each run would take the next rows, past the limit.
+            ids = (await session.scalars(old.limit(limit).with_for_update(skip_locked=True))).all()
+            if ids:
+                await session.execute(change(ids).execution_options(synchronize_session=False))
+            total += len(ids)
     return total

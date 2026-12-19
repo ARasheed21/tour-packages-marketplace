@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from uuid6 import uuid7
 
@@ -141,9 +141,14 @@ async def test_notifications_go_after_180_days_with_everything_below_them(
     assert await _count(db_session, NotificationAttempt) == 1
 
 
+@pytest.mark.parametrize("nested_loops", [False, True])
 async def test_each_run_takes_at_most_the_limit_per_table(
-    db_session: AsyncSession, worker_sessions: Sessions
+    db_session: AsyncSession, worker_sessions: Sessions, nested_loops: bool
 ) -> None:
+    if nested_loops:  # a plan PostgreSQL may choose: it runs a subquery once per row
+        await db_session.execute(text("SET LOCAL plan_cache_mode = force_custom_plan"))
+        for method in ("hashjoin", "mergejoin", "hashagg", "sort", "material", "indexscan"):
+            await db_session.execute(text(f"SET LOCAL enable_{method} = off"))
     for _ in range(5):
         await _event(db_session, OutboxStatus.processed, 31)
         await _delivery(db_session, DeliveryStatus.sent, 31)
