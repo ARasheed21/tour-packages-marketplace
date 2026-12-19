@@ -84,8 +84,17 @@ CI runs all of these on every pull request against a fresh Postgres 16, then bui
 - Admin lists have a `total`.
 - When approving a tour, send the `submitted_at` you saw. If the provider has changed the tour since, you get `409 TOUR_CHANGED` instead of approving something you never read.
 
+## Notifications in short
+
+- Modules publish events (`app/contracts`) in the same transaction as the change. The worker turns them into notifications, following `app/notification_config`.
+- `GET` and `PUT /me/notification-preferences`: people can turn off optional emails. Account and security emails cannot be turned off.
+- Travelers get a reminder the day before a tour, and one to review it 3 days after. The scheduled tick looks for them, so nothing is sent locally unless you call `POST /internal/tick`.
+- `POST /admin/announcements` writes to everyone, travelers or providers, inside the website only.
+- `/admin/notifications` lists, shows, retries and sends notifications. Sending and retrying are in the audit log, without the text.
+- Processed events and email addresses are removed after 30 days, and notifications after 180 (`retention.py`).
+
 ## Operations in short
 
-- `/health` says the process runs, `/ready` says the database answers, and `/metrics` has request counts and timings for Prometheus. When hosted, `/metrics` needs `METRICS_TOKEN`.
+- `/health` says the process runs, `/ready` says the database answers, and `/metrics` has request and notification numbers for Prometheus. When hosted, `/metrics` needs `METRICS_TOKEN`.
 - Deploying, rolling back and fixing problems: [`docs/runbooks`](../docs/runbooks/deploy.md).
 - Every request is one JSON log line with the route, status, duration, user id and request id.
