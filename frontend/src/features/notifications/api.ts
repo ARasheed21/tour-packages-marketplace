@@ -1,5 +1,6 @@
 import {
   keepPreviousData,
+  queryOptions,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -11,9 +12,13 @@ import type { components } from "@/api/schema";
 import { useAuth } from "@/auth/AuthContext";
 import { safeNext } from "@/auth/roles";
 
-export type Notification = components["schemas"]["NotificationOut"];
+type Schemas = components["schemas"];
+export type Notification = Schemas["NotificationOut"];
+export type Preference = Schemas["PreferenceOut"];
+export type Category = Schemas["Category"];
 
 export const INBOX = "/notifications";
+export const SETTINGS = "/notifications/settings";
 
 const PER_PAGE = 20;
 const POLL_MS = 60_000;
@@ -77,6 +82,17 @@ export function useMarkAllRead() {
     mutationFn: () => unwrap(api.POST("/api/v1/notifications/read-all")),
     onSettled: useReload(),
   });
+}
+
+/** Which kinds also come by email. Not under "notifications", which is reloaded all the time. */
+export const preferencesQuery = queryOptions({
+  queryKey: ["notification-preferences"],
+  queryFn: ({ signal }) => unwrap(api.GET("/api/v1/me/notification-preferences", { signal })),
+});
+
+/** Changes only the kinds that are given. */
+export function savePreferences(items: Schemas["PreferenceIn"][]) {
+  return unwrap(api.PUT("/api/v1/me/notification-preferences", { body: { items } }));
 }
 
 /** Where a notification leads on this site, or null, such as for an announcement. */

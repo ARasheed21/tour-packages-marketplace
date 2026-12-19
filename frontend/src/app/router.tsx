@@ -101,6 +101,33 @@ export const routes: RouteObject[] = [
             },
           },
           {
+            path: "notifications",
+            lazy: async () => {
+              const { NotificationsPage } =
+                await import("@/features/notifications/NotificationsPage");
+              return {
+                element: (
+                  <RequireAuth>
+                    <NotificationsPage />
+                  </RequireAuth>
+                ),
+              };
+            },
+          },
+          {
+            path: "notifications/settings",
+            lazy: async () => {
+              const { PreferencesPage } = await import("@/features/notifications/PreferencesPage");
+              return {
+                element: (
+                  <RequireAuth>
+                    <PreferencesPage />
+                  </RequireAuth>
+                ),
+              };
+            },
+          },
+          {
             path: "account/bookings",
             lazy: async () => {
               const { MyBookingsPage } = await import("@/features/bookings/MyBookingsPage");
