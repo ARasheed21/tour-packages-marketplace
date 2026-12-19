@@ -32,15 +32,37 @@ interface List {
   items: { id: string; slug?: string; title?: string; status: string }[];
 }
 
-/** Asks the API for the sample data's ids. */
-async function ask(context: BrowserContext, email: string, path: string): Promise<List["items"]> {
+/** Signs in, and returns what the API wants to see from then on, with the person's id. */
+async function logIn(context: BrowserContext, email: string) {
   const login = await context.request.post("/api/v1/auth/login", {
     data: { email, password: "Passw0rd!" },
   });
-  const { access_token } = (await login.json()) as { access_token: string };
-  const answer = await context.request.get(`/api/v1${path}`, {
-    headers: { Authorization: `Bearer ${access_token}` },
+  const { access_token, user } = (await login.json()) as {
+    access_token: string;
+    user: { id: string };
+  };
+  return { id: user.id, headers: { Authorization: `Bearer ${access_token}` } };
+}
+
+/** The sample data has no notifications. The browser is signed in as this person afterwards. */
+async function notify(context: BrowserContext, email: string): Promise<void> {
+  const admin = await logIn(context, ADMIN);
+  const { id } = await logIn(context, email);
+  const answer = await context.request.post("/api/v1/admin/notifications", {
+    headers: admin.headers,
+    data: {
+      recipient_id: id,
+      type: "announcement",
+      data: { title: "Holiday hours", body: "We answer more slowly until January 2. ".repeat(5) },
+    },
   });
+  expect(answer.status(), "notify").toBe(202);
+}
+
+/** Asks the API for the sample data's ids. */
+async function ask(context: BrowserContext, email: string, path: string): Promise<List["items"]> {
+  const { headers } = await logIn(context, email);
+  const answer = await context.request.get(`/api/v1${path}`, { headers });
   expect(answer.status(), path).toBe(200);
   return ((await answer.json()) as List).items;
 }
@@ -76,8 +98,11 @@ test("pages for travelers", async ({ page, context }) => {
   const bookings = await ask(context, TRAVELER, "/me/bookings");
   const tours = await context.request.get("/api/v1/tours?q=balloon");
   const tour = first(((await tours.json()) as List).items);
+  await notify(context, TRAVELER);
   for (const path of [
     "/account/profile",
+    "/notifications",
+    "/notifications/settings",
     "/account/bookings",
     "/account/bookings?status=cancelled",
     `/account/bookings/${first(bookings, "pending")}/confirmation`,
@@ -123,6 +148,7 @@ test("pages for a provider who waits for approval", async ({ page, context }) =>
 test("pages for admins", async ({ page, context }) => {
   const one = async (list: string) =>
     `/admin/${list}/${first(await ask(context, ADMIN, `/admin/${list}`))}`;
+  await notify(context, ADMIN);
   for (const path of [
     "/admin",
     "/admin/providers",
@@ -132,6 +158,9 @@ test("pages for admins", async ({ page, context }) => {
     "/admin/reviews",
     "/admin/categories",
     "/admin/destinations",
+    "/admin/notifications",
+    "/admin/notifications?tab=events",
+    "/admin/notifications?tab=announcement",
     "/admin/settings",
     "/admin/audit-log",
     await one("providers"),
@@ -156,6 +185,16 @@ test("windows over a page", async ({ page, context }, { project }) => {
   await page.goto(`/provider/tours/${tour?.id ?? ""}`);
   await page.getByRole("button", { name: "Delete draft" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
+  await check(page);
+
+  await notify(context, ADMIN);
+  await page.goto("/admin/notifications");
+  await page.getByRole("button", { name: /^Notifications/ }).click();
+  await expect(page.getByRole("menuitem", { name: /Holiday hours/ }).first()).toBeVisible();
+  await check(page);
+  await page.keyboard.press("Escape");
+  await page.getByRole("main").getByRole("button", { name: "Announcement" }).first().click();
+  await expect(page.getByRole("dialog")).toContainText("Holiday hours");
   await check(page);
 
   await page.goto("/tours");
