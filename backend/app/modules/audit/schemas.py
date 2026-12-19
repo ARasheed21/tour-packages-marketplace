@@ -29,7 +29,7 @@ class AuditEventOut(ResponseModel):
     created_at: datetime
 
     @classmethod
-    def build(cls, event: AuditEvent, actors: dict[uuid.UUID, tuple[str, str]]) -> Self:
+    def build(cls, event: AuditEvent, actors: dict[uuid.UUID, tuple[str, str | None]]) -> Self:
         actor = None
         if event.actor_id is not None:
             name, email = actors.get(event.actor_id, (None, None))

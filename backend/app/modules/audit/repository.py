@@ -7,7 +7,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import count_rows
 from app.modules.audit.models import AuditEvent
-from app.modules.users.models import User
 
 
 @dataclass(frozen=True)
@@ -52,9 +51,3 @@ class AuditRepository:
         if before_id is not None:
             stmt = stmt.where(AuditEvent.id < before_id)
         return list((await self.session.execute(stmt)).scalars())
-
-    async def actors(self, events: list[AuditEvent]) -> dict[uuid.UUID, tuple[str, str]]:
-        """Name and email of everyone who acted. An audit event may outlive its actor."""
-        ids = {e.actor_id for e in events if e.actor_id}
-        stmt = select(User.id, User.name, User.email).where(User.id.in_(ids))
-        return {row.id: (row.name, row.email) for row in await self.session.execute(stmt)}

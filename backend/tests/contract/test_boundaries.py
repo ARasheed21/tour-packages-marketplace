@@ -2,8 +2,6 @@ import ast
 import sys
 from pathlib import Path
 
-import pytest
-
 APP = Path(__file__).resolve().parents[2] / "app"
 BACKEND = APP.parent
 
@@ -69,7 +67,6 @@ def _outside_audit(target: str) -> bool:
     return _is(target, "app") and not any(_is(target, prefix) for prefix in own)
 
 
-@pytest.mark.xfail(strict=True, reason="repository.py still imports User (Task A1.5)")
 def test_audit_imports_only_core_and_contracts() -> None:
     root = APP / "modules" / "audit"
     assert root.is_dir()

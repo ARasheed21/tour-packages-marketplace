@@ -30,6 +30,7 @@ from app.core.rate_limit import RateLimiter
 from app.core.request_id import RequestIdMiddleware
 from app.core.storage import create_storage
 from app.core.worker import Sessions, Worker
+from app.integrations.audit import UserActorDirectory
 from app.integrations.notifications import AnnouncementFanout, UserDirectory
 from app.modules.announcements.router import admin_router as announcements_admin_router
 from app.modules.audit.router import admin_router as audit_admin_router
@@ -111,6 +112,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.storage = create_storage(settings)
     app.state.notification_wakeup = asyncio.Event()
     install_wakeup(app.state.notification_wakeup)
+    app.state.audit_actors = UserActorDirectory()
     _install_notifications(app, settings)
     register_exception_handlers(app)
     # Starlette runs the last-added middleware first: RequestId wraps everything.

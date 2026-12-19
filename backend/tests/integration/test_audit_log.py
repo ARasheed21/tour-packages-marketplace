@@ -6,8 +6,9 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid6 import uuid7
 
+from app.contracts.audit import AuditEntry
 from app.modules.audit.models import AuditEvent
-from app.modules.audit.service import record_audit
+from app.modules.audit.service import record
 from app.modules.users.models import User, UserRole
 from tests.conftest import allow_audit_changes
 from tests.factories import make_provider, make_user
@@ -53,8 +54,9 @@ async def test_filters_pages_and_total(
         (other.id, "tour.submitted", "tour", entity, 1),
         (admin.id, "settings.updated", "settings", None, 0),
     ):
-        event = await record_audit(
-            db_session, actor_id=actor, action=action, entity_type=kind, entity_id=entity_id
+        event = await record(
+            db_session,
+            AuditEntry(actor_id=actor, action=action, entity_type=kind, entity_id=entity_id),
         )
         event.created_at = now - timedelta(days=age)
         events.append(event)
