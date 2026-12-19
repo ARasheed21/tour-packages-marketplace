@@ -9,6 +9,7 @@ from uuid6 import uuid7
 from app.modules.audit.models import AuditEvent
 from app.modules.audit.service import record_audit
 from app.modules.users.models import User, UserRole
+from tests.conftest import allow_audit_changes
 from tests.factories import make_provider, make_user
 from tests.helpers import auth_headers
 
@@ -45,6 +46,7 @@ async def test_filters_pages_and_total(
 ) -> None:
     h, other, entity = auth_headers(admin), await make_user(db_session), uuid7()
     now = datetime.now(UTC)
+    await allow_audit_changes(db_session)  # to give the events a date in the past
     events: list[AuditEvent] = []
     for actor, action, kind, entity_id, age in (
         (admin.id, "tour.approved", "tour", entity, 3),
