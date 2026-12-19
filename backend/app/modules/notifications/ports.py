@@ -1,11 +1,10 @@
 """What the notification service needs from its host, which implements it."""
 
-import uuid
-from typing import Any, Protocol
+from typing import Protocol
 
-from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.audit import AuditEntry
 from app.contracts.notifications import RecipientContact
 
 
@@ -17,16 +16,6 @@ class RecipientDirectory(Protocol):
 
 
 class AuditRecorder(Protocol):
-    async def __call__(
-        self,
-        session: AsyncSession,
-        *,
-        actor_id: uuid.UUID | None,
-        action: str,
-        entity_type: str,
-        entity_id: uuid.UUID | None,
-        metadata: dict[str, Any] | None = None,
-        request: Request | None = None,
-    ) -> object:
+    async def __call__(self, session: AsyncSession, entry: AuditEntry) -> object:
         """Add what an admin did to the host's audit log, in the caller's transaction."""
         ...

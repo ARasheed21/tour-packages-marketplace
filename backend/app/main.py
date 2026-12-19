@@ -33,7 +33,7 @@ from app.core.worker import Sessions, Worker
 from app.integrations.notifications import AnnouncementFanout, UserDirectory
 from app.modules.announcements.router import admin_router as announcements_admin_router
 from app.modules.audit.router import admin_router as audit_admin_router
-from app.modules.audit.service import record_audit
+from app.modules.audit.service import record
 from app.modules.auth.router import router as auth_router
 from app.modules.bookings.closing import run_expiry_loop
 from app.modules.bookings.router import admin_router as bookings_admin_router
@@ -175,7 +175,7 @@ def _install_notifications(app: FastAPI, settings: Settings) -> None:
         return NotificationService(session, registry, directory, settings)
 
     app.state.notification_service = service
-    app.state.notification_audit = record_audit
+    app.state.notification_audit = record
     app.state.outbox_relay = OutboxRelay(metrics=app.state.metrics)
     consumer = make_consumer(subscriptions, service)
     for event_type in sorted(subscriptions.event_types):

@@ -6,10 +6,10 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 
-from fastapi import Request
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.audit import AuditEntry
 from app.contracts.notifications import Channel, NotificationRequest
 from app.core.clock import utc_now
 from app.core.db import count_rows
@@ -104,9 +104,7 @@ class NotificationAdminService:
         )
         return AdminNotificationOut.build(found, list(deliveries), list(attempts))
 
-    async def retry(
-        self, notification_id: uuid.UUID, admin_id: uuid.UUID, request: Request | None
-    ) -> AdminNotificationOut:
+    async def retry(self, notification_id: uuid.UUID, admin_id: uuid.UUID) -> AdminNotificationOut:
         """Queue the failed and dead emails again, with all their attempts back. Their history
         stays. Wakes the worker after the commit."""
         found = await self._get(notification_id)
@@ -133,12 +131,13 @@ class NotificationAdminService:
             delivery.last_error_code = None
         await self.audit(
             self.session,
-            actor_id=admin_id,
-            action="notification.retried",
-            entity_type="notification",
-            entity_id=notification_id,
-            metadata={"type": found.type},
-            request=request,
+            AuditEntry(
+                actor_id=admin_id,
+                action="notification.retried",
+                entity_type="notification",
+                entity_id=notification_id,
+                metadata={"type": found.type},
+            ),
         )
         await self._commit_and_wake()
         return await self.detail(notification_id)
@@ -149,7 +148,6 @@ class NotificationAdminService:
         body: DirectNotification,
         admin_id: uuid.UUID,
         key: str | None,
-        request: Request | None,
     ) -> IngestResult:
         """One notification to one person. The same key and body again give the first one back."""
         try:
@@ -195,12 +193,13 @@ class NotificationAdminService:
         if result.created:
             await self.audit(
                 self.session,
-                actor_id=admin_id,
-                action="notification.sent",
-                entity_type="notification",
-                entity_id=result.notification_id,
-                metadata={"type": body.type},
-                request=request,
+                AuditEntry(
+                    actor_id=admin_id,
+                    action="notification.sent",
+                    entity_type="notification",
+                    entity_id=result.notification_id,
+                    metadata={"type": body.type},
+                ),
             )
             await self._commit_and_wake()
         return result
