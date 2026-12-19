@@ -1,4 +1,4 @@
-"""Write each event's JSON Schema to docs/events/. Use --check in CI to fail on drift."""
+"""Write the JSON Schema of each event and of an audit entry to docs/events/. CI uses --check."""
 
 import sys as _sys
 from pathlib import Path as _Path
@@ -12,13 +12,14 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from app.contracts.audit import AuditEntry
 from app.contracts.events import EVENT_TYPES, Envelope
 
 OUTPUT_DIR = Path(__file__).resolve().parents[2] / "docs" / "events"
 
 
 def models() -> dict[str, type[BaseModel]]:
-    return {"Envelope": Envelope, **EVENT_TYPES}
+    return {"Envelope": Envelope, "AuditEntry": AuditEntry, **EVENT_TYPES}
 
 
 def render(name: str) -> str:
