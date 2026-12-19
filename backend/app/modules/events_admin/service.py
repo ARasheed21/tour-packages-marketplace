@@ -4,11 +4,12 @@ from fastapi import Request
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.audit import AuditEntry
 from app.core.clock import utc_now
 from app.core.db import count_rows
 from app.core.errors import ConflictError, NotFoundError
 from app.core.outbox import OutboxEvent, OutboxStatus
-from app.modules.audit.service import record_audit
+from app.modules.audit.service import record
 
 
 def _filtered(status: OutboxStatus, event_type: str | None) -> Select[OutboxEvent]:
@@ -52,14 +53,15 @@ class EventsAdminService:
         event.attempts = 0
         event.last_error = None
         event.available_at = utc_now()
-        await record_audit(
+        await record(
             self.session,
-            actor_id=admin_id,
-            action="event.retried",
-            entity_type="event",
-            entity_id=event.id,
-            metadata={"type": event.type},
-            request=request,
+            AuditEntry(
+                actor_id=admin_id,
+                action="event.retried",
+                entity_type="event",
+                entity_id=event.id,
+                metadata={"type": event.type},
+            ),
         )
         # The same flag publish() sets: the commit below wakes the worker.
         self.session.info["published"] = True
