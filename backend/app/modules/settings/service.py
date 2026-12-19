@@ -2,7 +2,8 @@ from fastapi import Request
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.audit.service import record_audit
+from app.contracts.audit import AuditEntry, diff
+from app.modules.audit.service import record
 from app.modules.settings.models import PlatformSetting
 from app.modules.settings.schemas import PlatformSettings, PlatformSettingsUpdate
 from app.modules.users.models import User
@@ -20,18 +21,19 @@ async def update_settings(
     await session.execute(text("LOCK TABLE platform_settings IN SHARE ROW EXCLUSIVE MODE"))
     current = (await load_settings(session)).model_dump()
     wanted = data.model_dump(exclude_unset=True)
-    changes = {k: [current[k], v] for k, v in wanted.items() if v != current[k]}
-    for key, (_, value) in changes.items():
-        await session.merge(PlatformSetting(key=key, value=value))
+    changes = diff(current, wanted)
+    for key in changes:
+        await session.merge(PlatformSetting(key=key, value=wanted[key]))
     if changes:
-        await record_audit(
+        await record(
             session,
-            actor_id=admin.id,
-            action="settings.updated",
-            entity_type="settings",
-            entity_id=None,
-            metadata={"changes": changes},
-            request=request,
+            AuditEntry(
+                actor_id=admin.id,
+                action="settings.updated",
+                entity_type="settings",
+                entity_id=None,
+                changes=changes,
+            ),
         )
     await session.commit()
     return await load_settings(session)
