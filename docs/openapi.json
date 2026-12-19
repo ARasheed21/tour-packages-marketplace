@@ -1317,6 +1317,31 @@
             ],
             "description": "Null when the system did it, such as closing an unanswered request."
           },
+          "actor_type": {
+            "enum": [
+              "user",
+              "system",
+              "service"
+            ],
+            "title": "Actor Type",
+            "type": "string"
+          },
+          "changes": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {},
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Each changed field as [old, new]. \"[hidden]\" stands for both when they are personal.",
+            "title": "Changes"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -1366,6 +1391,30 @@
             ],
             "title": "Metadata"
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The reason an admin typed.",
+            "title": "Note"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A code, such as \"no_answer\".",
+            "title": "Reason"
+          },
           "request_id": {
             "anyOf": [
               {
@@ -1376,15 +1425,25 @@
               }
             ],
             "title": "Request Id"
+          },
+          "source": {
+            "description": "The application that wrote the entry.",
+            "title": "Source",
+            "type": "string"
           }
         },
         "required": [
           "id",
           "actor",
+          "actor_type",
           "action",
           "entity_type",
           "entity_id",
+          "changes",
+          "reason",
+          "note",
           "metadata",
+          "source",
           "ip_address",
           "request_id",
           "created_at"
@@ -4908,6 +4967,29 @@
                 }
               ],
               "title": "Actor Id"
+            }
+          },
+          {
+            "description": "\"system\" is what the platform did by itself.",
+            "in": "query",
+            "name": "actor_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "user",
+                    "system",
+                    "service"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "\"system\" is what the platform did by itself.",
+              "title": "Actor Type"
             }
           },
           {

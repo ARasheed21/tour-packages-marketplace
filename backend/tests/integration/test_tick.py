@@ -23,6 +23,7 @@ from tests.factories import make_booking, make_provider, make_tour, make_tour_da
 Sessions = async_sessionmaker[AsyncSession]
 URL = "/internal/tick"
 TOKEN = "t" * 40
+NO_AUDIT = {"audit_ip_wiped": 0, "audit_sessions_deleted": 0, "audit_deleted": 0}
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 
 
@@ -69,6 +70,7 @@ async def test_a_tick_expires_requests_and_sends_their_emails(
     assert r.status_code == 200, r.text
     assert r.json() == {
         "jobs": {"expire_bookings": 1, "reminders": 0, "events": 1, "deliveries": 1, "retention": 0}
+        | NO_AUDIT
     }
     await db_session.refresh(booking)
     assert booking.status is BookingStatus.rejected
@@ -93,6 +95,7 @@ async def test_a_failing_job_does_not_stop_the_others(
             "deliveries": 0,
             "retention": 0,
         }
+        | NO_AUDIT
     }
 
 

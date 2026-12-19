@@ -37,6 +37,9 @@ async def test_an_admin_action_shows_up(
     assert item["actor"] == {"id": str(admin.id), "name": "Root", "email": "root@example.com"}
     assert (item["action"], item["entity_type"]) == ("provider.suspended", "provider")
     assert (item["entity_id"], item["request_id"]) == (profile_id, "req-77")
+    assert item["changes"] == {"status": ["approved", "suspended"]}
+    assert (item["actor_type"], item["source"]) == ("user", "tour-marketplace")
+    assert (item["reason"], item["note"]) == (None, None)
     assert item["ip_address"] == "127.0.0.1"
     assert item["created_at"]
 
@@ -71,6 +74,8 @@ async def test_filters_pages_and_total(
 
     assert await listed() == ids[::-1]
     assert await listed(actor_id=str(admin.id)) == [ids[3], ids[0]]
+    assert await listed(actor_type="system") == [ids[1]]
+    assert await listed(actor_type="user") == [ids[3], ids[2], ids[0]]
     assert await listed(action="tour.approved") == [ids[0]]
     assert await listed(entity_type="tour", entity_id=str(entity)) == [ids[2], ids[0]]
     day = timedelta(days=1)
@@ -94,11 +99,24 @@ async def test_filters_pages_and_total(
         {"created_to": "9999-12-31T23:59:59-14:00"},
         {"action": "a\x00b"},
         {"entity_id": "7"},
+        {"actor_type": "robot"},
         {"cursor": "???"},
     ],
 )
 async def test_invalid_filters(client: AsyncClient, admin: User, params: dict[str, str]) -> None:
     assert (await client.get(URL, headers=auth_headers(admin), params=params)).status_code == 422
+
+
+async def test_an_admin_sees_the_typed_reason(
+    client: AsyncClient, db_session: AsyncSession, admin: User
+) -> None:
+    h, user = auth_headers(admin), await make_user(db_session)
+    body = {"status": "suspended", "reason": "Fake bookings"}
+    r = await client.patch(f"/api/v1/admin/users/{user.id}/status", headers=h, json=body)
+    assert r.status_code == 200, r.text
+    [item] = (await client.get(URL, headers=h)).json()["items"]
+    assert (item["note"], item["reason"], item["metadata"]) == ("Fake bookings", None, None)
+    assert (await client.get(URL, headers=auth_headers(user))).status_code == 403
 
 
 async def test_every_admin_list_has_a_total(client: AsyncClient, admin: User) -> None:

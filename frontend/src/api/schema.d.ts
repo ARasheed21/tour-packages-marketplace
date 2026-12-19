@@ -1830,6 +1830,18 @@ export interface components {
             /** @description Null when the system did it, such as closing an unanswered request. */
             actor: components["schemas"]["AuditActorOut"] | null;
             /**
+             * Actor Type
+             * @enum {string}
+             */
+            actor_type: "user" | "system" | "service";
+            /**
+             * Changes
+             * @description Each changed field as [old, new]. "[hidden]" stands for both when they are personal.
+             */
+            changes: {
+                [key: string]: unknown[];
+            } | null;
+            /**
              * Created At
              * Format: date-time
              */
@@ -1849,8 +1861,23 @@ export interface components {
             metadata: {
                 [key: string]: unknown;
             } | null;
+            /**
+             * Note
+             * @description The reason an admin typed.
+             */
+            note: string | null;
+            /**
+             * Reason
+             * @description A code, such as "no_answer".
+             */
+            reason: string | null;
             /** Request Id */
             request_id: string | null;
+            /**
+             * Source
+             * @description The application that wrote the entry.
+             */
+            source: string;
         };
         /** Body_upload_tour_image_api_v1_provider_tours__tour_id__images_post */
         Body_upload_tour_image_api_v1_provider_tours__tour_id__images_post: {
@@ -3222,6 +3249,8 @@ export interface operations {
         parameters: {
             query?: {
                 actor_id?: string | null;
+                /** @description "system" is what the platform did by itself. */
+                actor_type?: ("user" | "system" | "service") | null;
                 /** @description For example "tour.approved". */
                 action?: string | null;
                 /** @description For example "tour". */

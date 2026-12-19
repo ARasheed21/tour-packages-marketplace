@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import AfterValidator, AwareDatetime, StringConstraints
 
+from app.contracts.audit import ActorType
 from app.core.deps import AdminUser, SessionDep
 from app.core.pagination import AdminPage, AdminPageInfo, PageParamsDep, id_from_cursor, split_page
 from app.core.schemas import reject_nul
@@ -39,6 +40,9 @@ async def list_audit_events(
     page: PageParamsDep,
     directory: Annotated[ActorDirectory, Depends(_actor_directory)],
     actor_id: uuid.UUID | None = None,
+    actor_type: Annotated[
+        ActorType | None, Query(description='"system" is what the platform did by itself.')
+    ] = None,
     action: Annotated[_Word | None, Query(description='For example "tour.approved".')] = None,
     entity_type: Annotated[_Word | None, Query(description='For example "tour".')] = None,
     entity_id: uuid.UUID | None = None,
@@ -46,7 +50,9 @@ async def list_audit_events(
     created_to: _Time | None = None,
 ) -> AdminPage[AuditEventOut]:
     """Who changed what, newest first."""
-    filters = AuditFilters(actor_id, action, entity_type, entity_id, created_from, created_to)
+    filters = AuditFilters(
+        actor_id, actor_type, action, entity_type, entity_id, created_from, created_to
+    )
     repo = AuditRepository(session)
     rows = await repo.list_page(filters, page.limit, id_from_cursor(page.cursor))
     items, next_cursor = split_page(rows, page.limit)

@@ -5,6 +5,7 @@ from datetime import datetime
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.audit import ActorType
 from app.core.db import count_rows
 from app.modules.audit.models import AuditEvent
 
@@ -12,6 +13,7 @@ from app.modules.audit.models import AuditEvent
 @dataclass(frozen=True)
 class AuditFilters:
     actor_id: uuid.UUID | None = None
+    actor_type: ActorType | None = None
     action: str | None = None
     entity_type: str | None = None
     entity_id: uuid.UUID | None = None
@@ -23,6 +25,8 @@ def _filtered(filters: AuditFilters) -> Select[AuditEvent]:
     stmt = select(AuditEvent)
     if filters.actor_id is not None:
         stmt = stmt.where(AuditEvent.actor_id == filters.actor_id)
+    if filters.actor_type is not None:
+        stmt = stmt.where(AuditEvent.actor_type == filters.actor_type)
     if filters.action is not None:
         stmt = stmt.where(AuditEvent.action == filters.action)
     if filters.entity_type is not None:
