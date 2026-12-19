@@ -3,8 +3,9 @@ import uuid
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.audit import AuditEntry
 from app.core.clock import utc_now
-from app.modules.audit.service import record_audit
+from app.modules.audit.service import record
 from app.modules.tours.models import Tour, TourStatus
 from app.modules.tours.states import TourAction, next_status
 
@@ -41,15 +42,14 @@ async def apply_action(
         tour.published_at = tour.published_at or utc_now()
     else:
         tour.is_featured = False
-    metadata = {"from": previous.value, "to": tour.status.value}
-    if reason is not None:
-        metadata["reason"] = reason
-    await record_audit(
+    await record(
         session,
-        actor_id=actor_id,
-        action=_AUDIT_ACTIONS[action],
-        entity_type="tour",
-        entity_id=tour.id,
-        metadata=metadata,
-        request=request,
+        AuditEntry(
+            actor_id=actor_id,
+            action=_AUDIT_ACTIONS[action],
+            entity_type="tour",
+            entity_id=tour.id,
+            changes={"status": [previous.value, tour.status.value]},
+            note=reason,
+        ),
     )

@@ -142,9 +142,9 @@ async def test_feature_only_published(
         assert (r.status_code, r.json()["is_featured"]) == (200, True)
     r = await client.post(f"{ADMIN}/{live.id}/unfeature", headers=ha)
     assert r.json()["is_featured"] is False
-    assert [e.action for e in await _events(db_session, live.id)] == [
-        "tour.featured",
-        "tour.unfeatured",
+    assert [(e.action, e.changes) for e in await _events(db_session, live.id)] == [
+        ("tour.featured", {"featured": [False, True]}),
+        ("tour.unfeatured", {"featured": [True, False]}),
     ]
     r = await client.post(f"{ADMIN}/{draft.id}/feature", headers=ha)
     assert r.status_code == 409

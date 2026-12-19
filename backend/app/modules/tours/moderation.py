@@ -4,9 +4,10 @@ from datetime import datetime
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.audit import AuditEntry
 from app.core.errors import ConflictError, NotFoundError
 from app.core.pagination import PageParams, id_from_cursor, split_page
-from app.modules.audit.service import record_audit
+from app.modules.audit.service import record
 from app.modules.tours.events import publish_tour_decision
 from app.modules.tours.models import Tour, TourStatus
 from app.modules.tours.repository import TourRepository
@@ -95,13 +96,15 @@ class TourModerationService:
             raise ConflictError("TOUR_NOT_PUBLISHED", "Only published tours can be featured.")
         if tour.is_featured != featured:
             tour.is_featured = featured
-            await record_audit(
+            await record(
                 self.session,
-                actor_id=admin.id,
-                action="tour.featured" if featured else "tour.unfeatured",
-                entity_type="tour",
-                entity_id=tour.id,
-                request=request,
+                AuditEntry(
+                    actor_id=admin.id,
+                    action="tour.featured" if featured else "tour.unfeatured",
+                    entity_type="tour",
+                    entity_id=tour.id,
+                    changes={"featured": [not featured, featured]},
+                ),
             )
         await self.session.commit()
         return await self.get(tour_id)
