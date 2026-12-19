@@ -69,8 +69,9 @@ src/
   components/   ui/ (buttons, fields...), layout/ (header, footer), brand/
   features/     pages with their forms and logic: auth/, account/, tours/,
                 bookings/ (travelers), provider/ (dashboard, own tours, dates, answers),
-                admin/ (approvals, every tour, booking, review and user, catalog, settings,
-                audit log)
+                notifications/ (the bell, the inbox, email settings),
+                admin/ (approvals, every tour, booking, review and user, catalog,
+                notifications, settings, audit log)
   pages/        simple pages: home, errors
   styles/       design tokens
   test/         pretend API and render helpers

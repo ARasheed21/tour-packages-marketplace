@@ -63,7 +63,7 @@ async def _queue(sessions: Sessions, count: int = 1, clock: Clock | None = None)
                 channel=Channel.email,
                 address=f"{i}-{ADDRESS}",
                 subject="Your booking request was accepted",
-                body="Body with a code 123",
+                body="Body with a secret code",
                 status=DeliveryStatus.pending,
                 priority=Priority.high,
                 next_attempt_at=(clock or Clock())() - timedelta(seconds=1),
@@ -284,4 +284,4 @@ async def test_attempts_hold_no_address_or_body(sessions: Sessions) -> None:
     await _step(("mailjet", _mailjet(503, []))).run(sessions)
     [attempt] = await _attempts(sessions, delivery_id)
     values = str({c.name: getattr(attempt, c.name) for c in NotificationAttempt.__table__.columns})
-    assert ADDRESS not in values and "123" not in values
+    assert ADDRESS not in values and "secret code" not in values

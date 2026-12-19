@@ -25,6 +25,14 @@ export type Category = Schemas["CategoryOut"];
 export type Destination = Schemas["DestinationOut"];
 export type Settings = Schemas["PlatformSettings"];
 export type AuditEvent = Schemas["AuditEventOut"];
+export type Delivery = Schemas["AdminDeliveryOut"];
+export type DeliveryStatus = Schemas["DeliveryStatus"];
+export type Channel = Schemas["Channel"];
+export type AdminNotification = Schemas["AdminNotificationOut"];
+export type Attempt = Schemas["AttemptOut"];
+export type DeadEvent = Schemas["AdminEventOut"];
+export type AnnouncementInput = Schemas["AnnouncementCreate"];
+export type Audience = AnnouncementInput["audience"];
 
 const PER_PAGE = 20;
 
@@ -381,6 +389,58 @@ export const settingsQuery = queryOptions({
 
 export function updateSettings(body: Schemas["PlatformSettingsUpdate"]) {
   return unwrap(api.PATCH("/api/v1/admin/settings", { body }));
+}
+
+// --- notifications --------------------------------------------------------------------
+
+export interface DeliveryFilter {
+  status: DeliveryStatus | null;
+  channel: Channel | null;
+  type: string | null;
+}
+
+export function deliveriesQuery(filter: DeliveryFilter) {
+  return listQuery("notifications", filter, (page, signal) =>
+    unwrap(
+      api.GET("/api/v1/admin/notifications", { params: { query: { ...filter, ...page } }, signal }),
+    ),
+  );
+}
+
+export function notificationQuery(id: string) {
+  return oneQuery("notifications", id, (signal) =>
+    unwrap(
+      api.GET("/api/v1/admin/notifications/{notification_id}", {
+        params: { path: { notification_id: id } },
+        signal,
+      }),
+    ),
+  );
+}
+
+/** Queues its failed emails again. */
+export function retryNotification(id: string) {
+  return unwrap(
+    api.POST("/api/v1/admin/notifications/{notification_id}/retry", {
+      params: { path: { notification_id: id } },
+    }),
+  );
+}
+
+export const deadEventsQuery = listQuery("events", {}, (page, signal) =>
+  unwrap(
+    api.GET("/api/v1/admin/events", { params: { query: { status: "dead", ...page } }, signal }),
+  ),
+);
+
+export function retryEvent(id: string) {
+  return unwrap(
+    api.POST("/api/v1/admin/events/{event_id}/retry", { params: { path: { event_id: id } } }),
+  );
+}
+
+export function publishAnnouncement(body: AnnouncementInput) {
+  return unwrap(api.POST("/api/v1/admin/announcements", { body }));
 }
 
 // --- audit log ----------------------------------------------------------------------

@@ -80,6 +80,7 @@ Widths: page content 1320px, header 1400px. Gutters 16px on phones and 24px from
 | LoadOne | `components/ui/load-one.tsx` | Loading, not found and failed, for a page about one thing |
 | Badge | `components/ui/badge.tsx` | A state as an icon and words, never colour alone. The status badges are made of it |
 | Section, Quote, BackLink | `components/ui/` | A titled card; somebody's own words; the way back up |
+| Switch | `components/ui/switch.tsx` | Something that is on or off; the browser's own checkbox underneath |
 | Stepper | `components/ui/stepper.tsx` | A small number with minus and plus |
 | TourCard, TourPhoto, Rating | `features/tours/components/` | Photo card; a navy stand-in when a photo is missing or fails |
 | FilterPanel, ActiveFilters | `features/tours/components/` | Side panel on desktop, bottom sheet on phones; each filter in use can be removed |
@@ -90,6 +91,8 @@ Widths: page content 1320px, header 1400px. Gutters 16px on phones and 24px from
 | AdminList, RowCard | `features/admin/components/` | A list with its total and a way out of filters; a card whose title covers it |
 | Filters | `features/admin/components/Filters.tsx` | Search, choices and days that live in the address |
 | OnePage, StatusCard | `features/admin/components/OnePage.tsx` | The page about one thing: where it stands, what that means, what an admin can do |
+| NotificationBell | `features/notifications/NotificationBell.tsx` | In the header on every screen size: the number of unread ones (turquoise on navy, "9+" above 9), and a menu with the latest 8 |
+| DeliveryDrawer | `features/admin/notifications/DeliveryDrawer.tsx` | Details from the right side, full width on phones |
 | AreaNav | `components/layout/AreaNav.tsx` | The strip of links of the provider and admin areas; scrolls sideways on phones |
 | Header | `components/layout/SiteHeader.tsx` | Sticky, 64px, uppercase links with a growing underline, account menu, drawer on phones |
 | Footer | `components/layout/SiteFooter.tsx` | Dark navy, four columns |

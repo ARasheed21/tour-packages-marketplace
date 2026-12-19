@@ -1,4 +1,14 @@
+import type { Page } from "@playwright/test";
+
 import { ADMIN, expect, PASSWORD, signIn, test } from "./support";
+
+/** The API tells people a moment later, and the page asks only once a minute. */
+async function bellSays(page: Page, name: string): Promise<void> {
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByRole("button", { name, exact: true })).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
+}
 
 /**
  * The whole marketplace once, with three people in three browsers: a new provider, an admin and a
@@ -73,6 +83,17 @@ test("a tour from the provider's first visit to the traveler's review", async ({
     await expect(admin.getByRole("button", { name: "Feature" })).toBeVisible();
   });
 
+  await test.step("the provider has read about both approvals", async () => {
+    await bellSays(provider, "Notifications, 2 unread");
+    await provider.getByRole("button", { name: /^Notifications/ }).click();
+    await expect(provider.getByRole("menuitem", { name: /Tour published/ })).toBeVisible();
+    await provider.getByRole("menuitem", { name: "Mark all as read" }).click();
+    await provider.keyboard.press("Escape");
+    await expect(
+      provider.getByRole("button", { name: "Notifications", exact: true }),
+    ).toBeVisible();
+  });
+
   await test.step("a traveler finds it, joins and asks for two places", async () => {
     await traveler.goto("/tours");
     await traveler.getByLabel("Place or tour").fill(title);
@@ -100,9 +121,12 @@ test("a tour from the provider's first visit to the traveler's review", async ({
     await expect(traveler.getByText("$80")).toBeVisible();
   });
 
-  await test.step("the provider accepts", async () => {
-    await provider.goto("/provider/bookings");
-    await provider.getByRole("link", { name: title }).click();
+  await test.step("the provider hears about it, and accepts", async () => {
+    await bellSays(provider, "Notifications, 1 unread");
+    await provider.getByRole("button", { name: /^Notifications/ }).click();
+    await provider.getByRole("menuitem", { name: /New booking request/ }).click();
+    await expect(provider).toHaveURL(/\/provider\/bookings\/[\w-]+$/);
+    await expect(provider.getByRole("main")).toContainText(title);
     await expect(provider.getByRole("button", { name: "Accept" })).toBeVisible();
     await expect(provider.getByText(email("mona"))).toBeHidden();
     await provider.getByRole("button", { name: "Accept" }).click();
@@ -111,9 +135,16 @@ test("a tour from the provider's first visit to the traveler's review", async ({
     await expect(provider.getByText(email("mona"))).toBeVisible();
   });
 
-  await test.step("the traveler reads the answer", async () => {
-    await traveler.getByRole("link", { name: "View booking" }).click();
-    await traveler.reload();
+  await test.step("the traveler hears the answer, and reads it", async () => {
+    // The page they were on sends them on by itself once there is an answer.
+    await traveler.goto("/");
+    await bellSays(traveler, "Notifications, 1 unread");
+    await traveler.getByRole("button", { name: /^Notifications/ }).click();
+    await traveler.getByRole("menuitem", { name: /Booking accepted/ }).click();
+    await expect(traveler).toHaveURL(/\/account\/bookings\/[\w-]+$/);
+    await expect(
+      traveler.getByRole("button", { name: "Notifications", exact: true }),
+    ).toBeVisible();
     await expect(traveler.getByText("See you at the market.")).toBeVisible();
   });
 

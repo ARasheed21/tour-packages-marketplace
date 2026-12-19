@@ -1,5 +1,6 @@
 import {
   dateParts,
+  formatAgo,
   formatDate,
   formatDays,
   formatMoment,
@@ -52,5 +53,20 @@ describe("bookings", () => {
   it("splits a tour date for a calendar leaf, wherever the visitor is", () => {
     expect(dateParts("2026-12-20")).toEqual({ month: "Dec", day: "20", year: "2026" });
     expect(formatTravelers(1)).toBe("1 traveler");
+  });
+});
+
+describe("formatAgo", () => {
+  const now = new Date("2026-12-19T12:00:00Z");
+  it.each([
+    ["2026-12-19T12:00:20Z", "just now"], // the server's clock is a little ahead
+    ["2026-12-19T11:59:15Z", "just now"],
+    ["2026-12-19T11:59:00Z", "1 minute ago"],
+    ["2026-12-19T09:01:00Z", "2 hours ago"],
+    ["2026-12-18T11:00:00Z", "1 day ago"],
+    ["2026-12-12T12:00:01Z", "6 days ago"],
+    ["2026-12-12T12:00:00Z", "Dec 12, 2026"],
+  ])("%s is %s", (moment, words) => {
+    expect(formatAgo(moment, now)).toBe(words);
   });
 });

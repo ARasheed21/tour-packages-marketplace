@@ -47,6 +47,10 @@ const ACTIONS: Record<string, string> = {
   "destination.created": "added a destination",
   "destination.updated": "changed a destination",
   "settings.updated": "changed the platform settings",
+  "announcement.published": "sent an announcement",
+  "notification.sent": "sent somebody a notification",
+  "notification.retried": "sent a failed email again",
+  "event.retried": "retried a dead event",
 };
 
 /** Reasons that the platform gives itself. Any other reason was typed by a person. */

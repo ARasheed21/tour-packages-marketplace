@@ -57,6 +57,20 @@ export function formatMoment(moment: string, timeZone?: string): string {
   });
 }
 
+const ago = new Intl.RelativeTimeFormat("en-US");
+const plainDay = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" });
+
+/** How long ago something happened: "5 minutes ago". After a week, the visitor's own day. */
+export function formatAgo(moment: string, now = new Date()): string {
+  const minutes = Math.floor((now.getTime() - new Date(moment).getTime()) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return ago.format(-minutes, "minute");
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return ago.format(-hours, "hour");
+  const days = Math.floor(hours / 24);
+  return days < 7 ? ago.format(-days, "day") : plainDay.format(new Date(moment));
+}
+
 /** The parts of a tour date, for a calendar leaf. */
 export function dateParts(date: string): { month: string; day: string; year: string } {
   const part = (options: Intl.DateTimeFormatOptions) =>

@@ -3,6 +3,7 @@ import { http, HttpResponse } from "msw";
 import type { components } from "@/api/schema";
 
 type User = components["schemas"]["UserOut"];
+type Notification = components["schemas"]["NotificationOut"];
 
 export const API = "*/api/v1";
 
@@ -47,6 +48,52 @@ export const emptyMarketplace = [
 
 /** A traveler who has not booked anything. */
 export const noBookings = [http.get(`${API}/me/bookings`, () => HttpResponse.json(page([])))];
+
+export function makeNotification(overrides: Partial<Notification> = {}): Notification {
+  return {
+    id: "01a27000-0000-7000-8000-000000000001",
+    type: "booking_accepted",
+    category: "bookings",
+    title: "Booking accepted",
+    body: "Valley of the Kings on Dec 20, 2026 is confirmed for 2 travelers.",
+    link: "/account/bookings/b1",
+    created_at: "2026-12-19T10:00:00Z",
+    read_at: null,
+    ...overrides,
+  };
+}
+
+/** An inbox that remembers what was read, and notes what it was asked to do. */
+export function serveInbox(start: Notification[], nextCursor: string | null = null) {
+  let items = start;
+  const asked: string[] = [];
+  const read = (n: Notification) => ({ ...n, read_at: n.read_at ?? "2026-12-19T12:00:00Z" });
+  const handlers = [
+    http.get(`${API}/notifications/unread-count`, () =>
+      HttpResponse.json({ count: items.filter((n) => !n.read_at).length }),
+    ),
+    http.get(`${API}/notifications`, ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      asked.push(`list ${query.get("unread") ?? "false"} ${query.get("cursor") ?? "-"}`);
+      const shown = query.get("unread") === "true" ? items.filter((n) => !n.read_at) : items;
+      return HttpResponse.json(page(shown, nextCursor));
+    }),
+    http.post(`${API}/notifications/read-all`, () => {
+      asked.push("read all");
+      items = items.map(read);
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.post(`${API}/notifications/:id/read`, ({ params }) => {
+      asked.push(`read ${String(params.id)}`);
+      items = items.map((n) => (n.id === params.id ? read(n) : n));
+      return new HttpResponse(null, { status: 204 });
+    }),
+  ];
+  return { asked, handlers };
+}
+
+/** Nothing has happened yet that somebody should know about. */
+export const emptyInbox = serveInbox([]).handlers;
 
 /** A valid refresh cookie for this user: the app restores the session on start. */
 export function signedInAs(user: User) {

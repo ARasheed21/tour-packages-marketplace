@@ -42,6 +42,12 @@ describe("Audit log", () => {
           metadata: { from: "pending", to: "rejected", reason: "No licence." },
         }),
         makeEvent({ id: "e5", action: "tour.teleported" }),
+        makeEvent({
+          id: "e6",
+          action: "announcement.published",
+          entity_type: "announcement",
+          metadata: { audience: "travelers" },
+        }),
       ]),
     );
     server.use(handler);
@@ -59,6 +65,7 @@ describe("Audit log", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Reason: No licence.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Ahmed Admin: tour.teleported" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Ahmed Admin sent an announcement" })).toBeVisible();
     expect(screen.getAllByRole("link", { name: "Open the tour" })[0]).toHaveAttribute(
       "href",
       `/admin/tours/${TOUR_ID}`,
