@@ -28,7 +28,8 @@ from app.core.rate_limit import RateLimiter
 from app.core.request_id import RequestIdMiddleware
 from app.core.storage import create_storage
 from app.core.worker import Worker
-from app.integrations.notifications import UserDirectory
+from app.integrations.notifications import AnnouncementFanout, UserDirectory
+from app.modules.announcements.router import admin_router as announcements_admin_router
 from app.modules.audit.router import admin_router as audit_admin_router
 from app.modules.auth.router import router as auth_router
 from app.modules.bookings.closing import run_expiry_loop
@@ -147,6 +148,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(settings_admin_router, prefix=API_PREFIX)
     app.include_router(audit_admin_router, prefix=API_PREFIX)
     app.include_router(events_admin_router, prefix=API_PREFIX)
+    app.include_router(announcements_admin_router, prefix=API_PREFIX)
     app.include_router(notifications_router, prefix=API_PREFIX)
     app.include_router(preferences_router, prefix=API_PREFIX)
     app.include_router(jobs_router)
@@ -171,6 +173,7 @@ def _install_notifications(app: FastAPI, settings: Settings) -> None:
     consumer = make_consumer(subscriptions, service)
     for event_type in sorted(subscriptions.event_types):
         app.state.outbox_relay.subscribe(event_type, consumer)
+    app.state.outbox_relay.subscribe("AnnouncementPublished", AnnouncementFanout(service))
     app.state.delivery_step = DeliveryStep(app.state.email_sender, metrics=app.state.metrics)
     app.state.worker = Worker(
         app.state.sessionmaker, [app.state.outbox_relay, app.state.delivery_step]

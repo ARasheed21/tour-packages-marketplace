@@ -113,6 +113,7 @@ _OPERATIONS: dict[Access, str] = {
         POST /api/v1/provider/bookings/{booking_id}/complete
     """,
     Access.admin: """
+        POST /api/v1/admin/announcements
         GET /api/v1/admin/audit-events
         GET /api/v1/admin/bookings
         GET /api/v1/admin/bookings/{booking_id}

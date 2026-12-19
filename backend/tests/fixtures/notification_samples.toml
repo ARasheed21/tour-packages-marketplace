@@ -69,3 +69,7 @@ tour_id = "01939b2e-0000-7000-8000-000000000002"
 tour_title = "Nile Cruise"
 rating = 4
 recipient = { name = "Pat", locale = "en" }
+
+[announcement]
+title = "New season"
+body = "Summer tours are open."

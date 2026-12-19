@@ -76,6 +76,7 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `POST /api/v1/provider/bookings/{booking_id}/accept` | Approved provider | yes |
 | `POST /api/v1/provider/bookings/{booking_id}/reject` | Approved provider | yes |
 | `POST /api/v1/provider/bookings/{booking_id}/complete` | Approved provider | yes |
+| `POST /api/v1/admin/announcements` | Admin |  |
 | `GET /api/v1/admin/audit-events` | Admin |  |
 | `GET /api/v1/admin/bookings` | Admin |  |
 | `GET /api/v1/admin/bookings/{booking_id}` | Admin |  |

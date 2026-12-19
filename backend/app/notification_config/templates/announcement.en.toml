@@ -1,0 +1,8 @@
+# To everyone in an audience, as the admin typed it. Never emailed: one announcement would use
+# up the day's sending quota.
+category = "announcements"
+channels = ["in_app"]
+
+[in_app]
+title = "{{ title }}"
+body = "{{ body }}"

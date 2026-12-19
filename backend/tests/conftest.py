@@ -33,6 +33,7 @@ from app.core.db import get_session  # noqa: E402
 from app.core.email import FailoverEmailSender, ProviderHealth  # noqa: E402
 from app.core.outbox import OutboxEvent  # noqa: E402
 from app.main import create_app  # noqa: E402
+from app.modules.announcements.models import Announcement  # noqa: E402
 from app.modules.audit.models import AuditEvent  # noqa: E402
 from app.modules.bookings.models import Booking  # noqa: E402
 from app.modules.catalog.models import Category, Destination  # noqa: E402
@@ -97,6 +98,7 @@ async def delete_everything(session: AsyncSession) -> None:
         NotificationPreference,
         OutboxEvent,
         PlatformSetting,
+        Announcement,
         User,
     ):
         await session.execute(delete(model))

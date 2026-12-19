@@ -1,5 +1,5 @@
-"""The marketplace side of the notification service: who a recipient is, and the reminders
-that no user action triggers."""
+"""The marketplace side of the notification service: who a recipient is, who an announcement
+goes to, and the reminders that no user action triggers."""
 
 import uuid
 from collections.abc import Callable
@@ -10,17 +10,25 @@ from sqlalchemy import ColumnElement, String, cast, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.contracts.events import ReviewReminderDueData, TourDateApproachingData
-from app.contracts.notifications import RecipientContact
+from app.contracts.events import (
+    AnnouncementPublishedData,
+    Envelope,
+    ReviewReminderDueData,
+    TourDateApproachingData,
+    parse_data,
+)
+from app.contracts.notifications import Channel, NotificationRequest, RecipientContact
 from app.core.outbox import OutboxEvent, publish
 from app.core.worker import Sessions
 from app.modules.bookings.events import summary_of
 from app.modules.bookings.models import Booking, BookingStatus
+from app.modules.notifications.consumer import ServiceFactory
 from app.modules.providers.events import recipient_of
 from app.modules.reviews.models import Review
 from app.modules.tours.models import Tour, TourDate
-from app.modules.users.models import ProviderProfile, User, UserStatus
+from app.modules.users.models import ProviderProfile, User, UserRole, UserStatus
 
+ANNOUNCEMENT_PAGE = 500
 REMINDER_LIMIT = 500  # per scan and tick
 REMINDER_BATCH = 100  # per transaction
 REVIEW_REMINDER_AFTER = timedelta(days=3)
@@ -42,6 +50,52 @@ class UserDirectory:
         if user is None or user.status is UserStatus.suspended:
             return None
         return RecipientContact(user_id=recipient_id, email=user.email or None, name=user.name)
+
+
+# --- announcements ---------------------------------------------------------------
+
+_AUDIENCE_ROLE = {"travelers": UserRole.traveler, "providers": UserRole.provider}
+
+
+class AnnouncementFanout:
+    """The subscriber of AnnouncementPublished: one notification for everyone in the audience.
+
+    It runs in the relay's transaction, so an error undoes the whole announcement and the
+    relay starts it again. The key per person keeps even a second run from doubling it."""
+
+    def __init__(self, service_factory: ServiceFactory) -> None:
+        self._service = service_factory
+
+    async def __call__(self, session: AsyncSession, envelope: Envelope) -> None:
+        data = parse_data(envelope)
+        assert isinstance(data, AnnouncementPublishedData)  # what it is subscribed to
+        service = self._service(session)
+        after: uuid.UUID | None = None
+        while people := await self._page(session, data.audience, after):
+            for user_id, name in people:
+                await service.ingest(
+                    NotificationRequest(
+                        recipient_id=str(user_id),
+                        type="announcement",
+                        data={"title": data.title, "body": data.body},
+                        channel=Channel.in_app,
+                        recipient=RecipientContact(user_id=str(user_id), email=None, name=name),
+                        idempotency_key=f"evt:{envelope.id}:announcement:{user_id}",
+                        source_event_id=envelope.id,
+                    )
+                )
+            after = people[-1][0]
+
+    async def _page(
+        self, session: AsyncSession, audience: str, after: uuid.UUID | None
+    ) -> list[tuple[uuid.UUID, str]]:
+        stmt = select(User.id, User.name).where(User.status == UserStatus.active)
+        if audience in _AUDIENCE_ROLE:
+            stmt = stmt.where(User.role == _AUDIENCE_ROLE[audience])
+        if after is not None:
+            stmt = stmt.where(User.id > after)
+        rows = await session.execute(stmt.order_by(User.id).limit(ANNOUNCEMENT_PAGE))
+        return [(user_id, name) for user_id, name in rows]
 
 
 # --- reminders -------------------------------------------------------------------
