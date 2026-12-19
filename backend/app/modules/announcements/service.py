@@ -1,11 +1,12 @@
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.audit import AuditEntry
 from app.contracts.events import AnnouncementPublishedData
 from app.core.outbox import publish
 from app.modules.announcements.models import Announcement
 from app.modules.announcements.schemas import AnnouncementCreate
-from app.modules.audit.service import record_audit
+from app.modules.audit.service import record
 from app.modules.users.models import User
 
 
@@ -16,14 +17,15 @@ async def publish_announcement(
     announcement = Announcement(**data.model_dump(), created_by=admin.id)
     session.add(announcement)
     await session.flush()
-    await record_audit(
+    await record(
         session,
-        actor_id=admin.id,
-        action="announcement.published",
-        entity_type="announcement",
-        entity_id=announcement.id,
-        metadata={"audience": data.audience},
-        request=request,
+        AuditEntry(
+            actor_id=admin.id,
+            action="announcement.published",
+            entity_type="announcement",
+            entity_id=announcement.id,
+            metadata={"audience": data.audience},
+        ),
     )
     await publish(
         session,
