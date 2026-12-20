@@ -1,0 +1,23 @@
+# To the traveler: our team moved the start of a date they booked (pending or accepted).
+category = "bookings"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "Your tour's start time changed"
+body = "{{ tour_title }} now starts {{ new_starts_at | local_time(time_zone) }} instead of {{ old_starts_at | local_time(time_zone) }}."
+link = "/account/bookings/{{ booking_id }}"
+
+[email]
+subject = "Your tour's start time changed"
+body = """
+The start of your tour has changed.
+
+Tour: {{ tour_title }}
+New start: {{ new_starts_at | local_time(time_zone) }}
+Before: {{ old_starts_at | local_time(time_zone) }}
+Travelers: {{ travelers }}
+
+If the new time doesn't work for you, you can cancel your booking or contact us.
+
+See your booking: {{ site_url }}{{ link }}
+"""

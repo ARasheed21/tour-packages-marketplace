@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
-import { formatPrice, formatTravelers } from "@/lib/format";
+import { formatPrice, formatStartTime, formatTravelers } from "@/lib/format";
 
 import type { Booking } from "../api";
 import { bookingPath } from "../paths";
@@ -10,7 +10,14 @@ import { StatusBadge } from "./StatusBadge";
 
 type Shown = Pick<
   Booking,
-  "status" | "date" | "tour" | "number_of_travelers" | "total_price" | "currency"
+  | "status"
+  | "date"
+  | "starts_at"
+  | "time_zone"
+  | "tour"
+  | "number_of_travelers"
+  | "total_price"
+  | "currency"
 >;
 
 /** One booking in a list. The title's link covers the whole card. */
@@ -44,6 +51,9 @@ export function BookingRow({
             </Link>
           </h2>
           <p className="mt-0.5 truncate text-sm text-muted-foreground">{who}</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Starts {formatStartTime(booking.starts_at, booking.time_zone)}
+          </p>
           <p className="mt-1 text-sm">
             {formatTravelers(booking.number_of_travelers)},{" "}
             <span className="font-semibold text-accent-text">

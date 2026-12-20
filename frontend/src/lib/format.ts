@@ -120,3 +120,59 @@ export function slugLabel(slug: string): string {
   const words = slug.replaceAll("-", " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+/** "Africa/Cairo" becomes "Cairo", "America/Argentina/Buenos_Aires" becomes "Buenos Aires". */
+export function zoneCity(timeZone: string): string {
+  if (timeZone === "UTC" || timeZone === "Etc/UTC") return "UTC";
+  return (timeZone.split("/").pop() ?? timeZone).replaceAll("_", " ");
+}
+
+/** The browser's own time zone, such as "Europe/Berlin". */
+export function browserZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+}
+
+function wallClock(moment: string, timeZone: string, withDay: boolean): string {
+  return new Date(moment).toLocaleString("en-US", {
+    ...(withDay ? { weekday: "short", month: "short", day: "numeric", year: "numeric" } : {}),
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone,
+  });
+}
+
+/**
+ * When a tour starts, on the clock where it happens: "Sun, Dec 20, 2099, 9:00 AM (Cairo time)".
+ * Travelers meet the guide there, so the tour's own zone always comes first.
+ */
+export function formatTourStart(startsAt: string, timeZone: string): string {
+  return `${wallClock(startsAt, timeZone, true)} (${zoneCity(timeZone)} time)`;
+}
+
+/** Only the hour, on the tour's clock: "9:00 AM (Cairo time)". */
+export function formatStartTime(startsAt: string, timeZone: string): string {
+  return `${wallClock(startsAt, timeZone, false)} (${zoneCity(timeZone)} time)`;
+}
+
+/**
+ * The same start on the visitor's clock, "Sun, Dec 20, 2099, 8:00 AM your time",
+ * or null when both clocks read the same.
+ */
+export function formatYourTime(
+  startsAt: string,
+  timeZone: string,
+  viewerZone = browserZone(),
+): string | null {
+  const yours = wallClock(startsAt, viewerZone, true);
+  return yours === wallClock(startsAt, timeZone, true) ? null : `${yours} your time`;
+}
+
+/** The bare hour on the tour's clock, "9:00 AM", for lists that name the zone once. */
+export function formatClock(startsAt: string, timeZone: string): string {
+  return wallClock(startsAt, timeZone, false);
+}
+
+/** "America/Argentina/Buenos_Aires" reads "America / Argentina / Buenos Aires". */
+export function zoneLabel(zone: string): string {
+  return zone.replaceAll("_", " ").replaceAll("/", " / ");
+}

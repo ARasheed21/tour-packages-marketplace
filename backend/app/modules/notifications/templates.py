@@ -12,6 +12,7 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import jinja2
 from jinja2 import StrictUndefined, meta
@@ -82,6 +83,20 @@ def format_date(value: Any) -> str:
     return f"{d.day} {d:%B %Y}"
 
 
+def format_local_time(value: Any, time_zone: Any) -> str:
+    """Sat 3 Jan 2027, 09:00 (Cairo time): an instant as the clock shows it where the tour is.
+    The zone's label is the last part of its IANA name, with spaces; no translation table."""
+    moment = value if isinstance(value, datetime) else datetime.fromisoformat(str(value))
+    if moment.tzinfo is None:
+        raise ValueError("an instant needs its offset")
+    try:
+        local = moment.astimezone(ZoneInfo(str(time_zone)))
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise ValueError("not a time zone") from exc
+    label = str(time_zone).rsplit("/", 1)[-1].replace("_", " ")
+    return f"{local:%a} {local.day} {local:%b %Y, %H:%M} ({label} time)"
+
+
 def format_money(value: Any) -> str:
     """USD 150.00. Every price on the platform is in US dollars."""
     try:
@@ -101,6 +116,7 @@ def _environment() -> SandboxedEnvironment:
     )
     env.filters["date"] = format_date
     env.filters["money"] = format_money
+    env.filters["local_time"] = format_local_time
     return env
 
 

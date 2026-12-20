@@ -34,11 +34,13 @@ __all__ = ["AnnouncementFanout", "UserDirectory", "purge", "scan_reminders"]
 ANNOUNCEMENT_PAGE = 500
 REMINDER_LIMIT = 500  # per scan and tick
 REMINDER_BATCH = 100  # per transaction
+APPROACHING_WITHIN = timedelta(hours=24)
 REVIEW_REMINDER_AFTER = timedelta(days=3)
 # A processed event is deleted after 30 days (retention), and with it the dedupe key that says
 # "already asked". Tours older than this are left alone, so nobody is asked twice. It also
-# keeps the first run from writing to everyone who ever booked.
-REVIEW_REMINDER_UNTIL = timedelta(days=30)
+# keeps the first run from writing to everyone who ever booked. A tour asked about 3 days after
+# its start keeps its key until day 33, so 31 days is safe.
+REVIEW_REMINDER_UNTIL = timedelta(days=31)
 
 
 class UserDirectory:
@@ -113,6 +115,7 @@ def _approaching(
     return TourDateApproachingData(
         booking=summary_of(booking, tour, date),
         starts_on=date.date,
+        starts_at=date.starts_at,
         traveler=recipient_of(traveler),
         provider=recipient_of(provider),
     )
@@ -129,14 +132,15 @@ def _review_due(
 async def scan_reminders(sessions: Sessions, now: datetime, limit: int = REMINDER_LIMIT) -> int:
     """Publish the reminders that are due and return how many. Running it again, or twice at
     once, reminds nobody twice: each booking's event has a dedupe key."""
-    today = now.date()
+    # Within a day of the start. With ticks 4 to 7 hours apart it arrives 17 to 24 hours ahead.
     approaching = await _scan(
         sessions,
         "TourDateApproaching",
         _approaching,
         limit,
         Booking.status == BookingStatus.accepted,
-        TourDate.date == today + timedelta(days=1),
+        TourDate.starts_at > now,
+        TourDate.starts_at <= now + APPROACHING_WITHIN,
     )
     reviews = await _scan(
         sessions,
@@ -144,8 +148,8 @@ async def scan_reminders(sessions: Sessions, now: datetime, limit: int = REMINDE
         _review_due,
         limit,
         Booking.status == BookingStatus.completed,
-        TourDate.date <= today - REVIEW_REMINDER_AFTER,
-        TourDate.date >= today - REVIEW_REMINDER_UNTIL,
+        TourDate.starts_at <= now - REVIEW_REMINDER_AFTER,
+        TourDate.starts_at > now - REVIEW_REMINDER_UNTIL,
         _Traveler.status == UserStatus.active,  # the others cannot sign in to write one
         ~select(Review.id).where(Review.booking_id == Booking.id).exists(),
     )

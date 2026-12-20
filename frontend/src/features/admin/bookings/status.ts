@@ -12,7 +12,7 @@ export const ADMIN_STATUS_LABEL: Record<BookingStatus, string> = {
 
 /** What the status means for an admin. */
 export function adminBookingText(
-  booking: Pick<AdminBooking, "status" | "date">,
+  booking: Pick<AdminBooking, "status" | "starts_at">,
   now: Date,
 ): string {
   switch (booking.status) {

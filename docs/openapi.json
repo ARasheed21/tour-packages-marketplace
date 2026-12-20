@@ -38,7 +38,7 @@
       },
       "AdminBookingComplete": {
         "additionalProperties": false,
-        "description": "Complete an accepted booking, from its tour date on.",
+        "description": "Complete an accepted booking, once its tour has started.",
         "properties": {
           "status": {
             "const": "completed",
@@ -106,8 +106,15 @@
             "type": "string"
           },
           "date": {
+            "description": "The tour's first day, local in `time_zone`.",
             "format": "date",
             "title": "Date",
+            "type": "string"
+          },
+          "ends_at": {
+            "description": "Local midnight after the tour's last day, in UTC.",
+            "format": "date-time",
+            "title": "Ends At",
             "type": "string"
           },
           "expired_reason": {
@@ -144,8 +151,28 @@
             ],
             "title": "Provider Note"
           },
+          "start_time": {
+            "description": "Local time of day, `HH:MM`, in the tour's time zone.",
+            "examples": [
+              "09:00"
+            ],
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Start Time",
+            "type": "string"
+          },
+          "starts_at": {
+            "description": "When the tour starts, in UTC.",
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
           "status": {
             "$ref": "#/components/schemas/BookingStatus"
+          },
+          "time_zone": {
+            "description": "The tour's IANA time zone, such as `Africa/Cairo`.",
+            "title": "Time Zone",
+            "type": "string"
           },
           "total_price": {
             "title": "Total Price",
@@ -189,6 +216,10 @@
           "tour",
           "tour_date_id",
           "date",
+          "start_time",
+          "starts_at",
+          "ends_at",
+          "time_zone",
           "number_of_travelers",
           "unit_price",
           "total_price",
@@ -1073,6 +1104,26 @@
         "title": "AdminReviewOut",
         "type": "object"
       },
+      "AdminTourDateUpdate": {
+        "additionalProperties": false,
+        "description": "Move a date's start, even with bookings. Every traveler with a pending or accepted\nbooking on it is told.",
+        "properties": {
+          "start_time": {
+            "description": "Local time of day, `HH:MM`, in the tour's time zone.",
+            "examples": [
+              "09:00"
+            ],
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Start Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_time"
+        ],
+        "title": "AdminTourDateUpdate",
+        "type": "object"
+      },
       "AdminTourOut": {
         "properties": {
           "average_rating": {
@@ -1112,6 +1163,22 @@
           "currency": {
             "title": "Currency",
             "type": "string"
+          },
+          "default_start_time": {
+            "anyOf": [
+              {
+                "description": "Local time of day, `HH:MM`, in the tour's time zone.",
+                "examples": [
+                  "09:00"
+                ],
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Start Time"
           },
           "description": {
             "anyOf": [
@@ -1268,6 +1335,17 @@
             ],
             "title": "Submitted At"
           },
+          "time_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Zone"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -1296,6 +1374,8 @@
           "included_items",
           "excluded_items",
           "cancellation_policy",
+          "time_zone",
+          "default_start_time",
           "images",
           "is_featured",
           "average_rating",
@@ -1868,8 +1948,15 @@
             "type": "string"
           },
           "date": {
+            "description": "The tour's first day, local in `time_zone`.",
             "format": "date",
             "title": "Date",
+            "type": "string"
+          },
+          "ends_at": {
+            "description": "Local midnight after the tour's last day, in UTC.",
+            "format": "date-time",
+            "title": "Ends At",
             "type": "string"
           },
           "expired_reason": {
@@ -1916,8 +2003,28 @@
               }
             ]
           },
+          "start_time": {
+            "description": "Local time of day, `HH:MM`, in the tour's time zone.",
+            "examples": [
+              "09:00"
+            ],
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Start Time",
+            "type": "string"
+          },
+          "starts_at": {
+            "description": "When the tour starts, in UTC.",
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
           "status": {
             "$ref": "#/components/schemas/BookingStatus"
+          },
+          "time_zone": {
+            "description": "The tour's IANA time zone, such as `Africa/Cairo`.",
+            "title": "Time Zone",
+            "type": "string"
           },
           "total_price": {
             "title": "Total Price",
@@ -1958,6 +2065,10 @@
           "tour",
           "tour_date_id",
           "date",
+          "start_time",
+          "starts_at",
+          "ends_at",
+          "time_zone",
           "number_of_travelers",
           "unit_price",
           "total_price",
@@ -3254,8 +3365,15 @@
             "type": "string"
           },
           "date": {
+            "description": "The tour's first day, local in `time_zone`.",
             "format": "date",
             "title": "Date",
+            "type": "string"
+          },
+          "ends_at": {
+            "description": "Local midnight after the tour's last day, in UTC.",
+            "format": "date-time",
+            "title": "Ends At",
             "type": "string"
           },
           "expired_reason": {
@@ -3289,8 +3407,28 @@
             ],
             "title": "Provider Note"
           },
+          "start_time": {
+            "description": "Local time of day, `HH:MM`, in the tour's time zone.",
+            "examples": [
+              "09:00"
+            ],
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Start Time",
+            "type": "string"
+          },
+          "starts_at": {
+            "description": "When the tour starts, in UTC.",
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
           "status": {
             "$ref": "#/components/schemas/BookingStatus"
+          },
+          "time_zone": {
+            "description": "The tour's IANA time zone, such as `Africa/Cairo`.",
+            "title": "Time Zone",
+            "type": "string"
           },
           "total_price": {
             "title": "Total Price",
@@ -3331,6 +3469,10 @@
           "tour",
           "tour_date_id",
           "date",
+          "start_time",
+          "starts_at",
+          "ends_at",
+          "time_zone",
           "number_of_travelers",
           "unit_price",
           "total_price",
@@ -3804,15 +3946,42 @@
             "title": "Date",
             "type": "string"
           },
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
+            "type": "string"
+          },
+          "start_time": {
+            "description": "Local time of day, `HH:MM`, in the tour's time zone.",
+            "examples": [
+              "09:00"
+            ],
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Start Time",
+            "type": "string"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
+          "time_zone": {
+            "title": "Time Zone",
             "type": "string"
           }
         },
         "required": [
           "id",
           "date",
+          "start_time",
+          "starts_at",
+          "ends_at",
+          "time_zone",
           "available_capacity"
         ],
         "title": "PublicTourDateOut",
@@ -3916,6 +4085,10 @@
             "title": "Slug",
             "type": "string"
           },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -3939,6 +4112,7 @@
           "included_items",
           "excluded_items",
           "cancellation_policy",
+          "time_zone",
           "average_rating",
           "review_count",
           "is_featured",
@@ -4329,6 +4503,23 @@
             ],
             "title": "Category Id"
           },
+          "default_start_time": {
+            "anyOf": [
+              {
+                "description": "Local time of day, `HH:MM`, in the tour's time zone.",
+                "examples": [
+                  "09:00"
+                ],
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What new dates start at unless they say otherwise. 09:00 if empty.",
+            "title": "Default Start Time"
+          },
           "description": {
             "anyOf": [
               {
@@ -4443,6 +4634,23 @@
             ],
             "title": "Short Description"
           },
+          "time_zone": {
+            "anyOf": [
+              {
+                "description": "IANA time zone name, such as `Africa/Cairo`.",
+                "examples": [
+                  "Africa/Cairo"
+                ],
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Zone"
+          },
           "title": {
             "maxLength": 160,
             "minLength": 1,
@@ -4458,6 +4666,7 @@
       },
       "TourDateCreate": {
         "additionalProperties": false,
+        "description": "Needs the tour's time zone (409 TOUR_TIME_ZONE_MISSING). The date must start later\nthan now.",
         "properties": {
           "capacity": {
             "maximum": 10000.0,
@@ -4466,9 +4675,27 @@
             "type": "integer"
           },
           "date": {
+            "description": "The first day, in the tour's time zone.",
             "format": "date",
             "title": "Date",
             "type": "string"
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "description": "Local time of day, `HH:MM`, in the tour's time zone.",
+                "examples": [
+                  "09:00"
+                ],
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Defaults to the tour's `default_start_time`, else 09:00.",
+            "title": "Start Time"
           }
         },
         "required": [
@@ -4493,6 +4720,12 @@
             "title": "Date",
             "type": "string"
           },
+          "ends_at": {
+            "description": "Local midnight after the tour's last day, in UTC. Auto-complete counts from here.",
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -4502,8 +4735,27 @@
             "title": "Reserved Capacity",
             "type": "integer"
           },
+          "start_time": {
+            "description": "Local time of day, `HH:MM`, in the tour's time zone.",
+            "examples": [
+              "09:00"
+            ],
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Start Time",
+            "type": "string"
+          },
+          "starts_at": {
+            "description": "The start, in UTC.",
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
           "status": {
             "$ref": "#/components/schemas/TourDateStatus"
+          },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
           },
           "tour_id": {
             "format": "uuid",
@@ -4515,6 +4767,10 @@
           "id",
           "tour_id",
           "date",
+          "start_time",
+          "starts_at",
+          "ends_at",
+          "time_zone",
           "capacity",
           "reserved_capacity",
           "available_capacity",
@@ -4533,12 +4789,22 @@
       },
       "TourDateUpdate": {
         "additionalProperties": false,
+        "description": "`start_time` can't change once the date has started (409 TOUR_DATE_PASSED), or while it\nhas pending or accepted bookings (409 DATE_HAS_BOOKINGS: an admin can change it then).",
         "properties": {
           "capacity": {
             "maximum": 10000.0,
             "minimum": 1.0,
             "title": "Capacity",
             "type": "integer"
+          },
+          "start_time": {
+            "description": "Local time of day, `HH:MM`, in the tour's time zone.",
+            "examples": [
+              "09:00"
+            ],
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Start Time",
+            "type": "string"
           },
           "status": {
             "$ref": "#/components/schemas/TourDateStatus"
@@ -4668,6 +4934,22 @@
           "currency": {
             "title": "Currency",
             "type": "string"
+          },
+          "default_start_time": {
+            "anyOf": [
+              {
+                "description": "Local time of day, `HH:MM`, in the tour's time zone.",
+                "examples": [
+                  "09:00"
+                ],
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Start Time"
           },
           "description": {
             "anyOf": [
@@ -4821,6 +5103,17 @@
             ],
             "title": "Submitted At"
           },
+          "time_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Zone"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -4849,6 +5142,8 @@
           "included_items",
           "excluded_items",
           "cancellation_policy",
+          "time_zone",
+          "default_start_time",
           "images",
           "is_featured",
           "average_rating",
@@ -4930,6 +5225,22 @@
               }
             ],
             "title": "Category Id"
+          },
+          "default_start_time": {
+            "anyOf": [
+              {
+                "description": "Local time of day, `HH:MM`, in the tour's time zone.",
+                "examples": [
+                  "09:00"
+                ],
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Start Time"
           },
           "description": {
             "anyOf": [
@@ -5042,6 +5353,16 @@
               }
             ],
             "title": "Short Description"
+          },
+          "time_zone": {
+            "description": "IANA time zone name, such as `Africa/Cairo`.",
+            "examples": [
+              "Africa/Cairo"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Time Zone",
+            "type": "string"
           },
           "title": {
             "maxLength": 160,
@@ -6323,10 +6644,10 @@
                 }
               }
             },
-            "description": "- `INVALID_STATE_TRANSITION`: The current status does not allow this action.\n- `TOUR_DATE_NOT_REACHED`: A booking can be completed from its tour date on.",
+            "description": "- `INVALID_STATE_TRANSITION`: The current status does not allow this action.\n- `TOUR_NOT_STARTED`: This can be done once the tour has started.",
             "x-error-codes": [
               "INVALID_STATE_TRANSITION",
-              "TOUR_DATE_NOT_REACHED"
+              "TOUR_NOT_STARTED"
             ]
           },
           "413": {
@@ -10090,6 +10411,276 @@
           }
         ],
         "summary": "Archive Tour",
+        "tags": [
+          "admin: tours"
+        ]
+      }
+    },
+    "/api/v1/admin/tours/{tour_id}/dates": {
+      "get": {
+        "operationId": "list_tour_dates_for_admin_api_v1_admin_tours__tour_id__dates_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tour_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tour Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TourDateOut"
+                  },
+                  "title": "Response List Tour Dates For Admin Api V1 Admin Tours  Tour Id  Dates Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Tour Dates For Admin",
+        "tags": [
+          "admin: tours"
+        ]
+      }
+    },
+    "/api/v1/admin/tours/{tour_id}/dates/{tour_date_id}": {
+      "patch": {
+        "description": "Change when a date starts. Allowed with bookings, unlike for providers; each traveler\nwith a pending or accepted booking on the date gets a TourTimeChanged notice.",
+        "operationId": "move_tour_date_api_v1_admin_tours__tour_id__dates__tour_date_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tour_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tour Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tour_date_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tour Date Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminTourDateUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourDateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `BAD_REQUEST`: The body could not be read, for example a broken file upload.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `TOUR_DATE_PASSED`: The tour date has already started.",
+            "x-error-codes": [
+              "TOUR_DATE_PASSED"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `DATE_IN_PAST`: A tour date must start in the future.\n- `TIME_NOT_IN_ZONE`: That start time doesn't exist that day (clocks go forward).",
+            "x-error-codes": [
+              "VALIDATION_ERROR",
+              "DATE_IN_PAST",
+              "TIME_NOT_IN_ZONE"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Move Tour Date",
         "tags": [
           "admin: tours"
         ]
@@ -14183,7 +14774,7 @@
                 }
               }
             },
-            "description": "- `INVALID_STATE_TRANSITION`: The current status does not allow this action.\n- `TOUR_DATE_PASSED`: The tour date is in the past.",
+            "description": "- `INVALID_STATE_TRANSITION`: The current status does not allow this action.\n- `TOUR_DATE_PASSED`: The tour date has already started.",
             "x-error-codes": [
               "INVALID_STATE_TRANSITION",
               "TOUR_DATE_PASSED"
@@ -14314,10 +14905,10 @@
                 }
               }
             },
-            "description": "- `INVALID_STATE_TRANSITION`: The current status does not allow this action.\n- `TOUR_DATE_NOT_REACHED`: A booking can be completed from its tour date on.",
+            "description": "- `INVALID_STATE_TRANSITION`: The current status does not allow this action.\n- `TOUR_NOT_STARTED`: This can be done once the tour has started.",
             "x-error-codes": [
               "INVALID_STATE_TRANSITION",
-              "TOUR_DATE_NOT_REACHED"
+              "TOUR_NOT_STARTED"
             ]
           },
           "422": {
@@ -14861,10 +15452,13 @@
                 }
               }
             },
-            "description": "- `CAPACITY_BELOW_RESERVED`: More places than that are already reserved.\n- `TOUR_NOT_EDITABLE`: The tour cannot be edited in its current status.",
+            "description": "- `CAPACITY_BELOW_RESERVED`: More places than that are already reserved.\n- `TOUR_NOT_EDITABLE`: The tour cannot be edited in its current status.\n- `TOUR_DATE_PASSED`: The tour date has already started.\n- `DATE_HAS_BOOKINGS`: Dates with open bookings keep their time. Ask an admin.\n- `TOUR_TIME_ZONE_MISSING`: Set the tour's time zone before adding dates.",
             "x-error-codes": [
               "CAPACITY_BELOW_RESERVED",
-              "TOUR_NOT_EDITABLE"
+              "TOUR_NOT_EDITABLE",
+              "TOUR_DATE_PASSED",
+              "DATE_HAS_BOOKINGS",
+              "TOUR_TIME_ZONE_MISSING"
             ]
           },
           "413": {
@@ -14888,9 +15482,11 @@
                 }
               }
             },
-            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `DATE_IN_PAST`: A tour date must start in the future.\n- `TIME_NOT_IN_ZONE`: That start time doesn't exist that day (clocks go forward).",
             "x-error-codes": [
-              "VALIDATION_ERROR"
+              "VALIDATION_ERROR",
+              "DATE_IN_PAST",
+              "TIME_NOT_IN_ZONE"
             ]
           },
           "default": {
@@ -15126,11 +15722,12 @@
                 }
               }
             },
-            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `INVALID_CATEGORY`: The category does not exist or is inactive.\n- `INVALID_DESTINATION`: The destination does not exist or is inactive.",
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `INVALID_CATEGORY`: The category does not exist or is inactive.\n- `INVALID_DESTINATION`: The destination does not exist or is inactive.\n- `INVALID_TIME_ZONE`: Not a time zone we know. Use an IANA name.",
             "x-error-codes": [
               "VALIDATION_ERROR",
               "INVALID_CATEGORY",
-              "INVALID_DESTINATION"
+              "INVALID_DESTINATION",
+              "INVALID_TIME_ZONE"
             ]
           },
           "default": {
@@ -15463,9 +16060,10 @@
                 }
               }
             },
-            "description": "- `TOUR_NOT_EDITABLE`: The tour cannot be edited in its current status.",
+            "description": "- `TOUR_NOT_EDITABLE`: The tour cannot be edited in its current status.\n- `DATE_HAS_BOOKINGS`: Dates with open bookings keep their time. Ask an admin.",
             "x-error-codes": [
-              "TOUR_NOT_EDITABLE"
+              "TOUR_NOT_EDITABLE",
+              "DATE_HAS_BOOKINGS"
             ]
           },
           "413": {
@@ -15489,11 +16087,13 @@
                 }
               }
             },
-            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `INVALID_CATEGORY`: The category does not exist or is inactive.\n- `INVALID_DESTINATION`: The destination does not exist or is inactive.",
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `INVALID_CATEGORY`: The category does not exist or is inactive.\n- `INVALID_DESTINATION`: The destination does not exist or is inactive.\n- `INVALID_TIME_ZONE`: Not a time zone we know. Use an IANA name.\n- `TIME_NOT_IN_ZONE`: That start time doesn't exist that day (clocks go forward).",
             "x-error-codes": [
               "VALIDATION_ERROR",
               "INVALID_CATEGORY",
-              "INVALID_DESTINATION"
+              "INVALID_DESTINATION",
+              "INVALID_TIME_ZONE",
+              "TIME_NOT_IN_ZONE"
             ]
           },
           "default": {
@@ -15722,10 +16322,11 @@
                 }
               }
             },
-            "description": "- `TOUR_DATE_EXISTS`: The tour already has this date.\n- `TOUR_NOT_EDITABLE`: The tour cannot be edited in its current status.",
+            "description": "- `TOUR_DATE_EXISTS`: The tour already has this date.\n- `TOUR_NOT_EDITABLE`: The tour cannot be edited in its current status.\n- `TOUR_TIME_ZONE_MISSING`: Set the tour's time zone before adding dates.",
             "x-error-codes": [
               "TOUR_DATE_EXISTS",
-              "TOUR_NOT_EDITABLE"
+              "TOUR_NOT_EDITABLE",
+              "TOUR_TIME_ZONE_MISSING"
             ]
           },
           "413": {
@@ -15749,10 +16350,11 @@
                 }
               }
             },
-            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `DATE_IN_PAST`: A tour date must be today or later, in UTC.",
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `DATE_IN_PAST`: A tour date must start in the future.\n- `TIME_NOT_IN_ZONE`: That start time doesn't exist that day (clocks go forward).",
             "x-error-codes": [
               "VALIDATION_ERROR",
-              "DATE_IN_PAST"
+              "DATE_IN_PAST",
+              "TIME_NOT_IN_ZONE"
             ]
           },
           "default": {

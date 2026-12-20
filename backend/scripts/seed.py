@@ -15,7 +15,7 @@ import os
 import sys
 import uuid
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import time, timedelta
 from decimal import Decimal
 from io import BytesIO
 
@@ -40,6 +40,7 @@ from app.modules.reviews.models import Review
 from app.modules.reviews.repository import ReviewRepository
 from app.modules.tours.models import Tour, TourDate, TourImage, TourStatus
 from app.modules.tours.service import make_slug
+from app.modules.tours.times import place, start_of
 from app.modules.users.models import ApprovalStatus, ProviderProfile, User, UserRole
 
 PROVIDER = "seed-provider@example.com"
@@ -49,6 +50,7 @@ SECOND_TRAVELER = "seed-traveler-2@example.com"  # has a finished trip to review
 
 CATEGORIES = ["Adventure", "Culture and History", "Water Sports", "City Tours"]
 DESTINATIONS = [("Luxor", "EG"), ("Cairo", "EG"), ("Hurghada", "EG"), ("Dubai", "AE")]
+ZONES = {"EG": "Africa/Cairo", "AE": "Asia/Dubai"}
 
 
 @dataclass(frozen=True)
@@ -226,7 +228,14 @@ async def _add_bookings(session: AsyncSession, provider_id: uuid.UUID, traveler:
         stmt_date = select(TourDate).where(TourDate.tour_id == tour.id, TourDate.date == day)
         date = (await session.execute(stmt_date.with_for_update())).scalar_one_or_none()
         if date is None:
-            date = TourDate(tour_id=tour.id, date=day, capacity=12, reserved_capacity=0)
+            date = TourDate(
+                tour_id=tour.id,
+                date=day,
+                start_time=start_of(tour),
+                capacity=12,
+                reserved_capacity=0,
+            )
+            place(date, tour)
             session.add(date)
             await session.flush()
         date.capacity = max(date.capacity, date.reserved_capacity + travelers)
@@ -303,6 +312,8 @@ async def _add_tour(
         price_per_person=Decimal(sample.price),
         max_group_size=12,
         meeting_point=f"{sample.destination} main square",
+        time_zone=ZONES[destinations[sample.destination].country_code],
+        default_start_time=time(9),
         included_items=["Local guide", "Hotel pickup"],
         excluded_items=["Flights", "Tips"],
         cancellation_policy="Free cancellation up to 24 hours before the tour.",
@@ -332,9 +343,14 @@ async def _add_tour(
     )
     session.add(TourImage(tour_id=tour.id, media_id=item.id, alt_text=sample.title, sort_order=0))
     for weeks in (1, 2, 4, 8):
-        session.add(
-            TourDate(tour_id=tour.id, date=utc_today() + timedelta(weeks=weeks), capacity=12)
+        day = TourDate(
+            tour_id=tour.id,
+            date=utc_today() + timedelta(weeks=weeks),
+            start_time=start_of(tour),
+            capacity=12,
         )
+        place(day, tour)
+        session.add(day)
 
 
 async def _run() -> int:

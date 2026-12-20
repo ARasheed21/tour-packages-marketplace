@@ -18,13 +18,19 @@ test("a tour from the provider's first visit to the traveler's review", async ({
   page: provider,
   newPerson,
 }, { project }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(300_000);
   const run = `${project.name} ${Date.now().toString(36)}`;
   const business = `Siwa Trails ${run}`;
   const title = `Salt lakes of Siwa ${run}`;
   const email = (who: string) => `${who}-${run.replace(" ", "-")}@example.com`;
-  // The tour takes place today, so that the trip can be completed at the end. All times are UTC.
-  const today = new Date().toISOString().slice(0, 10);
+  // The tour starts in Siwa two or three minutes from now, on Cairo's clock: the traveler books
+  // before it starts, and the provider completes it once it has.
+  const start = new Date(Math.ceil((Date.now() + 150_000) / 60_000) * 60_000);
+  const inCairo = (options: Intl.DateTimeFormatOptions, locale = "en-US") =>
+    new Intl.DateTimeFormat(locale, { timeZone: "Africa/Cairo", ...options }).format(start);
+  const day = inCairo({ year: "numeric", month: "2-digit", day: "2-digit" }, "en-CA");
+  const startTime = inCairo({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }, "en-GB");
+  const shownStart = `${inCairo({ hour: "numeric", minute: "2-digit" })} (Cairo time)`;
 
   const admin = await newPerson();
   const traveler = await newPerson();
@@ -59,6 +65,7 @@ test("a tour from the provider's first visit to the traveler's review", async ({
     await provider.getByLabel("Length in days").fill("1");
     await provider.getByLabel("Largest group").fill("6");
     await provider.getByLabel("Meeting point").fill("Siwa market, 8:00");
+    await provider.getByLabel("Time zone").selectOption("Africa/Cairo");
     await provider.getByLabel("Price per person, in US dollars").fill("40");
     const photo = await provider.screenshot({ type: "jpeg" });
     await provider
@@ -69,7 +76,8 @@ test("a tour from the provider's first visit to the traveler's review", async ({
     await expect(provider.getByRole("button", { name: "Send for review" })).toBeHidden();
 
     await provider.getByRole("link", { name: "Dates", exact: true }).click();
-    await provider.getByLabel("Date", { exact: true }).fill(today);
+    await provider.getByLabel("Date", { exact: true }).fill(day);
+    await provider.getByLabel("Start time").fill(startTime);
     await provider.getByLabel("Places").fill("6");
     await provider.getByRole("button", { name: "Add date" }).click();
     await expect(provider.getByText("0 of 6 places taken")).toBeVisible();
@@ -119,6 +127,7 @@ test("a tour from the provider's first visit to the traveler's review", async ({
     await traveler.getByRole("button", { name: "Send request" }).click();
     await expect(traveler.getByRole("heading", { name: "Your request is sent" })).toBeVisible();
     await expect(traveler.getByText("$80")).toBeVisible();
+    await expect(traveler.getByText(shownStart, { exact: false })).toBeVisible();
   });
 
   await test.step("the provider hears about it, and accepts", async () => {
@@ -149,6 +158,9 @@ test("a tour from the provider's first visit to the traveler's review", async ({
   });
 
   await test.step("the trip takes place", async () => {
+    // A trip can be completed once it has started.
+    await provider.waitForTimeout(Math.max(0, start.getTime() - Date.now() + 1_000));
+    await provider.reload();
     await provider.getByRole("button", { name: /completed/i }).click();
     await provider
       .getByRole("dialog")
@@ -172,7 +184,8 @@ test("a tour from the provider's first visit to the traveler's review", async ({
     const reviews = visitor.getByRole("region", { name: "Reviews" });
     await expect(reviews).toContainText("Floating in the salt lake");
     await expect(reviews).toContainText("Mona A.");
-    await expect(visitor.getByText("4 places left")).toBeVisible();
+    // The only date has started, so it can't be booked any more.
+    await expect(visitor.getByText("No dates are open right now.")).toBeVisible();
   });
 
   await test.step("the admin sees who did what", async () => {

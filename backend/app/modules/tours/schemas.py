@@ -8,9 +8,9 @@ from typing import Annotated, Self
 from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, StringConstraints
 
 from app.core.pagination import DEFAULT_LIMIT, MAX_LIMIT
-from app.core.schemas import PatchModel, RequestModel, ResponseModel, reject_nul
+from app.core.schemas import LocalTime, PatchModel, RequestModel, ResponseModel, reject_nul
 from app.core.slugs import MAX_SLUG_LENGTH, SLUG_PATTERN
-from app.modules.tours.models import Tour, TourDateStatus, TourImage, TourStatus
+from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourImage, TourStatus
 from app.modules.tours.photos import Photos
 from app.modules.users.models import ApprovalStatus
 
@@ -40,6 +40,13 @@ Price = Annotated[
 GroupSize = Annotated[int, Field(ge=1, le=1000)]
 
 
+TimeZone = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=64),
+    Field(description="IANA time zone name, such as `Africa/Cairo`.", examples=["Africa/Cairo"]),
+]
+
+
 class TourCreate(RequestModel):
     """Only `title` is needed for a draft. Everything else can be filled in before submitting."""
 
@@ -55,6 +62,11 @@ class TourCreate(RequestModel):
     included_items: Items = []
     excluded_items: Items = []
     cancellation_policy: PolicyText | None = None
+    time_zone: TimeZone | None = None
+    default_start_time: LocalTime | None = Field(
+        default=None,
+        description="What new dates start at unless they say otherwise. 09:00 if empty.",
+    )
 
 
 class TourUpdate(PatchModel):
@@ -69,6 +81,7 @@ class TourUpdate(PatchModel):
             "max_group_size",
             "meeting_point",
             "cancellation_policy",
+            "default_start_time",
         }
     )
 
@@ -84,6 +97,13 @@ class TourUpdate(PatchModel):
     included_items: Items | None = None
     excluded_items: Items | None = None
     cancellation_policy: PolicyText | None = None
+    time_zone: TimeZone | None = Field(
+        default=None,
+        description="Changing it moves every date that hasn't started, so it is refused with "
+        "409 DATE_HAS_BOOKINGS while one of them has pending or accepted bookings. So is "
+        "changing `duration_days`.",
+    )
+    default_start_time: LocalTime | None = None
 
 
 class CategoryRef(ResponseModel):
@@ -158,6 +178,8 @@ class TourOut(ResponseModel):
     included_items: list[str]
     excluded_items: list[str]
     cancellation_policy: str | None
+    time_zone: str | None
+    default_start_time: LocalTime | None
     images: list[TourImageOut]
     is_featured: bool
     average_rating: Decimal
@@ -180,23 +202,52 @@ Capacity = Annotated[int, Field(ge=1, le=10_000)]
 
 
 class TourDateCreate(RequestModel):
-    date: dt.date
+    """Needs the tour's time zone (409 TOUR_TIME_ZONE_MISSING). The date must start later
+    than now."""
+
+    date: dt.date = Field(description="The first day, in the tour's time zone.")
+    start_time: LocalTime | None = Field(
+        default=None, description="Defaults to the tour's `default_start_time`, else 09:00."
+    )
     capacity: Capacity
 
 
 class TourDateUpdate(PatchModel):
+    """`start_time` can't change once the date has started (409 TOUR_DATE_PASSED), or while it
+    has pending or accepted bookings (409 DATE_HAS_BOOKINGS: an admin can change it then)."""
+
     capacity: Capacity | None = None
     status: TourDateStatus | None = None
+    start_time: LocalTime | None = None
 
 
 class TourDateOut(ResponseModel):
     id: uuid.UUID
     tour_id: uuid.UUID
     date: dt.date
+    start_time: LocalTime
+    starts_at: datetime = Field(description="The start, in UTC.")
+    ends_at: datetime = Field(
+        description="Local midnight after the tour's last day, in UTC. Auto-complete counts "
+        "from here."
+    )
+    time_zone: str
     capacity: int
     reserved_capacity: int
     available_capacity: int
     status: TourDateStatus
+
+    @classmethod
+    def build(cls, item: TourDate, time_zone: str) -> Self:
+        values = {n: getattr(item, n) for n in cls.model_fields if n != "time_zone"}
+        return cls.model_validate({**values, "time_zone": time_zone})
+
+
+class AdminTourDateUpdate(RequestModel):
+    """Move a date's start, even with bookings. Every traveler with a pending or accepted
+    booking on it is told."""
+
+    start_time: LocalTime
 
 
 class AdminProviderRef(ResponseModel):
@@ -322,6 +373,7 @@ class PublicTourOut(ResponseModel):
     included_items: list[str]
     excluded_items: list[str]
     cancellation_policy: str | None
+    time_zone: str
     average_rating: Decimal
     review_count: int
     is_featured: bool
@@ -337,6 +389,10 @@ class PublicTourOut(ResponseModel):
 class PublicTourDateOut(ResponseModel):
     id: uuid.UUID
     date: dt.date
+    start_time: LocalTime
+    starts_at: datetime
+    ends_at: datetime
+    time_zone: str
     available_capacity: int
     cancellation_deadline: dt.datetime | None = Field(
         default=None,

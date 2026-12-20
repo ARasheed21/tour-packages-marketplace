@@ -31,18 +31,22 @@ async def test_add_and_list_dates(
 ) -> None:
     tour = await make_tour(db_session, provider)
     h = auth_headers(provider)
-    for offset in (9, 0):  # today is allowed
+    for offset in (9, 1):
         r = await client.post(
             f"{TOURS}/{tour.id}/dates", headers=h, json={"date": _day(offset), "capacity": 12}
         )
         assert r.status_code == 201, r.text
     body = r.json()
-    assert body["date"] == _day(0)
+    assert body["date"] == _day(1)
     assert (body["capacity"], body["reserved_capacity"], body["available_capacity"]) == (12, 0, 12)
     assert body["status"] == "open"
+    # No start time and none on the tour: 09:00 in the tour's zone (UTC here).
+    assert (body["start_time"], body["time_zone"]) == ("09:00", "UTC")
+    assert body["starts_at"] == f"{_day(1)}T09:00:00Z"
+    assert body["ends_at"] == f"{_day(2)}T00:00:00Z"
     await make_tour_date(db_session, tour, days_from_now=-3)  # the provider still sees past dates
     listed = (await client.get(f"{TOURS}/{tour.id}/dates", headers=h)).json()
-    assert [d["date"] for d in listed] == [_day(-3), _day(0), _day(9)]
+    assert [d["date"] for d in listed] == [_day(-3), _day(1), _day(9)]
 
 
 async def test_past_date_is_rejected(

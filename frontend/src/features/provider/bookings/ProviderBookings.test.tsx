@@ -25,18 +25,22 @@ function serveBooking(overrides: Partial<Booking> = {}) {
 }
 
 describe("What a booking needs", () => {
-  it("goes by the calendar day in UTC", () => {
-    const lateEvening = new Date("2026-12-19T23:59:00Z");
-    expect(utcToday(lateEvening)).toBe("2026-12-19");
-    const trip = { status: "accepted", date: "2026-12-20", answer_due_at: null } as const;
-    expect(canComplete(trip, lateEvening)).toBe(false);
-    expect(canComplete(trip, new Date("2026-12-20T00:00:00Z"))).toBe(true);
+  it("can be completed once the tour has started", () => {
+    expect(utcToday(new Date("2026-12-19T23:59:00Z"))).toBe("2026-12-19");
+    // 9:00 in Cairo.
+    const trip = {
+      status: "accepted",
+      starts_at: "2026-12-20T07:00:00Z",
+      answer_due_at: null,
+    } as const;
+    expect(canComplete(trip, new Date("2026-12-20T06:59:00Z"))).toBe(false);
+    expect(canComplete(trip, new Date("2026-12-20T07:00:00Z"))).toBe(true);
   });
 
   it("doesn't promise time that is over", () => {
     const trip = {
       status: "pending",
-      date: "2026-12-20",
+      starts_at: "2026-12-20T07:00:00Z",
       answer_due_at: "2026-12-15T10:00:00Z",
     } as const;
     expect(answerBy(trip, new Date("2026-12-15T09:59:00Z"))).toMatch(/^Answer by/);
@@ -142,7 +146,12 @@ describe("Provider bookings", () => {
   });
 
   it("marks a trip as completed once its day has come", async () => {
-    const state = serveBooking({ status: "accepted", date: "2020-01-01", answer_due_at: null });
+    const state = serveBooking({
+      status: "accepted",
+      date: "2020-01-01",
+      starts_at: "2020-01-01T07:00:00Z",
+      answer_due_at: null,
+    });
     server.use(
       http.post(`${BOOKING_API}/complete`, () => {
         state.booking = { ...state.booking, status: "completed" };

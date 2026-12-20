@@ -12,9 +12,33 @@ type TourDate = components["schemas"]["PublicTourDateOut"];
 
 const TOUR = makeTour();
 const PATH = `/tours/${TOUR.id}/${TOUR.slug}/book`;
-const FIRST: TourDate = { id: "a", date: "2099-12-20", available_capacity: 3 };
-const SECOND: TourDate = { id: "b", date: "2099-12-27", available_capacity: 12 };
-const FULL: TourDate = { id: "full", date: "2099-12-30", available_capacity: 0 };
+const FIRST: TourDate = {
+  id: "a",
+  date: "2099-12-20",
+  start_time: "09:00",
+  starts_at: "2099-12-20T07:00:00Z",
+  ends_at: "2099-12-20T22:00:00Z",
+  time_zone: "Africa/Cairo",
+  available_capacity: 3,
+};
+const SECOND: TourDate = {
+  id: "b",
+  date: "2099-12-27",
+  start_time: "09:00",
+  starts_at: "2099-12-27T07:00:00Z",
+  ends_at: "2099-12-27T22:00:00Z",
+  time_zone: "Africa/Cairo",
+  available_capacity: 12,
+};
+const FULL: TourDate = {
+  id: "full",
+  date: "2099-12-30",
+  start_time: "09:00",
+  starts_at: "2099-12-30T07:00:00Z",
+  ends_at: "2099-12-30T22:00:00Z",
+  time_zone: "Africa/Cairo",
+  available_capacity: 0,
+};
 const DATES = [FIRST, SECOND, FULL];
 
 function serve(dates = DATES) {
@@ -226,7 +250,9 @@ describe("Booking form", () => {
     // The list now shows what is left.
     expect(
       await screen.findByRole("option", {
-        name: available ? /Dec 20, 2099 \(1 place left\)/ : /Dec 20, 2099 \(sold out\)/,
+        name: available
+          ? /Dec 20, 2099, 9:00 AM \(1 place left\)/
+          : /Dec 20, 2099, 9:00 AM \(sold out\)/,
       }),
     ).toBeInTheDocument();
     expect(screen.getByText(message)).toBeInTheDocument();

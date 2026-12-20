@@ -49,6 +49,7 @@ async def test_submit_lists_everything_missing(client: AsyncClient, provider: Us
             "price_per_person",
             "max_group_size",
             "meeting_point",
+            "time_zone",
             "images",
         ]
     }

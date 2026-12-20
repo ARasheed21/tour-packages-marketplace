@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.audit import AuditEntry
-from app.core.clock import utc_today
+from app.core.clock import utc_now
 from app.core.db import violated_constraint
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
 from app.core.pagination import PageParams, id_from_cursor, split_page
@@ -26,7 +26,7 @@ from app.modules.users.policies import require_approved
 
 
 def _check_bookable(tour: Tour, date: TourDate, travelers: int) -> None:
-    if date.status is not TourDateStatus.open or date.date < utc_today():
+    if date.status is not TourDateStatus.open or date.starts_at <= utc_now():
         raise ConflictError("TOUR_DATE_UNAVAILABLE", "This tour date can no longer be booked.")
     assert tour.max_group_size is not None  # a published tour is complete
     if travelers > tour.max_group_size:

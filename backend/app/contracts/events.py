@@ -1,6 +1,6 @@
 """Domain event contracts (spec D§7). Stdlib and pydantic only."""
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
@@ -24,9 +24,13 @@ class BookingSummary(BaseModel):
     booking_id: UUID
     tour_id: UUID
     tour_title: str
-    tour_date: date
+    tour_date: date  # local, in time_zone
     travelers: int
     total_price: Decimal  # serialised as a string, e.g. "150.00"
+    # Since booking fixes B2. Optional, so that events queued before still parse.
+    starts_at: datetime | None = None
+    start_time: time | None = None  # local
+    time_zone: str | None = None  # IANA, such as Africa/Cairo
 
 
 class ProviderApprovedData(BaseModel):
@@ -103,8 +107,18 @@ class BookingCompletedData(BaseModel):
 class TourDateApproachingData(BaseModel):
     booking: BookingSummary
     starts_on: date
+    starts_at: datetime | None = None  # since B2
     traveler: Recipient
     provider: Recipient
+
+
+class TourTimeChangedData(BaseModel):
+    """An admin moved the start of a date that has bookings. `booking` has the new times."""
+
+    booking: BookingSummary
+    old_starts_at: datetime
+    new_starts_at: datetime
+    traveler: Recipient
 
 
 class ReviewReminderDueData(BaseModel):
@@ -151,6 +165,7 @@ EVENT_TYPES: dict[str, type[BaseModel]] = {
     "BookingCancelled": BookingCancelledData,
     "BookingCompleted": BookingCompletedData,
     "TourDateApproaching": TourDateApproachingData,
+    "TourTimeChanged": TourTimeChangedData,
     "ReviewReminderDue": ReviewReminderDueData,
     "ReviewSubmitted": ReviewSubmittedData,
     "AnnouncementPublished": AnnouncementPublishedData,

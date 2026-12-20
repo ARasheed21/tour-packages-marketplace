@@ -7,8 +7,12 @@ import {
   formatMonth,
   formatPlaces,
   formatPrice,
+  formatStartTime,
+  formatTourStart,
   formatTravelers,
+  formatYourTime,
   totalPrice,
+  zoneCity,
 } from "./format";
 
 describe("formatPrice", () => {
@@ -68,5 +72,26 @@ describe("formatAgo", () => {
     ["2026-12-12T12:00:00Z", "Dec 12, 2026"],
   ])("%s is %s", (moment, words) => {
     expect(formatAgo(moment, now)).toBe(words);
+  });
+});
+
+describe("tour start times", () => {
+  const start = "2099-12-20T08:00:00Z";
+
+  it("shows the start on the tour's own clock", () => {
+    expect(formatTourStart(start, "Africa/Cairo")).toBe("Sun, Dec 20, 2099, 10:00 AM (Cairo time)");
+    expect(formatStartTime(start, "Africa/Cairo")).toBe("10:00 AM (Cairo time)");
+  });
+
+  it("names the zone by its city", () => {
+    expect(zoneCity("America/Argentina/Buenos_Aires")).toBe("Buenos Aires");
+    expect(zoneCity("UTC")).toBe("UTC");
+  });
+
+  it("adds the visitor's own time only when the clocks differ", () => {
+    expect(formatYourTime(start, "Africa/Cairo", "America/New_York")).toBe(
+      "Sun, Dec 20, 2099, 3:00 AM your time",
+    );
+    expect(formatYourTime(start, "Africa/Cairo", "Africa/Cairo")).toBeNull();
   });
 });

@@ -340,6 +340,8 @@ async def test_bad_types_and_data_are_explained(
         "booking_id": "1",
         "tour_title": "Alps",
         "tour_date": "someday",
+        "starts_at": None,  # an event from before tours had start times
+        "time_zone": None,
         "travelers": 2,
         "note": None,
     }

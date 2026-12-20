@@ -564,6 +564,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/tours/{tour_id}/dates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tour Dates For Admin */
+        get: operations["list_tour_dates_for_admin_api_v1_admin_tours__tour_id__dates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tours/{tour_id}/dates/{tour_date_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Move Tour Date
+         * @description Change when a date starts. Allowed with bookings, unlike for providers; each traveler
+         *     with a pending or accepted booking on the date gets a TourTimeChanged notice.
+         */
+        patch: operations["move_tour_date_api_v1_admin_tours__tour_id__dates__tour_date_id__patch"];
+        trace?: never;
+    };
     "/api/v1/admin/tours/{tour_id}/feature": {
         parameters: {
             query?: never;
@@ -1538,7 +1576,7 @@ export interface components {
         };
         /**
          * AdminBookingComplete
-         * @description Complete an accepted booking, from its tour date on.
+         * @description Complete an accepted booking, once its tour has started.
          */
         AdminBookingComplete: {
             /**
@@ -1569,8 +1607,15 @@ export interface components {
             /**
              * Date
              * Format: date
+             * @description The tour's first day, local in `time_zone`.
              */
             date: string;
+            /**
+             * Ends At
+             * Format: date-time
+             * @description Local midnight after the tour's last day, in UTC.
+             */
+            ends_at: string;
             /** @description Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time) or date_passed (the tour started first). */
             expired_reason: components["schemas"]["ExpiredReason"] | null;
             /**
@@ -1583,7 +1628,24 @@ export interface components {
             provider: components["schemas"]["BookingProviderRef"];
             /** Provider Note */
             provider_note: string | null;
+            /**
+             * Start Time
+             * @description Local time of day, `HH:MM`, in the tour's time zone.
+             * @example 09:00
+             */
+            start_time: string;
+            /**
+             * Starts At
+             * Format: date-time
+             * @description When the tour starts, in UTC.
+             */
+            starts_at: string;
             status: components["schemas"]["BookingStatus"];
+            /**
+             * Time Zone
+             * @description The tour's IANA time zone, such as `Africa/Cairo`.
+             */
+            time_zone: string;
             /** Total Price */
             total_price: string;
             tour: components["schemas"]["BookingTourRef"];
@@ -1911,6 +1973,19 @@ export interface components {
              */
             updated_at: string;
         };
+        /**
+         * AdminTourDateUpdate
+         * @description Move a date's start, even with bookings. Every traveler with a pending or accepted
+         *     booking on it is told.
+         */
+        AdminTourDateUpdate: {
+            /**
+             * Start Time
+             * @description Local time of day, `HH:MM`, in the tour's time zone.
+             * @example 09:00
+             */
+            start_time: string;
+        };
         /** AdminTourOut */
         AdminTourOut: {
             /** Average Rating */
@@ -1927,6 +2002,8 @@ export interface components {
             created_at: string;
             /** Currency */
             currency: string;
+            /** Default Start Time */
+            default_start_time: string | null;
             /** Description */
             description: string | null;
             destination: components["schemas"]["DestinationRef"] | null;
@@ -1965,6 +2042,8 @@ export interface components {
             status: components["schemas"]["TourStatus"];
             /** Submitted At */
             submitted_at: string | null;
+            /** Time Zone */
+            time_zone: string | null;
             /** Title */
             title: string;
             /**
@@ -2210,8 +2289,15 @@ export interface components {
             /**
              * Date
              * Format: date
+             * @description The tour's first day, local in `time_zone`.
              */
             date: string;
+            /**
+             * Ends At
+             * Format: date-time
+             * @description Local midnight after the tour's last day, in UTC.
+             */
+            ends_at: string;
             /** @description Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time) or date_passed (the tour started first). */
             expired_reason: components["schemas"]["ExpiredReason"] | null;
             /**
@@ -2225,7 +2311,24 @@ export interface components {
             /** Provider Note */
             provider_note: string | null;
             review: components["schemas"]["ReviewOut"] | null;
+            /**
+             * Start Time
+             * @description Local time of day, `HH:MM`, in the tour's time zone.
+             * @example 09:00
+             */
+            start_time: string;
+            /**
+             * Starts At
+             * Format: date-time
+             * @description When the tour starts, in UTC.
+             */
+            starts_at: string;
             status: components["schemas"]["BookingStatus"];
+            /**
+             * Time Zone
+             * @description The tour's IANA time zone, such as `Africa/Cairo`.
+             */
+            time_zone: string;
             /** Total Price */
             total_price: string;
             tour: components["schemas"]["BookingTourRef"];
@@ -2762,8 +2865,15 @@ export interface components {
             /**
              * Date
              * Format: date
+             * @description The tour's first day, local in `time_zone`.
              */
             date: string;
+            /**
+             * Ends At
+             * Format: date-time
+             * @description Local midnight after the tour's last day, in UTC.
+             */
+            ends_at: string;
             /** @description Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time) or date_passed (the tour started first). */
             expired_reason: components["schemas"]["ExpiredReason"] | null;
             /**
@@ -2775,7 +2885,24 @@ export interface components {
             number_of_travelers: number;
             /** Provider Note */
             provider_note: string | null;
+            /**
+             * Start Time
+             * @description Local time of day, `HH:MM`, in the tour's time zone.
+             * @example 09:00
+             */
+            start_time: string;
+            /**
+             * Starts At
+             * Format: date-time
+             * @description When the tour starts, in UTC.
+             */
+            starts_at: string;
             status: components["schemas"]["BookingStatus"];
+            /**
+             * Time Zone
+             * @description The tour's IANA time zone, such as `Africa/Cairo`.
+             */
+            time_zone: string;
             /** Total Price */
             total_price: string;
             tour: components["schemas"]["BookingTourRef"];
@@ -2957,10 +3084,28 @@ export interface components {
              */
             date: string;
             /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
              * Id
              * Format: uuid
              */
             id: string;
+            /**
+             * Start Time
+             * @description Local time of day, `HH:MM`, in the tour's time zone.
+             * @example 09:00
+             */
+            start_time: string;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Time Zone */
+            time_zone: string;
         };
         /**
          * PublicTourOut
@@ -3010,6 +3155,8 @@ export interface components {
             short_description: string;
             /** Slug */
             slug: string;
+            /** Time Zone */
+            time_zone: string;
             /** Title */
             title: string;
         };
@@ -3190,6 +3337,11 @@ export interface components {
             cancellation_policy?: string | null;
             /** Category Id */
             category_id?: string | null;
+            /**
+             * Default Start Time
+             * @description What new dates start at unless they say otherwise. 09:00 if empty.
+             */
+            default_start_time?: string | null;
             /** Description */
             description?: string | null;
             /** Destination Id */
@@ -3214,18 +3366,30 @@ export interface components {
             price_per_person?: number | string | null;
             /** Short Description */
             short_description?: string | null;
+            /** Time Zone */
+            time_zone?: string | null;
             /** Title */
             title: string;
         };
-        /** TourDateCreate */
+        /**
+         * TourDateCreate
+         * @description Needs the tour's time zone (409 TOUR_TIME_ZONE_MISSING). The date must start later
+         *     than now.
+         */
         TourDateCreate: {
             /** Capacity */
             capacity: number;
             /**
              * Date
              * Format: date
+             * @description The first day, in the tour's time zone.
              */
             date: string;
+            /**
+             * Start Time
+             * @description Defaults to the tour's `default_start_time`, else 09:00.
+             */
+            start_time?: string | null;
         };
         /** TourDateOut */
         TourDateOut: {
@@ -3239,13 +3403,33 @@ export interface components {
              */
             date: string;
             /**
+             * Ends At
+             * Format: date-time
+             * @description Local midnight after the tour's last day, in UTC. Auto-complete counts from here.
+             */
+            ends_at: string;
+            /**
              * Id
              * Format: uuid
              */
             id: string;
             /** Reserved Capacity */
             reserved_capacity: number;
+            /**
+             * Start Time
+             * @description Local time of day, `HH:MM`, in the tour's time zone.
+             * @example 09:00
+             */
+            start_time: string;
+            /**
+             * Starts At
+             * Format: date-time
+             * @description The start, in UTC.
+             */
+            starts_at: string;
             status: components["schemas"]["TourDateStatus"];
+            /** Time Zone */
+            time_zone: string;
             /**
              * Tour Id
              * Format: uuid
@@ -3257,10 +3441,20 @@ export interface components {
          * @enum {string}
          */
         TourDateStatus: "open" | "closed";
-        /** TourDateUpdate */
+        /**
+         * TourDateUpdate
+         * @description `start_time` can't change once the date has started (409 TOUR_DATE_PASSED), or while it
+         *     has pending or accepted bookings (409 DATE_HAS_BOOKINGS: an admin can change it then).
+         */
         TourDateUpdate: {
             /** Capacity */
             capacity?: number;
+            /**
+             * Start Time
+             * @description Local time of day, `HH:MM`, in the tour's time zone.
+             * @example 09:00
+             */
+            start_time?: string;
             status?: components["schemas"]["TourDateStatus"];
         };
         /** TourImageAttach */
@@ -3325,6 +3519,8 @@ export interface components {
             created_at: string;
             /** Currency */
             currency: string;
+            /** Default Start Time */
+            default_start_time: string | null;
             /** Description */
             description: string | null;
             destination: components["schemas"]["DestinationRef"] | null;
@@ -3362,6 +3558,8 @@ export interface components {
             status: components["schemas"]["TourStatus"];
             /** Submitted At */
             submitted_at: string | null;
+            /** Time Zone */
+            time_zone: string | null;
             /** Title */
             title: string;
             /**
@@ -3394,6 +3592,8 @@ export interface components {
             cancellation_policy?: string | null;
             /** Category Id */
             category_id?: string | null;
+            /** Default Start Time */
+            default_start_time?: string | null;
             /** Description */
             description?: string | null;
             /** Destination Id */
@@ -3412,6 +3612,12 @@ export interface components {
             price_per_person?: number | string | null;
             /** Short Description */
             short_description?: string | null;
+            /**
+             * Time Zone
+             * @description IANA time zone name, such as `Africa/Cairo`.
+             * @example Africa/Cairo
+             */
+            time_zone?: string;
             /** Title */
             title?: string;
         };
@@ -4040,7 +4246,7 @@ export interface operations {
             };
             /**
              * @description - `INVALID_STATE_TRANSITION`: The current status does not allow this action.
-             *     - `TOUR_DATE_NOT_REACHED`: A booking can be completed from its tour date on.
+             *     - `TOUR_NOT_STARTED`: This can be done once the tour has started.
              */
             409: {
                 headers: {
@@ -6445,6 +6651,188 @@ export interface operations {
                 };
             };
             /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_tour_dates_for_admin_api_v1_admin_tours__tour_id__dates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tour_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourDateOut"][];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    move_tour_date_api_v1_admin_tours__tour_id__dates__tour_date_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tour_id: string;
+                tour_date_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminTourDateUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourDateOut"];
+                };
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `TOUR_DATE_PASSED`: The tour date has already started. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
+             *     - `DATE_IN_PAST`: A tour date must start in the future.
+             *     - `TIME_NOT_IN_ZONE`: That start time doesn't exist that day (clocks go forward).
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -9278,7 +9666,7 @@ export interface operations {
             };
             /**
              * @description - `INVALID_STATE_TRANSITION`: The current status does not allow this action.
-             *     - `TOUR_DATE_PASSED`: The tour date is in the past.
+             *     - `TOUR_DATE_PASSED`: The tour date has already started.
              */
             409: {
                 headers: {
@@ -9374,7 +9762,7 @@ export interface operations {
             };
             /**
              * @description - `INVALID_STATE_TRANSITION`: The current status does not allow this action.
-             *     - `TOUR_DATE_NOT_REACHED`: A booking can be completed from its tour date on.
+             *     - `TOUR_NOT_STARTED`: This can be done once the tour has started.
              */
             409: {
                 headers: {
@@ -9781,6 +10169,9 @@ export interface operations {
             /**
              * @description - `CAPACITY_BELOW_RESERVED`: More places than that are already reserved.
              *     - `TOUR_NOT_EDITABLE`: The tour cannot be edited in its current status.
+             *     - `TOUR_DATE_PASSED`: The tour date has already started.
+             *     - `DATE_HAS_BOOKINGS`: Dates with open bookings keep their time. Ask an admin.
+             *     - `TOUR_TIME_ZONE_MISSING`: Set the tour's time zone before adding dates.
              */
             409: {
                 headers: {
@@ -9799,7 +10190,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            /**
+             * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
+             *     - `DATE_IN_PAST`: A tour date must start in the future.
+             *     - `TIME_NOT_IN_ZONE`: That start time doesn't exist that day (clocks go forward).
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -9958,6 +10353,7 @@ export interface operations {
              * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
              *     - `INVALID_CATEGORY`: The category does not exist or is inactive.
              *     - `INVALID_DESTINATION`: The destination does not exist or is inactive.
+             *     - `INVALID_TIME_ZONE`: Not a time zone we know. Use an IANA name.
              */
             422: {
                 headers: {
@@ -10201,7 +10597,10 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `TOUR_NOT_EDITABLE`: The tour cannot be edited in its current status. */
+            /**
+             * @description - `TOUR_NOT_EDITABLE`: The tour cannot be edited in its current status.
+             *     - `DATE_HAS_BOOKINGS`: Dates with open bookings keep their time. Ask an admin.
+             */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10223,6 +10622,8 @@ export interface operations {
              * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
              *     - `INVALID_CATEGORY`: The category does not exist or is inactive.
              *     - `INVALID_DESTINATION`: The destination does not exist or is inactive.
+             *     - `INVALID_TIME_ZONE`: Not a time zone we know. Use an IANA name.
+             *     - `TIME_NOT_IN_ZONE`: That start time doesn't exist that day (clocks go forward).
              */
             422: {
                 headers: {
@@ -10387,6 +10788,7 @@ export interface operations {
             /**
              * @description - `TOUR_DATE_EXISTS`: The tour already has this date.
              *     - `TOUR_NOT_EDITABLE`: The tour cannot be edited in its current status.
+             *     - `TOUR_TIME_ZONE_MISSING`: Set the tour's time zone before adding dates.
              */
             409: {
                 headers: {
@@ -10407,7 +10809,8 @@ export interface operations {
             };
             /**
              * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
-             *     - `DATE_IN_PAST`: A tour date must be today or later, in UTC.
+             *     - `DATE_IN_PAST`: A tour date must start in the future.
+             *     - `TIME_NOT_IN_ZONE`: That start time doesn't exist that day (clocks go forward).
              */
             422: {
                 headers: {

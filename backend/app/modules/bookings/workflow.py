@@ -28,18 +28,18 @@ def _check_dates(
     booking: Booking, date: TourDate, action: BookingAction, cutoff_hours: int | None
 ) -> None:
     now = utc_now()
-    if action is BookingAction.accept and date.date < now.date():
-        raise ConflictError("TOUR_DATE_PASSED", "The date of this booking has already passed.")
-    if action is BookingAction.complete and date.date > now.date():
+    if action is BookingAction.accept and now >= date.starts_at:
+        raise ConflictError("TOUR_DATE_PASSED", "The tour of this booking has already started.")
+    if action is BookingAction.complete and now < date.starts_at:
         raise ConflictError(
-            "TOUR_DATE_NOT_REACHED", "A booking can be completed from its tour date on."
+            "TOUR_NOT_STARTED", "A booking can be completed once its tour has started."
         )
     if action is BookingAction.cancel and cutoff_hours is not None and booking.status is S.accepted:
-        deadline = cancellation_deadline(date.date, cutoff_hours)
+        deadline = cancellation_deadline(date.starts_at, cutoff_hours)
         if now > deadline:
             raise ConflictError(
                 "CANCELLATION_WINDOW_CLOSED",
-                f"Accepted bookings can be cancelled until {cutoff_hours} hours before the date.",
+                f"Accepted bookings can be cancelled until {cutoff_hours} hours before the start.",
                 {"deadline": deadline.strftime("%Y-%m-%dT%H:%M:%SZ")},
             )
 

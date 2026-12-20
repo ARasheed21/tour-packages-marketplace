@@ -5,7 +5,7 @@ channels = ["in_app", "email"]
 
 [in_app]
 title = "{{ 'Your booking was cancelled' if recipient_role == 'traveler' else 'A booking was cancelled' }}"
-body = "{% if recipient_role == 'traveler' %}{{ 'Our team' if cancelled_by == 'admin' else 'The provider' }} cancelled your booking of {{ tour_title }} on {{ tour_date | date }}.{% else %}A booking of {{ tour_title }} on {{ tour_date | date }} was cancelled. The places are free again.{% endif %}"
+body = "{% if recipient_role == 'traveler' %}{{ 'Our team' if cancelled_by == 'admin' else 'The provider' }} cancelled your booking of {{ tour_title }} on {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}.{% else %}A booking of {{ tour_title }} on {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }} was cancelled. The places are free again.{% endif %}"
 link = "{{ '/account/bookings/' if recipient_role == 'traveler' else '/provider/bookings/' }}{{ booking_id }}"
 
 [email]
@@ -18,7 +18,7 @@ A booking of your tour was cancelled.
 {% endif %}
 
 Tour: {{ tour_title }}
-Date: {{ tour_date | date }}
+Starts: {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}
 Travelers: {{ travelers }}
 {% if reason %}
 

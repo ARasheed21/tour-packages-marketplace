@@ -6,6 +6,8 @@ tour_title = "Nile Cruise"
 tour_date = "2026-12-20"
 travelers = 2
 total_price = "300.00"
+starts_at = "2026-12-20T07:00:00Z"
+time_zone = "Africa/Cairo"
 recipient = { name = "Pat", locale = "en" }
 
 [booking_created]
@@ -62,9 +64,21 @@ recipient_role = "traveler"
 booking_id = "01939b2e-0000-7000-8000-000000000001"
 tour_title = "Nile Cruise"
 starts_on = "2026-12-20"
+starts_at = "2026-12-20T07:00:00Z"
+time_zone = "Africa/Cairo"
 travelers = 2
 recipient_role = "traveler"
 recipient = { name = "Pat", locale = "en" }
+
+[tour_time_changed]
+booking_id = "01939b2e-0000-7000-8000-000000000001"
+tour_title = "Nile Cruise"
+travelers = 2
+time_zone = "Africa/Cairo"
+recipient = { name = "Pat", locale = "en" }
+old_starts_at = "2026-12-20T07:00:00Z"
+new_starts_at = "2026-12-20T08:30:00Z"
+recipient_role = "traveler"
 
 [review_reminder]
 booking_id = "01939b2e-0000-7000-8000-000000000001"

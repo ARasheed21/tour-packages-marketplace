@@ -10,7 +10,7 @@ import { DashboardShell } from "@/pages/DashboardShell";
 
 import { bookingAgendaQuery, type OwnTour, ownToursQuery, type ProviderBooking } from "./api";
 import { ProviderBookingRow } from "./bookings/ProviderBookingRow";
-import { utcToday } from "./bookings/status";
+import { canComplete, utcToday } from "./bookings/status";
 import { ApprovalNotice } from "./components/ApprovalNotice";
 import { NEW_TOUR, ownToursPath, providerBookingsPath } from "./paths";
 import { OwnTourRow } from "./tours/OwnTourRow";
@@ -33,12 +33,13 @@ export function DashboardPage() {
   );
 }
 
-function byDate(a: ProviderBooking, b: ProviderBooking): number {
-  return a.date.localeCompare(b.date);
+function byStart(a: ProviderBooking, b: ProviderBooking): number {
+  return a.starts_at.localeCompare(b.starts_at);
 }
 
-function dayBefore(day: string): string {
-  return utcToday(new Date(Date.parse(day) - 24 * 60 * 60 * 1000));
+/** A UTC calendar day a number of days away. */
+function dayFrom(now: Date, days: number): string {
+  return utcToday(new Date(now.getTime() + days * 24 * 60 * 60 * 1000));
 }
 
 /** The first request to run out comes first. */
@@ -48,10 +49,12 @@ function byDeadline(a: ProviderBooking, b: ProviderBooking): number {
 
 /** What needs the provider, the most urgent first, and then the trips ahead. */
 function Agenda({ approved }: { approved: boolean }) {
-  const today = utcToday(new Date());
+  const now = new Date();
+  // Tour dates are local days, up to a day off UTC, so both lists overlap by two days
+  // and the start time decides which side a trip is on.
   const requests = useQuery(bookingAgendaQuery("pending"));
-  const finished = useQuery(bookingAgendaQuery("accepted", { date_to: dayBefore(today) }));
-  const ahead = useQuery(bookingAgendaQuery("accepted", { date_from: today }));
+  const finished = useQuery(bookingAgendaQuery("accepted", { date_to: dayFrom(now, 1) }));
+  const ahead = useQuery(bookingAgendaQuery("accepted", { date_from: dayFrom(now, -1) }));
   const tours = useInfiniteQuery(ownToursQuery(null));
   const rejected = useInfiniteQuery(ownToursQuery("rejected"));
   const queries = [requests, finished, ahead, tours, rejected];
@@ -84,8 +87,8 @@ function Agenda({ approved }: { approved: boolean }) {
 
   const toChange = rejected.data.pages.flatMap((page) => page.items);
   const toAnswer = requests.data.toSorted(byDeadline);
-  const toComplete = finished.data.toSorted(byDate);
-  const next = ahead.data.toSorted(byDate);
+  const toComplete = finished.data.filter((booking) => canComplete(booking, now)).toSorted(byStart);
+  const next = ahead.data.filter((booking) => !canComplete(booking, now)).toSorted(byStart);
   const nothing = toAnswer.length + toComplete.length + toChange.length === 0;
   return (
     <>

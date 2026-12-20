@@ -65,6 +65,7 @@ export function makeTour(
       },
     ],
     max_group_size: 12,
+    time_zone: "Africa/Cairo",
     meeting_point: "Luxor main square",
     included_items: ["Local guide"],
     excluded_items: ["Tips"],

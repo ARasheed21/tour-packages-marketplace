@@ -11,7 +11,7 @@ from sqlalchemy import Select, literal, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
-from app.core.clock import utc_today
+from app.core.clock import utc_now
 from app.core.db import contains_pattern
 from app.core.errors import NotFoundError
 from app.core.pagination import decode_cursor, encode_cursor, invalid_cursor
@@ -102,19 +102,20 @@ class TourBrowser:
             raise NotFoundError("Tour not found.")
         return tour
 
-    async def upcoming_dates(self, tour_id: uuid.UUID) -> list[TourDate]:
-        """Open dates from today on. Fully reserved dates are included with 0 places left."""
-        await self.get(tour_id)
+    async def upcoming_dates(self, tour_id: uuid.UUID) -> tuple[Tour, list[TourDate]]:
+        """Open dates that haven't started. Fully reserved dates are included with 0 places
+        left."""
+        tour = await self.get(tour_id)
         stmt = (
             select(TourDate)
             .where(
                 TourDate.tour_id == tour_id,
                 TourDate.status == TourDateStatus.open,
-                TourDate.date >= utc_today(),
+                TourDate.starts_at > utc_now(),
             )
-            .order_by(TourDate.date)
+            .order_by(TourDate.starts_at)
         )
-        return list((await self.session.execute(stmt)).scalars())
+        return tour, list((await self.session.execute(stmt)).scalars())
 
     @staticmethod
     def _filter(stmt: Select[Any], params: TourSearch) -> Select[Any]:

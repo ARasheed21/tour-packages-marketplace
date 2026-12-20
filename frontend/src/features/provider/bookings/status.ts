@@ -11,17 +11,17 @@ export const PROVIDER_STATUS_LABEL: Record<BookingStatus, string> = {
   expired: "Expired: no answer",
 };
 
-/** Tour dates are calendar days in UTC, and so is the API's "today". */
+/** Today's calendar day in UTC, for filters on tour dates. */
 export function utcToday(now: Date): string {
   return now.toISOString().slice(0, 10);
 }
 
-type Trip = Pick<ProviderBooking, "status" | "date" | "answer_due_at"> &
+type Trip = Pick<ProviderBooking, "status" | "starts_at" | "answer_due_at"> &
   Partial<Pick<ProviderBooking, "expired_reason">>;
 
-/** The API completes a booking from its tour date on. */
-export function canComplete(booking: Pick<Trip, "status" | "date">, now: Date): boolean {
-  return booking.status === "accepted" && booking.date <= utcToday(now);
+/** The API completes a booking once the tour has started, on the tour's own clock. */
+export function canComplete(booking: Pick<Trip, "status" | "starts_at">, now: Date): boolean {
+  return booking.status === "accepted" && new Date(booking.starts_at) <= now;
 }
 
 /** The API takes no late yes. A no is fine until the request closes by itself. */
@@ -49,7 +49,7 @@ export function providerStatusText(booking: Trip, now: Date): string {
     case "accepted":
       return canComplete(booking, now)
         ? "Did the trip take place? Mark it as completed, so the traveler can write a review."
-        : "The traveler is coming. You can mark the booking as completed from the tour date on.";
+        : "The traveler is coming. You can mark the booking as completed once the tour has started.";
     case "completed":
       return "The trip took place. The traveler can write a review.";
     case "rejected":

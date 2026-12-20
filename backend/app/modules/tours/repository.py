@@ -98,7 +98,7 @@ class TourRepository:
     # --- dates -----------------------------------------------------------------
 
     async def list_dates(self, tour_id: uuid.UUID) -> list[TourDate]:
-        stmt = select(TourDate).where(TourDate.tour_id == tour_id).order_by(TourDate.date)
+        stmt = select(TourDate).where(TourDate.tour_id == tour_id).order_by(TourDate.starts_at)
         return list((await self.session.execute(stmt)).scalars())
 
     async def date_exists(self, tour_id: uuid.UUID, date: dt.date) -> bool:
@@ -106,15 +106,52 @@ class TourRepository:
         return (await self.session.execute(stmt)).first() is not None
 
     async def lock_own_date(
-        self, date_id: uuid.UUID, provider_id: uuid.UUID
-    ) -> tuple[TourDate, TourStatus] | None:
-        """Lock one date of this provider's tours; capacity changes must hold this lock."""
+        self, date_id: uuid.UUID, provider_id: uuid.UUID | None
+    ) -> tuple[TourDate, Tour] | None:
+        """Lock one date (of this provider's tours, or any with None) and share-lock its tour
+        first, in the platform's lock order. Capacity and time changes must hold these."""
         stmt = (
-            select(TourDate, Tour.status)
-            .join(Tour, Tour.id == TourDate.tour_id)
-            .where(TourDate.id == date_id, Tour.provider_id == provider_id)
-            .with_for_update(of=TourDate)
+            select(Tour).join(TourDate, TourDate.tour_id == Tour.id).where(TourDate.id == date_id)
+        )
+        if provider_id is not None:
+            stmt = stmt.where(Tour.provider_id == provider_id)
+        tour = (
+            await self.session.execute(
+                stmt.with_for_update(read=True).execution_options(populate_existing=True)
+            )
+        ).scalar_one_or_none()
+        if tour is None:
+            return None
+        date_stmt = (
+            select(TourDate)
+            .where(TourDate.id == date_id)
+            .with_for_update()
             .execution_options(populate_existing=True)
         )
-        row = (await self.session.execute(stmt)).one_or_none()
-        return (row[0], row[1]) if row else None
+        return (await self.session.execute(date_stmt)).scalar_one(), tour
+
+    async def lock_dates_not_started(self, tour_id: uuid.UUID, now: dt.datetime) -> list[TourDate]:
+        stmt = (
+            select(TourDate)
+            .where(TourDate.tour_id == tour_id, TourDate.starts_at > now)
+            .order_by(TourDate.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return list((await self.session.execute(stmt)).scalars())
+
+    async def dates_with_open_bookings(self, date_ids: list[uuid.UUID]) -> list[uuid.UUID]:
+        """Those of the dates that have pending or accepted bookings."""
+        from app.modules.bookings.models import Booking, BookingStatus
+
+        if not date_ids:
+            return []
+        stmt = (
+            select(Booking.tour_date_id)
+            .where(
+                Booking.tour_date_id.in_(date_ids),
+                Booking.status.in_((BookingStatus.pending, BookingStatus.accepted)),
+            )
+            .distinct()
+        )
+        return list((await self.session.execute(stmt)).scalars())

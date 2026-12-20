@@ -92,14 +92,15 @@ async def test_tomorrows_booking_is_reminded_once_over_two_ticks(
         ("TourDateApproaching", f"TourDateApproaching:{booking.id}")
     ]
     [(to, subject, text)] = outbox  # the provider gets no email
-    assert (to, subject) == (MONA, "Your tour is tomorrow")
+    assert (to, subject) == (MONA, "Your tour starts soon")
+    assert "Starts: " in text and "(UTC time)" in text
     assert "Nile Cruise" in text and f"/account/bookings/{booking.id}" in text
     [mine] = await _inbox(client, traveler)
     assert (mine["type"], mine["category"]) == ("tour_date_approaching", "reminders")
     assert mine["link"] == f"/account/bookings/{booking.id}"
     [theirs] = await _inbox(client, provider)
     assert theirs["link"] == f"/provider/bookings/{booking.id}"
-    assert "Your tour is tomorrow" not in theirs["title"] + theirs["body"]
+    assert theirs["title"] == "Travelers arrive soon"
 
 
 @pytest.mark.parametrize(

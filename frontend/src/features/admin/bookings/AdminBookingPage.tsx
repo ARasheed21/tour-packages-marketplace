@@ -7,7 +7,7 @@ import { DateLeaf } from "@/features/bookings/components/DateLeaf";
 import { Details } from "@/features/bookings/components/Details";
 import { StatusBadge } from "@/features/bookings/components/StatusBadge";
 import { canComplete } from "@/features/provider/bookings/status";
-import { formatDate, formatMoment, formatPrice, formatTravelers } from "@/lib/format";
+import { formatMoment, formatPrice, formatTourStart, formatTravelers } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
 import { type AdminBooking, bookingQuery, keepOne, updateBooking } from "../api";
@@ -44,7 +44,7 @@ function Booking({ booking }: { booking: AdminBooking }) {
         <OneTitle
           title={`${booking.contact_name}, ${formatTravelers(booking.number_of_travelers)}`}
         >
-          {tour.title}, {formatDate(booking.date)}
+          {tour.title}, {formatTourStart(booking.starts_at, booking.time_zone)}
         </OneTitle>
       </div>
       <div className="grid gap-5">

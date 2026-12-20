@@ -53,6 +53,7 @@ REQUIRED_FOR_REVIEW = (
     "price_per_person",
     "max_group_size",
     "meeting_point",
+    "time_zone",
 )
 
 
@@ -80,6 +81,10 @@ class Tour(UUIDPkMixin, TimestampMixin, Base):
         ARRAY(Text), default=list, server_default=text("'{}'")
     )
     cancellation_policy: Mapped[str | None] = mapped_column(Text)
+    # IANA name, such as Africa/Cairo. Every date of the tour starts in this zone (B§4.1).
+    time_zone: Mapped[str | None] = mapped_column(String(64))
+    # What a new date starts at unless it says otherwise; 09:00 when not set.
+    default_start_time: Mapped[dt.time | None]
     status: Mapped[TourStatus] = mapped_column(
         _pg_enum(TourStatus, "tour_status"), default=TourStatus.draft
     )
@@ -147,7 +152,11 @@ class TourDate(UUIDPkMixin, TimestampMixin, Base):
     __tablename__ = "tour_dates"
 
     tour_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tours.id", ondelete="CASCADE"))
-    date: Mapped[dt.date]
+    date: Mapped[dt.date]  # local, in the tour's time zone
+    start_time: Mapped[dt.time]  # local
+    # Derived from the three above by tours.times.tour_times(); every rule uses these.
+    starts_at: Mapped[dt.datetime] = mapped_column(index=True)
+    ends_at: Mapped[dt.datetime]
     capacity: Mapped[int]
     reserved_capacity: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     status: Mapped[TourDateStatus] = mapped_column(

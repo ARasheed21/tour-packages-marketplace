@@ -2,6 +2,7 @@
 booking's contact_email."""
 
 import uuid
+from datetime import datetime
 from typing import Literal
 
 from sqlalchemy import select
@@ -17,6 +18,7 @@ from app.contracts.events import (
     BookingRejectedData,
     BookingSummary,
     Recipient,
+    TourTimeChangedData,
 )
 from app.core.outbox import publish
 from app.modules.bookings.models import Booking, BookingStatus, ExpiredReason
@@ -55,6 +57,9 @@ def summary_of(booking: Booking, tour: Tour, date: TourDate) -> BookingSummary:
         tour_date=date.date,
         travelers=booking.number_of_travelers,
         total_price=booking.total_price,
+        starts_at=date.starts_at,
+        start_time=date.start_time,
+        time_zone=tour.time_zone,
     )
 
 
@@ -134,3 +139,32 @@ async def publish_booking_change(
     else:
         data = BookingCompletedData(booking=summary, traveler=traveler, provider=provider)
     await publish(session, data, actor_id=actor_id)
+
+
+async def publish_tour_time_changed(
+    session: AsyncSession,
+    date: TourDate,
+    old_starts_at: datetime,
+    *,
+    actor_id: uuid.UUID,
+) -> int:
+    """Tell every traveler with a pending or accepted booking on the date that its start
+    moved. Call it after the date has its new times, before the commit."""
+    stmt = select(Booking).where(
+        Booking.tour_date_id == date.id,
+        Booking.status.in_((BookingStatus.pending, BookingStatus.accepted)),
+    )
+    bookings = list((await session.execute(stmt)).scalars())
+    for booking in bookings:
+        tour, fresh_date, traveler, _ = await _load(session, booking)
+        await publish(
+            session,
+            TourTimeChangedData(
+                booking=summary_of(booking, tour, fresh_date),
+                old_starts_at=old_starts_at,
+                new_starts_at=fresh_date.starts_at,
+                traveler=recipient_of(traveler),
+            ),
+            actor_id=actor_id,
+        )
+    return len(bookings)

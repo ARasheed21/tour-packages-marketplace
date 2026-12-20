@@ -4,7 +4,7 @@ channels = ["in_app", "email"]
 
 [in_app]
 title = "New booking request"
-body = "{{ tour_title }} on {{ tour_date | date }}, {{ travelers }} {{ 'traveler' if travelers == 1 else 'travelers' }}. Accept or reject it soon."
+body = "{{ tour_title }} on {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}, {{ travelers }} {{ 'traveler' if travelers == 1 else 'travelers' }}. Accept or reject it soon."
 link = "/provider/bookings/{{ booking_id }}"
 
 [email]
@@ -13,7 +13,7 @@ body = """
 You have a new booking request.
 
 Tour: {{ tour_title }}
-Date: {{ tour_date | date }}
+Starts: {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}
 Travelers: {{ travelers }}
 
 Please accept or reject it soon. Requests that stay unanswered are closed.

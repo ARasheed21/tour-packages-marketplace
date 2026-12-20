@@ -9,7 +9,7 @@ from uuid6 import uuid7
 
 from app.core.pagination import encode_cursor
 from app.modules.catalog.models import Category, Destination
-from app.modules.tours.models import Tour, TourDateStatus, TourStatus
+from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourStatus
 from app.modules.users.models import ApprovalStatus, User
 from tests.factories import make_provider, make_tour, make_tour_date
 
@@ -255,16 +255,28 @@ async def test_cursor_with_bad_id_or_garbage(client: AsyncClient) -> None:
 async def test_public_dates(client: AsyncClient, db_session: AsyncSession, provider: User) -> None:
     tour = await make_tour(db_session, provider, status=LIVE)
     later = await make_tour_date(db_session, tour, days_from_now=9, capacity=10, reserved=10)
-    today = await make_tour_date(db_session, tour, days_from_now=0, capacity=10, reserved=3)
+    soon = await make_tour_date(db_session, tour, days_from_now=1, capacity=10, reserved=3)
+    await make_tour_date(db_session, tour, days_from_now=0)  # started at 00:00 UTC today
     await make_tour_date(db_session, tour, days_from_now=-1)
     await make_tour_date(db_session, tour, days_from_now=4, status=TourDateStatus.closed)
     r = await client.get(f"{URL}/{tour.id}/dates")
     body = r.json()
     deadlines = [datetime.fromisoformat(item.pop("cancellation_deadline")) for item in body]
-    assert body == [
-        {"id": str(today.id), "date": today.date.isoformat(), "available_capacity": 7},
-        {"id": str(later.id), "date": later.date.isoformat(), "available_capacity": 0},
-    ]
+
+    def listed(item: TourDate, places: int) -> dict[str, object]:
+        day = item.date.isoformat()
+        end = (item.date + timedelta(days=1)).isoformat()
+        return {
+            "id": str(item.id),
+            "date": day,
+            "start_time": "00:00",
+            "starts_at": f"{day}T00:00:00Z",
+            "ends_at": f"{end}T00:00:00Z",
+            "time_zone": "UTC",
+            "available_capacity": places,
+        }
+
+    assert body == [listed(soon, 7), listed(later, 0)]
     # 24 hours before the date starts, unless an admin changes the setting.
-    starts = [datetime(d.year, d.month, d.day, tzinfo=UTC) for d in (today.date, later.date)]
+    starts = [datetime(d.year, d.month, d.day, tzinfo=UTC) for d in (soon.date, later.date)]
     assert deadlines == [start - timedelta(hours=24) for start in starts]

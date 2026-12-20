@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, time
 from decimal import Decimal
 from typing import Any
 
@@ -10,6 +11,7 @@ from uuid6 import uuid7
 from app.modules.audit.models import AuditEvent
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourStatus
+from app.modules.tours.times import place
 from app.modules.users.models import ApprovalStatus, User, UserRole
 from tests.factories import make_booking, make_provider, make_tour, make_tour_date, make_user
 from tests.helpers import auth_headers
@@ -129,12 +131,17 @@ async def test_closed_and_past_dates(
     h = auth_headers(traveler)
     closed = await make_tour_date(db_session, tour, status=TourDateStatus.closed)
     past = await make_tour_date(db_session, tour, days_from_now=-1)
-    for item in (closed, past):
+    started = await make_tour_date(db_session, tour, days_from_now=0)  # 00:00 UTC today
+    for item in (closed, past, started):
         r = await client.post(URL, headers=h, json=_body(tour, item))
         assert r.status_code == 409
         assert r.json()["error"]["code"] == "TOUR_DATE_UNAVAILABLE"
-    today = await make_tour_date(db_session, tour, days_from_now=0)
-    assert (await client.post(URL, headers=h, json=_body(tour, today))).status_code == 201
+    # The same day starting later can still be booked, until its start.
+    started.start_time = time(23, 59)
+    place(started, tour)
+    await db_session.flush()
+    if started.starts_at > datetime.now(UTC):
+        assert (await client.post(URL, headers=h, json=_body(tour, started))).status_code == 201
 
 
 async def test_group_size_and_capacity(

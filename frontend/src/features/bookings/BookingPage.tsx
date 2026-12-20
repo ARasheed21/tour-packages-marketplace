@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Quote, Section } from "@/components/ui/section";
 import { tourPath } from "@/features/tours/paths";
-import { formatDate, formatMoment, formatPrice, formatTravelers } from "@/lib/format";
+import { TourStart } from "@/components/time/tour-start";
+import { formatMoment, formatPrice, formatTravelers } from "@/lib/format";
 import { mailto } from "@/lib/mail";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
@@ -41,7 +42,10 @@ function BookingDetails({ booking }: { booking: Booking }) {
             {booking.tour.title}
           </h1>
           <p className="mt-1 wrap-anywhere text-muted-foreground">
-            {formatDate(booking.date)}, with {booking.provider.business_name}
+            With {booking.provider.business_name}
+          </p>
+          <p className="mt-1 wrap-anywhere">
+            <TourStart startsAt={booking.starts_at} timeZone={booking.time_zone} />
           </p>
         </div>
       </div>

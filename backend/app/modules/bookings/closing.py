@@ -67,22 +67,37 @@ async def apply_many(
     return closed
 
 
+# At most this many requests per sweep: the tick must stay short. The rest wait for the next.
+EXPIRY_BATCH = 200
+
+
 async def close_unanswered(sessions: Sessions) -> list[uuid.UUID]:
-    """Expire every request that has waited longer than the platform allows."""
+    """Expire every request that waited longer than the platform allows (no_answer), or whose
+    tour started before anyone answered (date_passed)."""
     async with sessions() as session:
         hours = (await load_settings(session)).pending_booking_expiry_hours
-        waiting = await BookingRepository(session).pending_since(utc_now() - timedelta(hours=hours))
-        await session.commit()
-        closed = await apply_many(
-            session,
-            waiting,
-            BookingAction.expire,
-            actor_id=None,
-            audit_reason="no_answer",
-            expired_reason=ExpiredReason.no_answer,
-            note=f"The provider did not answer within {hours} "
-            f"{'hour' if hours == 1 else 'hours'}, so this request expired.",
+        now = utc_now()
+        due = await BookingRepository(session).pending_due(
+            now, now - timedelta(hours=hours), EXPIRY_BATCH
         )
+        await session.commit()
+        note = {
+            ExpiredReason.no_answer: f"The provider did not answer within {hours} "
+            f"{'hour' if hours == 1 else 'hours'}, so this request expired.",
+            ExpiredReason.date_passed: "The tour started before the provider answered, "
+            "so this request expired.",
+        }
+        closed = []
+        for reason in ExpiredReason:
+            closed += await apply_many(
+                session,
+                [booking_id for booking_id, why in due if why is reason],
+                BookingAction.expire,
+                actor_id=None,
+                audit_reason=reason.value,
+                expired_reason=reason,
+                note=note[reason],
+            )
     if closed:
         log.info("unanswered_bookings_expired", count=len(closed))
     return closed

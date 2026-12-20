@@ -190,7 +190,7 @@ async def reject_booking(
 
 @provider_router.post(
     "/{booking_id}/complete",
-    responses=documents(*UNAPPROVED, "INVALID_STATE_TRANSITION", "TOUR_DATE_NOT_REACHED"),
+    responses=documents(*UNAPPROVED, "INVALID_STATE_TRANSITION", "TOUR_NOT_STARTED"),
     response_model=ProviderBookingOut,
 )
 async def complete_booking(
@@ -241,7 +241,7 @@ async def get_booking_for_admin(
 
 @admin_router.patch(
     "/{booking_id}",
-    responses=documents("INVALID_STATE_TRANSITION", "TOUR_DATE_NOT_REACHED"),
+    responses=documents("INVALID_STATE_TRANSITION", "TOUR_NOT_STARTED"),
     response_model=AdminBookingOut,
 )
 async def update_booking_as_admin(

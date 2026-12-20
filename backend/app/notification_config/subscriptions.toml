@@ -82,6 +82,11 @@ recipient = "provider"
 channels = ["in_app"]
 
 [[rule]]
+event = "TourTimeChanged"
+template = "tour_time_changed"
+recipient = "traveler"
+
+[[rule]]
 event = "ReviewReminderDue"
 template = "review_reminder"
 recipient = "traveler"

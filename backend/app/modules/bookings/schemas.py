@@ -6,7 +6,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import EmailStr, Field, StringConstraints
 
-from app.core.schemas import Name, Phone, RequestModel, ResponseModel
+from app.core.schemas import LocalTime, Name, Phone, RequestModel, ResponseModel
 from app.modules.bookings.models import Booking, BookingStatus, ExpiredReason
 from app.modules.bookings.states import cancellation_deadline
 from app.modules.reviews.schemas import ReviewOut
@@ -50,7 +50,11 @@ class _BookingBase(ResponseModel):
     status: BookingStatus
     tour: BookingTourRef
     tour_date_id: uuid.UUID
-    date: dt.date
+    date: dt.date = Field(description="The tour's first day, local in `time_zone`.")
+    start_time: LocalTime
+    starts_at: datetime = Field(description="When the tour starts, in UTC.")
+    ends_at: datetime = Field(description="Local midnight after the tour's last day, in UTC.")
+    time_zone: str = Field(description="The tour's IANA time zone, such as `Africa/Cairo`.")
     number_of_travelers: int
     unit_price: Decimal
     total_price: Decimal
@@ -76,9 +80,8 @@ def _answer_due_at(booking: Booking, settings: PlatformSettings) -> datetime | N
     if booking.status is not BookingStatus.pending:
         return None
     expires = booking.created_at + dt.timedelta(hours=settings.pending_booking_expiry_hours)
-    # A request can't be accepted once its date has passed, however long it may wait.
-    date_ends = dt.datetime.combine(booking.date, dt.time(), dt.UTC) + dt.timedelta(days=1)
-    return min(expires, date_ends)
+    # A request can't be accepted once its tour has started, however long it may wait.
+    return min(expires, booking.starts_at)
 
 
 class BookingOut(_BookingBase):
@@ -104,7 +107,7 @@ class BookingOut(_BookingBase):
         out = cls.model_validate(booking)
         if booking.status in (BookingStatus.pending, BookingStatus.accepted):
             out.cancellation_deadline = cancellation_deadline(
-                out.date, settings.cancellation_cutoff_hours
+                booking.starts_at, settings.cancellation_cutoff_hours
             )
         out.answer_due_at = _answer_due_at(booking, settings)
         allowed = settings.show_provider_contact_to_travelers
@@ -168,7 +171,7 @@ class AdminBookingCancel(RequestModel):
 
 
 class AdminBookingComplete(RequestModel):
-    """Complete an accepted booking, from its tour date on."""
+    """Complete an accepted booking, once its tour has started."""
 
     status: Literal["completed"]
 

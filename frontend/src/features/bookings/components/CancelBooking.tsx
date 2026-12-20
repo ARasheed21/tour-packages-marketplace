@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { ActionDialog } from "@/components/ui/action-dialog";
 import { Textarea } from "@/components/ui/input";
-import { formatDate } from "@/lib/format";
+import { formatTourStart } from "@/lib/format";
 
 import { type Booking, cancelBooking, keepBooking } from "../api";
 import { cancelReason } from "../schemas";
@@ -22,7 +22,7 @@ export function CancelBooking({
       label="Cancel booking"
       danger
       title="Cancel this booking?"
-      description={`${booking.tour.title}, ${formatDate(booking.date)}. Your places are released, and this can't be undone.`}
+      description={`${booking.tour.title}, ${formatTourStart(booking.starts_at, booking.time_zone)}. Your places are released, and this can't be undone.`}
       keepLabel="Keep booking"
       backLabel="Back to the booking"
       field={{

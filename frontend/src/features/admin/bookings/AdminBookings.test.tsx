@@ -98,7 +98,11 @@ describe("Bookings for admins", () => {
   });
 
   it("completes a trip that took place", async () => {
-    const sent = serveBooking({ status: "accepted", date: "2026-01-10" });
+    const sent = serveBooking({
+      status: "accepted",
+      date: "2026-01-10",
+      starts_at: "2026-01-10T07:00:00Z",
+    });
     const { user } = renderApp(PATH);
     await user.click(await screen.findByRole("button", { name: "Mark as completed" }));
     const dialog = within(await screen.findByRole("dialog"));

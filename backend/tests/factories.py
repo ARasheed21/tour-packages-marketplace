@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -13,6 +13,7 @@ from app.modules.catalog.models import Category, Destination
 from app.modules.media.models import Media
 from app.modules.reviews.models import Review, ReviewStatus
 from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourImage, TourStatus
+from app.modules.tours.times import place
 from app.modules.users.models import ApprovalStatus, ProviderProfile, User, UserRole, UserStatus
 
 DEFAULT_PASSWORD = "Passw0rd!"
@@ -99,6 +100,7 @@ async def make_tour(
         "price_per_person": Decimal("50.00"),
         "max_group_size": 10,
         "meeting_point": "Luxor Temple gate",
+        "time_zone": "UTC",
         "published_at": datetime.now(UTC) if status is TourStatus.published else None,
     }
     values.update(fields)
@@ -170,14 +172,19 @@ async def make_tour_date(
     capacity: int = 10,
     reserved: int = 0,
     status: TourDateStatus = TourDateStatus.open,
+    start_time: time = time(0),
 ) -> TourDate:
+    """A date of the tour. Tours made here are in UTC and their dates start at 00:00, so a
+    date's start is the start of its UTC day (as before tours had a time zone)."""
     item = TourDate(
         tour_id=tour.id,
         date=utc_today() + timedelta(days=days_from_now),
+        start_time=start_time,
         capacity=capacity,
         reserved_capacity=reserved,
         status=status,
     )
+    place(item, tour)
     session.add(item)
     await session.flush()
     return item

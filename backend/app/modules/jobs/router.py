@@ -29,6 +29,7 @@ from app.modules.media.api import (
     reconcile_due,
     reconcile_media,
 )
+from app.modules.tours.refresh import refresh_tour_times
 
 log = structlog.get_logger()
 
@@ -80,6 +81,10 @@ def tick_jobs(sessions: Sessions, worker: Worker, media: MediaContext) -> list[J
         now = utc_now()
         return await reconcile_media(sessions, media, now) if reconcile_due(now) else {}
 
+    async def tour_times_refresh(_: float) -> dict[str, int]:
+        moved = await refresh_tour_times(sessions, utc_now())
+        return {"tour_times_refreshed": moved} if moved else {}
+
     return [
         Job("expire_bookings", expire_bookings),
         Job("reminders", reminders),
@@ -90,6 +95,7 @@ def tick_jobs(sessions: Sessions, worker: Worker, media: MediaContext) -> list[J
         Job("media_cleanup", media_cleanup),
         Job("media_backfill", media_backfill),
         Job("media_reconcile", media_reconcile),
+        Job("tour_times_refresh", tour_times_refresh),  # rare, and cheap when nothing changed
     ]
 
 

@@ -37,7 +37,12 @@ describe("Provider dashboard", () => {
         return HttpResponse.json(
           page([
             query.has("date_to")
-              ? makeProviderBooking({ id: "3", status: "accepted", date: "2020-01-01" })
+              ? makeProviderBooking({
+                  id: "3",
+                  status: "accepted",
+                  date: "2020-01-01",
+                  starts_at: "2020-01-01T07:00:00Z",
+                })
               : makeProviderBooking({ id: "4", status: "accepted" }),
           ]),
         );

@@ -21,7 +21,7 @@ import { type Tour, type TourDate, tourDatesQuery, tourQuery } from "@/features/
 import { TourGone } from "@/features/tours/components/TourGone";
 import { tourPath } from "@/features/tours/paths";
 import { applyApiError } from "@/lib/form-errors";
-import { formatDate, formatPlaces } from "@/lib/format";
+import { formatClock, formatDate, formatPlaces } from "@/lib/format";
 import { isUuid } from "@/lib/uuid";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
@@ -370,9 +370,10 @@ function DateSelect({
   return (
     <Select {...select}>
       <option value="">Choose a date</option>
-      {dates.map(({ id, date, available_capacity: places }) => (
+      {dates.map(({ id, date, starts_at, time_zone, available_capacity: places }) => (
         <option key={id} value={id} disabled={places <= 0}>
-          {formatDate(date)} ({formatPlaces(places).toLowerCase()})
+          {formatDate(date)}, {formatClock(starts_at, time_zone)} (
+          {formatPlaces(places).toLowerCase()})
         </option>
       ))}
     </Select>

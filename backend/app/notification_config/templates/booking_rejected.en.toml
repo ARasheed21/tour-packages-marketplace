@@ -6,7 +6,7 @@ channels = ["in_app", "email"]
 
 [in_app]
 title = "{{ 'Booking request closed' if cause != 'provider' else 'Booking not accepted' }}"
-body = "{% if cause == 'no_answer' %}The provider did not answer in time{% elif cause == 'provider_unavailable' %}This provider is no longer available{% else %}The provider could not accept{% endif %}: {{ tour_title }} on {{ tour_date | date }}."
+body = "{% if cause == 'no_answer' %}The provider did not answer in time{% elif cause == 'provider_unavailable' %}This provider is no longer available{% else %}The provider could not accept{% endif %}: {{ tour_title }} on {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}."
 link = "/account/bookings/{{ booking_id }}"
 
 [email]
@@ -15,7 +15,7 @@ body = """
 Your booking request was not accepted.
 
 Tour: {{ tour_title }}
-Date: {{ tour_date | date }}
+Starts: {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}
 Travelers: {{ travelers }}
 {% if note %}
 

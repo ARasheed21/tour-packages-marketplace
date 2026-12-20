@@ -163,14 +163,18 @@ draft --delete(provider)--> (hard delete; only drafts)
 > **Updated 2026-12-20:** the booking model is being reworked in three phases. See
 > [2026-12-20 booking model design](2026-12-20-booking-model-design.md). Phase B1 is live:
 > requests nobody answers in time become `expired` (with `expired_reason`), not `rejected`.
+> Phase B2 is built: every tour has a time zone and every date a start time, and "before the
+> tour" and "on/after the tour date" below mean before or after `starts_at`, the start on the
+> tour's own clock ([ADR 9](../../adr/0009-booking-time-model.md)). "Times in UTC" now holds
+> for stored instants only.
 
 ```text
 pending --accept(provider)--> accepted
 pending --reject(provider, note)--> rejected          (release capacity)
 pending --cancel(traveler)--> cancelled               (release capacity)
 pending --expire(system, no answer in time)--> expired  (release capacity; since B1)
-accepted --cancel(traveler, >= 24h before date)--> cancelled   (release)
-accepted --complete(provider, on/after tour date)--> completed
+accepted --cancel(traveler, >= 24h before start)--> cancelled   (release)
+accepted --complete(provider, once the tour has started)--> completed
 admin: may cancel any pending/accepted booking with a reason (release); audited
 ```
 - "24h before the tour date" = before `date 00:00 UTC − 24h`, since tour dates have no start time in the MVP **[call]**.

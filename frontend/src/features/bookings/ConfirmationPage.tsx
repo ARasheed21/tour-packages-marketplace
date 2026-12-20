@@ -4,7 +4,8 @@ import { Link, Navigate } from "react-router";
 import { useAuth } from "@/auth/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { formatDate, formatMoment, formatPrice, formatTravelers } from "@/lib/format";
+import { TourStart } from "@/components/time/tour-start";
+import { formatMoment, formatPrice, formatTravelers } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
 import type { Booking } from "./api";
@@ -54,8 +55,9 @@ function Confirmation({ booking }: { booking: Booking }) {
         <DateLeaf date={booking.date} />
         <div className="min-w-0">
           <p className="font-semibold wrap-anywhere text-heading">{booking.tour.title}</p>
+          <p className="mt-0.5 text-sm">{formatTravelers(booking.number_of_travelers)}</p>
           <p className="mt-0.5 text-sm">
-            {formatDate(booking.date)}, {formatTravelers(booking.number_of_travelers)}
+            <TourStart startsAt={booking.starts_at} timeZone={booking.time_zone} />
           </p>
           <p className="mt-0.5 text-sm font-semibold text-accent-text">
             {formatPrice(booking.total_price, booking.currency)}

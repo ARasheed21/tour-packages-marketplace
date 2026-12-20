@@ -10,7 +10,7 @@ link = "/account/bookings/{{ booking_id }}"
 [email]
 subject = "How was your tour?"
 body = """
-We hope you enjoyed {{ tour_title }} on {{ tour_date | date }}.
+We hope you enjoyed {{ tour_title }} on {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}.
 
 Leave a review to help other travelers: {{ site_url }}{{ link }}
 """
