@@ -7,15 +7,16 @@ export const STATUSES: readonly BookingStatus[] = [
   "accepted",
   "completed",
   "rejected",
+  "expired",
   "cancelled",
 ];
 
-/** "Not accepted" also fits a request that closed because nobody answered. */
 export const STATUS_LABEL: Record<BookingStatus, string> = {
   pending: "Waiting for an answer",
   accepted: "Accepted",
   completed: "Completed",
   rejected: "Not accepted",
+  expired: "No answer in time",
   cancelled: "Cancelled",
 };
 
@@ -76,6 +77,10 @@ export function statusText(booking: Booking, now: Date): string {
         : "How was it? Your review helps other travelers choose.";
     case "rejected":
       return "Your places were released. You can ask for another date or look for a similar tour.";
+    case "expired":
+      return booking.expired_reason === "date_passed"
+        ? `The tour started before ${provider} answered, so the request expired. Your places were released.`
+        : `${provider} didn't answer in time, so the request expired. Your places were released. You can ask for another date or look for a similar tour.`;
     case "cancelled":
       return "Your places were released.";
   }

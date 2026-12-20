@@ -46,6 +46,8 @@ def _sample(model: type[BaseModel]) -> dict[str, Any]:
             out[name] = "admin"
         elif name == "audience":
             out[name] = "all"
+        elif name == "reason" and "Literal" in ann:
+            out[name] = "no_answer"
         elif name in {"note", "reason"}:
             out[name] = None
         elif name == "starts_on":
@@ -60,8 +62,8 @@ def _sample(model: type[BaseModel]) -> dict[str, Any]:
     return out
 
 
-def test_catalogue_has_thirteen_events() -> None:
-    assert len(EVENT_TYPES) == 13
+def test_catalogue_has_fourteen_events() -> None:
+    assert len(EVENT_TYPES) == 14
 
 
 @pytest.mark.parametrize("name", sorted(EVENT_TYPES))

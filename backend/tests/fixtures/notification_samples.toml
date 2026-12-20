@@ -20,6 +20,14 @@ note = "Fully booked."
 cause = "provider"
 recipient_role = "traveler"
 
+[booking_expired]
+reason = "no_answer"
+recipient_role = "traveler"
+
+[booking_expired_provider]
+reason = "no_answer"
+recipient_role = "provider"
+
 [booking_cancelled]
 reason = "Sandstorm"
 cancelled_by = "admin"

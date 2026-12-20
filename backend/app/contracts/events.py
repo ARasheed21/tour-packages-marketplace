@@ -70,7 +70,18 @@ class BookingAcceptedData(BaseModel):
 class BookingRejectedData(BaseModel):
     booking: BookingSummary
     note: str | None
+    # no_answer is no longer emitted (unanswered requests are BookingExpired since phase B1).
+    # It stays so that events already in the outbox still parse.
     cause: Literal["provider", "no_answer", "provider_unavailable"]
+    traveler: Recipient
+    provider: Recipient
+
+
+class BookingExpiredData(BaseModel):
+    """The system closed a request nobody answered in time. Its places are free again."""
+
+    booking: BookingSummary
+    reason: Literal["no_answer", "date_passed"]
     traveler: Recipient
     provider: Recipient
 
@@ -136,6 +147,7 @@ EVENT_TYPES: dict[str, type[BaseModel]] = {
     "BookingCreated": BookingCreatedData,
     "BookingAccepted": BookingAcceptedData,
     "BookingRejected": BookingRejectedData,
+    "BookingExpired": BookingExpiredData,
     "BookingCancelled": BookingCancelledData,
     "BookingCompleted": BookingCompletedData,
     "TourDateApproaching": TourDateApproachingData,

@@ -31,13 +31,19 @@ class BookingStatus(StrEnum):
     rejected = "rejected"
     cancelled = "cancelled"
     completed = "completed"
+    expired = "expired"  # closed by the system: nobody answered in time
+
+
+class ExpiredReason(StrEnum):
+    no_answer = "no_answer"  # the provider did not answer within the platform's limit
+    date_passed = "date_passed"  # the tour started before anyone answered (phase B2)
 
 
 class Booking(UUIDPkMixin, TimestampMixin, Base):
     """A request for places on one tour date.
 
-    The date's reserved_capacity counts the travelers of every booking that is not
-    rejected or cancelled."""
+    The date's reserved_capacity counts the travelers of every booking that holds places
+    (states.holds_places): not rejected, cancelled or expired."""
 
     __tablename__ = "bookings"
 
@@ -59,6 +65,7 @@ class Booking(UUIDPkMixin, TimestampMixin, Base):
     provider_note: Mapped[str | None] = mapped_column(Text)
     cancelled_at: Mapped[dt.datetime | None]
     cancellation_reason: Mapped[str | None] = mapped_column(Text)
+    expired_reason: Mapped[str | None] = mapped_column(String(20))
     idempotency_key: Mapped[str | None] = mapped_column(String(255))
 
     tour: Mapped[Tour] = relationship(lazy="raise")
@@ -81,6 +88,12 @@ class Booking(UUIDPkMixin, TimestampMixin, Base):
         CheckConstraint("total_price = unit_price * number_of_travelers", name="total_matches"),
         CheckConstraint(
             "(status = 'cancelled') = (cancelled_at IS NOT NULL)", name="cancelled_has_date"
+        ),
+        CheckConstraint(
+            "(status = 'expired') = (expired_reason IS NOT NULL)", name="expired_has_reason"
+        ),
+        CheckConstraint(
+            "expired_reason IN ('no_answer', 'date_passed')", name="expired_reason_known"
         ),
         Index("ix_bookings_traveler_id_id", "traveler_id", "id"),
         Index("ix_bookings_tour_id_id", "tour_id", "id"),

@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { FilterLinks } from "@/components/ui/filter-links";
 import { BookingRow } from "@/features/bookings/components/BookingCard";
-import { STATUS_LABEL, STATUSES } from "@/features/bookings/status";
+import { STATUSES } from "@/features/bookings/status";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { DashboardShell } from "@/pages/DashboardShell";
 
@@ -10,6 +10,7 @@ import { type BookingFilter, bookingsQuery, providerQuery, tourQuery, userQuery 
 import { AdminList } from "../components/AdminList";
 import { DayRange, FilterBar, NarrowedTo } from "../components/Filters";
 import { listPath, onePath } from "../paths";
+import { ADMIN_STATUS_LABEL } from "./status";
 import { useFilters } from "../use-filters";
 
 export function AdminBookingsPage() {
@@ -37,7 +38,7 @@ export function AdminBookingsPage() {
         label="Filter bookings"
         links={[null, ...STATUSES].map((status) => ({
           to: pathWith({ status }),
-          text: status ? STATUS_LABEL[status] : "All",
+          text: status ? ADMIN_STATUS_LABEL[status] : "All",
           current: status === filter.status,
         }))}
       />
@@ -52,6 +53,7 @@ export function AdminBookingsPage() {
           <BookingRow
             booking={booking}
             to={onePath("bookings", booking.id)}
+            statusLabel={ADMIN_STATUS_LABEL[booking.status]}
             who={`${booking.contact_name}, with ${booking.provider.business_name}`}
           />
         )}

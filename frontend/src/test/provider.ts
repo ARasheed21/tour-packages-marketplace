@@ -98,6 +98,7 @@ export function makeProviderBooking(overrides: Partial<ProviderBooking> = {}): P
     contact_email: null,
     contact_phone: null,
     traveler_note: null,
+    expired_reason: null,
     provider_note: null,
     cancelled_at: null,
     cancellation_reason: null,

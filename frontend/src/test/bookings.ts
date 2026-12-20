@@ -27,6 +27,7 @@ export function makeBooking(overrides: Partial<Booking> = {}): Booking {
     provider_note: null,
     cancelled_at: null,
     cancellation_reason: null,
+    expired_reason: null,
     created_at: "2026-12-13T10:00:00Z",
     updated_at: "2026-12-13T10:00:00Z",
     provider: { id: "p1", business_name: "Nile Adventures", contact_email: null, phone: null },

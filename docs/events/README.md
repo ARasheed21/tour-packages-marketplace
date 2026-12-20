@@ -26,6 +26,15 @@ Consumers accept the versions they know and dead-letter the rest
 - `total_price` is a string in USD, for example `"150.00"`.
 - Contracts import only the standard library and pydantic.
 
+## Changes
+
+- **2026-12-20, booking fixes B1:** new `BookingExpired` (`reason`: `no_answer` or
+  `date_passed`) for requests the system closes because nobody answered in time. It goes to the
+  traveler (email and in the app) and the provider (in the app). `BookingRejected` is now only
+  sent for a provider's no and for a suspended provider (`provider_unavailable`); its `cause`
+  still lists `no_answer` so events queued before B1 parse, but nothing sends it any more.
+  See [the booking model design](../superpowers/specs/2026-12-20-booking-model-design.md).
+
 ## Audit entries
 
 `AuditEntry.schema.json` (from `backend/app/contracts/audit.py`) is not an event. It is what

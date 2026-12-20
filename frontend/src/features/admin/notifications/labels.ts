@@ -46,6 +46,8 @@ export const TYPES = [
   "booking_cancelled",
   "booking_completed",
   "booking_created",
+  "booking_expired",
+  "booking_expired_provider",
   "booking_rejected",
   "provider_approved",
   "provider_rejected",

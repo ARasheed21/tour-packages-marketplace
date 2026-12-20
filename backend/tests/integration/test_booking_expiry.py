@@ -81,7 +81,7 @@ async def test_only_old_unanswered_requests_close(sessions: Sessions, world: Wor
 
     assert await close_unanswered(sessions) == [old]
     closed = await world.get(old)
-    assert closed.status is S.rejected
+    assert (closed.status, closed.expired_reason) == (S.expired, "no_answer")
     assert closed.provider_note and "48 hours" in closed.provider_note
     assert (await world.get(fresh)).status is S.pending
     assert (await world.get(accepted)).status is S.accepted
@@ -89,8 +89,8 @@ async def test_only_old_unanswered_requests_close(sessions: Sessions, world: Wor
     async with sessions() as s:
         stmt = select(AuditEvent).where(AuditEvent.entity_id == old)
         event = (await s.execute(stmt)).scalar_one()
-    assert (event.action, event.actor_id) == ("booking.rejected", None)
-    assert event.changes == {"status": ["pending", "rejected"]}
+    assert (event.action, event.actor_id) == ("booking.expired", None)
+    assert event.changes == {"status": ["pending", "expired"]}
     assert (event.reason, event.actor_type) == ("no_answer", "system")
     assert await close_unanswered(sessions) == []
 
@@ -125,6 +125,8 @@ async def test_a_sweep_against_an_answer_has_one_winner(sessions: Sessions, worl
         booking_id = await world.booking(hours_old=49)
         answer, closed = await asyncio.gather(accept(booking_id), close_unanswered(sessions))
         assert (answer, closed) in (("accepted", []), ("INVALID_STATE_TRANSITION", [booking_id]))
+        won = (await world.get(booking_id)).status
+        assert won is (S.accepted if answer == "accepted" else S.expired)
         held += 2 if answer == "accepted" else 0
         assert await world.reserved() == held
 
@@ -177,16 +179,16 @@ async def test_the_app_runs_the_loop_while_it_is_up(world: World) -> None:
     async with app.router.lifespan_context(app):
         assert len(asyncio.all_tasks() - before) >= 1
         for _ in range(100):
-            if (await world.get(booking)).status is S.rejected:
+            if (await world.get(booking)).status is S.expired:
                 break
             await asyncio.sleep(0.05)
-        assert (await world.get(booking)).status is S.rejected
+        assert (await world.get(booking)).status is S.expired
         for _ in range(100):
             if sender.sent:
                 break
             await asyncio.sleep(0.05)
     [(to, _, body)] = sender.sent
-    assert to == world.traveler.email and "did not answer within 48 hours" in body
+    assert to == world.traveler.email and "did not answer your booking request in time" in body
     assert not [t for t in asyncio.all_tasks() - before if not t.done()]
 
 

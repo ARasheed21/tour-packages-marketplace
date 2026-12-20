@@ -110,6 +110,17 @@
             "title": "Date",
             "type": "string"
           },
+          "expired_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExpiredReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time) or date_passed (the tour started first)."
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -187,6 +198,7 @@
           "provider_note",
           "cancelled_at",
           "cancellation_reason",
+          "expired_reason",
           "created_at",
           "updated_at",
           "provider",
@@ -1860,6 +1872,17 @@
             "title": "Date",
             "type": "string"
           },
+          "expired_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExpiredReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time) or date_passed (the tour started first)."
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -1944,6 +1967,7 @@
           "provider_note",
           "cancelled_at",
           "cancellation_reason",
+          "expired_reason",
           "created_at",
           "updated_at",
           "provider",
@@ -1995,7 +2019,8 @@
           "accepted",
           "rejected",
           "cancelled",
-          "completed"
+          "completed",
+          "expired"
         ],
         "title": "BookingStatus",
         "type": "string"
@@ -2532,6 +2557,14 @@
         ],
         "title": "ErrorEnvelope",
         "type": "object"
+      },
+      "ExpiredReason": {
+        "enum": [
+          "no_answer",
+          "date_passed"
+        ],
+        "title": "ExpiredReason",
+        "type": "string"
       },
       "ForgotPasswordRequest": {
         "additionalProperties": false,
@@ -3225,6 +3258,17 @@
             "title": "Date",
             "type": "string"
           },
+          "expired_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExpiredReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time) or date_passed (the tour started first)."
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -3296,6 +3340,7 @@
           "provider_note",
           "cancelled_at",
           "cancellation_reason",
+          "expired_reason",
           "created_at",
           "updated_at",
           "contact_email",
