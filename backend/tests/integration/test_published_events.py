@@ -215,7 +215,7 @@ async def test_provider_completes(
     assert event["data"]["traveler"]["email"] == traveler.email
 
 
-async def test_expiry_sweep_publishes_no_answer(
+async def test_expiry_sweep_publishes_booking_expired(
     db_session: AsyncSession, traveler: User, provider: User, tour: Tour
 ) -> None:
     booking = await _booking(db_session, traveler, tour)
@@ -225,11 +225,13 @@ async def test_expiry_sweep_publishes_no_answer(
         bind=db_session.bind, join_transaction_mode="create_savepoint", expire_on_commit=False
     )
     assert await close_unanswered(sessions) == [booking.id]
-    event = await _one(db_session, "BookingRejected")
+    assert await _events(db_session, "BookingRejected") == []
+    event = await _one(db_session, "BookingExpired")
     assert event["actor_id"] is None
-    assert event["data"]["cause"] == "no_answer"
+    assert event["data"]["reason"] == "no_answer"
     assert event["data"]["booking"]["booking_id"] == str(booking.id)
     assert event["data"]["traveler"]["email"] == traveler.email
+    assert event["data"]["provider"]["email"] == provider.email
 
 
 async def test_provider_suspension_publishes_provider_unavailable(

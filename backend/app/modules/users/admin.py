@@ -12,7 +12,7 @@ from app.core.errors import ConflictError, ForbiddenError, NotFoundError
 from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.modules.audit.service import record
 from app.modules.auth.repository import AuthRepository
-from app.modules.bookings.closing import close_pending
+from app.modules.bookings.closing import apply_many
 from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.states import BookingAction
 from app.modules.providers.service import ProviderService
@@ -110,7 +110,7 @@ class UserAdminService:
         await self.session.commit()
         if target is UserStatus.suspended:
             # After the commit: creating a booking locks the account, so none can follow.
-            self.closed_requests += await close_pending(
+            self.closed_requests += await apply_many(
                 self.session,
                 await BookingRepository(self.session).pending_of_traveler(user_id),
                 BookingAction.cancel,

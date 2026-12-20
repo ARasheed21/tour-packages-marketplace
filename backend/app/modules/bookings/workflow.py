@@ -8,9 +8,15 @@ from app.core.clock import utc_now
 from app.core.errors import ConflictError
 from app.modules.audit.service import record
 from app.modules.bookings.events import CancelledBy, publish_booking_change
-from app.modules.bookings.models import Booking, BookingStatus
+from app.modules.bookings.models import Booking, BookingStatus, ExpiredReason
 from app.modules.bookings.repository import BookingRepository
-from app.modules.bookings.states import BookingAction, cancellation_deadline, next_status
+from app.modules.bookings.states import (
+    BookingAction,
+    cancellation_deadline,
+    counts_as_booking,
+    next_status,
+    releases_places,
+)
 from app.modules.tours.models import TourDate
 
 S = BookingStatus
@@ -50,12 +56,14 @@ async def apply_action(
     audit_reason: str | None = None,
     cutoff_hours: int | None = None,
     cancelled_by: CancelledBy | None = None,
+    expired_reason: ExpiredReason | None = None,
 ) -> None:
     """Move a booking to its next status, with everything that follows from it.
 
     Takes the tour, date and booking locks itself, so the booking passed in may be stale.
     With cutoff_hours, an accepted booking can only be cancelled that long before its date.
     cancelled_by overrides who the cancellation event names (default: from the actor).
+    expired_reason says why the system expired a request (default: no_answer).
     The caller has checked who may do this, and commits."""
     tour, date, booking = await BookingRepository(session).lock_for_change(booking)
     previous = booking.status
@@ -63,17 +71,17 @@ async def apply_action(
     _check_dates(booking, date, action, cutoff_hours)
 
     booking.status = target
-    if target in (S.rejected, S.cancelled):
+    if releases_places(previous, target):
         date.reserved_capacity -= booking.number_of_travelers
-    if target is S.accepted:
-        tour.booking_count += 1
-    elif target is S.cancelled and previous is S.accepted:
-        tour.booking_count -= 1
+    tour.booking_count += counts_as_booking(target) - counts_as_booking(previous)
     if target is S.cancelled:
         booking.cancelled_at = utc_now()
         booking.cancellation_reason = reason
     elif note is not None:
         booking.provider_note = note
+    if target is S.expired:
+        expired_reason = expired_reason or ExpiredReason.no_answer
+        booking.expired_reason = expired_reason.value
 
     await record(
         session,
@@ -93,8 +101,8 @@ async def apply_action(
         booking,
         target,
         actor_id=actor_id,
-        cause="no_answer" if action is BookingAction.expire else "provider",
         cancelled_by=cancelled_by,
+        expired_reason=expired_reason,
     )
 
 
@@ -113,7 +121,8 @@ async def reject_pending_of_provider(
     for booking in bookings:
         booking.status = S.rejected
         booking.provider_note = _PROVIDER_UNAVAILABLE
-        dates[booking.tour_date_id].reserved_capacity -= booking.number_of_travelers
+        if releases_places(S.pending, S.rejected):
+            dates[booking.tour_date_id].reserved_capacity -= booking.number_of_travelers
         await record(
             session,
             AuditEntry(

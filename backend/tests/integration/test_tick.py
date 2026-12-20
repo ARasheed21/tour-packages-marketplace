@@ -104,10 +104,10 @@ async def test_a_tick_expires_requests_and_sends_their_emails(
         | NO_HEAD
     )
     await db_session.refresh(booking)
-    assert booking.status is BookingStatus.rejected
+    assert booking.status is BookingStatus.expired
     [(to, subject, text)] = outbox
-    assert to == "mona@example.com" and "not accepted" in subject
-    assert "did not answer within 48 hours" in text
+    assert to == "mona@example.com" and "expired" in subject
+    assert "did not answer your booking request in time" in text
 
 
 async def test_a_failing_job_does_not_stop_the_others(
@@ -160,7 +160,7 @@ async def test_two_ticks_at_once_do_everything_once(
     assert expired == 4
     async with sessions() as s:
         statuses = (await s.scalars(select(Booking.status).where(Booking.id.in_(ids)))).all()
-        assert set(statuses) == {BookingStatus.rejected}
+        assert set(statuses) == {BookingStatus.expired}
         sent = (
             await s.scalars(
                 select(NotificationDelivery.status).where(NotificationDelivery.address.is_not(None))

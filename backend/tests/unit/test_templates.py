@@ -85,6 +85,25 @@ def test_a_rejection_words_its_cause(cause: str, words: str) -> None:
     assert words in (rendered.email_body or "")
 
 
+@pytest.mark.parametrize(
+    ("reason", "traveler_words", "provider_words"),
+    [
+        ("no_answer", "did not answer your booking request in time", "You did not answer in time"),
+        ("date_passed", "The tour started before the provider answered", "started before you"),
+    ],
+)
+def test_an_expiry_words_its_reason(reason: str, traveler_words: str, provider_words: str) -> None:
+    data = SAMPLES["booking_expired"] | {"reason": reason} | SITE
+    rendered = REGISTRY.render("booking_expired", "en", data)
+    assert rendered.subject == "Your booking request expired"
+    assert traveler_words in (rendered.email_body or "")
+    data = SAMPLES["booking_expired_provider"] | {"reason": reason} | SITE
+    rendered = REGISTRY.render("booking_expired_provider", "en", data)
+    assert rendered.email_body is None  # the provider hears in the app only
+    assert provider_words in rendered.body
+    assert "Pat" not in rendered.body  # never the traveler's name
+
+
 def test_a_missing_variable_names_the_part_and_sends_nothing() -> None:
     data = {k: v for k, v in SAMPLES["booking_accepted"].items() if k != "note"} | SITE
     with pytest.raises(TemplateError) as caught:

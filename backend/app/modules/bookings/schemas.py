@@ -7,7 +7,7 @@ from typing import Annotated, Literal, Self
 from pydantic import EmailStr, Field, StringConstraints
 
 from app.core.schemas import Name, Phone, RequestModel, ResponseModel
-from app.modules.bookings.models import Booking, BookingStatus
+from app.modules.bookings.models import Booking, BookingStatus, ExpiredReason
 from app.modules.bookings.states import cancellation_deadline
 from app.modules.reviews.schemas import ReviewOut
 from app.modules.settings.schemas import PlatformSettings
@@ -60,6 +60,10 @@ class _BookingBase(ResponseModel):
     provider_note: str | None
     cancelled_at: datetime | None
     cancellation_reason: str | None
+    expired_reason: ExpiredReason | None = Field(
+        description="Why the platform closed the request, when the status is expired: "
+        "no_answer (the provider did not answer in time) or date_passed (the tour started first)."
+    )
     created_at: datetime
     updated_at: datetime
 

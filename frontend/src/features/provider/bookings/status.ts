@@ -8,6 +8,7 @@ import type { ProviderBooking } from "../api";
 export const PROVIDER_STATUS_LABEL: Record<BookingStatus, string> = {
   ...STATUS_LABEL,
   pending: "Waiting for your answer",
+  expired: "Expired: no answer",
 };
 
 /** Tour dates are calendar days in UTC, and so is the API's "today". */
@@ -15,7 +16,8 @@ export function utcToday(now: Date): string {
   return now.toISOString().slice(0, 10);
 }
 
-type Trip = Pick<ProviderBooking, "status" | "date" | "answer_due_at">;
+type Trip = Pick<ProviderBooking, "status" | "date" | "answer_due_at"> &
+  Partial<Pick<ProviderBooking, "expired_reason">>;
 
 /** The API completes a booking from its tour date on. */
 export function canComplete(booking: Pick<Trip, "status" | "date">, now: Date): boolean {
@@ -41,8 +43,8 @@ export function providerStatusText(booking: Trip, now: Date): string {
       const due = booking.answer_due_at;
       if (!due) return "The places are held until you answer.";
       return now < new Date(due)
-        ? `The places are held until ${formatMoment(due)}. Without an answer, the request then closes by itself.`
-        : "The time to answer is over, so this request can't be accepted any more. Decline it, or let it close by itself.";
+        ? `The places are held until ${formatMoment(due)}. Without an answer, the request then expires by itself.`
+        : "The time to answer is over, so this request can't be accepted any more. Decline it, or let it expire by itself.";
     }
     case "accepted":
       return canComplete(booking, now)
@@ -52,6 +54,10 @@ export function providerStatusText(booking: Trip, now: Date): string {
       return "The trip took place. The traveler can write a review.";
     case "rejected":
       return "The places are free again for other travelers.";
+    case "expired":
+      return booking.expired_reason === "date_passed"
+        ? "The tour started before you answered, so the request expired. The places are free again."
+        : "You didn't answer in time, so the request expired. The places are free again. Answer requests soon, so travelers can count on you.";
     case "cancelled":
       return "The places are free again for other travelers.";
   }

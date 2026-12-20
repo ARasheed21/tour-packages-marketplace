@@ -14,7 +14,7 @@ import { type AdminBooking, bookingQuery, keepOne, updateBooking } from "../api"
 import { MailLink, OnePage, OneTitle, Related, StatusCard, TextLink } from "../components/OnePage";
 import { listPath, onePath } from "../paths";
 import { useDecision } from "../use-decision";
-import { adminBookingText } from "./status";
+import { ADMIN_STATUS_LABEL, adminBookingText } from "./status";
 
 export function AdminBookingPage() {
   return (
@@ -50,7 +50,7 @@ function Booking({ booking }: { booking: AdminBooking }) {
       <div className="grid gap-5">
         <StatusCard
           ref={status}
-          badge={<StatusBadge status={booking.status} />}
+          badge={<StatusBadge status={booking.status} label={ADMIN_STATUS_LABEL[booking.status]} />}
           text={adminBookingText(booking, now)}
           actions={
             <>

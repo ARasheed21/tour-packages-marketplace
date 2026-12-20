@@ -1,11 +1,14 @@
 """Booking changes reach the other side by email and in their inbox (spec D§8.3)."""
 
+from datetime import timedelta
 from typing import Any
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.clock import utc_now
+from app.modules.bookings.closing import close_unanswered
 from app.modules.bookings.models import BookingStatus
 from app.modules.tours.models import Tour, TourDate, TourStatus
 from app.modules.users.models import User
@@ -109,3 +112,33 @@ async def test_a_request_and_its_answer_reach_both_inboxes(
         (OWNER, "New booking request"),
         (MONA, "Your booking request was accepted"),
     ]
+
+
+async def test_an_expired_request_tells_both_sides(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    outbox: Any,
+    drain: Drain,
+    provider: User,
+    traveler: User,
+    tour: Tour,
+    date: TourDate,
+) -> None:
+    booking = await make_booking(db_session, traveler, tour, date)
+    booking.created_at = utc_now() - timedelta(hours=49)
+    await db_session.flush()
+    sessions = async_sessionmaker(
+        bind=db_session.bind, join_transaction_mode="create_savepoint", expire_on_commit=False
+    )
+    assert await close_unanswered(sessions) == [booking.id]
+    await drain()
+    [(to, subject, text)] = outbox  # the provider hears in the app only
+    assert (to, subject) == (MONA, "Your booking request expired")
+    assert "did not answer your booking request in time" in text
+    [item] = await _inbox(client, traveler)
+    assert item["title"] == "Booking request expired"
+    assert item["link"] == f"/account/bookings/{booking.id}"
+    [item] = await _inbox(client, provider)
+    assert item["title"] == "You missed a booking request"
+    assert item["link"] == f"/provider/bookings/{booking.id}"
+    assert "Mona" not in item["body"] and MONA not in item["body"]

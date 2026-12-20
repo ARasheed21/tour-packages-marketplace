@@ -1,6 +1,14 @@
+import type { BookingStatus } from "@/features/bookings/api";
+import { STATUS_LABEL } from "@/features/bookings/status";
 import { canComplete } from "@/features/provider/bookings/status";
 
 import type { AdminBooking } from "../api";
+
+/** The traveler's words, apart from what reads better for the platform's team. */
+export const ADMIN_STATUS_LABEL: Record<BookingStatus, string> = {
+  ...STATUS_LABEL,
+  expired: "Expired",
+};
 
 /** What the status means for an admin. */
 export function adminBookingText(
@@ -17,7 +25,9 @@ export function adminBookingText(
     case "completed":
       return "The trip took place. The traveler can write a review.";
     case "rejected":
-      return "The request was declined, or nobody answered in time. The places are free again.";
+      return "The request was declined. The places are free again.";
+    case "expired":
+      return "Nobody answered in time, so the request expired. The places are free again.";
     case "cancelled":
       return "The places are free again for other travelers.";
   }

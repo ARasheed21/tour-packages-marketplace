@@ -37,6 +37,16 @@ event = "BookingRejected"
 template = "booking_rejected"
 recipient = "traveler"
 
+[[rule]]
+event = "BookingExpired"
+template = "booking_expired"
+recipient = "traveler"
+
+[[rule]]
+event = "BookingExpired"
+template = "booking_expired_provider"
+recipient = "provider"
+
 # A suspended traveler's open requests are cancelled by the platform: only the provider hears.
 [[rule]]
 event = "BookingCancelled"

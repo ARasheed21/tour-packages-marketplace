@@ -8,6 +8,7 @@ from uuid6 import uuid7
 from app.core.clock import utc_today
 from app.core.security import hash_password
 from app.modules.bookings.models import Booking, BookingStatus
+from app.modules.bookings.states import counts_as_booking, holds_places
 from app.modules.catalog.models import Category, Destination
 from app.modules.media.models import Media
 from app.modules.reviews.models import Review, ReviewStatus
@@ -199,6 +200,7 @@ async def make_booking(
         "contact_email": "mona@example.com",
         "contact_phone": "+201000000",
         "cancelled_at": datetime.now(UTC) if status is BookingStatus.cancelled else None,
+        "expired_reason": "no_answer" if status is BookingStatus.expired else None,
     }
     values.update(fields)
     booking = Booking(
@@ -212,9 +214,9 @@ async def make_booking(
         **values,
     )
     session.add(booking)
-    if status not in (BookingStatus.rejected, BookingStatus.cancelled):
+    if holds_places(status):
         date.reserved_capacity += travelers
-    if status in (BookingStatus.accepted, BookingStatus.completed):
+    if counts_as_booking(status):
         tour.booking_count += 1
     await session.flush()
     return booking

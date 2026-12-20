@@ -13,18 +13,20 @@ from app.contracts.events import (
     BookingCancelledData,
     BookingCompletedData,
     BookingCreatedData,
+    BookingExpiredData,
     BookingRejectedData,
     BookingSummary,
     Recipient,
 )
 from app.core.outbox import publish
-from app.modules.bookings.models import Booking, BookingStatus
+from app.modules.bookings.models import Booking, BookingStatus, ExpiredReason
 from app.modules.providers.events import recipient_of
 from app.modules.tours.models import Tour, TourDate
 from app.modules.users.models import ProviderProfile, User
 
 CancelledBy = Literal["traveler", "provider", "admin", "system"]
-RejectCause = Literal["provider", "no_answer", "provider_unavailable"]
+# no_answer is not used any more: unanswered requests expire (BookingExpired).
+RejectCause = Literal["provider", "provider_unavailable"]
 
 
 async def _load(session: AsyncSession, booking: Booking) -> tuple[Tour, TourDate, User, User]:
@@ -75,6 +77,7 @@ async def publish_booking_change(
     actor_id: uuid.UUID | None,
     cause: RejectCause | None = None,
     cancelled_by: CancelledBy | None = None,
+    expired_reason: ExpiredReason | None = None,
 ) -> None:
     """Queue the event for a booking that just reached `target`. Call it after every check
     that can fail and before the commit."""
@@ -86,6 +89,7 @@ async def publish_booking_change(
         BookingCreatedData
         | BookingAcceptedData
         | BookingRejectedData
+        | BookingExpiredData
         | BookingCancelledData
         | BookingCompletedData
     )
@@ -100,6 +104,13 @@ async def publish_booking_change(
             booking=summary,
             note=booking.provider_note,
             cause=cause or "provider",
+            traveler=traveler,
+            provider=provider,
+        )
+    elif target is S.expired:
+        data = BookingExpiredData(
+            booking=summary,
+            reason="date_passed" if expired_reason is ExpiredReason.date_passed else "no_answer",
             traveler=traveler,
             provider=provider,
         )

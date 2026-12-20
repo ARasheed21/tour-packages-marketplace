@@ -159,10 +159,16 @@ draft --delete(provider)--> (hard delete; only drafts)
 - Submit requires: all required fields, active category and destination, at least 1 image **[call]**.
 
 ### Booking
+
+> **Updated 2026-12-20:** the booking model is being reworked in three phases. See
+> [2026-12-20 booking model design](2026-12-20-booking-model-design.md). Phase B1 is live:
+> requests nobody answers in time become `expired` (with `expired_reason`), not `rejected`.
+
 ```text
 pending --accept(provider)--> accepted
 pending --reject(provider, note)--> rejected          (release capacity)
 pending --cancel(traveler)--> cancelled               (release capacity)
+pending --expire(system, no answer in time)--> expired  (release capacity; since B1)
 accepted --cancel(traveler, >= 24h before date)--> cancelled   (release)
 accepted --complete(provider, on/after tour date)--> completed
 admin: may cancel any pending/accepted booking with a reason (release); audited

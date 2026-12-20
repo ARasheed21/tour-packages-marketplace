@@ -1571,6 +1571,8 @@ export interface components {
              * Format: date
              */
             date: string;
+            /** @description Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time) or date_passed (the tour started first). */
+            expired_reason: components["schemas"]["ExpiredReason"] | null;
             /**
              * Id
              * Format: uuid
@@ -2210,6 +2212,8 @@ export interface components {
              * Format: date
              */
             date: string;
+            /** @description Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time) or date_passed (the tour started first). */
+            expired_reason: components["schemas"]["ExpiredReason"] | null;
             /**
              * Id
              * Format: uuid
@@ -2259,7 +2263,7 @@ export interface components {
          * BookingStatus
          * @enum {string}
          */
-        BookingStatus: "pending" | "accepted" | "rejected" | "cancelled" | "completed";
+        BookingStatus: "pending" | "accepted" | "rejected" | "cancelled" | "completed" | "expired";
         /** BookingTourRef */
         BookingTourRef: {
             /**
@@ -2464,6 +2468,11 @@ export interface components {
         ErrorEnvelope: {
             error: components["schemas"]["ErrorBody"];
         };
+        /**
+         * ExpiredReason
+         * @enum {string}
+         */
+        ExpiredReason: "no_answer" | "date_passed";
         /** ForgotPasswordRequest */
         ForgotPasswordRequest: {
             /**
@@ -2755,6 +2764,8 @@ export interface components {
              * Format: date
              */
             date: string;
+            /** @description Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time) or date_passed (the tour started first). */
+            expired_reason: components["schemas"]["ExpiredReason"] | null;
             /**
              * Id
              * Format: uuid
