@@ -34,7 +34,7 @@ from app.core.worker import Sessions, Worker
 from app.integrations.audit import UserActorDirectory
 from app.integrations.media import MarketplaceMediaAccess
 from app.integrations.notifications import AnnouncementFanout, UserDirectory
-from app.media_config import MAX_UPLOAD_BYTES, PURPOSES
+from app.media_config import MAX_UPLOAD_BYTES, PURPOSES, STORAGE_BUDGET_BYTES
 from app.modules.announcements.router import admin_router as announcements_admin_router
 from app.modules.audit.router import admin_router as audit_admin_router
 from app.modules.audit.service import record
@@ -50,6 +50,7 @@ from app.modules.health.router import router as health_router
 from app.modules.jobs.router import router as jobs_router
 from app.modules.media.context import MediaContext
 from app.modules.media.processing import MediaProcess
+from app.modules.media.router import admin_router as media_admin_router
 from app.modules.media.router import router as media_router
 from app.modules.notifications.consumer import make_consumer
 from app.modules.notifications.delivery import DeliveryStep, queue_depth
@@ -65,6 +66,7 @@ from app.modules.reviews.router import admin_router as reviews_admin_router
 from app.modules.reviews.router import public_router as reviews_public_router
 from app.modules.reviews.router import traveler_router as reviews_router
 from app.modules.settings.router import admin_router as settings_admin_router
+from app.modules.tours.images import drop_removed_photo
 from app.modules.tours.router import admin_router as tours_admin_router
 from app.modules.tours.router import provider_router as provider_tours_router
 from app.modules.tours.router import public_router as tours_public_router
@@ -130,6 +132,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         mode=settings.media_upload_mode_in_use,
         wake=app.state.notification_wakeup.set,
         api_prefix=API_PREFIX,
+        budget_bytes=STORAGE_BUDGET_BYTES,
+        audit=record,
+        removed_hooks={"tour": drop_removed_photo},
     )
     app.state.audit_actors = UserActorDirectory()
     _install_notifications(app, settings)
@@ -179,6 +184,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(preferences_router, prefix=API_PREFIX)
     app.include_router(notifications_admin_router, prefix=API_PREFIX)
     app.include_router(media_router, prefix=API_PREFIX)
+    app.include_router(media_admin_router, prefix=API_PREFIX)
     app.include_router(jobs_router)
     if not settings.s3_bucket:
         files = StaticFiles(directory=settings.media_root, check_dir=False)

@@ -67,3 +67,6 @@ PURPOSES: dict[str, PurposeSpec] = {
 
 # The largest file any purpose takes: the body limit of the proxy upload route.
 MAX_UPLOAD_BYTES = max(spec.max_bytes for spec in PURPOSES.values())
+
+# The admin Media page shows usage against this: Neon's free object storage.
+STORAGE_BUDGET_BYTES = 5 * 1024 * MB
