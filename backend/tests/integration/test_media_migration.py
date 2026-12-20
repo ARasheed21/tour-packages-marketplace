@@ -114,3 +114,29 @@ async def test_downgrade_keeps_photos_added_through_media(
             text("SELECT storage_key FROM tour_images WHERE id = :i"), {"i": image_id}
         )
         assert key.scalar_one() == "m/x/large-1.webp"
+
+
+async def test_0014_drops_the_key_and_brings_it_back(
+    engine: AsyncEngine, photos: dict[UUID, UUID]
+) -> None:
+    await _migrate(engine, "upgrade", "0014")
+    async with engine.begin() as conn:
+        columns = await conn.execute(
+            text(
+                "SELECT column_name FROM information_schema.columns"
+                " WHERE table_name = 'tour_images'"
+            )
+        )
+        assert "storage_key" not in {c for (c,) in columns}
+        assert (await conn.execute(text("SELECT count(*) FROM tour_images"))).scalar_one() == 3
+    await _migrate(engine, "downgrade", "0013")
+    async with engine.begin() as conn:
+        rows = (
+            await conn.execute(
+                text(
+                    "SELECT i.storage_key, m.variants->'large'->>'key' AS large"
+                    " FROM tour_images AS i JOIN media AS m ON m.id = i.media_id"
+                )
+            )
+        ).all()
+        assert len(rows) == 3 and all(r.storage_key == r.large for r in rows)

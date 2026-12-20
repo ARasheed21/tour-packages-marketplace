@@ -401,6 +401,144 @@
         "title": "AdminEventOut",
         "type": "object"
       },
+      "AdminMediaOut": {
+        "properties": {
+          "attached_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attached Id"
+          },
+          "attached_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attached Type"
+          },
+          "content_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Type"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why processing failed, for failed items.",
+            "title": "Error Code"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "owner_id": {
+            "format": "uuid",
+            "title": "Owner Id",
+            "type": "string"
+          },
+          "preview_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The smallest size of a ready public image.",
+            "title": "Preview Url"
+          },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MediaStatus"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/Visibility"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          }
+        },
+        "required": [
+          "id",
+          "owner_id",
+          "purpose",
+          "visibility",
+          "status",
+          "content_type",
+          "size_bytes",
+          "width",
+          "height",
+          "attached_type",
+          "attached_id",
+          "error_code",
+          "preview_url",
+          "created_at"
+        ],
+        "title": "AdminMediaOut",
+        "type": "object"
+      },
       "AdminNotificationOut": {
         "description": "A notification as its reader sees it, and what happened to each delivery.",
         "properties": {
@@ -600,6 +738,26 @@
           "page"
         ],
         "title": "AdminPage[AdminEventOut]",
+        "type": "object"
+      },
+      "AdminPage_AdminMediaOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminMediaOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/AdminPageInfo"
+          }
+        },
+        "required": [
+          "items",
+          "page"
+        ],
+        "title": "AdminPage[AdminMediaOut]",
         "type": "object"
       },
       "AdminPage_AdminProviderOut_": {
@@ -2432,6 +2590,29 @@
         "title": "LoginRequest",
         "type": "object"
       },
+      "MediaRemove": {
+        "additionalProperties": false,
+        "properties": {
+          "reason_code": {
+            "description": "Why, for the audit log: `inappropriate`, `copyright`, `personal_data`, `poor_quality`, `owner_request` or `other`.",
+            "enum": [
+              "inappropriate",
+              "copyright",
+              "personal_data",
+              "poor_quality",
+              "owner_request",
+              "other"
+            ],
+            "title": "Reason Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason_code"
+        ],
+        "title": "MediaRemove",
+        "type": "object"
+      },
       "MediaStatus": {
         "enum": [
           "pending",
@@ -2443,6 +2624,38 @@
         ],
         "title": "MediaStatus",
         "type": "string"
+      },
+      "MediaUsage": {
+        "properties": {
+          "budget_bytes": {
+            "description": "The free storage of the bucket.",
+            "title": "Budget Bytes",
+            "type": "integer"
+          },
+          "purposes": {
+            "items": {
+              "$ref": "#/components/schemas/PurposeUsage"
+            },
+            "title": "Purposes",
+            "type": "array"
+          },
+          "used_bytes": {
+            "title": "Used Bytes",
+            "type": "integer"
+          },
+          "used_percent": {
+            "title": "Used Percent",
+            "type": "number"
+          }
+        },
+        "required": [
+          "used_bytes",
+          "budget_bytes",
+          "used_percent",
+          "purposes"
+        ],
+        "title": "MediaUsage",
+        "type": "object"
       },
       "MediaView": {
         "description": "What other modules and the API see of an item. URLs only once it is ready.",
@@ -3689,6 +3902,43 @@
         "title": "PublicTourOut",
         "type": "object"
       },
+      "PurposeUsage": {
+        "properties": {
+          "bytes": {
+            "description": "What they take in storage, every size together.",
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "count": {
+            "description": "Items that are not deleted.",
+            "title": "Count",
+            "type": "integer"
+          },
+          "failed": {
+            "description": "Items whose processing failed. Removed after a day.",
+            "title": "Failed",
+            "type": "integer"
+          },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          },
+          "without_sizes": {
+            "description": "Photos from before the media service that still have only their large size. The media_backfill job makes the others.",
+            "title": "Without Sizes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "purpose",
+          "count",
+          "bytes",
+          "failed",
+          "without_sizes"
+        ],
+        "title": "PurposeUsage",
+        "type": "object"
+      },
       "RejectRequest": {
         "additionalProperties": false,
         "properties": {
@@ -4250,6 +4500,35 @@
           }
         },
         "title": "TourDateUpdate",
+        "type": "object"
+      },
+      "TourImageAttach": {
+        "additionalProperties": false,
+        "properties": {
+          "alt_text": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Describes the image for people who cannot see it.",
+            "title": "Alt Text"
+          },
+          "media_id": {
+            "description": "From POST /media/uploads, purpose `tour_photo`.",
+            "format": "uuid",
+            "title": "Media Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "media_id"
+        ],
+        "title": "TourImageAttach",
         "type": "object"
       },
       "TourImageOut": {
@@ -5069,6 +5348,14 @@
         ],
         "title": "UserStatusUpdate",
         "type": "object"
+      },
+      "Visibility": {
+        "enum": [
+          "public",
+          "private"
+        ],
+        "title": "Visibility",
+        "type": "string"
       }
     },
     "securitySchemes": {
@@ -7051,6 +7338,400 @@
         "summary": "Retry Event",
         "tags": [
           "admin: events"
+        ]
+      }
+    },
+    "/api/v1/admin/media": {
+      "get": {
+        "description": "Every upload, newest first.",
+        "operationId": "list_media_api_v1_admin_media_get",
+        "parameters": [
+          {
+            "description": "Leave out for every item that is not deleted.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MediaStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Leave out for every item that is not deleted.",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Such as `tour_photo`.",
+            "in": "query",
+            "name": "purpose",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[a-z_]{1,40}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Such as `tour_photo`.",
+              "title": "Purpose"
+            }
+          },
+          {
+            "description": "A user's id.",
+            "in": "query",
+            "name": "owner_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A user's id.",
+              "title": "Owner Id"
+            }
+          },
+          {
+            "description": "`true`: in use. `false`: not in use (yet).",
+            "in": "query",
+            "name": "attached",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`true`: in use. `false`: not in use (yet).",
+              "title": "Attached"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPage_AdminMediaOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `INVALID_CURSOR`: The cursor is damaged or belongs to another sort order.",
+            "x-error-codes": [
+              "VALIDATION_ERROR",
+              "INVALID_CURSOR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Media",
+        "tags": [
+          "admin: media"
+        ]
+      }
+    },
+    "/api/v1/admin/media/usage": {
+      "get": {
+        "description": "Storage used per purpose, against the bucket's free storage.",
+        "operationId": "media_usage_api_v1_admin_media_usage_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaUsage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Media Usage",
+        "tags": [
+          "admin: media"
+        ]
+      }
+    },
+    "/api/v1/admin/media/{media_id}": {
+      "delete": {
+        "description": "Remove any upload. Where it is used, it disappears (a tour loses the photo). Its files\ngo with the next cleanup. Recorded in the audit log as `media.removed`.",
+        "operationId": "remove_media_api_v1_admin_media__media_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "media_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Media Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaRemove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `BAD_REQUEST`: The body could not be read, for example a broken file upload.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `MEDIA_ALREADY_ATTACHED`: The file is already in use.",
+            "x-error-codes": [
+              "MEDIA_ALREADY_ATTACHED"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Remove Media",
+        "tags": [
+          "admin: media"
         ]
       }
     },
@@ -15053,7 +15734,7 @@
     },
     "/api/v1/provider/tours/{tour_id}/images": {
       "post": {
-        "description": "Add a photo. JSON: a `media_id` from `POST /media/uploads` (purpose `tour_photo`), once\nits status is `ready`. Multipart (`file`, up to 5 MB, processed right away): the old way,\nremoved in a later release.",
+        "description": "Add a photo: a `media_id` from `POST /media/uploads` (purpose `tour_photo`), once its\nstatus is `ready`. Sending the same one again returns the same photo.",
         "operationId": "add_tour_image_api_v1_provider_tours__tour_id__images_post",
         "parameters": [
           {
@@ -15071,52 +15752,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": false,
-                "properties": {
-                  "alt_text": {
-                    "anyOf": [
-                      {
-                        "maxLength": 200,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ],
-                    "description": "Describes the image for people who cannot see it.",
-                    "title": "Alt Text"
-                  },
-                  "media_id": {
-                    "description": "From POST /media/uploads, purpose `tour_photo`.",
-                    "format": "uuid",
-                    "title": "Media Id",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "media_id"
-                ],
-                "title": "TourImageAttach",
-                "type": "object"
-              }
-            },
-            "multipart/form-data": {
-              "schema": {
-                "properties": {
-                  "alt_text": {
-                    "description": "Describes the image for people who cannot see it.",
-                    "maxLength": 200,
-                    "type": "string"
-                  },
-                  "file": {
-                    "format": "binary",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "file"
-                ],
-                "type": "object"
+                "$ref": "#/components/schemas/TourImageAttach"
               }
             }
           },
@@ -15218,19 +15854,6 @@
               "PAYLOAD_TOO_LARGE"
             ]
           },
-          "415": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The file is not a JPEG, PNG or WebP image.",
-            "x-error-codes": [
-              "UNSUPPORTED_MEDIA_TYPE"
-            ]
-          },
           "422": {
             "content": {
               "application/json": {
@@ -15239,10 +15862,9 @@
                 }
               }
             },
-            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `IMAGE_TOO_LARGE`: The image has too many pixels.\n- `MEDIA_WRONG_PURPOSE`: No such upload purpose, or the file is for another.",
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `MEDIA_WRONG_PURPOSE`: No such upload purpose, or the file is for another.",
             "x-error-codes": [
               "VALIDATION_ERROR",
-              "IMAGE_TOO_LARGE",
               "MEDIA_WRONG_PURPOSE"
             ]
           },

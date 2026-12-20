@@ -2,21 +2,17 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, status
-from fastapi.exceptions import RequestValidationError
-from pydantic import AfterValidator, StringConstraints, TypeAdapter, ValidationError
-from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from app.core import rate_limit
 from app.core.deps import AdminUser, ApprovedProvider, ProviderUser, SessionDep
 from app.core.error_catalog import UNAPPROVED, documents
 from app.core.pagination import AdminPage, AdminPageInfo, Page, PageInfo, PageParamsDep
 from app.core.rate_limit import RateLimiterDep, limit_per_ip
-from app.core.schemas import reject_nul
 from app.modules.bookings.states import cancellation_deadline
 from app.modules.media.api import MediaDep
 from app.modules.settings.service import load_settings
 from app.modules.tours.browse import TourBrowser
-from app.modules.tours.images import MAX_FILE_BYTES, TourImageService
+from app.modules.tours.images import TourImageService
 from app.modules.tours.models import TourStatus
 from app.modules.tours.moderation import TourModerationService
 from app.modules.tours.photos import Photos, build_many, build_one
@@ -189,71 +185,12 @@ async def _limit_uploads(user: ApprovedProvider, limiter: RateLimiterDep) -> Non
     limiter.hit(rate_limit.IMAGE_UPLOAD, "upload", str(user.id))
 
 
-AltText = Annotated[
-    str,
-    StringConstraints(strip_whitespace=True, max_length=200),
-    AfterValidator(reject_nul),
-]
-_alt_text = TypeAdapter(AltText)
-
-_IMAGE_BODY = {
-    "requestBody": {
-        "required": True,
-        "content": {
-            "application/json": {"schema": TourImageAttach.model_json_schema()},
-            "multipart/form-data": {
-                "schema": {
-                    "type": "object",
-                    "required": ["file"],
-                    "properties": {
-                        "file": {"type": "string", "format": "binary"},
-                        "alt_text": {
-                            "type": "string",
-                            "maxLength": 200,
-                            "description": "Describes the image for people who cannot see it.",
-                        },
-                    },
-                },
-            },
-        },
-    }
-}
-
-
-def _invalid(field: str, error: str) -> RequestValidationError:
-    return RequestValidationError([{"loc": ("body", field), "msg": error, "type": "value_error"}])
-
-
-async def _json_body(request: Request) -> TourImageAttach:
-    try:
-        return TourImageAttach.model_validate_json(await request.body())
-    except ValidationError as exc:
-        errors = [{**e, "loc": ("body", *e["loc"])} for e in exc.errors(include_url=False)]
-        raise RequestValidationError(errors) from None
-
-
-async def _form_body(request: Request) -> tuple[bytes, str]:
-    form = await request.form(max_files=1, max_fields=10)  # a broken form answers 400
-    file, alt_text = form.get("file"), form.get("alt_text", "")
-    if not isinstance(file, StarletteUploadFile):
-        raise _invalid("file", "Field required")
-    if not isinstance(alt_text, str):
-        raise _invalid("alt_text", "Input should be a valid string")
-    try:
-        alt_text = _alt_text.validate_python(alt_text)
-    except ValidationError as exc:
-        raise _invalid("alt_text", exc.errors()[0]["msg"]) from None
-    return await file.read(MAX_FILE_BYTES + 1), alt_text
-
-
 @provider_router.post(
     "/tours/{tour_id}/images",
     responses=documents(
         *UNAPPROVED,
         "TOO_MANY_IMAGES",
         "TOUR_NOT_EDITABLE",
-        "UNSUPPORTED_MEDIA_TYPE",
-        "IMAGE_TOO_LARGE",
         "MEDIA_NOT_READY",
         "MEDIA_ALREADY_ATTACHED",
         "MEDIA_WRONG_PURPOSE",
@@ -262,25 +199,18 @@ async def _form_body(request: Request) -> tuple[bytes, str]:
     status_code=status.HTTP_201_CREATED,
     response_model=TourImageOut,
     dependencies=[Depends(_limit_uploads)],
-    openapi_extra=_IMAGE_BODY,
 )
 async def add_tour_image(
     tour_id: uuid.UUID,
-    request: Request,
+    body: TourImageAttach,
     user: ApprovedProvider,
     session: SessionDep,
     media: MediaDep,
 ) -> TourImageOut:
-    """Add a photo. JSON: a `media_id` from `POST /media/uploads` (purpose `tour_photo`), once
-    its status is `ready`. Multipart (`file`, up to 5 MB, processed right away): the old way,
-    removed in a later release."""
+    """Add a photo: a `media_id` from `POST /media/uploads` (purpose `tour_photo`), once its
+    status is `ready`. Sending the same one again returns the same photo."""
     service = TourImageService(session, media)
-    if request.headers.get("content-type", "").startswith("multipart/form-data"):
-        data, alt_text = await _form_body(request)
-        image = await service.upload(user, tour_id, data, alt_text or None)
-    else:
-        body = await _json_body(request)
-        image = await service.add(user, tour_id, body.media_id, body.alt_text or None)
+    image = await service.add(user, tour_id, body.media_id, body.alt_text or None)
     return TourImageOut.build(image, await Photos.of_images(session, media, [image]))
 
 

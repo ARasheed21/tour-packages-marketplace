@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import pytest
 from fastapi import FastAPI
@@ -11,8 +11,9 @@ from app.core.clock import utc_now
 from app.modules.media.api import cleanup_media
 from app.modules.tours.models import Tour, TourStatus
 from app.modules.users.models import User
+from tests.conftest import Drain
 from tests.factories import make_provider, make_tour
-from tests.helpers import auth_headers, image_bytes
+from tests.helpers import add_photo, auth_headers, ready_photo
 
 TOURS = "/api/v1/provider/tours"
 
@@ -27,15 +28,18 @@ async def tour(db_session: AsyncSession, provider: User) -> Tour:
     return await make_tour(db_session, provider, with_image=False)
 
 
-async def _upload(
-    client: AsyncClient, user: User, tour: Tour, data: bytes | None = None, **form: Any
-) -> Response:
-    return await client.post(
-        f"{TOURS}/{tour.id}/images",
-        headers=auth_headers(user),
-        files={"file": ("../../evil.jpg", image_bytes() if data is None else data, "image/jpeg")},
-        data=form,
-    )
+class Upload(Protocol):
+    async def __call__(
+        self, user: User, tour: Tour, data: bytes | None = None, **body: Any
+    ) -> Response: ...
+
+
+@pytest.fixture
+def upload(client: AsyncClient, drain: Drain) -> Upload:
+    async def _upload(user: User, tour: Tour, data: bytes | None = None, **body: Any) -> Response:
+        return await add_photo(client, user, tour.id, drain, data, **body)
+
+    return _upload
 
 
 async def cleanup(app: FastAPI) -> dict[str, int]:
@@ -47,16 +51,15 @@ def _files(root: Path) -> list[Path]:
 
 
 async def test_upload_returns_a_working_url(
-    client: AsyncClient, provider: User, tour: Tour, media_root: Path
+    client: AsyncClient, upload: Upload, provider: User, tour: Tour, media_root: Path
 ) -> None:
-    r = await _upload(client, provider, tour, alt_text="  Temple at dawn ")
+    r = await upload(provider, tour, alt_text="  Temple at dawn ")
     assert r.status_code == 201, r.text
     body = r.json()
     assert body["alt_text"] == "Temple at dawn"
     assert body["url"] == body["urls"]["large"]
     assert body["url"].startswith(f"http://test/media/m/{body['media_id']}/large-")
     assert set(body["urls"]) == {"thumb", "medium", "large"}
-    assert "evil" not in body["url"]
     for url in body["urls"].values():
         served = await client.get(url)
         assert served.status_code == 200
@@ -64,47 +67,60 @@ async def test_upload_returns_a_working_url(
     assert len(_files(media_root)) == 3  # one per size
 
 
-async def test_bad_uploads(
+async def test_bad_requests(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    upload: Upload,
+    drain: Drain,
+    provider: User,
+    tour: Tour,
+) -> None:
+    assert (await upload(provider, tour, alt_text="x" * 201)).status_code == 422
+    assert (await upload(provider, tour, alt_text="a\x00b")).status_code == 422
+    url, h = f"{TOURS}/{tour.id}/images", auth_headers(provider)
+    assert (await client.post(url, headers=h, json={})).status_code == 422
+    # A file that is not an image fails processing, so it cannot be added.
+    r = await upload(provider, tour, b"not an image")
+    assert (r.status_code, r.json()["error"]["code"]) == (409, "MEDIA_NOT_READY")
+    # Somebody else's photo does not exist.
+    other = await ready_photo(client, await make_provider(db_session), drain)
+    r = await client.post(url, headers=h, json={"media_id": other})
+    assert r.status_code == 404
+    assert (await client.get(f"{TOURS}/{tour.id}", headers=h)).json()["images"] == []
+
+
+async def test_the_old_upload_form_is_gone(
     client: AsyncClient, provider: User, tour: Tour, media_root: Path
 ) -> None:
-    r = await _upload(client, provider, tour, b"not an image")
-    assert r.status_code == 415
-    assert r.json()["error"]["code"] == "UNSUPPORTED_MEDIA_TYPE"
-    assert (await _upload(client, provider, tour, alt_text="x" * 201)).status_code == 422
-    assert (await _upload(client, provider, tour, alt_text="a\x00b")).status_code == 422
-    missing = await client.post(f"{TOURS}/{tour.id}/images", headers=auth_headers(provider))
-    assert missing.status_code == 422
+    r = await client.post(
+        f"{TOURS}/{tour.id}/images",
+        headers=auth_headers(provider),
+        files={"file": ("a.jpg", b"\xff\xd8\xff", "image/jpeg")},
+    )
+    assert r.status_code == 422
     assert _files(media_root) == []
 
 
-async def test_file_size_limit_is_exactly_5_mb(
-    client: AsyncClient, provider: User, tour: Tour
-) -> None:
-    limit = 5 * 1024 * 1024
-    jpeg = image_bytes()
-    exact = jpeg + b"\0" * (limit - len(jpeg))  # trailing bytes are ignored by decoders
-    assert (await _upload(client, provider, tour, exact)).status_code == 201
-    r = await _upload(client, provider, tour, exact + b"\0")
-    assert r.status_code == 413
-    assert r.json()["error"]["code"] == "PAYLOAD_TOO_LARGE"
-
-
 async def test_at_most_ten_images(
-    client: AsyncClient, provider: User, tour: Tour, media_root: Path
+    upload: Upload, provider: User, tour: Tour, media_root: Path
 ) -> None:
     for _ in range(10):
-        assert (await _upload(client, provider, tour)).status_code == 201
-    r = await _upload(client, provider, tour)
+        assert (await upload(provider, tour)).status_code == 201
+    r = await upload(provider, tour)
     assert r.status_code == 409
     assert r.json()["error"]["code"] == "TOO_MANY_IMAGES"
-    assert len(_files(media_root)) == 30  # three sizes each
 
 
 async def test_reorder_and_delete(
-    app: FastAPI, client: AsyncClient, provider: User, tour: Tour, media_root: Path
+    app: FastAPI,
+    client: AsyncClient,
+    upload: Upload,
+    provider: User,
+    tour: Tour,
+    media_root: Path,
 ) -> None:
     h = auth_headers(provider)
-    ids = [(await _upload(client, provider, tour)).json()["id"] for _ in range(3)]
+    ids = [(await upload(provider, tour)).json()["id"] for _ in range(3)]
     order_url = f"{TOURS}/{tour.id}/images/order"
     wanted = [ids[2], ids[0], ids[1]]
     r = await client.patch(order_url, headers=h, json={"image_ids": wanted})
@@ -123,15 +139,15 @@ async def test_reorder_and_delete(
     assert (await client.delete(gone, headers=h)).status_code == 404
     await cleanup(app)  # the files go with the next cleanup
     assert len(_files(media_root)) == 6
-    added = (await _upload(client, provider, tour)).json()
+    added = (await upload(provider, tour)).json()
     detail = (await client.get(f"{TOURS}/{tour.id}", headers=h)).json()
     assert [i["id"] for i in detail["images"]] == [ids[2], ids[1], added["id"]]
 
 
 async def test_deleting_a_draft_removes_its_files(
-    app: FastAPI, client: AsyncClient, provider: User, tour: Tour, media_root: Path
+    app: FastAPI, client: AsyncClient, upload: Upload, provider: User, tour: Tour, media_root: Path
 ) -> None:
-    await _upload(client, provider, tour)
+    await upload(provider, tour)
     r = await client.delete(f"{TOURS}/{tour.id}", headers=auth_headers(provider))
     assert r.status_code == 204
     await cleanup(app)  # the files go with the next cleanup
@@ -139,15 +155,14 @@ async def test_deleting_a_draft_removes_its_files(
 
 
 async def test_locked_and_foreign_tours(
-    client: AsyncClient, db_session: AsyncSession, provider: User, media_root: Path
+    client: AsyncClient, upload: Upload, db_session: AsyncSession, provider: User
 ) -> None:
     locked = await make_tour(db_session, provider, status=TourStatus.published)
     foreign = await make_tour(db_session, await make_provider(db_session))
     h = auth_headers(provider)
     for target, expected in ((locked, 409), (foreign, 404)):
         base = f"{TOURS}/{target.id}/images"
-        assert (await _upload(client, provider, target)).status_code == expected
+        assert (await upload(provider, target)).status_code == expected
         assert (await client.delete(f"{base}/{uuid7()}", headers=h)).status_code == expected
         r = await client.patch(f"{base}/order", headers=h, json={"image_ids": []})
         assert r.status_code == expected
-    assert _files(media_root) == []

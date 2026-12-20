@@ -333,7 +333,8 @@ async def ingest(
     data: bytes,
     filename: str | None,
 ) -> tuple[Media, list[str]]:
-    """An image that came with the request, processed right away: the old upload form (M1).
+    """An image the server has itself (seed data, an import), processed right away. Uploads
+    from users never come this way: they go through quarantine and the worker.
 
     Raises the image errors of app.core.images. The item is ready and unattached, added to the
     session but not committed. On failure the caller removes the returned keys' files."""

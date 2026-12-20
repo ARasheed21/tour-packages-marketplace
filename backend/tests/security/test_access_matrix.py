@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
+from uuid6 import uuid7
 
 from app.modules.bookings.models import BookingStatus
 from app.modules.tours.models import TourStatus
@@ -20,7 +21,7 @@ from tests.factories import (
     make_tour_date,
     make_user,
 )
-from tests.helpers import auth_headers, image_bytes
+from tests.helpers import auth_headers
 
 PLACEHOLDER = "01a26690-0000-7000-8000-000000000000"
 PROVIDER_STATUS = {
@@ -98,7 +99,7 @@ def _body(operation: str, order: Any) -> dict[str, Any]:
     if operation.endswith("/images/order"):
         return {"json": order}
     if operation.endswith("/images"):
-        return {"files": {"file": ("a.jpg", image_bytes(), "image/jpeg")}}
+        return {"json": {"media_id": str(uuid7())}}
     if operation.endswith("/dates") and operation.startswith("POST"):
         return {"json": {"date": "2099-01-01", "capacity": 5}}
     if operation.endswith("/reviews"):

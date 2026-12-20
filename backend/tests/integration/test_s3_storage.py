@@ -14,8 +14,9 @@ from app.core.config import get_settings
 from app.core.storage import LocalStorage, S3Storage, create_storage
 from app.main import create_app
 from app.modules.tours.models import TourImage
+from tests.conftest import Drain
 from tests.factories import make_provider, make_tour
-from tests.helpers import auth_headers, image_bytes
+from tests.helpers import add_photo
 
 ENDPOINT = "https://storage.example.com"
 S3 = {
@@ -86,15 +87,11 @@ def test_public_address_can_be_a_cdn() -> None:
 
 
 async def test_failed_upload_leaves_no_image(
-    storage: S3Storage, app: FastAPI, client: AsyncClient, db_session: AsyncSession
+    storage: S3Storage, app: FastAPI, client: AsyncClient, db_session: AsyncSession, drain: Drain
 ) -> None:
     app.state.media.public = storage  # and the bucket does not exist
     provider = await make_provider(db_session)
     tour = await make_tour(db_session, provider, with_image=False)
-    r = await client.post(
-        f"/api/v1/provider/tours/{tour.id}/images",
-        headers=auth_headers(provider),
-        files={"file": ("a.png", image_bytes(), "image/png")},
-    )
-    assert (r.status_code, r.json()["error"]["code"]) == (500, "INTERNAL_ERROR")
+    r = await add_photo(client, provider, tour.id, drain)  # saving the sizes fails: retried later
+    assert (r.status_code, r.json()["error"]["code"]) == (409, "MEDIA_NOT_READY")
     assert (await db_session.execute(select(func.count(TourImage.id)))).scalar_one() == 0
