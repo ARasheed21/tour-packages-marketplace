@@ -7,6 +7,7 @@ export type AdminListName =
   | "categories"
   | "destinations"
   | "notifications"
+  | "media"
   | "settings"
   | "audit-log";
 

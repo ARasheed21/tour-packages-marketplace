@@ -5,6 +5,7 @@ import { useState } from "react";
 import { cn } from "@/lib/cn";
 
 import type { TourImage } from "../api";
+import { PHOTO_SIZES } from "./photo-sizes";
 import { TourPhoto } from "./TourPhoto";
 
 const round =
@@ -19,7 +20,7 @@ export function Gallery({ images, title }: { images: TourImage[]; title: string 
   if (images.length === 0) {
     return (
       <div className="h-52 overflow-hidden rounded-panel sm:h-72">
-        <TourPhoto url={undefined} alt="" />
+        <TourPhoto photo={undefined} sizes={PHOTO_SIZES.cover} alt="" />
       </div>
     );
   }
@@ -51,7 +52,12 @@ export function Gallery({ images, title }: { images: TourImage[]; title: string 
               index === 0 ? "md:row-span-full" : "hidden md:block",
             )}
           >
-            <TourPhoto url={image.url} alt="" eager={index === 0} />
+            <TourPhoto
+              photo={image}
+              sizes={index === 0 ? PHOTO_SIZES.cover : PHOTO_SIZES.side}
+              alt=""
+              eager={index === 0}
+            />
           </button>
         ))}
       </div>
@@ -94,7 +100,8 @@ export function Gallery({ images, title }: { images: TourImage[]; title: string 
               {open === null ? null : (
                 <TourPhoto
                   key={open}
-                  url={images[open]?.url}
+                  photo={images[open]}
+                  sizes={PHOTO_SIZES.full}
                   alt={altOf(open)}
                   eager
                   fit="contain"

@@ -1,7 +1,9 @@
 # Sent by Cloudflare with every page and file. Answers of the API carry the API's own headers.
 # Photos may come from any https address: the image bucket, and the logos of providers.
+# connect-src: the website sends photos straight to the private bucket (presigned POST). Its
+# address is S3_ENDPOINT_URL in Railway; change it here too if the bucket moves.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self' https://br-small-tooth-bhni2nrh.storage.c-10.eu-central-1.aws.neon.tech; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY

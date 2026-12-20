@@ -2,6 +2,7 @@ import { countryName, formatTravelers } from "@/lib/format";
 
 import type { AuditEvent } from "../api";
 import { listPath, onePath } from "../paths";
+import { REMOVAL_REASONS } from "../media/labels";
 import { SETTING_LABEL } from "../settings/labels";
 
 /** What an event can be about, as the API calls it, and what people call it. */
@@ -14,6 +15,7 @@ export const ENTITIES = [
   ["category", "Categories"],
   ["destination", "Destinations"],
   ["settings", "Settings"],
+  ["media", "Uploads"],
 ] as const;
 
 const ACTIONS: Record<string, string> = {
@@ -53,6 +55,7 @@ const ACTIONS: Record<string, string> = {
   "notification.sent": "sent somebody a notification",
   "notification.retried": "sent a failed email again",
   "event.retried": "retried a dead event",
+  "media.removed": "removed an upload",
 };
 
 /** The codes of the reasons that the platform gives itself. What an admin typed is the note. */
@@ -61,6 +64,7 @@ const REASONS: Record<string, string> = {
   provider_suspended: "The provider was suspended.",
   traveler_suspended: "The traveler's account was suspended.",
   provider_unavailable: "The provider is no longer available.",
+  ...REMOVAL_REASONS,
 };
 
 const FIELDS: Record<string, string> = {

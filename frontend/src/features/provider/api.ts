@@ -124,17 +124,12 @@ export function forgetTourLists(queryClient: QueryClient): void {
 
 // --- photos -------------------------------------------------------------------------
 
-export function uploadPhoto(tourId: string, file: File) {
+/** Adds a photo that was uploaded and processed (features/media) to the tour. */
+export function addPhoto(tourId: string, mediaId: string, altText: string | null = null) {
   return unwrap(
     api.POST("/api/v1/provider/tours/{tour_id}/images", {
       params: { path: { tour_id: tourId } },
-      // The contract describes a file as text. The form below sends the real one.
-      body: { file: file.name, alt_text: "" },
-      bodySerializer: () => {
-        const form = new FormData();
-        form.append("file", file);
-        return form;
-      },
+      body: { media_id: mediaId, alt_text: altText },
     }),
   );
 }

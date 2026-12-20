@@ -2,6 +2,7 @@ import { Star } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { TourStatusBadge } from "@/features/provider/tours/TourStatusBadge";
+import { PHOTO_SIZES } from "@/features/tours/components/photo-sizes";
 import { TourPhoto } from "@/features/tours/components/TourPhoto";
 import { formatDays, formatMoment, formatPrice } from "@/lib/format";
 
@@ -32,7 +33,7 @@ export function AdminTourRow({ tour, heading }: { tour: AdminTour; heading?: "h2
       title={tour.title}
       lead={
         <div className="size-20 shrink-0 overflow-hidden rounded-button sm:h-24 sm:w-32">
-          <TourPhoto url={tour.images[0]?.url} alt="" />
+          <TourPhoto photo={tour.images[0]} sizes={PHOTO_SIZES.row} alt="" />
         </div>
       }
       badge={<AdminTourBadges tour={tour} />}

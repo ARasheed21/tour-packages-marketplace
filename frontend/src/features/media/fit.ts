@@ -1,5 +1,6 @@
-/** What the API takes at most (docs/error-catalog.md, PAYLOAD_TOO_LARGE). */
-export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+/** Bigger photos are shrunk before they are sent: quicker on a phone, and the API keeps
+ * 2048 px at most anyway. The API itself takes up to 10 MB (MEDIA_TOO_LARGE). */
+export const SHRINK_ABOVE_BYTES = 5 * 1024 * 1024;
 /** The API keeps photos at this size at most, so nothing is lost by shrinking to it here. */
 const MAX_SIDE = 2048;
 
@@ -7,14 +8,14 @@ const MAX_SIDE = 2048;
 const MAX_PIXELS = 16_000_000;
 
 /**
- * Phones take photos of more than 5 MB. This makes such a photo small enough to send,
- * and one with too many pixels, and returns
+ * Phones take photos of more than 5 MB. This makes such a photo smaller, and one with too many
+ * pixels, and returns
  * every other file as it is. A file the browser can't read also stays: the API explains it.
  */
 export async function fitForUpload(file: File): Promise<File> {
   try {
     const picture = await createImageBitmap(file);
-    if (file.size <= MAX_PHOTO_BYTES && picture.width * picture.height <= MAX_PIXELS) {
+    if (file.size <= SHRINK_ABOVE_BYTES && picture.width * picture.height <= MAX_PIXELS) {
       picture.close();
       return file;
     }

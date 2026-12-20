@@ -1,4 +1,4 @@
-import { fitForUpload } from "./photo-size";
+import { fitForUpload } from "./fit";
 
 /** jsdom can't read pictures, so these stand in for the browser. */
 function pretendPicture(width: number, height: number) {

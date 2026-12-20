@@ -7,6 +7,7 @@ import { formatDays, formatPrice } from "@/lib/format";
 import type { TourCardData } from "../api";
 import { tourPath } from "../paths";
 import { Rating } from "./Rating";
+import { PHOTO_SIZES } from "./photo-sizes";
 import { TourPhoto } from "./TourPhoto";
 
 /** The link covers the whole card, but a screen reader hears only the title as its name. */
@@ -23,7 +24,7 @@ export function TourCard({
   return (
     <article className="relative flex h-full flex-col rounded-card border border-border bg-surface shadow-card transition-shadow hover:shadow-raised">
       <div className="aspect-4/3 overflow-hidden rounded-t-card">
-        <TourPhoto url={tour.cover_image?.url} alt="" />
+        <TourPhoto photo={tour.cover_image} sizes={PHOTO_SIZES.card} alt="" />
       </div>
       <div className="flex flex-1 flex-col p-4">
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -58,7 +59,8 @@ export function FeaturedTourCard({ tour, eager }: { tour: TourCardData; eager?: 
   return (
     <article className="relative isolate flex h-72 flex-col justify-end overflow-hidden rounded-panel text-white shadow-raised sm:h-80">
       <TourPhoto
-        url={tour.cover_image?.url}
+        photo={tour.cover_image}
+        sizes={PHOTO_SIZES.featured}
         alt=""
         eager={eager ?? false}
         className="absolute inset-0 -z-20"

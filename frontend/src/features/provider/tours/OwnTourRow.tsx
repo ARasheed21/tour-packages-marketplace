@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 
+import { PHOTO_SIZES } from "@/features/tours/components/photo-sizes";
 import { TourPhoto } from "@/features/tours/components/TourPhoto";
 import { formatDays, formatPrice } from "@/lib/format";
 
@@ -16,7 +17,7 @@ export function OwnTourRow({ tour }: { tour: OwnTour }) {
   return (
     <article className="relative flex gap-4 rounded-card border border-border bg-surface p-4 shadow-card transition-shadow hover:shadow-raised sm:items-center">
       <div className="size-20 shrink-0 overflow-hidden rounded-button sm:h-24 sm:w-32">
-        <TourPhoto url={tour.images[0]?.url} alt="" />
+        <TourPhoto photo={tour.images[0]} sizes={PHOTO_SIZES.row} alt="" />
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">

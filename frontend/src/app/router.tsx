@@ -361,6 +361,13 @@ export const routes: RouteObject[] = [
                 },
               },
               {
+                path: "media",
+                lazy: async () => {
+                  const { MediaPage } = await import("@/features/admin/media/MediaPage");
+                  return { element: <MediaPage /> };
+                },
+              },
+              {
                 path: "settings",
                 lazy: async () => {
                   const { SettingsPage } = await import("@/features/admin/settings/SettingsPage");

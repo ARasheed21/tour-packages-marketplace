@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { Card } from "@/components/ui/card";
 import type { Tour, TourDate } from "@/features/tours/api";
+import { PHOTO_SIZES } from "@/features/tours/components/photo-sizes";
 import { TourPhoto } from "@/features/tours/components/TourPhoto";
 import { formatDate, formatPrice, formatTravelers, totalPrice } from "@/lib/format";
 
@@ -25,7 +26,7 @@ export function BookingSummary({
     <aside aria-label="Summary" className="min-w-0 lg:sticky lg:top-20">
       <Card className="overflow-hidden">
         <div className="aspect-3/2 max-lg:hidden">
-          <TourPhoto url={tour.images[0]?.url} alt="" />
+          <TourPhoto photo={tour.images[0]} sizes={PHOTO_SIZES.row} alt="" />
         </div>
         <div className="grid gap-4 p-5">
           <div>

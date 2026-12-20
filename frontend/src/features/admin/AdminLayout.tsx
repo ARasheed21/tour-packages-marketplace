@@ -14,6 +14,7 @@ const LINKS = [
   { to: listPath("categories"), label: "Categories" },
   { to: listPath("destinations"), label: "Destinations" },
   { to: listPath("notifications"), label: "Notifications" },
+  { to: listPath("media"), label: "Media" },
   { to: listPath("settings"), label: "Settings" },
   { to: listPath("audit-log"), label: "Audit log" },
 ];
