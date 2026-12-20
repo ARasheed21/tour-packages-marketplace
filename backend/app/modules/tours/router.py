@@ -1,8 +1,10 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Form, Query, Request, UploadFile, status
-from pydantic import AfterValidator, StringConstraints
+from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi.exceptions import RequestValidationError
+from pydantic import AfterValidator, StringConstraints, TypeAdapter, ValidationError
+from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from app.core import rate_limit
 from app.core.deps import AdminUser, ApprovedProvider, ProviderUser, SessionDep
@@ -10,13 +12,14 @@ from app.core.error_catalog import UNAPPROVED, documents
 from app.core.pagination import AdminPage, AdminPageInfo, Page, PageInfo, PageParamsDep
 from app.core.rate_limit import RateLimiterDep, limit_per_ip
 from app.core.schemas import reject_nul
-from app.core.storage import StorageDep
 from app.modules.bookings.states import cancellation_deadline
+from app.modules.media.api import MediaDep
 from app.modules.settings.service import load_settings
 from app.modules.tours.browse import TourBrowser
 from app.modules.tours.images import MAX_FILE_BYTES, TourImageService
 from app.modules.tours.models import TourStatus
 from app.modules.tours.moderation import TourModerationService
+from app.modules.tours.photos import Photos, build_many, build_one
 from app.modules.tours.schemas import (
     AdminTourOut,
     ImageOrder,
@@ -28,6 +31,7 @@ from app.modules.tours.schemas import (
     TourDateCreate,
     TourDateOut,
     TourDateUpdate,
+    TourImageAttach,
     TourImageOut,
     TourOut,
     TourRejectRequest,
@@ -49,18 +53,19 @@ admin_router = APIRouter(prefix="/admin/tours", tags=["admin: tours"])
     dependencies=[Depends(limit_per_ip(rate_limit.SEARCH, "search"))],
 )
 async def browse_tours(
-    params: Annotated[TourSearch, Query()], session: SessionDep, storage: StorageDep
+    params: Annotated[TourSearch, Query()], session: SessionDep, media: MediaDep
 ) -> Page[TourCardOut]:
     rows, next_cursor = await TourBrowser(session).search(params)
     return Page[TourCardOut](
-        items=[TourCardOut.build(t, storage) for t in rows],
+        items=await build_many(TourCardOut, session, media, rows),
         page=PageInfo(limit=params.limit, next_cursor=next_cursor),
     )
 
 
 @public_router.get("/{tour_id}", response_model=PublicTourOut)
-async def get_tour(tour_id: uuid.UUID, session: SessionDep, storage: StorageDep) -> PublicTourOut:
-    return PublicTourOut.build(await TourBrowser(session).get(tour_id), storage)
+async def get_tour(tour_id: uuid.UUID, session: SessionDep, media: MediaDep) -> PublicTourOut:
+    tour = await TourBrowser(session).get(tour_id)
+    return await build_one(PublicTourOut, session, media, tour)
 
 
 @public_router.get("/{tour_id}/dates", response_model=list[PublicTourDateOut])
@@ -85,13 +90,13 @@ async def list_tour_dates(tour_id: uuid.UUID, session: SessionDep) -> list[Publi
 async def list_own_tours(
     user: ProviderUser,
     session: SessionDep,
-    storage: StorageDep,
+    media: MediaDep,
     page: PageParamsDep,
     status: TourStatus | None = None,
 ) -> Page[TourOut]:
     rows, next_cursor = await TourService(session).list_own(user, status, page)
     return Page[TourOut](
-        items=[TourOut.build(t, storage) for t in rows],
+        items=await build_many(TourOut, session, media, rows),
         page=PageInfo(limit=page.limit, next_cursor=next_cursor),
     )
 
@@ -103,16 +108,19 @@ async def list_own_tours(
     response_model=TourOut,
 )
 async def create_tour(
-    body: TourCreate, user: ApprovedProvider, session: SessionDep, storage: StorageDep
+    body: TourCreate, user: ApprovedProvider, session: SessionDep, media: MediaDep
 ) -> TourOut:
-    return TourOut.build(await TourService(session).create(user, body), storage)
+    tour = await TourService(session).create(user, body)
+    return await build_one(TourOut, session, media, tour)
 
 
 @provider_router.get("/tours/{tour_id}", response_model=TourOut)
 async def get_own_tour(
-    tour_id: uuid.UUID, user: ProviderUser, session: SessionDep, storage: StorageDep
+    tour_id: uuid.UUID, user: ProviderUser, session: SessionDep, media: MediaDep
 ) -> TourOut:
-    return TourOut.build(await TourService(session).get_own(user, tour_id), storage)
+    return await build_one(
+        TourOut, session, media, await TourService(session).get_own(user, tour_id)
+    )
 
 
 @provider_router.patch(
@@ -127,9 +135,11 @@ async def update_tour(
     body: TourUpdate,
     user: ApprovedProvider,
     session: SessionDep,
-    storage: StorageDep,
+    media: MediaDep,
 ) -> TourOut:
-    return TourOut.build(await TourService(session).update(user, tour_id, body), storage)
+    return await build_one(
+        TourOut, session, media, await TourService(session).update(user, tour_id, body)
+    )
 
 
 @provider_router.delete(
@@ -138,9 +148,9 @@ async def update_tour(
     status_code=status.HTTP_204_NO_CONTENT,
 )
 async def delete_tour(
-    tour_id: uuid.UUID, user: ApprovedProvider, session: SessionDep, storage: StorageDep
+    tour_id: uuid.UUID, user: ApprovedProvider, session: SessionDep, media: MediaDep
 ) -> None:
-    await TourService(session).delete(user, tour_id, storage)
+    await TourService(session).delete(user, tour_id, media)
 
 
 @provider_router.get("/tours/{tour_id}/dates", response_model=list[TourDateOut])
@@ -183,8 +193,57 @@ AltText = Annotated[
     str,
     StringConstraints(strip_whitespace=True, max_length=200),
     AfterValidator(reject_nul),
-    Form(description="Describes the image for people who cannot see it."),
 ]
+_alt_text = TypeAdapter(AltText)
+
+_IMAGE_BODY = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            "application/json": {"schema": TourImageAttach.model_json_schema()},
+            "multipart/form-data": {
+                "schema": {
+                    "type": "object",
+                    "required": ["file"],
+                    "properties": {
+                        "file": {"type": "string", "format": "binary"},
+                        "alt_text": {
+                            "type": "string",
+                            "maxLength": 200,
+                            "description": "Describes the image for people who cannot see it.",
+                        },
+                    },
+                },
+            },
+        },
+    }
+}
+
+
+def _invalid(field: str, error: str) -> RequestValidationError:
+    return RequestValidationError([{"loc": ("body", field), "msg": error, "type": "value_error"}])
+
+
+async def _json_body(request: Request) -> TourImageAttach:
+    try:
+        return TourImageAttach.model_validate_json(await request.body())
+    except ValidationError as exc:
+        errors = [{**e, "loc": ("body", *e["loc"])} for e in exc.errors(include_url=False)]
+        raise RequestValidationError(errors) from None
+
+
+async def _form_body(request: Request) -> tuple[bytes, str]:
+    form = await request.form(max_files=1, max_fields=10)  # a broken form answers 400
+    file, alt_text = form.get("file"), form.get("alt_text", "")
+    if not isinstance(file, StarletteUploadFile):
+        raise _invalid("file", "Field required")
+    if not isinstance(alt_text, str):
+        raise _invalid("alt_text", "Input should be a valid string")
+    try:
+        alt_text = _alt_text.validate_python(alt_text)
+    except ValidationError as exc:
+        raise _invalid("alt_text", exc.errors()[0]["msg"]) from None
+    return await file.read(MAX_FILE_BYTES + 1), alt_text
 
 
 @provider_router.post(
@@ -195,23 +254,34 @@ AltText = Annotated[
         "TOUR_NOT_EDITABLE",
         "UNSUPPORTED_MEDIA_TYPE",
         "IMAGE_TOO_LARGE",
+        "MEDIA_NOT_READY",
+        "MEDIA_ALREADY_ATTACHED",
+        "MEDIA_WRONG_PURPOSE",
         "RATE_LIMITED",
     ),
     status_code=status.HTTP_201_CREATED,
     response_model=TourImageOut,
     dependencies=[Depends(_limit_uploads)],
+    openapi_extra=_IMAGE_BODY,
 )
-async def upload_tour_image(
+async def add_tour_image(
     tour_id: uuid.UUID,
-    file: UploadFile,
+    request: Request,
     user: ApprovedProvider,
     session: SessionDep,
-    storage: StorageDep,
-    alt_text: AltText = "",
+    media: MediaDep,
 ) -> TourImageOut:
-    data = await file.read(MAX_FILE_BYTES + 1)
-    image = await TourImageService(session, storage).add(user, tour_id, data, alt_text or None)
-    return TourImageOut.build(image, storage)
+    """Add a photo. JSON: a `media_id` from `POST /media/uploads` (purpose `tour_photo`), once
+    its status is `ready`. Multipart (`file`, up to 5 MB, processed right away): the old way,
+    removed in a later release."""
+    service = TourImageService(session, media)
+    if request.headers.get("content-type", "").startswith("multipart/form-data"):
+        data, alt_text = await _form_body(request)
+        image = await service.upload(user, tour_id, data, alt_text or None)
+    else:
+        body = await _json_body(request)
+        image = await service.add(user, tour_id, body.media_id, body.alt_text or None)
+    return TourImageOut.build(image, await Photos.of_images(session, media, [image]))
 
 
 @provider_router.patch(
@@ -224,10 +294,11 @@ async def reorder_tour_images(
     body: ImageOrder,
     user: ApprovedProvider,
     session: SessionDep,
-    storage: StorageDep,
+    media: MediaDep,
 ) -> list[TourImageOut]:
-    images = await TourImageService(session, storage).reorder(user, tour_id, body.image_ids)
-    return [TourImageOut.build(i, storage) for i in images]
+    images = await TourImageService(session, media).reorder(user, tour_id, body.image_ids)
+    photos = await Photos.of_images(session, media, images)
+    return [TourImageOut.build(i, photos) for i in images]
 
 
 @provider_router.delete(
@@ -240,9 +311,9 @@ async def delete_tour_image(
     image_id: uuid.UUID,
     user: ApprovedProvider,
     session: SessionDep,
-    storage: StorageDep,
+    media: MediaDep,
 ) -> None:
-    await TourImageService(session, storage).delete(user, tour_id, image_id)
+    await TourImageService(session, media).delete(user, tour_id, image_id)
 
 
 @provider_router.post(
@@ -260,10 +331,12 @@ async def submit_tour_for_review(
     tour_id: uuid.UUID,
     user: ApprovedProvider,
     session: SessionDep,
-    storage: StorageDep,
+    media: MediaDep,
     request: Request,
 ) -> TourOut:
-    return TourOut.build(await TourService(session).submit(user, tour_id, request), storage)
+    return await build_one(
+        TourOut, session, media, await TourService(session).submit(user, tour_id, request)
+    )
 
 
 @provider_router.post(
@@ -275,10 +348,12 @@ async def unpublish_tour(
     tour_id: uuid.UUID,
     user: ApprovedProvider,
     session: SessionDep,
-    storage: StorageDep,
+    media: MediaDep,
     request: Request,
 ) -> TourOut:
-    return TourOut.build(await TourService(session).unpublish(user, tour_id, request), storage)
+    return await build_one(
+        TourOut, session, media, await TourService(session).unpublish(user, tour_id, request)
+    )
 
 
 # --- admin ---------------------------------------------------------------------
@@ -288,7 +363,7 @@ async def unpublish_tour(
 async def list_tours_for_admin(
     _: AdminUser,
     session: SessionDep,
-    storage: StorageDep,
+    media: MediaDep,
     page: PageParamsDep,
     status: TourStatus | None = None,
     provider_id: uuid.UUID | None = None,
@@ -296,16 +371,18 @@ async def list_tours_for_admin(
     service = TourModerationService(session)
     rows, next_cursor, total = await service.list_page(status, provider_id, page)
     return AdminPage[AdminTourOut](
-        items=[AdminTourOut.build(t, storage) for t in rows],
+        items=await build_many(AdminTourOut, session, media, rows),
         page=AdminPageInfo(limit=page.limit, next_cursor=next_cursor, total=total),
     )
 
 
 @admin_router.get("/{tour_id}", response_model=AdminTourOut)
 async def get_tour_for_admin(
-    tour_id: uuid.UUID, _: AdminUser, session: SessionDep, storage: StorageDep
+    tour_id: uuid.UUID, _: AdminUser, session: SessionDep, media: MediaDep
 ) -> AdminTourOut:
-    return AdminTourOut.build(await TourModerationService(session).get(tour_id), storage)
+    return await build_one(
+        AdminTourOut, session, media, await TourModerationService(session).get(tour_id)
+    )
 
 
 @admin_router.post(
@@ -317,13 +394,13 @@ async def approve_tour(
     tour_id: uuid.UUID,
     admin: AdminUser,
     session: SessionDep,
-    storage: StorageDep,
+    media: MediaDep,
     request: Request,
     body: TourApproveRequest | None = None,
 ) -> AdminTourOut:
     seen = body.submitted_at if body else None
     tour = await TourModerationService(session).approve(tour_id, admin, request, seen)
-    return AdminTourOut.build(tour, storage)
+    return await build_one(AdminTourOut, session, media, tour)
 
 
 @admin_router.post(
@@ -336,13 +413,13 @@ async def reject_tour(
     body: TourRejectRequest,
     admin: AdminUser,
     session: SessionDep,
-    storage: StorageDep,
+    media: MediaDep,
     request: Request,
 ) -> AdminTourOut:
     tour = await TourModerationService(session).act(
         tour_id, TourAction.reject, admin, request, reason=body.reason
     )
-    return AdminTourOut.build(tour, storage)
+    return await build_one(AdminTourOut, session, media, tour)
 
 
 @admin_router.post(
@@ -352,11 +429,11 @@ async def hide_tour(
     tour_id: uuid.UUID,
     admin: AdminUser,
     session: SessionDep,
-    storage: StorageDep,
+    media: MediaDep,
     request: Request,
 ) -> AdminTourOut:
     tour = await TourModerationService(session).act(tour_id, TourAction.hide, admin, request)
-    return AdminTourOut.build(tour, storage)
+    return await build_one(AdminTourOut, session, media, tour)
 
 
 @admin_router.post(
@@ -368,11 +445,11 @@ async def restore_tour(
     tour_id: uuid.UUID,
     admin: AdminUser,
     session: SessionDep,
-    storage: StorageDep,
+    media: MediaDep,
     request: Request,
 ) -> AdminTourOut:
     tour = await TourModerationService(session).act(tour_id, TourAction.restore, admin, request)
-    return AdminTourOut.build(tour, storage)
+    return await build_one(AdminTourOut, session, media, tour)
 
 
 @admin_router.post(
@@ -384,11 +461,11 @@ async def archive_tour(
     tour_id: uuid.UUID,
     admin: AdminUser,
     session: SessionDep,
-    storage: StorageDep,
+    media: MediaDep,
     request: Request,
 ) -> AdminTourOut:
     tour = await TourModerationService(session).act(tour_id, TourAction.archive, admin, request)
-    return AdminTourOut.build(tour, storage)
+    return await build_one(AdminTourOut, session, media, tour)
 
 
 @admin_router.post(
@@ -398,11 +475,11 @@ async def feature_tour(
     tour_id: uuid.UUID,
     admin: AdminUser,
     session: SessionDep,
-    storage: StorageDep,
+    media: MediaDep,
     request: Request,
 ) -> AdminTourOut:
     tour = await TourModerationService(session).set_featured(tour_id, True, admin, request)
-    return AdminTourOut.build(tour, storage)
+    return await build_one(AdminTourOut, session, media, tour)
 
 
 @admin_router.post(
@@ -412,8 +489,8 @@ async def unfeature_tour(
     tour_id: uuid.UUID,
     admin: AdminUser,
     session: SessionDep,
-    storage: StorageDep,
+    media: MediaDep,
     request: Request,
 ) -> AdminTourOut:
     tour = await TourModerationService(session).set_featured(tour_id, False, admin, request)
-    return AdminTourOut.build(tour, storage)
+    return await build_one(AdminTourOut, session, media, tour)

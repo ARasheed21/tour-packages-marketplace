@@ -2,10 +2,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from httpx import AsyncClient, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid6 import uuid7
 
+from app.core.clock import utc_now
+from app.modules.media.api import cleanup_media
 from app.modules.tours.models import Tour, TourStatus
 from app.modules.users.models import User
 from tests.factories import make_provider, make_tour
@@ -35,6 +38,10 @@ async def _upload(
     )
 
 
+async def cleanup(app: FastAPI) -> dict[str, int]:
+    return await cleanup_media(app.state.worker.sessions, app.state.media, utc_now())
+
+
 def _files(root: Path) -> list[Path]:
     return [p for p in root.rglob("*") if p.is_file()]
 
@@ -46,12 +53,15 @@ async def test_upload_returns_a_working_url(
     assert r.status_code == 201, r.text
     body = r.json()
     assert body["alt_text"] == "Temple at dawn"
-    assert body["url"].startswith(f"http://test/media/tours/{tour.id}/")
+    assert body["url"] == body["urls"]["large"]
+    assert body["url"].startswith(f"http://test/media/m/{body['media_id']}/large-")
+    assert set(body["urls"]) == {"thumb", "medium", "large"}
     assert "evil" not in body["url"]
-    served = await client.get(body["url"])
-    assert served.status_code == 200
-    assert served.headers["content-type"] == "image/webp"
-    assert len(_files(media_root)) == 1
+    for url in body["urls"].values():
+        served = await client.get(url)
+        assert served.status_code == 200
+        assert served.headers["content-type"] == "image/webp"
+    assert len(_files(media_root)) == 3  # one per size
 
 
 async def test_bad_uploads(
@@ -87,11 +97,11 @@ async def test_at_most_ten_images(
     r = await _upload(client, provider, tour)
     assert r.status_code == 409
     assert r.json()["error"]["code"] == "TOO_MANY_IMAGES"
-    assert len(_files(media_root)) == 10
+    assert len(_files(media_root)) == 30  # three sizes each
 
 
 async def test_reorder_and_delete(
-    client: AsyncClient, provider: User, tour: Tour, media_root: Path
+    app: FastAPI, client: AsyncClient, provider: User, tour: Tour, media_root: Path
 ) -> None:
     h = auth_headers(provider)
     ids = [(await _upload(client, provider, tour)).json()["id"] for _ in range(3)]
@@ -111,18 +121,20 @@ async def test_reorder_and_delete(
     gone = f"{TOURS}/{tour.id}/images/{ids[0]}"
     assert (await client.delete(gone, headers=h)).status_code == 204
     assert (await client.delete(gone, headers=h)).status_code == 404
-    assert len(_files(media_root)) == 2
+    await cleanup(app)  # the files go with the next cleanup
+    assert len(_files(media_root)) == 6
     added = (await _upload(client, provider, tour)).json()
     detail = (await client.get(f"{TOURS}/{tour.id}", headers=h)).json()
     assert [i["id"] for i in detail["images"]] == [ids[2], ids[1], added["id"]]
 
 
 async def test_deleting_a_draft_removes_its_files(
-    client: AsyncClient, provider: User, tour: Tour, media_root: Path
+    app: FastAPI, client: AsyncClient, provider: User, tour: Tour, media_root: Path
 ) -> None:
     await _upload(client, provider, tour)
     r = await client.delete(f"{TOURS}/{tour.id}", headers=auth_headers(provider))
     assert r.status_code == 204
+    await cleanup(app)  # the files go with the next cleanup
     assert _files(media_root) == []
 
 

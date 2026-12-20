@@ -14,13 +14,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errors import AppError
 from app.core.storage import LocalStorage
+from app.modules.media.models import Media
 from app.modules.tours.images import TourImageService
-from app.modules.tours.models import Tour, TourDate, TourImage, TourStatus
+from app.modules.tours.models import Tour, TourDate, TourStatus
 from app.modules.tours.schemas import TourDateCreate, TourDateUpdate, TourUpdate
 from app.modules.tours.service import TourService
 from app.modules.users.models import User
-from tests.factories import make_provider, make_tour, make_tour_date
-from tests.helpers import image_bytes
+from tests.factories import make_provider, make_tour, make_tour_date, make_tour_image
+from tests.helpers import image_bytes, media_context
 
 Sessions = async_sessionmaker[AsyncSession]
 
@@ -60,9 +61,10 @@ async def test_image_limit_is_rechecked_under_the_lock(sessions: Sessions, tmp_p
     async with sessions() as first, sessions() as second:
         await TourService(first).get_own(provider, tour.id, for_update=True)
         for i in range(10):
-            first.add(TourImage(tour_id=tour.id, storage_key=f"k{i}", sort_order=i))
-        await first.flush()
-        upload = TourImageService(second, storage).add(provider, tour.id, image_bytes(), None)
+            await make_tour_image(first, tour, provider, sort_order=i)
+        upload = TourImageService(second, media_context(storage)).upload(
+            provider, tour.id, image_bytes(), None
+        )
         assert await _refused_after(first, upload) == "TOO_MANY_IMAGES"
     assert not [p for p in tmp_path.rglob("*") if p.is_file()]  # noqa: ASYNC240
 
@@ -71,17 +73,21 @@ async def test_saving_an_image_holds_no_lock(sessions: Sessions, tmp_path: Path)
     provider, tour, _ = await _setup(sessions)
 
     class SlowStorage(LocalStorage):
-        async def save(self, key: str, data: bytes) -> None:
+        async def save(self, key: str, data: bytes, **headers: Any) -> None:
             async with sessions() as other:  # fails at once if the upload holds the tour
                 await other.execute(
                     select(Tour).where(Tour.id == tour.id).with_for_update(nowait=True)
                 )
-            await super().save(key, data)
+            await super().save(key, data, **headers)
 
     async with sessions() as s:
         storage = SlowStorage(str(tmp_path), "http://test")
-        image = await TourImageService(s, storage).add(provider, tour.id, image_bytes(), None)
-    assert (tmp_path / image.storage_key).is_file()
+        image = await TourImageService(s, media_context(storage)).upload(
+            provider, tour.id, image_bytes(), None
+        )
+        item = await s.get(Media, image.media_id)
+        assert item is not None
+    assert all((tmp_path / v["key"]).is_file() for v in item.variants.values())
 
 
 async def test_capacity_change_waits_for_a_reservation(sessions: Sessions) -> None:

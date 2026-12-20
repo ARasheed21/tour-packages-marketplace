@@ -10,8 +10,8 @@ from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, StringCons
 from app.core.pagination import DEFAULT_LIMIT, MAX_LIMIT
 from app.core.schemas import PatchModel, RequestModel, ResponseModel, reject_nul
 from app.core.slugs import MAX_SLUG_LENGTH, SLUG_PATTERN
-from app.core.storage import Storage
 from app.modules.tours.models import Tour, TourDateStatus, TourImage, TourStatus
+from app.modules.tours.photos import Photos
 from app.modules.users.models import ApprovalStatus
 
 
@@ -101,18 +101,35 @@ class DestinationRef(ResponseModel):
 
 class TourImageOut(ResponseModel):
     id: uuid.UUID
-    url: str
+    media_id: uuid.UUID
+    url: str = Field(description="The large version. Same as `urls.large`.")
+    urls: dict[str, str] = Field(
+        description="Each version by name: `thumb` (320 px), `medium` (960 px) and `large` "
+        "(2048 px). Photos from before the media service may only have `large` for a while."
+    )
     alt_text: str | None
     sort_order: int
 
     @classmethod
-    def build(cls, image: TourImage, storage: Storage) -> Self:
+    def build(cls, image: TourImage, photos: Photos) -> Self:
+        urls = photos.urls(image)
         return cls(
             id=image.id,
-            url=storage.url(image.storage_key),
+            media_id=image.media_id,
+            url=urls.get("large") or next(iter(urls.values()), ""),
+            urls=urls,
             alt_text=image.alt_text,
             sort_order=image.sort_order,
         )
+
+
+class TourImageAttach(RequestModel):
+    media_id: uuid.UUID = Field(description="From POST /media/uploads, purpose `tour_photo`.")
+    alt_text: Annotated[
+        str | None,
+        StringConstraints(strip_whitespace=True, max_length=200),
+        Field(description="Describes the image for people who cannot see it."),
+    ] = None
 
 
 class ImageOrder(RequestModel):
@@ -152,10 +169,10 @@ class TourOut(ResponseModel):
     updated_at: datetime
 
     @classmethod
-    def build(cls, tour: Tour, storage: Storage) -> Self:
+    def build(cls, tour: Tour, photos: Photos) -> Self:
         values = {name: getattr(tour, name) for name in cls.model_fields if name != "images"}
         return cls.model_validate(
-            {**values, "images": [TourImageOut.build(i, storage) for i in tour.images]}
+            {**values, "images": [TourImageOut.build(i, photos) for i in tour.images]}
         )
 
 
@@ -279,9 +296,9 @@ class TourCardOut(ResponseModel):
     published_at: datetime
 
     @classmethod
-    def build(cls, tour: Tour, storage: Storage) -> Self:
+    def build(cls, tour: Tour, photos: Photos) -> Self:
         values = {n: getattr(tour, n) for n in cls.model_fields if n != "cover_image"}
-        cover = TourImageOut.build(tour.images[0], storage) if tour.images else None
+        cover = TourImageOut.build(tour.images[0], photos) if tour.images else None
         return cls.model_validate({**values, "cover_image": cover})
 
 
@@ -311,9 +328,9 @@ class PublicTourOut(ResponseModel):
     published_at: datetime
 
     @classmethod
-    def build(cls, tour: Tour, storage: Storage) -> Self:
+    def build(cls, tour: Tour, photos: Photos) -> Self:
         values = {n: getattr(tour, n) for n in cls.model_fields if n != "images"}
-        images = [TourImageOut.build(i, storage) for i in tour.images]
+        images = [TourImageOut.build(i, photos) for i in tour.images]
         return cls.model_validate({**values, "images": images})
 
 
