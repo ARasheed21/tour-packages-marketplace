@@ -1,9 +1,13 @@
 """Turn an untrusted upload into a safe image."""
 
 import asyncio
+import math
 import warnings
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from io import BytesIO
+from typing import Literal, Protocol
 
 import structlog
 from PIL import Image, UnidentifiedImageError
@@ -71,14 +75,97 @@ def _convert(data: bytes) -> bytes:
         return out.getvalue()
 
 
-def process_image(data: bytes) -> bytes:
-    """Check the content, fix the orientation, shrink, and re-encode as WebP.
+class Size(Protocol):
+    """One size to make (app.contracts.media.VariantSpec fits)."""
 
-    Re-encoding drops all metadata (EXIF, GPS) and anything hidden after the image data."""
+    @property
+    def name(self) -> str: ...
+    @property
+    def max_side(self) -> int: ...
+    @property
+    def quality(self) -> int: ...
+    @property
+    def crop(self) -> Literal["fit", "square"]: ...
+
+
+@dataclass(frozen=True)
+class Variant:
+    data: bytes
+    width: int
+    height: int
+
+
+@dataclass(frozen=True)
+class Variants:
+    source_type: str  # what the upload really was, such as "image/jpeg"
+    sizes: dict[str, Variant]
+
+
+_TYPES = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
+
+
+def _square(image: Image.Image) -> Image.Image:
+    side = min(image.size)
+    left, top = (image.width - side) // 2, (image.height - side) // 2
+    return image.crop((left, top, left + side, top + side))
+
+
+def _working_size(size: tuple[int, int], sizes: Sequence[Size]) -> tuple[int, int]:
+    """The smallest picture every size can still be made from: its long side for `fit`, its
+    short side for `square`."""
+    width, height = size
+    scale = 0.0
+    for s in sizes:
+        side = max(width, height) if s.crop == "fit" else min(width, height)
+        scale = max(scale, s.max_side / side)
+    scale = min(scale, 1.0)
+    return max(1, math.ceil(width * scale)), max(1, math.ceil(height * scale))
+
+
+def _make_variants(data: bytes, sizes: Sequence[Size]) -> Variants:
+    with Image.open(BytesIO(data), formats=tuple(MAX_PIXELS)) as source:
+        if source.width * source.height > MAX_PIXELS[source.format or "PNG"]:
+            raise _too_large()  # known from the header, before decoding any pixels
+        source_type = _TYPES[source.format or "PNG"]
+        turn = _orientation(source)
+        box = _working_size(source.size, sizes)
+        source.draft("RGB", box)
+        mode = "RGBA" if source.has_transparency_data else "RGB"
+        image = source if source.mode in ("RGB", "RGBA") else source.convert(mode)
+        image.thumbnail(box)  # decodes once, no bigger than the largest size needs
+        if image.mode != mode:
+            image = image.convert(mode)
+        if turn is not None:
+            image = image.transpose(turn)
+        made: dict[str, Variant] = {}
+        # Largest first: each smaller size is made from the one before it, which is faster.
+        current = image
+        for size in sorted(sizes, key=lambda s: s.max_side, reverse=True):
+            picture = _square(image) if size.crop == "square" else current
+            picture = picture.copy()
+            picture.thumbnail((size.max_side, size.max_side))  # never enlarges
+            if size.crop == "fit":
+                current = picture
+            out = BytesIO()
+            picture.save(out, "WEBP", quality=size.quality, exif=b"", icc_profile=b"", xmp=b"")
+            made[size.name] = Variant(out.getvalue(), picture.width, picture.height)
+        return Variants(source_type, made)
+
+
+def make_variants(data: bytes, sizes: Sequence[Size]) -> Variants:
+    """Check the content and make each size as WebP, in one decode, with all metadata dropped.
+
+    Same checks and errors as process_image()."""
+    if not sizes:
+        raise ValueError("make_variants needs at least one size")
+    return _safely(lambda: _make_variants(data, sizes))
+
+
+def _safely[T](work: Callable[[], T]) -> T:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # Pillow warns about sloppy EXIF and big images
-            return _convert(data)
+            return work()
     except AppError:
         raise
     except Image.DecompressionBombError as exc:
@@ -88,6 +175,19 @@ def process_image(data: bytes) -> bytes:
     except Exception as exc:  # decoders fail in many ways on hostile input
         log.warning("image_decode_failed", error=type(exc).__name__)
         raise _unsupported() from exc
+
+
+async def make_variants_async(data: bytes, sizes: Sequence[Size]) -> Variants:
+    """make_variants() without blocking the event loop, one image at a time per process."""
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(_worker, make_variants, data, sizes)
+
+
+def process_image(data: bytes) -> bytes:
+    """Check the content, fix the orientation, shrink, and re-encode as WebP.
+
+    Re-encoding drops all metadata (EXIF, GPS) and anything hidden after the image data."""
+    return _safely(lambda: _convert(data))
 
 
 async def process_upload(data: bytes) -> bytes:

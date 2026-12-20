@@ -13,6 +13,7 @@ htmlcov/
 !.env.example
 # Local uploads
 backend/uploads/
+backend/uploads-private/
 # Node (frontend later)
 node_modules/
 dist/
