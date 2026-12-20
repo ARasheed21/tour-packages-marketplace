@@ -907,6 +907,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/media/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Upload
+         * @description Start an upload. Then send the file as `upload` says, and call complete.
+         */
+        post: operations["create_upload_api_v1_media_uploads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/{media_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Media Item
+         * @description An item of your own (or one you may see). Links to private files last 10 minutes.
+         */
+        get: operations["get_media_item_api_v1_media__media_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Media Item
+         * @description Remove an upload that is not in use. Its files are removed by the next cleanup.
+         */
+        delete: operations["delete_media_item_api_v1_media__media_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/{media_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete Upload
+         * @description The file is in the bucket: check it and queue it for processing. Poll GET until the
+         *     status is `ready` or `failed`. Calling it again returns the current state.
+         */
+        post: operations["complete_upload_api_v1_media__media_id__complete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/{media_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload Content
+         * @description Proxy mode only: the file as the raw body. Completes the upload.
+         */
+        put: operations["upload_content_api_v1_media__media_id__content_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications": {
         parameters: {
             query?: never;
@@ -1182,8 +1267,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Upload Tour Image */
-        post: operations["upload_tour_image_api_v1_provider_tours__tour_id__images_post"];
+        /**
+         * Add Tour Image
+         * @description Add a photo. JSON: a `media_id` from `POST /media/uploads` (purpose `tour_photo`), once
+         *     its status is `ready`. Multipart (`file`, up to 5 MB, processed right away): the old way,
+         *     removed in a later release.
+         */
+        post: operations["add_tour_image_api_v1_provider_tours__tour_id__images_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1934,20 +2024,6 @@ export interface components {
              */
             ok: boolean;
         };
-        /** Body_upload_tour_image_api_v1_provider_tours__tour_id__images_post */
-        Body_upload_tour_image_api_v1_provider_tours__tour_id__images_post: {
-            /**
-             * Alt Text
-             * @description Describes the image for people who cannot see it.
-             * @default
-             */
-            alt_text: string;
-            /**
-             * File
-             * Format: binary
-             */
-            file: string;
-        };
         /** BookingAccept */
         BookingAccept: {
             /** Note */
@@ -2303,6 +2379,41 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /**
+         * MediaStatus
+         * @enum {string}
+         */
+        MediaStatus: "pending" | "uploaded" | "processing" | "ready" | "failed" | "deleted";
+        /**
+         * MediaView
+         * @description What other modules and the API see of an item. URLs only once it is ready.
+         */
+        MediaView: {
+            /** Attached */
+            attached: boolean;
+            /** Content Type */
+            content_type: string | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Height */
+            height: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Purpose */
+            purpose: string;
+            /** Size Bytes */
+            size_bytes: number | null;
+            status: components["schemas"]["MediaStatus"];
+            /** Urls */
+            urls: {
+                [key: string]: string;
+            };
+            /** Width */
+            width: number | null;
         };
         /**
          * NotificationOut
@@ -2992,10 +3103,25 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Media Id
+             * Format: uuid
+             */
+            media_id: string;
             /** Sort Order */
             sort_order: number;
-            /** Url */
+            /**
+             * Url
+             * @description The large version. Same as `urls.large`.
+             */
             url: string;
+            /**
+             * Urls
+             * @description Each version by name: `thumb` (320 px), `medium` (960 px) and `large` (2048 px). Photos from before the media service may only have `large` for a while.
+             */
+            urls: {
+                [key: string]: string;
+            };
         };
         /**
          * TourOut
@@ -3157,6 +3283,63 @@ export interface components {
             /** Phone */
             phone?: string | null;
         };
+        /** UploadCreate */
+        UploadCreate: {
+            /**
+             * Content Type
+             * @description The file's type, such as `image/jpeg`. Checked again by content.
+             */
+            content_type: string;
+            /**
+             * Filename
+             * @description The file's name on the user's device. Only kept for documents.
+             */
+            filename: string;
+            /**
+             * Purpose
+             * @description The kind of upload, such as `tour_photo`.
+             */
+            purpose: string;
+            /**
+             * Size Bytes
+             * @description Exact size in bytes.
+             */
+            size_bytes: number;
+        };
+        /** UploadOut */
+        UploadOut: {
+            /**
+             * Media Id
+             * Format: uuid
+             */
+            media_id: string;
+            upload: components["schemas"]["UploadTarget"];
+        };
+        /** UploadTarget */
+        UploadTarget: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Fields */
+            fields: {
+                [key: string]: string;
+            };
+            /**
+             * Method
+             * @description `POST`: send a multipart form with every entry of `fields`, then the file as `file`, to `url` (the bucket). `PUT`: send the raw file as the body to `url` (this API), with the access token.
+             * @enum {string}
+             */
+            method: "POST" | "PUT";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "direct" | "proxy";
+            /** Url */
+            url: string;
+        };
         /** UserOut */
         UserOut: {
             /**
@@ -3262,7 +3445,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -3679,7 +3862,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -3839,7 +4022,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -3949,7 +4132,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -4106,7 +4289,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -4213,7 +4396,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -4554,7 +4737,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -5046,7 +5229,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -5500,7 +5683,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -5751,7 +5934,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6101,7 +6284,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6517,7 +6700,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6577,7 +6760,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6664,7 +6847,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6837,7 +7020,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6913,7 +7096,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -7044,7 +7227,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -7236,7 +7419,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -7343,7 +7526,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -7532,7 +7715,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -7732,7 +7915,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -7744,6 +7927,468 @@ export interface operations {
             /**
              * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
              *     - `PREFERENCE_LOCKED`: Emails of this category cannot be turned on or off.
+             */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    create_upload_api_v1_media_uploads_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional. Sending the same key again within an hour returns the same item, with a fresh upload link, instead of a second one. */
+                "idempotency-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadOut"];
+                };
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `MEDIA_QUOTA_EXCEEDED`: The owner has no storage left for this kind of upload.
+             *     - `IDEMPOTENCY_CONFLICT`: The key was already used for a different request.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.
+             *     - `MEDIA_TOO_LARGE`: The file is larger than this kind of upload takes.
+             */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `MEDIA_TYPE_NOT_ALLOWED`: This kind of upload does not take this file type. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
+             *     - `MEDIA_WRONG_PURPOSE`: No such upload purpose, or the file is for another.
+             */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_media_item_api_v1_media__media_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaView"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    delete_media_item_api_v1_media__media_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `MEDIA_ALREADY_ATTACHED`: The file is already in use. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    complete_upload_api_v1_media__media_id__complete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaView"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `MEDIA_NOT_UPLOADED`: Complete was called before the file arrived. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
+             *     - `MEDIA_SIZE_MISMATCH`: The file that arrived is not the announced size.
+             */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    upload_content_api_v1_media__media_id__content_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaView"];
+                };
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.
+             *     - `MEDIA_TOO_LARGE`: The file is larger than this kind of upload takes.
+             */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
+             *     - `MEDIA_SIZE_MISMATCH`: The file that arrived is not the announced size.
              */
             422: {
                 headers: {
@@ -8224,7 +8869,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -8417,7 +9062,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -8555,7 +9200,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -8726,7 +9371,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -8881,7 +9526,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -9146,7 +9791,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -9332,7 +9977,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -9364,7 +10009,7 @@ export interface operations {
             };
         };
     };
-    upload_tour_image_api_v1_provider_tours__tour_id__images_post: {
+    add_tour_image_api_v1_provider_tours__tour_id__images_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -9375,7 +10020,25 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "multipart/form-data": components["schemas"]["Body_upload_tour_image_api_v1_provider_tours__tour_id__images_post"];
+                "application/json": {
+                    /**
+                     * Alt Text
+                     * @description Describes the image for people who cannot see it.
+                     */
+                    alt_text?: string | null;
+                    /**
+                     * Media Id
+                     * Format: uuid
+                     * @description From POST /media/uploads, purpose `tour_photo`.
+                     */
+                    media_id: string;
+                };
+                "multipart/form-data": {
+                    /** @description Describes the image for people who cannot see it. */
+                    alt_text?: string;
+                    /** Format: binary */
+                    file: string;
+                };
             };
         };
         responses: {
@@ -9435,6 +10098,8 @@ export interface operations {
             /**
              * @description - `TOO_MANY_IMAGES`: The tour has as many images as it may have.
              *     - `TOUR_NOT_EDITABLE`: The tour cannot be edited in its current status.
+             *     - `MEDIA_NOT_READY`: The file is not processed yet. Wait for status `ready`.
+             *     - `MEDIA_ALREADY_ATTACHED`: The file is already in use.
              */
             409: {
                 headers: {
@@ -9444,7 +10109,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -9465,6 +10130,7 @@ export interface operations {
             /**
              * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
              *     - `IMAGE_TOO_LARGE`: The image has too many pixels.
+             *     - `MEDIA_WRONG_PURPOSE`: No such upload purpose, or the file is for another.
              */
             422: {
                 headers: {
@@ -9571,7 +10237,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB. */
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;

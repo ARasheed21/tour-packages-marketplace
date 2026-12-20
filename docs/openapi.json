@@ -1509,28 +1509,6 @@
         "title": "AuditVerifyOut",
         "type": "object"
       },
-      "Body_upload_tour_image_api_v1_provider_tours__tour_id__images_post": {
-        "properties": {
-          "alt_text": {
-            "default": "",
-            "description": "Describes the image for people who cannot see it.",
-            "maxLength": 200,
-            "title": "Alt Text",
-            "type": "string"
-          },
-          "file": {
-            "contentMediaType": "application/octet-stream",
-            "format": "binary",
-            "title": "File",
-            "type": "string"
-          }
-        },
-        "required": [
-          "file"
-        ],
-        "title": "Body_upload_tour_image_api_v1_provider_tours__tour_id__images_post",
-        "type": "object"
-      },
       "BookingAccept": {
         "additionalProperties": false,
         "properties": {
@@ -2452,6 +2430,115 @@
           "password"
         ],
         "title": "LoginRequest",
+        "type": "object"
+      },
+      "MediaStatus": {
+        "enum": [
+          "pending",
+          "uploaded",
+          "processing",
+          "ready",
+          "failed",
+          "deleted"
+        ],
+        "title": "MediaStatus",
+        "type": "string"
+      },
+      "MediaView": {
+        "description": "What other modules and the API see of an item. URLs only once it is ready.",
+        "properties": {
+          "attached": {
+            "title": "Attached",
+            "type": "boolean"
+          },
+          "content_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Type"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MediaStatus"
+          },
+          "urls": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Urls",
+            "type": "object"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          }
+        },
+        "required": [
+          "id",
+          "purpose",
+          "status",
+          "content_type",
+          "size_bytes",
+          "width",
+          "height",
+          "urls",
+          "error_code",
+          "attached"
+        ],
+        "title": "MediaView",
         "type": "object"
       },
       "NotificationOut": {
@@ -4183,18 +4270,34 @@
             "title": "Id",
             "type": "string"
           },
+          "media_id": {
+            "format": "uuid",
+            "title": "Media Id",
+            "type": "string"
+          },
           "sort_order": {
             "title": "Sort Order",
             "type": "integer"
           },
           "url": {
+            "description": "The large version. Same as `urls.large`.",
             "title": "Url",
             "type": "string"
+          },
+          "urls": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Each version by name: `thumb` (320 px), `medium` (960 px) and `large` (2048 px). Photos from before the media service may only have `large` for a while.",
+            "title": "Urls",
+            "type": "object"
           }
         },
         "required": [
           "id",
+          "media_id",
           "url",
+          "urls",
           "alt_text",
           "sort_order"
         ],
@@ -4758,6 +4861,110 @@
         "title": "UpdateMeRequest",
         "type": "object"
       },
+      "UploadCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "content_type": {
+            "description": "The file's type, such as `image/jpeg`. Checked again by content.",
+            "maxLength": 100,
+            "minLength": 3,
+            "title": "Content Type",
+            "type": "string"
+          },
+          "filename": {
+            "description": "The file's name on the user's device. Only kept for documents.",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Filename",
+            "type": "string"
+          },
+          "purpose": {
+            "description": "The kind of upload, such as `tour_photo`.",
+            "pattern": "^[a-z_]{1,40}$",
+            "title": "Purpose",
+            "type": "string"
+          },
+          "size_bytes": {
+            "description": "Exact size in bytes.",
+            "maximum": 1073741824.0,
+            "minimum": 1.0,
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "purpose",
+          "filename",
+          "content_type",
+          "size_bytes"
+        ],
+        "title": "UploadCreate",
+        "type": "object"
+      },
+      "UploadOut": {
+        "properties": {
+          "media_id": {
+            "format": "uuid",
+            "title": "Media Id",
+            "type": "string"
+          },
+          "upload": {
+            "$ref": "#/components/schemas/UploadTarget"
+          }
+        },
+        "required": [
+          "media_id",
+          "upload"
+        ],
+        "title": "UploadOut",
+        "type": "object"
+      },
+      "UploadTarget": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "object"
+          },
+          "method": {
+            "description": "`POST`: send a multipart form with every entry of `fields`, then the file as `file`, to `url` (the bucket). `PUT`: send the raw file as the body to `url` (this API), with the access token.",
+            "enum": [
+              "POST",
+              "PUT"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "direct",
+              "proxy"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "method",
+          "url",
+          "fields",
+          "expires_at"
+        ],
+        "title": "UploadTarget",
+        "type": "object"
+      },
       "UserOut": {
         "properties": {
           "created_at": {
@@ -4952,7 +5159,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -5798,7 +6005,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -6022,7 +6229,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -6175,7 +6382,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -6398,7 +6605,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -6550,7 +6757,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -7188,7 +7395,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -7922,7 +8129,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -8603,7 +8810,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -9007,7 +9214,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -9503,7 +9710,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -10148,7 +10355,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -10233,7 +10440,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -10352,7 +10559,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -10581,7 +10788,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -10680,7 +10887,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -10867,7 +11074,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -11142,7 +11349,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -11294,7 +11501,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -11537,7 +11744,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -11837,7 +12044,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -11875,6 +12082,654 @@
         "summary": "Update Preferences",
         "tags": [
           "notifications"
+        ]
+      }
+    },
+    "/api/v1/media/uploads": {
+      "post": {
+        "description": "Start an upload. Then send the file as `upload` says, and call complete.",
+        "operationId": "create_upload_api_v1_media_uploads_post",
+        "parameters": [
+          {
+            "description": "Optional. Sending the same key again within an hour returns the same item, with a fresh upload link, instead of a second one.",
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "minLength": 1,
+                  "pattern": "^[\\x21-\\x7e]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional. Sending the same key again within an hour returns the same item, with a fresh upload link, instead of a second one.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `BAD_REQUEST`: The body could not be read, for example a broken file upload.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `MEDIA_QUOTA_EXCEEDED`: The owner has no storage left for this kind of upload.\n- `IDEMPOTENCY_CONFLICT`: The key was already used for a different request.",
+            "x-error-codes": [
+              "MEDIA_QUOTA_EXCEEDED",
+              "IDEMPOTENCY_CONFLICT"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.\n- `MEDIA_TOO_LARGE`: The file is larger than this kind of upload takes.",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE",
+              "MEDIA_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `MEDIA_TYPE_NOT_ALLOWED`: This kind of upload does not take this file type.",
+            "x-error-codes": [
+              "MEDIA_TYPE_NOT_ALLOWED"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `MEDIA_WRONG_PURPOSE`: No such upload purpose, or the file is for another.",
+            "x-error-codes": [
+              "VALIDATION_ERROR",
+              "MEDIA_WRONG_PURPOSE"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds.",
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Upload",
+        "tags": [
+          "media"
+        ]
+      }
+    },
+    "/api/v1/media/{media_id}": {
+      "delete": {
+        "description": "Remove an upload that is not in use. Its files are removed by the next cleanup.",
+        "operationId": "delete_media_item_api_v1_media__media_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "media_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Media Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `MEDIA_ALREADY_ATTACHED`: The file is already in use.",
+            "x-error-codes": [
+              "MEDIA_ALREADY_ATTACHED"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Media Item",
+        "tags": [
+          "media"
+        ]
+      },
+      "get": {
+        "description": "An item of your own (or one you may see). Links to private files last 10 minutes.",
+        "operationId": "get_media_item_api_v1_media__media_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "media_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Media Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Media Item",
+        "tags": [
+          "media"
+        ]
+      }
+    },
+    "/api/v1/media/{media_id}/complete": {
+      "post": {
+        "description": "The file is in the bucket: check it and queue it for processing. Poll GET until the\nstatus is `ready` or `failed`. Calling it again returns the current state.",
+        "operationId": "complete_upload_api_v1_media__media_id__complete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "media_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Media Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `MEDIA_NOT_UPLOADED`: Complete was called before the file arrived.",
+            "x-error-codes": [
+              "MEDIA_NOT_UPLOADED"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `MEDIA_SIZE_MISMATCH`: The file that arrived is not the announced size.",
+            "x-error-codes": [
+              "VALIDATION_ERROR",
+              "MEDIA_SIZE_MISMATCH"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Complete Upload",
+        "tags": [
+          "media"
+        ]
+      }
+    },
+    "/api/v1/media/{media_id}/content": {
+      "put": {
+        "description": "Proxy mode only: the file as the raw body. Completes the upload.",
+        "operationId": "upload_content_api_v1_media__media_id__content_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "media_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Media Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `BAD_REQUEST`: The body could not be read, for example a broken file upload.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.\n- `MEDIA_TOO_LARGE`: The file is larger than this kind of upload takes.",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE",
+              "MEDIA_TOO_LARGE"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `MEDIA_SIZE_MISMATCH`: The file that arrived is not the announced size.",
+            "x-error-codes": [
+              "VALIDATION_ERROR",
+              "MEDIA_SIZE_MISMATCH"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Upload Content",
+        "tags": [
+          "media"
         ]
       }
     },
@@ -12616,7 +13471,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -12887,7 +13742,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -13063,7 +13918,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -13294,7 +14149,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -13532,7 +14387,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -13895,7 +14750,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -14155,7 +15010,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -14198,7 +15053,8 @@
     },
     "/api/v1/provider/tours/{tour_id}/images": {
       "post": {
-        "operationId": "upload_tour_image_api_v1_provider_tours__tour_id__images_post",
+        "description": "Add a photo. JSON: a `media_id` from `POST /media/uploads` (purpose `tour_photo`), once\nits status is `ready`. Multipart (`file`, up to 5 MB, processed right away): the old way,\nremoved in a later release.",
+        "operationId": "add_tour_image_api_v1_provider_tours__tour_id__images_post",
         "parameters": [
           {
             "in": "path",
@@ -14213,9 +15069,54 @@
         ],
         "requestBody": {
           "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "alt_text": {
+                    "anyOf": [
+                      {
+                        "maxLength": 200,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Describes the image for people who cannot see it.",
+                    "title": "Alt Text"
+                  },
+                  "media_id": {
+                    "description": "From POST /media/uploads, purpose `tour_photo`.",
+                    "format": "uuid",
+                    "title": "Media Id",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "media_id"
+                ],
+                "title": "TourImageAttach",
+                "type": "object"
+              }
+            },
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/components/schemas/Body_upload_tour_image_api_v1_provider_tours__tour_id__images_post"
+                "properties": {
+                  "alt_text": {
+                    "description": "Describes the image for people who cannot see it.",
+                    "maxLength": 200,
+                    "type": "string"
+                  },
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
               }
             }
           },
@@ -14296,10 +15197,12 @@
                 }
               }
             },
-            "description": "- `TOO_MANY_IMAGES`: The tour has as many images as it may have.\n- `TOUR_NOT_EDITABLE`: The tour cannot be edited in its current status.",
+            "description": "- `TOO_MANY_IMAGES`: The tour has as many images as it may have.\n- `TOUR_NOT_EDITABLE`: The tour cannot be edited in its current status.\n- `MEDIA_NOT_READY`: The file is not processed yet. Wait for status `ready`.\n- `MEDIA_ALREADY_ATTACHED`: The file is already in use.",
             "x-error-codes": [
               "TOO_MANY_IMAGES",
-              "TOUR_NOT_EDITABLE"
+              "TOUR_NOT_EDITABLE",
+              "MEDIA_NOT_READY",
+              "MEDIA_ALREADY_ATTACHED"
             ]
           },
           "413": {
@@ -14310,7 +15213,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]
@@ -14336,10 +15239,11 @@
                 }
               }
             },
-            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `IMAGE_TOO_LARGE`: The image has too many pixels.",
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `IMAGE_TOO_LARGE`: The image has too many pixels.\n- `MEDIA_WRONG_PURPOSE`: No such upload purpose, or the file is for another.",
             "x-error-codes": [
               "VALIDATION_ERROR",
-              "IMAGE_TOO_LARGE"
+              "IMAGE_TOO_LARGE",
+              "MEDIA_WRONG_PURPOSE"
             ]
           },
           "429": {
@@ -14371,7 +15275,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Upload Tour Image",
+        "summary": "Add Tour Image",
         "tags": [
           "provider: tours"
         ]
@@ -14494,7 +15398,7 @@
                 }
               }
             },
-            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, or the image over 5 MB.",
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
             ]

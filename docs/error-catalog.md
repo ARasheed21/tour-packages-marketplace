@@ -27,6 +27,10 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 409 | `IDEMPOTENCY_CONFLICT` | The key was already used for a different request. |
 | 409 | `INSUFFICIENT_CAPACITY` | The tour date does not have enough places left. |
 | 409 | `INVALID_STATE_TRANSITION` | The current status does not allow this action. |
+| 409 | `MEDIA_ALREADY_ATTACHED` | The file is already in use. |
+| 409 | `MEDIA_NOT_READY` | The file is not processed yet. Wait for status `ready`. |
+| 409 | `MEDIA_NOT_UPLOADED` | Complete was called before the file arrived. |
+| 409 | `MEDIA_QUOTA_EXCEEDED` | The owner has no storage left for this kind of upload. |
 | 409 | `NAME_TAKEN` | Another category has this name. |
 | 409 | `NOTHING_TO_RETRY` | The notification has no failed email to send again. |
 | 409 | `PROVIDER_NOT_APPROVED` | The provider of this tour is not approved. |
@@ -43,7 +47,9 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 409 | `TOUR_NOT_DELETABLE` | Only draft tours can be deleted. |
 | 409 | `TOUR_NOT_EDITABLE` | The tour cannot be edited in its current status. |
 | 409 | `TOUR_NOT_PUBLISHED` | Only published tours can be featured. |
-| 413 | `PAYLOAD_TOO_LARGE` | The body is over 1 MB, or the image over 5 MB. |
+| 413 | `MEDIA_TOO_LARGE` | The file is larger than this kind of upload takes. |
+| 413 | `PAYLOAD_TOO_LARGE` | The body is over 1 MB, the image over 5 MB or the file over 10 MB. |
+| 415 | `MEDIA_TYPE_NOT_ALLOWED` | This kind of upload does not take this file type. |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | The file is not a JPEG, PNG or WebP image. |
 | 422 | `DATE_IN_PAST` | A tour date must be today or later, in UTC. |
 | 422 | `GROUP_TOO_LARGE` | The tour does not take groups of this size. |
@@ -54,6 +60,8 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 422 | `INVALID_IMAGE_ORDER` | The list must name every image of the tour once. |
 | 422 | `INVALID_RESET_TOKEN` | The reset code is wrong, used or expired. |
 | 422 | `INVALID_SLUG` | No slug can be made from this name. Send one. |
+| 422 | `MEDIA_SIZE_MISMATCH` | The file that arrived is not the announced size. |
+| 422 | `MEDIA_WRONG_PURPOSE` | No such upload purpose, or the file is for another. |
 | 422 | `PREFERENCE_LOCKED` | Emails of this category cannot be turned on or off. |
 | 422 | `TEMPLATE_DATA_INVALID` | `data` does not fit the notification type. `details.missing` lists absent variables, or `details.part` names the text that could not be written. |
 | 422 | `TOUR_INCOMPLETE` | Required fields are missing. `details.missing` lists them. |

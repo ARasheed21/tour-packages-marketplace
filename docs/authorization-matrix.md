@@ -50,6 +50,11 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `GET /api/v1/notifications/unread-count` | Any signed-in user |  |
 | `POST /api/v1/notifications/{notification_id}/read` | Any signed-in user |  |
 | `POST /api/v1/notifications/read-all` | Any signed-in user |  |
+| `POST /api/v1/media/uploads` | Any signed-in user |  |
+| `PUT /api/v1/media/{media_id}/content` | Any signed-in user |  |
+| `POST /api/v1/media/{media_id}/complete` | Any signed-in user |  |
+| `GET /api/v1/media/{media_id}` | Any signed-in user |  |
+| `DELETE /api/v1/media/{media_id}` | Any signed-in user |  |
 | `GET /api/v1/me/bookings` | Traveler |  |
 | `POST /api/v1/bookings` | Traveler |  |
 | `GET /api/v1/bookings/{booking_id}` | Traveler | yes |

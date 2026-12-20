@@ -11,8 +11,9 @@ from app.core.db import violated_constraint
 from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.core.slugs import MAX_SLUG_LENGTH, slugify
-from app.core.storage import Storage, delete_files
 from app.modules.catalog.service import CatalogService
+from app.modules.media import api as media_api
+from app.modules.media.api import MediaContext
 from app.modules.tours.models import REQUIRED_FOR_REVIEW, Tour, TourDate, TourStatus
 from app.modules.tours.repository import TourRepository
 from app.modules.tours.schemas import TourCreate, TourDateCreate, TourDateUpdate, TourUpdate
@@ -87,14 +88,15 @@ class TourService:
         await self.session.commit()
         return await self._reload(tour)
 
-    async def delete(self, user: User, tour_id: uuid.UUID, storage: Storage) -> None:
+    async def delete(self, user: User, tour_id: uuid.UUID, media: MediaContext) -> None:
         tour = await self.get_own(user, tour_id, for_update=True)
         if tour.status is not TourStatus.draft:
             raise ConflictError("TOUR_NOT_DELETABLE", "Only draft tours can be deleted.")
-        keys = [i.storage_key for i in tour.images]
+        media_ids = [i.media_id for i in tour.images]
         await self.session.delete(tour)
+        await self.session.flush()  # the photos' rows go before their media items are let go
+        await media_api.detach(self.session, media, media_ids)
         await self.session.commit()
-        await delete_files(storage, keys)
 
     # --- review workflow ---------------------------------------------------------
 

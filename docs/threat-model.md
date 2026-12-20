@@ -70,8 +70,25 @@ It makes no requests to addresses that users send. `logo_url` is only stored and
 
 ### Can uploads carry something harmful?
 
-Images are recognised by their content, decoded, and written again as WebP without metadata. The
-original bytes are never stored. Keys are random. Files are served with `nosniff`.
+Uploads go through the media service ([README](media/README.md)). The raw file lands in a
+**private** bucket only (`raw/{id}`), with a presigned form that limits its type and size and
+expires after 10 minutes. The worker then recognises images by their content (never the name or
+the declared type), decodes them under pixel limits, and writes WebP versions without metadata to
+the public bucket. The raw file is deleted afterwards. Nothing a user sent is ever served as it
+was sent: a JPEG with HTML appended, EXIF GPS, an SVG, or HTML called a PNG all end up either
+re-encoded or `failed` (tests in `tests/security/test_media_files.py`). Keys are random and never
+hold a file name. Files are served with `nosniff`.
+
+- **Size**, three times: the website, the bucket's form policy, and a HEAD on complete that must
+  match the announced size exactly. Pixels are limited in Pillow (bombs fail as
+  `too_many_pixels`).
+- **Quota exhaustion**: each owner has a quota per purpose (500 MB of tour photos), and starting
+  an upload is limited to 30 a minute per user. Uploads that never complete are removed after an
+  hour, unused ones after 24 hours, by the 2-hourly cleanup.
+- **Presign replay**: a form is for one key, `raw/{media_id}`, of the caller's own item, for 10
+  minutes. Replaying it only overwrites the caller's own raw file, which complete checks again.
+- **Private files** (PDF documents, checked by signature) stay in the private bucket and are only
+  served through 10-minute links after an access check, as downloads.
 
 ### Can someone stay signed in with a stolen token?
 
@@ -166,3 +183,5 @@ resets are deleted after 90 days, and everything else after 2 years
 | An approved provider may rename their business | The new name is not reviewed, but the audit log keeps the old one | Accepted by Ahmed on 2026-12-11. Admins can suspend |
 | Old sessions and reset codes stay in the database | The tables grow slowly. They hold hashes only | Delete expired rows on a schedule after the MVP |
 | Admins sign in with a password only | A stolen admin password is enough | Second factor after the MVP |
+| Documents are not scanned for viruses | A PDF passes if it starts with `%PDF-` | Served only as downloads, privately. A scanner needs ~1 GB of memory |
+| A file left in a bucket after a crash | The worker saves versions before it records them; a crash in between leaves files no row names | The next run makes the same keys again. A weekly orphan report comes in M2 |

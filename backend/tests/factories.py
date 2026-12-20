@@ -9,6 +9,7 @@ from app.core.clock import utc_today
 from app.core.security import hash_password
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.catalog.models import Category, Destination
+from app.modules.media.models import Media
 from app.modules.reviews.models import Review, ReviewStatus
 from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourImage, TourStatus
 from app.modules.users.models import ApprovalStatus, ProviderProfile, User, UserRole, UserStatus
@@ -110,9 +111,54 @@ async def make_tour(
     session.add(tour)
     await session.flush()
     if with_image:
-        session.add(TourImage(tour_id=tour.id, storage_key=f"tours/{tour.id}/x.webp", sort_order=0))
-        await session.flush()
+        await make_tour_image(session, tour, provider)
     return tour
+
+
+async def make_media(
+    session: AsyncSession,
+    owner: User,
+    *,
+    purpose: str = "tour_photo",
+    status: str = "ready",
+    key: str | None = None,
+    **fields: Any,
+) -> Media:
+    """A media item whose files need not exist."""
+    media_id = uuid7()
+    key = key or f"m/{media_id}/large-00000000.webp"
+    values: dict[str, Any] = {
+        "visibility": "private" if purpose == "document" else "public",
+        "declared_type": "image/jpeg",
+        "declared_size": 1000,
+        "content_type": "image/webp" if status == "ready" else None,
+        "variants": {"large": {"key": key, "w": 64, "h": 48, "bytes": 1000}}
+        if status == "ready"
+        else {},
+        "raw_key": f"raw/{media_id}" if status in ("pending", "uploaded", "processing") else None,
+    }
+    values.update(fields)
+    item = Media(id=media_id, owner_id=owner.id, purpose=purpose, status=status, **values)
+    session.add(item)
+    await session.flush()
+    return item
+
+
+async def make_tour_image(
+    session: AsyncSession,
+    tour: Tour,
+    provider: User,
+    *,
+    sort_order: int = 0,
+    key: str | None = None,
+) -> TourImage:
+    """A photo of a tour, attached like the media service attaches one."""
+    key = key or f"tours/{tour.id}/{uuid7().hex[-8:]}.webp"
+    media = await make_media(session, provider, key=key, attached_type="tour", attached_id=tour.id)
+    image = TourImage(tour_id=tour.id, media_id=media.id, storage_key=key, sort_order=sort_order)
+    session.add(image)
+    await session.flush()
+    return image
 
 
 async def make_tour_date(

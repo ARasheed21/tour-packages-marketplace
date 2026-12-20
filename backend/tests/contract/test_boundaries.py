@@ -117,3 +117,46 @@ def test_the_checker_catches_from_app_import_modules() -> None:
         assert any(_reaches_marketplace(t) for t in _targets(source, "app.contracts")), source
     for source in ("from app import core", "from app.modules import notifications"):
         assert not any(_reaches_marketplace(t) for t in _targets(source, "app.contracts")), source
+
+
+# --- media service (M§5, G7) ------------------------------------------------------
+
+
+def _outside_media(target: str) -> bool:
+    """What the media module may not import, so that another project can copy it."""
+    own = ("app.core", "app.contracts", "app.modules.media")
+    return _is(target, "app") and not any(_is(target, prefix) for prefix in own)
+
+
+def _into_media_internals(target: str) -> bool:
+    """From anywhere else, only the facade: app.modules.media.api."""
+    return _is(target, "app.modules.media") and not _is(target, "app.modules.media.api")
+
+
+def test_media_imports_only_core_and_contracts() -> None:
+    root = APP / "modules" / "media"
+    assert root.is_dir()
+    bad = [(p.name, t) for p, t in _imports(root) if _outside_media(t)]
+    assert not bad, bad
+
+
+def test_other_modules_use_only_the_media_facade() -> None:
+    media = APP / "modules" / "media"
+    # The host wires the module together: it builds the context, the worker step and the routes.
+    host = {APP / "main.py", APP / "models_registry.py", APP / "integrations" / "media.py"}
+    bad = [
+        (str(p.relative_to(APP)), t)
+        for p, t in _imports(APP)
+        if not p.is_relative_to(media) and p not in host and _into_media_internals(t)
+    ]
+    assert not bad, bad
+
+
+def test_the_media_checks_see_the_difference() -> None:
+    package = "app.modules.media"
+    assert any(_outside_media(t) for t in _targets("from app.modules.tours import models", package))
+    assert any(_outside_media(t) for t in _targets("from app import media_config", package))
+    assert not any(_outside_media(t) for t in _targets("from .models import Media", package))
+    assert _into_media_internals("app.modules.media.models")
+    assert not _into_media_internals("app.modules.media.api")
+    assert "app.modules.media" in _targets("from app.modules import media", "app.modules.tours")

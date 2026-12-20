@@ -41,6 +41,7 @@ from tests.contract.checks import undocumented
 from tests.factories import (
     make_booking,
     make_catalog,
+    make_media,
     make_provider,
     make_review,
     make_tour,
@@ -74,6 +75,7 @@ async def _rows(session: AsyncSession) -> tuple[dict[Access, dict[str, str]], di
     booking = await make_booking(session, traveler, tour, date)
     done = await make_booking(session, traveler, tour, past, status=BookingStatus.completed)
     review = await make_review(session, done)
+    upload = await make_media(session, traveler, purpose="avatar", status="pending")
     dead = OutboxEvent(
         id=uuid7(), type="TourApproved", version=1, payload={}, status=OutboxStatus.dead
     )
@@ -116,6 +118,7 @@ async def _rows(session: AsyncSession) -> tuple[dict[Access, dict[str, str]], di
         "review_id": review.id,
         "event_id": dead.id,
         "notification_id": notice.id,
+        "media_id": upload.id,
     }
     return accounts, {name: str(value) for name, value in ids.items()}
 
@@ -135,7 +138,10 @@ def _with_session(url: str, work: Any) -> Any:
 @pytest.fixture(scope="module")
 def server(migrated_db: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     media: Path = tmp_path_factory.mktemp("media")
-    app = create_app(get_settings().model_copy(update={"media_root": str(media)}))
+    settings = get_settings().model_copy(
+        update={"media_root": str(media), "media_local_private_root": str(media / "private")}
+    )
+    app = create_app(settings)
     config = uvicorn.Config(app, host="127.0.0.1", port=0, log_config=None, lifespan="off")
     api = uvicorn.Server(config)
     thread = threading.Thread(target=api.run, daemon=True)

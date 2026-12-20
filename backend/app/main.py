@@ -1,4 +1,5 @@
 import asyncio
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from functools import cache
@@ -28,10 +29,12 @@ from app.core.openapi import install_openapi
 from app.core.outbox import OutboxRelay, install_wakeup, oldest_pending_seconds
 from app.core.rate_limit import RateLimiter
 from app.core.request_id import RequestIdMiddleware
-from app.core.storage import create_storage
+from app.core.storage import create_private_storage, create_storage, serve_private
 from app.core.worker import Sessions, Worker
 from app.integrations.audit import UserActorDirectory
+from app.integrations.media import MarketplaceMediaAccess
 from app.integrations.notifications import AnnouncementFanout, UserDirectory
+from app.media_config import MAX_UPLOAD_BYTES, PURPOSES
 from app.modules.announcements.router import admin_router as announcements_admin_router
 from app.modules.audit.router import admin_router as audit_admin_router
 from app.modules.audit.service import record
@@ -45,6 +48,9 @@ from app.modules.catalog.router import public_router as catalog_public_router
 from app.modules.events_admin.router import admin_router as events_admin_router
 from app.modules.health.router import router as health_router
 from app.modules.jobs.router import router as jobs_router
+from app.modules.media.context import MediaContext
+from app.modules.media.processing import MediaProcess
+from app.modules.media.router import router as media_router
 from app.modules.notifications.consumer import make_consumer
 from app.modules.notifications.delivery import DeliveryStep, queue_depth
 from app.modules.notifications.router import admin_router as notifications_admin_router
@@ -66,6 +72,9 @@ from app.modules.users.router import admin_router as users_admin_router
 from app.modules.users.router import router as users_router
 
 API_PREFIX = "/api/v1"
+# The proxy upload route takes a file as its body: the largest any purpose allows, plus a margin.
+MEDIA_CONTENT_PATH = re.compile(r"^/api/v1/media/[^/]+/content$")
+MEDIA_MAX_BODY = MAX_UPLOAD_BYTES + 65_536
 NOTIFICATION_CONFIG = Path(__file__).resolve().parent / "notification_config"
 
 
@@ -110,13 +119,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.error_alerts = ErrorAlerts(settings.alert_email, lambda: app.state.email_sender)
     app.state.rate_limiter = RateLimiter(enabled=settings.environment != "test")
     app.state.storage = create_storage(settings)
+    app.state.private_storage = create_private_storage(settings)
     app.state.notification_wakeup = asyncio.Event()
     install_wakeup(app.state.notification_wakeup)
+    app.state.media = MediaContext(
+        purposes=PURPOSES,
+        public=app.state.storage,
+        private=app.state.private_storage,
+        access=MarketplaceMediaAccess(),
+        mode=settings.media_upload_mode_in_use,
+        wake=app.state.notification_wakeup.set,
+        api_prefix=API_PREFIX,
+    )
     app.state.audit_actors = UserActorDirectory()
     _install_notifications(app, settings)
     register_exception_handlers(app)
     # Starlette runs the last-added middleware first: RequestId wraps everything.
-    app.add_middleware(BodySizeLimitMiddleware)
+    app.add_middleware(BodySizeLimitMiddleware, limits=[(MEDIA_CONTENT_PATH, MEDIA_MAX_BODY)])
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -159,10 +178,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(notifications_router, prefix=API_PREFIX)
     app.include_router(preferences_router, prefix=API_PREFIX)
     app.include_router(notifications_admin_router, prefix=API_PREFIX)
+    app.include_router(media_router, prefix=API_PREFIX)
     app.include_router(jobs_router)
     if not settings.s3_bucket:
         files = StaticFiles(directory=settings.media_root, check_dir=False)
         app.mount("/media", files, name="media")
+        app.add_route("/media-private/{key:path}", serve_private, include_in_schema=False)
     install_openapi(app)
     return app
 
@@ -194,9 +215,10 @@ def _install_notifications(app: FastAPI, settings: Settings) -> None:
             depth = await queue_depth(session)
             app.state.metrics.queues(depth, await oldest_pending_seconds(session, utc_now()))
 
+    app.state.media_process = MediaProcess(app.state.media, metrics=app.state.metrics)
     app.state.worker = Worker(
         app.state.sessionmaker,
-        [app.state.outbox_relay, app.state.delivery_step],
+        [app.state.outbox_relay, app.state.delivery_step, app.state.media_process],
         after_drain=gauges,
     )
 

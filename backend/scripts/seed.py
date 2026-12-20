@@ -26,13 +26,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models_registry  # noqa: F401 - register every model with the mapper
 from app.core.clock import utc_now, utc_today
-from app.core.images import process_image
 from app.core.security import hash_password
 from app.core.slugs import slugify
 from app.core.storage import LocalStorage, Storage
+from app.integrations.media import MarketplaceMediaAccess
+from app.media_config import PURPOSES
 from app.modules.auth.repository import AuthRepository
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.catalog.models import Category, Destination
+from app.modules.media import api as media_api
+from app.modules.media.api import MediaContext
 from app.modules.reviews.models import Review
 from app.modules.reviews.repository import ReviewRepository
 from app.modules.tours.models import Tour, TourDate, TourImage, TourStatus
@@ -103,7 +106,7 @@ def _picture(index: int) -> bytes:
     image = Image.merge("HSV", (flat.point(lambda _: hue), flat.point(lambda _: 150), gradient))
     buffer = BytesIO()
     image.convert("RGB").save(buffer, "JPEG")
-    return process_image(buffer.getvalue())
+    return buffer.getvalue()
 
 
 async def _account(
@@ -310,9 +313,24 @@ async def _add_tour(
     )
     session.add(tour)
     await session.flush()
-    key = f"tours/{tour.id}/cover.webp"
-    await storage.save(key, _picture(index))
-    session.add(TourImage(tour_id=tour.id, storage_key=key, alt_text=sample.title, sort_order=0))
+    # The photo goes in like an upload through the media service: in three sizes.
+    media = MediaContext(
+        purposes=PURPOSES, public=storage, private=storage, access=MarketplaceMediaAccess()
+    )
+    profile = await session.get(ProviderProfile, provider_id)
+    assert profile is not None
+    item, _ = await media_api.ingest(
+        session, media, profile.user_id, "tour_photo", _picture(index), None
+    )
+    await media_api.attach(
+        session,
+        media,
+        item.id,
+        owner_id=profile.user_id,
+        purpose="tour_photo",
+        target=("tour", tour.id),
+    )
+    session.add(TourImage(tour_id=tour.id, media_id=item.id, alt_text=sample.title, sort_order=0))
     for weeks in (1, 2, 4, 8):
         session.add(
             TourDate(tour_id=tour.id, date=utc_today() + timedelta(weeks=weeks), capacity=12)

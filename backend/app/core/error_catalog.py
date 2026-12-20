@@ -31,6 +31,12 @@ CATALOG = (
     ErrorInfo(409, "IDEMPOTENCY_CONFLICT", "The key was already used for a different request."),
     ErrorInfo(409, "INSUFFICIENT_CAPACITY", "The tour date does not have enough places left."),
     ErrorInfo(409, "INVALID_STATE_TRANSITION", "The current status does not allow this action."),
+    ErrorInfo(409, "MEDIA_ALREADY_ATTACHED", "The file is already in use."),
+    ErrorInfo(409, "MEDIA_NOT_READY", "The file is not processed yet. Wait for status `ready`."),
+    ErrorInfo(409, "MEDIA_NOT_UPLOADED", "Complete was called before the file arrived."),
+    ErrorInfo(
+        409, "MEDIA_QUOTA_EXCEEDED", "The owner has no storage left for this kind of upload."
+    ),
     ErrorInfo(409, "NAME_TAKEN", "Another category has this name."),
     ErrorInfo(409, "NOTHING_TO_RETRY", "The notification has no failed email to send again."),
     ErrorInfo(409, "PROVIDER_NOT_APPROVED", "The provider of this tour is not approved."),
@@ -47,7 +53,13 @@ CATALOG = (
     ErrorInfo(409, "TOUR_NOT_DELETABLE", "Only draft tours can be deleted."),
     ErrorInfo(409, "TOUR_NOT_EDITABLE", "The tour cannot be edited in its current status."),
     ErrorInfo(409, "TOUR_NOT_PUBLISHED", "Only published tours can be featured."),
-    ErrorInfo(413, "PAYLOAD_TOO_LARGE", "The body is over 1 MB, or the image over 5 MB."),
+    ErrorInfo(413, "MEDIA_TOO_LARGE", "The file is larger than this kind of upload takes."),
+    ErrorInfo(
+        413,
+        "PAYLOAD_TOO_LARGE",
+        "The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
+    ),
+    ErrorInfo(415, "MEDIA_TYPE_NOT_ALLOWED", "This kind of upload does not take this file type."),
     ErrorInfo(415, "UNSUPPORTED_MEDIA_TYPE", "The file is not a JPEG, PNG or WebP image."),
     ErrorInfo(422, "DATE_IN_PAST", "A tour date must be today or later, in UTC."),
     ErrorInfo(422, "GROUP_TOO_LARGE", "The tour does not take groups of this size."),
@@ -58,6 +70,8 @@ CATALOG = (
     ErrorInfo(422, "INVALID_IMAGE_ORDER", "The list must name every image of the tour once."),
     ErrorInfo(422, "INVALID_RESET_TOKEN", "The reset code is wrong, used or expired."),
     ErrorInfo(422, "INVALID_SLUG", "No slug can be made from this name. Send one."),
+    ErrorInfo(422, "MEDIA_SIZE_MISMATCH", "The file that arrived is not the announced size."),
+    ErrorInfo(422, "MEDIA_WRONG_PURPOSE", "No such upload purpose, or the file is for another."),
     ErrorInfo(422, "PREFERENCE_LOCKED", "Emails of this category cannot be turned on or off."),
     ErrorInfo(
         422,

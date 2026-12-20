@@ -79,8 +79,14 @@ class Settings(BaseSettings):
     s3_access_key_id: SecretStr | None = None
     s3_secret_access_key: SecretStr | None = None
     s3_public_url: str | None = None  # default: the bucket's own address
+    # A second, private bucket (same keys) for raw uploads in quarantine and private files.
+    s3_private_bucket: str | None = None
     media_root: str = "uploads"
     media_base_url: str = "http://localhost:8000/media"
+    media_local_private_root: str = "uploads-private"
+    # "direct": browsers send files straight to the private bucket with a presigned form.
+    # "proxy": they send them through the API. Local disk always uses "proxy".
+    media_upload_mode: Literal["direct", "proxy"] = "direct"
 
     # Emails go through the providers in this order, each only if its settings are complete:
     # a script in a Google account (scripts/gmail_sender.gs) and Mailjet. When one fails or is
@@ -98,6 +104,10 @@ class Settings(BaseSettings):
     @property
     def hosted(self) -> bool:
         return self.environment in ("staging", "production")
+
+    @property
+    def media_upload_mode_in_use(self) -> Literal["direct", "proxy"]:
+        return self.media_upload_mode if self.s3_bucket else "proxy"
 
     @field_validator("database_url")
     @classmethod
@@ -138,6 +148,10 @@ class Settings(BaseSettings):
             raise ValueError(
                 "S3_BUCKET also needs S3_ENDPOINT_URL, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY"
             )
+        if self.s3_bucket and not self.s3_private_bucket:
+            raise ValueError("S3_BUCKET also needs S3_PRIVATE_BUCKET, for uploads in quarantine")
+        if self.s3_private_bucket and self.s3_private_bucket == self.s3_bucket:
+            raise ValueError("S3_PRIVATE_BUCKET must not be the public S3_BUCKET")
         if (self.mailjet_api_key or self.mailjet_secret_key) and not (
             self.mailjet_api_key and self.mailjet_secret_key and self.email_from
         ):

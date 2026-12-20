@@ -77,6 +77,11 @@ _OPERATIONS: dict[Access, str] = {
         GET /api/v1/notifications/unread-count
         POST /api/v1/notifications/{notification_id}/read
         POST /api/v1/notifications/read-all
+        POST /api/v1/media/uploads
+        PUT /api/v1/media/{media_id}/content
+        POST /api/v1/media/{media_id}/complete
+        GET /api/v1/media/{media_id}
+        DELETE /api/v1/media/{media_id}
     """,
     Access.traveler: """
         GET /api/v1/me/bookings

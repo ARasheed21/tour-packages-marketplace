@@ -31,7 +31,8 @@ export function makeProfile(overrides: Partial<Profile> = {}): Profile {
 }
 
 export function makePhoto(id: string): OwnTour["images"][number] {
-  return { id, url: `https://photos.test/${id}.jpg`, alt_text: null, sort_order: 0 };
+  const url = `https://photos.test/${id}.jpg`;
+  return { id, media_id: `m-${id}`, url, urls: { large: url }, alt_text: null, sort_order: 0 };
 }
 
 /** A draft with everything our team needs. */

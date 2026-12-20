@@ -18,7 +18,7 @@ Migrations must work with the version of the code that is still running: first a
 
 ## The first setup
 
-1. **Neon:** create a project in AWS Europe (Frankfurt), Postgres 17. In **Object storage**, create the bucket `tour-images` with access level `public_read` (it cannot be changed later).
+1. **Neon:** create a project in AWS Europe (Frankfurt), Postgres 17. In **Object storage**, create the bucket `tour-images` with access level `public_read`, and the bucket `media-private` with access level `private` (it cannot be changed later). On `media-private`, add a CORS rule: methods `POST` and `PUT`, origins the website (`SITE_URL`) and `http://localhost:5173`, headers `*`, max age `3600`. Uploads go there first, straight from the browser; see [the media service](../media/README.md).
 2. **Neon → Connect:** copy the connection string with *connection pooling off*. On the **Storage** tab, copy the endpoint, key id and secret.
 3. **Railway → New project → GitHub repository:** choose this repository, then in the service:
    - Settings → Source: root directory `/backend`, branch `main`, auto deploy on. This needs Railway's GitHub app to have access to the repository. Turn **Wait for CI** on if it is offered.
@@ -53,6 +53,8 @@ PATH=/app/.venv/bin:$PATH python scripts/create_admin.py --reset-password
 | `S3_BUCKET`, `S3_REGION` | `tour-images`, `eu-central-1` |
 | `S3_ENDPOINT_URL` | From Neon. Public: every image address starts with it |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Secret, from Neon. Without `S3_BUCKET`, images go to the server's disk and are lost at every restart |
+| `S3_PRIVATE_BUCKET` | `media-private`. Required with `S3_BUCKET`: the API does not start without it. Raw uploads wait here until they are checked; private files stay here |
+| `MEDIA_UPLOAD_MODE` | Optional, default `direct`: browsers send files straight to `media-private`. `proxy` sends them through the API instead (a fallback if the bucket's CORS fails) |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first admin. Remove the password after the first login |
 | `EMAIL_SCRIPT_URL`, `EMAIL_SCRIPT_KEY` | Secret. Real emails, sent from a Gmail account: reset codes, booking notifications, error alerts. Without these or Mailjet's, emails are only logged. See [below](#turning-on-emails) |
 | `MAILJET_API_KEY`, `MAILJET_SECRET_KEY`, `EMAIL_FROM` | A second way to send. When the Gmail script fails or reaches its daily limit, the email goes through Mailjet |
@@ -81,7 +83,7 @@ For real customers, use a domain and [Mailjet](https://www.mailjet.com): confirm
 
 ## The scheduled tick
 
-[jobs.yml](../../.github/workflows/jobs.yml) runs every 2 hours on GitHub. It asks `/ready` (a failure emails whoever last changed the schedule), then calls `POST /internal/tick` with `JOBS_TOKEN`, which closes unanswered booking requests, queues reminders for tomorrow's tours and for reviews, sends any notification emails still due, removes old notification data, [tidies the audit log](../audit/README.md#retention) (the three `audit_*` counts), and [seals new audit entries](../audit/README.md#tamper-evidence) (`audit_sealed`). Its answer also has `audit_head`, which the workflow prints: keep it as the outside witness of the audit log. It answers with how many of each it did; `-1` means that job failed and the log says why.
+[jobs.yml](../../.github/workflows/jobs.yml) runs every 2 hours on GitHub. It asks `/ready` (a failure emails whoever last changed the schedule), then calls `POST /internal/tick` with `JOBS_TOKEN`, which closes unanswered booking requests, queues reminders for tomorrow's tours and for reviews, sends any notification emails still due, removes old notification data, [tidies the audit log](../audit/README.md#retention) (the three `audit_*` counts), [seals new audit entries](../audit/README.md#tamper-evidence) (`audit_sealed`), processes uploads still waiting (`media_processed`), and [cleans up uploads](../media/README.md#lifecycle) that expired, failed or were removed (`media_deleted`, `media_reset`, `media_raw_swept`). Its answer also has `audit_head`, which the workflow prints: keep it as the outside witness of the audit log. It answers with how many of each it did; `-1` means that job failed and the log says why.
 
 1. Make a token: `openssl rand -hex 32`.
 2. Railway → Variables: `JOBS_TOKEN` = the token, and `BOOKING_EXPIRY_INTERVAL_SECONDS` = `0`.
@@ -95,4 +97,4 @@ GitHub turns a schedule off after 60 days without activity in the repository. Tu
 - Railway: $5 of usage a month. When it is used up, the API stops until the next month. Nothing is billed.
 - The API sleeps after 5 to 10 idle minutes. The next request is slow, and may even get a `502` once.
 - While it sleeps, nothing runs. The next tick or request wakes it, and it then sends whatever was waiting.
-- Neon: 1 GB database, 5 GB images, 100 compute hours a month, and a restore window of 6 hours.
+- Neon: 1 GB database, 5 GB of files (both buckets together), 100 compute hours a month, and a restore window of 6 hours. Neon stores bucket lifecycle rules but does not run them: the `media_cleanup` job does that work.

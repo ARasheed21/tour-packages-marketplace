@@ -89,6 +89,7 @@ def main() -> int:
         "REFRESH_COOKIE_SECURE": "false",
         "LOG_LEVEL": "WARNING",
         "MEDIA_ROOT": str(folder / "media"),
+        "MEDIA_LOCAL_PRIVATE_ROOT": str(folder / "media-private"),
         # The website's security headers allow photos from https only. The tests answer
         # this address themselves.
         "MEDIA_BASE_URL": "https://photos.example/media",

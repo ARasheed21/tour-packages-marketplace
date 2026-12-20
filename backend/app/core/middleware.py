@@ -1,5 +1,6 @@
 import re
 import secrets
+from collections.abc import Sequence
 from ipaddress import ip_address
 
 from starlette.datastructures import MutableHeaders
@@ -12,21 +13,26 @@ IMAGE_MAX_BODY = 5 * 1_048_576 + 65_536  # a 5 MB image plus multipart overhead
 _IMAGE_UPLOAD_PATH = re.compile(r"^/api/v1/provider/tours/[^/]+/images$")
 
 
-def _limit_for(path: str) -> int:
-    return IMAGE_MAX_BODY if _IMAGE_UPLOAD_PATH.match(path) else DEFAULT_MAX_BODY
+BodyLimits = Sequence[tuple[re.Pattern[str], int]]
 
 
 class BodySizeLimitMiddleware:
-    """Reject request bodies over the limit with 413, using Content-Length or streamed bytes."""
+    """Reject request bodies over the limit with 413, using Content-Length or streamed bytes.
 
-    def __init__(self, app: ASGIApp) -> None:
+    `limits`: bigger limits for some paths, such as file uploads. The first match counts."""
+
+    def __init__(self, app: ASGIApp, limits: BodyLimits = ()) -> None:
         self.app = app
+        self.limits = [(_IMAGE_UPLOAD_PATH, IMAGE_MAX_BODY), *limits]
+
+    def _limit_for(self, path: str) -> int:
+        return next((n for pattern, n in self.limits if pattern.match(path)), DEFAULT_MAX_BODY)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        limit = _limit_for(scope["path"])
+        limit = self._limit_for(scope["path"])
         length = dict(scope["headers"]).get(b"content-length")
         if length is not None and length.isdigit() and int(length) > limit:
             await self._reject(scope, receive, send)

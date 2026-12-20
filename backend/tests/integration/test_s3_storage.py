@@ -20,6 +20,7 @@ from tests.helpers import auth_headers, image_bytes
 ENDPOINT = "https://storage.example.com"
 S3 = {
     "s3_bucket": "images",
+    "s3_private_bucket": "private",
     "s3_endpoint_url": ENDPOINT,
     "s3_region": "eu-central-1",
     "s3_access_key_id": "id",
@@ -87,7 +88,7 @@ def test_public_address_can_be_a_cdn() -> None:
 async def test_failed_upload_leaves_no_image(
     storage: S3Storage, app: FastAPI, client: AsyncClient, db_session: AsyncSession
 ) -> None:
-    app.state.storage = storage  # and the bucket does not exist
+    app.state.media.public = storage  # and the bucket does not exist
     provider = await make_provider(db_session)
     tour = await make_tour(db_session, provider, with_image=False)
     r = await client.post(
