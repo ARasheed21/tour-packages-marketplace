@@ -5,5 +5,5 @@ channels = ["in_app"]
 
 [in_app]
 title = "You missed a booking request"
-body = "{% if reason == 'date_passed' %}The tour started before you answered{% else %}You did not answer in time{% endif %}: {{ tour_title }} on {{ tour_date | date }}, {{ travelers }} {{ 'traveler' if travelers == 1 else 'travelers' }}. The places are free again."
+body = "{% if reason == 'date_passed' %}The tour started before you answered{% else %}You did not answer in time{% endif %}: {{ tour_title }} on {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}, {{ travelers }} {{ 'traveler' if travelers == 1 else 'travelers' }}. The places are free again."
 link = "/provider/bookings/{{ booking_id }}"

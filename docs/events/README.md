@@ -34,6 +34,12 @@ Consumers accept the versions they know and dead-letter the rest
   sent for a provider's no and for a suspended provider (`provider_unavailable`); its `cause`
   still lists `no_answer` so events queued before B1 parse, but nothing sends it any more.
   See [the booking model design](../superpowers/specs/2026-12-20-booking-model-design.md).
+- **2026-12-20, booking fixes B2:** tours have a time zone and every date a start time.
+  `BookingSummary` gains optional `starts_at`, `start_time` and `time_zone`, and
+  `TourDateApproaching` an optional `starts_at`; both stay optional so events queued before B2
+  parse. `TourDateApproaching` now fires within 24 hours before the start. New `TourTimeChanged`
+  (`old_starts_at`, `new_starts_at`) tells the traveler when our team moves the start of a date
+  they booked. See [ADR 9](../adr/0009-booking-time-model.md).
 
 ## Audit entries
 

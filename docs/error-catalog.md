@@ -41,8 +41,10 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 409 | `TOO_MANY_OPEN_REQUESTS` | The traveler has as many open requests as allowed. |
 | 409 | `TOUR_CHANGED` | The tour was submitted again after the admin opened it. |
 | 409 | `TOUR_DATE_EXISTS` | The tour already has this date. |
-| 409 | `TOUR_DATE_NOT_REACHED` | A booking can be completed from its tour date on. |
-| 409 | `TOUR_DATE_PASSED` | The tour date is in the past. |
+| 409 | `DATE_HAS_BOOKINGS` | Dates with open bookings keep their time. Ask an admin. |
+| 409 | `TOUR_DATE_PASSED` | The tour date has already started. |
+| 409 | `TOUR_NOT_STARTED` | This can be done once the tour has started. |
+| 409 | `TOUR_TIME_ZONE_MISSING` | Set the tour's time zone before adding dates. |
 | 409 | `TOUR_DATE_UNAVAILABLE` | The tour date is closed, cancelled or in the past. |
 | 409 | `TOUR_NOT_DELETABLE` | Only draft tours can be deleted. |
 | 409 | `TOUR_NOT_EDITABLE` | The tour cannot be edited in its current status. |
@@ -51,7 +53,7 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 413 | `PAYLOAD_TOO_LARGE` | The body is over 1 MB, the image over 5 MB or the file over 10 MB. |
 | 415 | `MEDIA_TYPE_NOT_ALLOWED` | This kind of upload does not take this file type. |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | The file is not a JPEG, PNG or WebP image. |
-| 422 | `DATE_IN_PAST` | A tour date must be today or later, in UTC. |
+| 422 | `DATE_IN_PAST` | A tour date must start in the future. |
 | 422 | `GROUP_TOO_LARGE` | The tour does not take groups of this size. |
 | 422 | `IMAGE_TOO_LARGE` | The image has too many pixels. |
 | 422 | `INVALID_CATEGORY` | The category does not exist or is inactive. |
@@ -60,10 +62,12 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 422 | `INVALID_IMAGE_ORDER` | The list must name every image of the tour once. |
 | 422 | `INVALID_RESET_TOKEN` | The reset code is wrong, used or expired. |
 | 422 | `INVALID_SLUG` | No slug can be made from this name. Send one. |
+| 422 | `INVALID_TIME_ZONE` | Not a time zone we know. Use an IANA name. |
 | 422 | `MEDIA_SIZE_MISMATCH` | The file that arrived is not the announced size. |
 | 422 | `MEDIA_WRONG_PURPOSE` | No such upload purpose, or the file is for another. |
 | 422 | `PREFERENCE_LOCKED` | Emails of this category cannot be turned on or off. |
 | 422 | `TEMPLATE_DATA_INVALID` | `data` does not fit the notification type. `details.missing` lists absent variables, or `details.part` names the text that could not be written. |
+| 422 | `TIME_NOT_IN_ZONE` | That start time doesn't exist that day (clocks go forward). |
 | 422 | `TOUR_INCOMPLETE` | Required fields are missing. `details.missing` lists them. |
 | 422 | `UNKNOWN_TEMPLATE` | There is no notification type with this name. |
 | 422 | `VALIDATION_ERROR` | Fields are missing or wrong. `details` lists them. |

@@ -98,6 +98,19 @@ describe("Booking page", () => {
     expect(screen.getByText(/You can cancel until Dec 1[89], 2099/)).toBeInTheDocument();
   });
 
+  it("shows the start on the tour's clock, and on the visitor's when it differs", async () => {
+    const options = new Intl.DateTimeFormat().resolvedOptions();
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({
+      ...options,
+      timeZone: "America/New_York",
+    });
+    // 9:00 in Cairo is 2:00 in New York.
+    serveBooking({ starts_at: "2099-12-20T07:00:00Z", time_zone: "Africa/Cairo" });
+    renderApp(PATH);
+    expect(await screen.findByText("Sun, Dec 20, 2099, 9:00 AM (Cairo time)")).toBeInTheDocument();
+    expect(screen.getByText("Sun, Dec 20, 2099, 2:00 AM your time")).toBeInTheDocument();
+  });
+
   it("cancels with a reason after asking", async () => {
     const state = serveBooking();
     let body: unknown;

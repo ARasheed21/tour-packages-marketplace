@@ -114,6 +114,8 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `PATCH /api/v1/admin/settings` | Admin |  |
 | `GET /api/v1/admin/tours` | Admin |  |
 | `GET /api/v1/admin/tours/{tour_id}` | Admin |  |
+| `GET /api/v1/admin/tours/{tour_id}/dates` | Admin |  |
+| `PATCH /api/v1/admin/tours/{tour_id}/dates/{tour_date_id}` | Admin |  |
 | `POST /api/v1/admin/tours/{tour_id}/approve` | Admin |  |
 | `POST /api/v1/admin/tours/{tour_id}/reject` | Admin |  |
 | `POST /api/v1/admin/tours/{tour_id}/hide` | Admin |  |

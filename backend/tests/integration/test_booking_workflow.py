@@ -59,14 +59,28 @@ async def _audit(session: AsyncSession, booking: Booking) -> list[tuple[str, Any
 
 
 async def test_accept_then_complete(
-    client: AsyncClient, db_session: AsyncSession, provider: User, traveler: User, tour: Tour
+    client: AsyncClient,
+    db_session: AsyncSession,
+    provider: User,
+    traveler: User,
+    tour: Tour,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    booking = await _booking(db_session, traveler, tour, days=0)
+    booking = await _booking(db_session, traveler, tour, days=1)
+    await db_session.refresh(booking, ["tour_date"])
+    starts = booking.tour_date.starts_at
     url, h = f"{PROVIDER}/{booking.id}", auth_headers(provider)
+    # Up to a second before the start it can be accepted; from the start it can be completed.
+    monkeypatch.setattr(workflow, "utc_now", lambda: starts - timedelta(seconds=1))
+    r = await client.post(f"{url}/complete", headers=h)
+    assert r.status_code == 409  # not accepted yet
     r = await client.post(f"{url}/accept", headers=h, json={"note": "See you at 8!"})
     assert r.status_code == 200, r.text
     assert (r.json()["status"], r.json()["provider_note"]) == ("accepted", "See you at 8!")
     assert await _counts(db_session, booking) == (3, 1)
+    r = await client.post(f"{url}/complete", headers=h)
+    assert (r.status_code, r.json()["error"]["code"]) == (409, "TOUR_NOT_STARTED")
+    monkeypatch.setattr(workflow, "utc_now", lambda: starts)
     r = await client.post(f"{url}/complete", headers=h)
     assert (r.status_code, r.json()["status"]) == (200, "completed")
     assert r.json()["provider_note"] == "See you at 8!"
@@ -106,14 +120,14 @@ async def test_dates_limit_accept_and_complete(
     client: AsyncClient, db_session: AsyncSession, provider: User, traveler: User, tour: Tour
 ) -> None:
     h = auth_headers(provider)
-    past = await _booking(db_session, traveler, tour, days=-1)
+    past = await _booking(db_session, traveler, tour, days=0)  # started at 00:00 UTC
     r = await client.post(f"{PROVIDER}/{past.id}/accept", headers=h)
     assert (r.status_code, r.json()["error"]["code"]) == (409, "TOUR_DATE_PASSED")
     r = await client.post(f"{PROVIDER}/{past.id}/reject", headers=h, json={"note": "Too late"})
     assert r.status_code == 200
     tomorrow = await _booking(db_session, traveler, tour, days=1, status=S.accepted)
     r = await client.post(f"{PROVIDER}/{tomorrow.id}/complete", headers=h)
-    assert (r.status_code, r.json()["error"]["code"]) == (409, "TOUR_DATE_NOT_REACHED")
+    assert (r.status_code, r.json()["error"]["code"]) == (409, "TOUR_NOT_STARTED")
 
 
 async def test_traveler_cancels(
@@ -148,7 +162,7 @@ async def test_exact_cancellation_deadline(
 ) -> None:
     booking = await _booking(db_session, traveler, tour, status=S.accepted)
     await db_session.refresh(booking, ["tour_date"])
-    deadline = cancellation_deadline(booking.date, 24)
+    deadline = cancellation_deadline(booking.tour_date.starts_at, 24)
     monkeypatch.setattr(workflow, "utc_now", lambda: deadline + timedelta(seconds=seconds_late))
     r = await client.post(f"{MINE}/{booking.id}/cancel", headers=auth_headers(traveler))
     assert r.status_code == status

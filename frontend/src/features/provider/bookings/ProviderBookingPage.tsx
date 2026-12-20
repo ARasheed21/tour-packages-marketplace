@@ -16,7 +16,14 @@ import { optionalText } from "@/features/auth/schemas";
 import { DateLeaf } from "@/features/bookings/components/DateLeaf";
 import { Details } from "@/features/bookings/components/Details";
 import { StatusBadge } from "@/features/bookings/components/StatusBadge";
-import { formatDate, formatMoment, formatPrice, formatTravelers } from "@/lib/format";
+import { TourStart } from "@/components/time/tour-start";
+import {
+  formatDate,
+  formatMoment,
+  formatPrice,
+  formatTourStart,
+  formatTravelers,
+} from "@/lib/format";
 import { mailto } from "@/lib/mail";
 import { isUuid } from "@/lib/uuid";
 import { useDocumentTitle } from "@/lib/use-document-title";
@@ -85,8 +92,9 @@ function BookingDetails({ booking }: { booking: ProviderBooking }) {
           <h1 className="text-[clamp(1.35rem,2.5vw,1.75rem)] leading-tight font-bold wrap-anywhere">
             {booking.contact_name}, {formatTravelers(booking.number_of_travelers)}
           </h1>
-          <p className="mt-1 wrap-anywhere text-muted-foreground">
-            {booking.tour.title}, {formatDate(booking.date)}
+          <p className="mt-1 wrap-anywhere text-muted-foreground">{booking.tour.title}</p>
+          <p className="mt-1 wrap-anywhere">
+            <TourStart startsAt={booking.starts_at} timeZone={booking.time_zone} />
           </p>
         </div>
       </div>
@@ -131,6 +139,7 @@ function BookingDetails({ booking }: { booking: ProviderBooking }) {
                   {formatDate(booking.date)}
                 </Link>,
               ],
+              ["Starts", formatTourStart(booking.starts_at, booking.time_zone)],
               ["Travelers", formatTravelers(booking.number_of_travelers)],
               ["Price per person", formatPrice(booking.unit_price, booking.currency)],
               ["Total", formatPrice(booking.total_price, booking.currency)],
@@ -162,7 +171,7 @@ function Answers({
     onClosed,
   };
   const keep = (changed: ProviderBooking) => keepProviderBooking(queryClient, changed);
-  const what = `${booking.contact_name}, ${formatTravelers(booking.number_of_travelers)}, ${formatDate(booking.date)}.`;
+  const what = `${booking.contact_name}, ${formatTravelers(booking.number_of_travelers)}, ${formatTourStart(booking.starts_at, booking.time_zone)}.`;
   const waiting = canSell && booking.status === "pending";
   return (
     <div className="mt-5 flex flex-wrap gap-3 empty:hidden">

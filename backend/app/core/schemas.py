@@ -1,3 +1,4 @@
+import datetime as dt
 from typing import Annotated, Any, ClassVar
 
 from pydantic import (
@@ -5,7 +6,9 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    PlainSerializer,
     StringConstraints,
+    WithJsonSchema,
     field_validator,
 )
 
@@ -69,3 +72,32 @@ SearchText = Annotated[
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 Password = Annotated[str, Field(min_length=8, max_length=128)]
 Phone = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=32)]
+
+
+def _hh_mm(value: dt.time) -> str:
+    return value.strftime("%H:%M")
+
+
+_HH_MM_SCHEMA = {
+    "type": "string",
+    "pattern": r"^([01][0-9]|2[0-3]):[0-5][0-9]$",
+    "examples": ["09:00"],
+    "description": "Local time of day, `HH:MM`, in the tour's time zone.",
+}
+
+
+def _whole_minute(value: dt.time) -> dt.time:
+    if value.tzinfo is not None:
+        raise ValueError("a local time, without a time zone or offset")
+    if value.second or value.microsecond:
+        raise ValueError("whole minutes only, such as 09:30")
+    return value
+
+
+# A time of day as the clock shows it where the tour is: "09:30", never with an offset.
+LocalTime = Annotated[
+    dt.time,
+    AfterValidator(_whole_minute),
+    PlainSerializer(_hh_mm, return_type=str, when_used="json"),
+    WithJsonSchema(_HH_MM_SCHEMA),
+]

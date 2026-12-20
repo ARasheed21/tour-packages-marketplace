@@ -133,9 +133,15 @@ const MESSAGES: Record<string, string> = {
   INVALID_DESTINATION: "This destination isn't offered any more. Choose another one.",
   CAPACITY_BELOW_RESERVED: "More places than that are already taken.",
   TOUR_DATE_EXISTS: "This tour already has this date.",
-  DATE_IN_PAST: "This day is over. Choose today or a later one.",
-  TOUR_DATE_PASSED: "The tour date has passed, so this request can't be accepted any more.",
-  TOUR_DATE_NOT_REACHED: "You can do this from the tour date on.",
+  DATE_IN_PAST: "This start time has passed. Choose a later day or time.",
+  TOUR_DATE_PASSED: "This tour has already started, so this can't be done any more.",
+  TOUR_NOT_STARTED: "You can do this once the tour has started.",
+  DATE_HAS_BOOKINGS:
+    "Travelers have already booked this. Ask our team to move it, so they are told.",
+  TOUR_TIME_ZONE_MISSING: "Choose the tour's time zone first, on the tour's details.",
+  INVALID_TIME_ZONE: "We don't know this time zone. Choose one from the list.",
+  TIME_NOT_IN_ZONE:
+    "This time doesn't exist that day, because the clocks change. Choose another time.",
   PAYLOAD_TOO_LARGE: "This is too large to send.",
   MEDIA_TOO_LARGE: "This file is too large. Photos can have up to 10 MB.",
   MEDIA_TYPE_NOT_ALLOWED: "This isn't a JPEG, PNG or WebP photo.",

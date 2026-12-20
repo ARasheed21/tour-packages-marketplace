@@ -57,6 +57,6 @@ def next_status(current: BookingStatus, action: BookingAction) -> BookingStatus:
     return target
 
 
-def cancellation_deadline(date: dt.date, cutoff_hours: int) -> dt.datetime:
-    """The last moment a traveler can cancel an accepted booking. Tour dates start at 00:00 UTC."""
-    return dt.datetime.combine(date, dt.time(), dt.UTC) - dt.timedelta(hours=cutoff_hours)
+def cancellation_deadline(starts_at: dt.datetime, cutoff_hours: int) -> dt.datetime:
+    """The last moment a traveler can cancel an accepted booking: hours before the start."""
+    return starts_at - dt.timedelta(hours=cutoff_hours)

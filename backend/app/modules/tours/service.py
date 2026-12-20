@@ -6,7 +6,7 @@ from fastapi import Request
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.clock import utc_today
+from app.core.clock import utc_now
 from app.core.db import violated_constraint
 from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.core.pagination import PageParams, id_from_cursor, split_page
@@ -18,6 +18,7 @@ from app.modules.tours.models import REQUIRED_FOR_REVIEW, Tour, TourDate, TourSt
 from app.modules.tours.repository import TourRepository
 from app.modules.tours.schemas import TourCreate, TourDateCreate, TourDateUpdate, TourUpdate
 from app.modules.tours.states import DATES_LOCKED, EDITABLE, TourAction, next_status
+from app.modules.tours.times import place, start_of, validate_zone
 from app.modules.tours.workflow import apply_action
 from app.modules.users.models import User
 
@@ -38,6 +39,14 @@ def _date_exists() -> ConflictError:
     return ConflictError("TOUR_DATE_EXISTS", "This tour already has this date.")
 
 
+def _has_bookings() -> ConflictError:
+    return ConflictError(
+        "DATE_HAS_BOOKINGS",
+        "Travelers have booked a date that hasn't started, so its time can't change now. "
+        "Ask our team if it has to.",
+    )
+
+
 def provider_id_of(user: User) -> uuid.UUID:
     if user.provider_profile is None:  # every provider user is created with a profile
         raise NotFoundError("Provider profile not found.")
@@ -54,6 +63,8 @@ class TourService:
     async def create(self, user: User, data: TourCreate) -> Tour:
         values = data.model_dump()
         await self._check_catalog(values)
+        if values["time_zone"] is not None:
+            validate_zone(values["time_zone"])
         slug = await self._free_slug(data.title)
         tour = Tour(provider_id=provider_id_of(user), slug=slug, **values)
         self.session.add(tour)
@@ -81,12 +92,29 @@ class TourService:
         tour = await self.get_editable(user, tour_id)
         values = data.model_dump(exclude_unset=True)
         await self._check_catalog(values)
+        if values.get("time_zone") is not None:
+            validate_zone(values["time_zone"])
+        moves_dates = any(
+            field in values and values[field] != getattr(tour, field)
+            for field in ("time_zone", "duration_days")
+        )
         if "title" in values and values["title"] != tour.title and tour.published_at is None:
             tour.slug = await self._free_slug(values["title"])
+        # Checked before anything changes: dates that haven't started move with the zone or
+        # the duration, and travelers who booked one must not find it moved.
+        dates = await self._dates_to_move(tour) if moves_dates else []
         for field, value in values.items():
             setattr(tour, field, value)
+        for item in dates:  # dates that have started keep their instants: they are history
+            place(item, tour)
         await self.session.commit()
         return await self._reload(tour)
+
+    async def _dates_to_move(self, tour: Tour) -> list[TourDate]:
+        dates = await self.repo.lock_dates_not_started(tour.id, utc_now())
+        if await self.repo.dates_with_open_bookings([d.id for d in dates]):
+            raise _has_bookings()
+        return dates
 
     async def delete(self, user: User, tour_id: uuid.UUID, media: MediaContext) -> None:
         tour = await self.get_own(user, tour_id, for_update=True)
@@ -128,18 +156,26 @@ class TourService:
 
     # --- dates -----------------------------------------------------------------
 
-    async def list_dates(self, user: User, tour_id: uuid.UUID) -> list[TourDate]:
-        await self.get_own(user, tour_id)
-        return await self.repo.list_dates(tour_id)
+    async def list_dates(self, user: User, tour_id: uuid.UUID) -> tuple[Tour, list[TourDate]]:
+        tour = await self.get_own(user, tour_id)
+        return tour, await self.repo.list_dates(tour_id)
 
-    async def add_date(self, user: User, tour_id: uuid.UUID, data: TourDateCreate) -> TourDate:
+    async def add_date(
+        self, user: User, tour_id: uuid.UUID, data: TourDateCreate
+    ) -> tuple[TourDate, Tour]:
         tour = await self.get_own(user, tour_id, for_update=True)
         self._check_dates_unlocked(tour.status)
-        if data.date < utc_today():
-            raise UnprocessableError("DATE_IN_PAST", "The tour date must be today or later (UTC).")
+        item = TourDate(
+            tour_id=tour_id,
+            date=data.date,
+            start_time=start_of(tour, data.start_time),
+            capacity=data.capacity,
+        )
+        place(item, tour)
+        if item.starts_at <= utc_now():
+            raise UnprocessableError("DATE_IN_PAST", "The tour date must start in the future.")
         if await self.repo.date_exists(tour_id, data.date):
             raise _date_exists()
-        item = TourDate(tour_id=tour_id, date=data.date, capacity=data.capacity)
         self.session.add(item)
         try:
             await self.session.commit()
@@ -149,25 +185,38 @@ class TourService:
                 raise _date_exists() from exc
             raise
         await self.session.refresh(item)
-        return item
+        return item, tour
 
-    async def update_date(self, user: User, date_id: uuid.UUID, data: TourDateUpdate) -> TourDate:
+    async def update_date(
+        self, user: User, date_id: uuid.UUID, data: TourDateUpdate
+    ) -> tuple[TourDate, Tour]:
         found = await self.repo.lock_own_date(date_id, provider_id_of(user))
         if found is None:
             raise NotFoundError("Tour date not found.")
-        item, tour_status = found
-        self._check_dates_unlocked(tour_status)
+        item, tour = found
+        self._check_dates_unlocked(tour.status)
         if data.capacity is not None and data.capacity < item.reserved_capacity:
             raise ConflictError(
                 "CAPACITY_BELOW_RESERVED",
                 "Capacity cannot be lower than the places already reserved.",
                 {"requested": data.capacity, "reserved": item.reserved_capacity},
             )
-        for field, value in data.model_dump(exclude_unset=True).items():
+        values = data.model_dump(exclude_unset=True)
+        start_time = values.pop("start_time", None)
+        if start_time is not None and start_time != item.start_time:
+            if item.starts_at <= utc_now():
+                raise ConflictError("TOUR_DATE_PASSED", "This date has already started.")
+            if await self.repo.dates_with_open_bookings([item.id]):
+                raise _has_bookings()
+            item.start_time = start_time
+            place(item, tour)
+            if item.starts_at <= utc_now():
+                raise UnprocessableError("DATE_IN_PAST", "The tour date must start in the future.")
+        for field, value in values.items():
             setattr(item, field, value)
         await self.session.commit()
         await self.session.refresh(item)
-        return item
+        return item, tour
 
     # --- helpers ---------------------------------------------------------------
 

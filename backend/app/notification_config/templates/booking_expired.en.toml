@@ -5,7 +5,7 @@ channels = ["in_app", "email"]
 
 [in_app]
 title = "Booking request expired"
-body = "{% if reason == 'date_passed' %}The tour started before the provider answered{% else %}The provider did not answer in time{% endif %}: {{ tour_title }} on {{ tour_date | date }}. You can book another date."
+body = "{% if reason == 'date_passed' %}The tour started before the provider answered{% else %}The provider did not answer in time{% endif %}: {{ tour_title }} on {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}. You can book another date."
 link = "/account/bookings/{{ booking_id }}"
 
 [email]
@@ -18,7 +18,7 @@ The provider did not answer your booking request in time, so it expired.
 {% endif %}
 
 Tour: {{ tour_title }}
-Date: {{ tour_date | date }}
+Starts: {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}
 Travelers: {{ travelers }}
 
 Nothing was charged. You can book another date or another tour.

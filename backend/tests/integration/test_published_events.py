@@ -274,7 +274,7 @@ async def test_a_refused_action_publishes_nothing(
 ) -> None:
     booking = await _booking(db_session, traveler, tour, S.accepted)
     await db_session.refresh(booking, ["tour_date"])
-    deadline = cancellation_deadline(booking.date, 24)
+    deadline = cancellation_deadline(booking.starts_at, 24)
     monkeypatch.setattr(workflow, "utc_now", lambda: deadline + timedelta(seconds=1))
     r = await client.post(f"{BOOKINGS}/{booking.id}/cancel", headers=auth_headers(traveler))
     assert r.status_code == 409

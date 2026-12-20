@@ -2,13 +2,13 @@ import datetime as dt
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.interfaces import ORMOption
 
 from app.core.db import count_rows
-from app.modules.bookings.models import Booking, BookingStatus
+from app.modules.bookings.models import Booking, BookingStatus, ExpiredReason
 from app.modules.tours.models import Tour, TourDate, TourStatus
 from app.modules.users.models import ApprovalStatus, ProviderProfile, User, UserStatus
 
@@ -119,14 +119,26 @@ class BookingRepository:
         )
         return list((await self.session.execute(stmt)).scalars())
 
-    async def pending_since(self, moment: dt.datetime) -> list[uuid.UUID]:
-        """Requests sent before this moment that still wait for an answer, oldest first."""
+    async def pending_due(
+        self, now: dt.datetime, sent_before: dt.datetime, limit: int
+    ) -> list[tuple[uuid.UUID, ExpiredReason]]:
+        """Requests that wait for an answer although their tour has started (date_passed) or
+        they were sent before `sent_before` (no_answer), oldest first. A started tour wins."""
+        started = TourDate.starts_at <= now
         stmt = (
-            select(Booking.id)
-            .where(Booking.status == BookingStatus.pending, Booking.created_at < moment)
+            select(Booking.id, started)
+            .join(TourDate, TourDate.id == Booking.tour_date_id)
+            .where(
+                Booking.status == BookingStatus.pending,
+                or_(Booking.created_at < sent_before, started),
+            )
             .order_by(Booking.created_at, Booking.id)
+            .limit(limit)
         )
-        return list((await self.session.execute(stmt)).scalars())
+        return [
+            (booking_id, ExpiredReason.date_passed if passed else ExpiredReason.no_answer)
+            for booking_id, passed in (await self.session.execute(stmt)).all()
+        ]
 
     # --- locks: always provider, then tour, then date, then booking ------------------
 

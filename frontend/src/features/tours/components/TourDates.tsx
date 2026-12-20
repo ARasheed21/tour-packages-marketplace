@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { LoadError, Skeleton } from "@/components/ui/states";
 import { bookPath } from "@/features/bookings/paths";
 import { cn } from "@/lib/cn";
-import { formatDate, formatPlaces } from "@/lib/format";
+import { formatClock, formatDate, formatPlaces, zoneCity } from "@/lib/format";
 
 import { type Tour, tourDatesQuery } from "../api";
 import { useCanBook } from "../use-can-book";
@@ -51,7 +51,7 @@ export function TourDates({ tour }: { tour: Tour }) {
   return (
     <>
       <ul className={cn("grid gap-2", all && "max-h-96 overflow-y-auto")}>
-        {shown.map(({ id, date, available_capacity: places }) => {
+        {shown.map(({ id, date, starts_at, time_zone, available_capacity: places }) => {
           const row =
             "flex items-center gap-3 rounded-button border border-border px-3 py-2.5 text-sm";
           const text = (
@@ -59,6 +59,7 @@ export function TourDates({ tour }: { tour: Tour }) {
               <time dateTime={date} className="font-medium">
                 {formatDate(date)}
               </time>
+              <span className="text-muted-foreground">{formatClock(starts_at, time_zone)}</span>
               <span className={cn("ml-auto shrink-0", places > 0 && "text-accent-text")}>
                 {formatPlaces(places)}
               </span>
@@ -86,6 +87,9 @@ export function TourDates({ tour }: { tour: Tour }) {
           );
         })}
       </ul>
+      <p className="mt-2 text-sm text-muted-foreground">
+        Start times are {zoneCity(dates.data[0]?.time_zone ?? "UTC")} time, where the tour happens.
+      </p>
       {dates.data.length > FIRST && !all ? (
         <Button variant="link" className="mt-2" onClick={() => setAll(true)}>
           Show all {dates.data.length} dates

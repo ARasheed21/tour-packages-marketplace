@@ -4,7 +4,8 @@ import { Card } from "@/components/ui/card";
 import type { Tour, TourDate } from "@/features/tours/api";
 import { PHOTO_SIZES } from "@/features/tours/components/photo-sizes";
 import { TourPhoto } from "@/features/tours/components/TourPhoto";
-import { formatDate, formatPrice, formatTravelers, totalPrice } from "@/lib/format";
+import { TourStart } from "@/components/time/tour-start";
+import { formatPrice, formatTravelers, totalPrice } from "@/lib/format";
 
 import { TRAVELER_COUNT } from "../schemas";
 import { cancelOnceAccepted } from "../status";
@@ -34,7 +35,13 @@ export function BookingSummary({
             <p className="text-sm wrap-anywhere text-muted-foreground">
               {tour.provider.business_name}
             </p>
-            <p className="mt-2 text-sm">{date ? formatDate(date.date) : "No date chosen yet"}</p>
+            <p className="mt-2 text-sm">
+              {date ? (
+                <TourStart startsAt={date.starts_at} timeZone={date.time_zone} />
+              ) : (
+                "No date chosen yet"
+              )}
+            </p>
           </div>
           {count ? (
             <div className="border-t border-border pt-4 text-sm" aria-live="polite">

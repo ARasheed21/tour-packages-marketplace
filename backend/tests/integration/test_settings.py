@@ -93,7 +93,7 @@ async def test_cancellation_cutoff(
     tour = await make_tour(db_session, provider, status=TourStatus.published)
     date = await make_tour_date(db_session, tour, days_from_now=9)
     booking = await make_booking(db_session, traveler, tour, date, status=BookingStatus.accepted)
-    midnight = cancellation_deadline(date.date, 0)
+    midnight = cancellation_deadline(date.starts_at, 0)
     monkeypatch.setattr(workflow, "utc_now", lambda: midnight - timedelta(hours=36))
     url = f"/api/v1/bookings/{booking.id}/cancel"
 

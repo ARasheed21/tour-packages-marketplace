@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
 import pytest
 
@@ -49,5 +49,6 @@ def test_places_go_back_only_when_a_request_closes(previous: S, action: A) -> No
     assert releases_places(previous, target) is (target in {S.rejected, S.cancelled, S.expired})
 
 
-def test_deadline_counts_back_from_the_start_of_the_date() -> None:
-    assert cancellation_deadline(date(2027, 3, 1), 24) == datetime(2027, 2, 28, tzinfo=UTC)
+def test_deadline_counts_back_from_the_start() -> None:
+    starts = datetime(2027, 3, 1, 7, tzinfo=UTC)  # 09:00 in Cairo
+    assert cancellation_deadline(starts, 24) == datetime(2027, 2, 28, 7, tzinfo=UTC)

@@ -78,6 +78,22 @@ class Booking(UUIDPkMixin, TimestampMixin, Base):
         return self.tour_date.date
 
     @property
+    def starts_at(self) -> dt.datetime:
+        return self.tour_date.starts_at
+
+    @property
+    def ends_at(self) -> dt.datetime:
+        return self.tour_date.ends_at
+
+    @property
+    def start_time(self) -> dt.time:
+        return self.tour_date.start_time
+
+    @property
+    def time_zone(self) -> str:
+        return self.tour.time_zone or "UTC"
+
+    @property
     def provider(self) -> ProviderProfile:
         return self.tour.provider
 

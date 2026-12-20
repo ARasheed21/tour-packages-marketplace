@@ -1,17 +1,20 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, time
 
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.audit import AuditEntry
-from app.core.errors import ConflictError, NotFoundError
+from app.core.clock import utc_now
+from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.modules.audit.service import record
+from app.modules.bookings.events import publish_tour_time_changed
 from app.modules.tours.events import publish_tour_decision
-from app.modules.tours.models import Tour, TourStatus
+from app.modules.tours.models import Tour, TourDate, TourStatus
 from app.modules.tours.repository import TourRepository
 from app.modules.tours.states import TourAction, next_status
+from app.modules.tours.times import place
 from app.modules.tours.workflow import apply_action
 from app.modules.users.models import ApprovalStatus, User
 
@@ -108,3 +111,49 @@ class TourModerationService:
             )
         await self.session.commit()
         return await self.get(tour_id)
+
+    # --- dates -----------------------------------------------------------------
+
+    async def list_dates(self, tour_id: uuid.UUID) -> tuple[Tour, list[TourDate]]:
+        tour = await self.get(tour_id)
+        return tour, await self.repo.list_dates(tour_id)
+
+    async def move_date(
+        self,
+        tour_id: uuid.UUID,
+        date_id: uuid.UUID,
+        start_time: time,
+        admin: User,
+        request: Request | None,
+    ) -> tuple[TourDate, Tour]:
+        """Change when a date starts, even when it has bookings: their travelers are told."""
+        found = await self.repo.lock_own_date(date_id, None)
+        if found is None or found[1].id != tour_id:
+            raise NotFoundError("Tour date not found.")
+        item, tour = found
+        now = utc_now()
+        if item.starts_at <= now:
+            raise ConflictError("TOUR_DATE_PASSED", "This date has already started.")
+        old_time, old_starts_at = item.start_time, item.starts_at
+        item.start_time = start_time
+        place(item, tour)
+        if item.starts_at <= now:
+            raise UnprocessableError("DATE_IN_PAST", "The tour date must start in the future.")
+        if item.starts_at != old_starts_at:
+            await record(
+                self.session,
+                AuditEntry(
+                    actor_id=admin.id,
+                    action="tour_date.updated",
+                    entity_type="tour_date",
+                    entity_id=item.id,
+                    changes={
+                        "start_time": [old_time.strftime("%H:%M"), start_time.strftime("%H:%M")],
+                        "starts_at": [old_starts_at.isoformat(), item.starts_at.isoformat()],
+                    },
+                ),
+            )
+            await publish_tour_time_changed(self.session, item, old_starts_at, actor_id=admin.id)
+        await self.session.commit()
+        await self.session.refresh(item)
+        return item, tour

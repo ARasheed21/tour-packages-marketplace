@@ -15,6 +15,7 @@ from app.modules.notifications.templates import (
     TemplateRegistry,
     UnknownTemplate,
     format_date,
+    format_local_time,
     format_money,
 )
 
@@ -56,7 +57,7 @@ def test_every_template_renders_with_its_sample_data(type_: str) -> None:
 def test_the_wording_carries_over_from_the_old_emails() -> None:
     accepted = REGISTRY.render("booking_accepted", "en", SAMPLES["booking_accepted"] | SITE)
     assert accepted.subject == "Your booking request was accepted"
-    assert "Date: 20 December 2026" in (accepted.email_body or "")
+    assert "Starts: Sun 20 Dec 2026, 09:00 (Cairo time)" in (accepted.email_body or "")
     assert "Message: Meet at the gate." in (accepted.email_body or "")
     provider = SAMPLES["booking_cancelled"] | {"recipient_role": "provider"} | SITE
     cancelled = REGISTRY.render("booking_cancelled", "en", provider)
@@ -102,6 +103,37 @@ def test_an_expiry_words_its_reason(reason: str, traveler_words: str, provider_w
     assert rendered.email_body is None  # the provider hears in the app only
     assert provider_words in rendered.body
     assert "Pat" not in rendered.body  # never the traveler's name
+
+
+def test_times_show_where_the_tour_is() -> None:
+    rendered = REGISTRY.render("booking_accepted", "en", SAMPLES["booking_accepted"] | SITE)
+    assert "Starts: Sun 20 Dec 2026, 09:00 (Cairo time)" in (rendered.email_body or "")
+    assert "Sun 20 Dec 2026, 09:00 (Cairo time)" in rendered.body
+
+
+@pytest.mark.parametrize("name", ["booking_accepted", "booking_created", "tour_date_approaching"])
+def test_events_from_before_start_times_still_render(name: str) -> None:
+    data = SAMPLES[name] | {"starts_at": None, "time_zone": None} | SITE
+    rendered = REGISTRY.render(name, "en", data)
+    assert "20 December 2026" in (rendered.email_body or "")
+
+
+def test_a_moved_start_says_both_times() -> None:
+    rendered = REGISTRY.render("tour_time_changed", "en", SAMPLES["tour_time_changed"] | SITE)
+    assert "New start: Sun 20 Dec 2026, 10:30 (Cairo time)" in (rendered.email_body or "")
+    assert "Before: Sun 20 Dec 2026, 09:00 (Cairo time)" in (rendered.email_body or "")
+
+
+def test_local_time_wants_an_instant_and_a_zone() -> None:
+    assert format_local_time("2027-01-03T07:00:00+00:00", "Africa/Cairo") == (
+        "Sun 3 Jan 2027, 09:00 (Cairo time)"
+    )
+    assert format_local_time("2027-07-04T13:00:00Z", "America/New_York").endswith(
+        "09:00 (New York time)"
+    )
+    for value, zone in (("2027-01-03T07:00:00", "UTC"), ("2027-01-03T07:00:00Z", "Mars/Base")):
+        with pytest.raises(ValueError):
+            format_local_time(value, zone)
 
 
 def test_a_missing_variable_names_the_part_and_sends_nothing() -> None:

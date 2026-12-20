@@ -1,6 +1,6 @@
 import { Section } from "@/components/ui/section";
 import { Details } from "@/features/bookings/components/Details";
-import { formatDays, formatPrice } from "@/lib/format";
+import { formatDays, formatPrice, zoneLabel } from "@/lib/format";
 
 import type { OwnTour } from "../api";
 
@@ -17,6 +17,8 @@ export function TourFacts({ tour }: { tour: OwnTour }) {
           ["Length", tour.duration_days === null ? null : formatDays(tour.duration_days)],
           ["Largest group", tour.max_group_size],
           ["Meeting point", tour.meeting_point],
+          ["Time zone", tour.time_zone ? zoneLabel(tour.time_zone) : null],
+          ["Usual start time", tour.default_start_time],
           [
             "Price per person",
             tour.price_per_person === null

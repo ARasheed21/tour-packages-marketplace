@@ -27,6 +27,7 @@ import {
   type TourFormOutput,
   tourSchema,
 } from "./schema";
+import { TimeZoneSelect } from "./TimeZoneSelect";
 import { PHOTOS_ID, TourPhotos } from "./TourPhotos";
 
 type Action = "save" | "send";
@@ -36,6 +37,7 @@ const FIELDS_PROBLEM = "Some fields need attention.";
 const FIELD_OF_CODE: Record<string, TourField> = {
   INVALID_CATEGORY: "category_id",
   INVALID_DESTINATION: "destination_id",
+  INVALID_TIME_ZONE: "time_zone",
 };
 
 /**
@@ -152,6 +154,16 @@ export function TourEditor({
             </div>
           </Alert>
         ) : null}
+        {tour.time_zone === "UTC" ? (
+          <Alert>
+            <p className="font-semibold">Check your tour's time zone</p>
+            <p>
+              Start times are now shown on the clock where a tour happens. We set this tour to UTC,
+              because we couldn't tell its place. Choose its time zone under The trip, so travelers
+              see the right hour.
+            </p>
+          </Alert>
+        ) : null}
         <form onSubmit={submit("save")} noValidate>
           <fieldset disabled={busy !== null} className="grid min-w-0 gap-6">
             <Section title="What travelers see first">
@@ -217,6 +229,26 @@ export function TourEditor({
                 >
                   <Textarea rows={2} {...form.register("meeting_point")} />
                 </FormField>
+                <div className="grid items-start gap-4 sm:grid-cols-2">
+                  <FormField
+                    label="Time zone"
+                    hint="Where the tour happens. Start times are on this clock."
+                    {...text("time_zone")}
+                  >
+                    <TimeZoneSelect
+                      current={tour.time_zone}
+                      registration={form.register("time_zone")}
+                    />
+                  </FormField>
+                  <FormField
+                    label="Usual start time"
+                    optional
+                    hint="New dates start then. 9:00 if empty. Each date can differ."
+                    {...text("default_start_time")}
+                  >
+                    <Input type="time" step={60} {...form.register("default_start_time")} />
+                  </FormField>
+                </div>
               </div>
             </Section>
 

@@ -54,6 +54,15 @@ export const tourSchema = z.object({
   duration_days: optionalCount(365, "Enter a number of days from 1 to 365."),
   max_group_size: optionalCount(1000, "Enter a number of people from 1 to 1000."),
   meeting_point: optionalText(500),
+  time_zone: choice,
+  default_start_time: z
+    .string()
+    .trim()
+    .refine(
+      (value) => value === "" || /^([01]\d|2[0-3]):[0-5]\d$/.test(value),
+      "Enter a time such as 09:00.",
+    )
+    .transform((value) => value || null),
   price_per_person: z
     .string()
     .trim()
@@ -83,6 +92,8 @@ export function toForm(tour: OwnTour): TourFormInput {
     duration_days: tour.duration_days?.toString() ?? "",
     max_group_size: tour.max_group_size?.toString() ?? "",
     meeting_point: tour.meeting_point ?? "",
+    time_zone: tour.time_zone ?? "",
+    default_start_time: tour.default_start_time ?? "",
     price_per_person: tour.price_per_person ?? "",
     included_items: tour.included_items.join("\n"),
     excluded_items: tour.excluded_items.join("\n"),
@@ -99,5 +110,6 @@ export const NEEDED_FOR_REVIEW: readonly { field: TourField; label: string }[] =
   { field: "duration_days", label: "Length" },
   { field: "max_group_size", label: "Largest group" },
   { field: "meeting_point", label: "Meeting point" },
+  { field: "time_zone", label: "Time zone" },
   { field: "price_per_person", label: "Price" },
 ];

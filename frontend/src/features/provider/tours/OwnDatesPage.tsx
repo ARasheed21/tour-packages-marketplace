@@ -16,13 +16,13 @@ import { Section } from "@/components/ui/section";
 import { LoadError, Skeleton } from "@/components/ui/states";
 import { cn } from "@/lib/cn";
 import { applyApiError } from "@/lib/form-errors";
-import { formatDate, nextDay, readDay } from "@/lib/format";
+import { formatClock, formatDate, nextDay, readDay, zoneCity } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { stopLoading } from "@/lib/query";
 
 import { addDate, type OwnDate, ownDatesQuery, type OwnTour, updateDate } from "../api";
 import { utcToday } from "../bookings/status";
-import { providerBookingsPath } from "../paths";
+import { ownTourPath, providerBookingsPath } from "../paths";
 import { useCanSell } from "../use-profile";
 import { OwnTourFrame } from "./OwnTour";
 import { datesLocked } from "./status";
@@ -43,6 +43,17 @@ function placesSchema(taken: number) {
       (count) => count >= taken,
       taken === 1 ? "1 place is already taken." : `${taken} places are already taken.`,
     );
+}
+
+/** A start time as the browser's time box gives it, "09:00". */
+const startTimeSchema = z
+  .string()
+  .trim()
+  .refine((value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value), "Enter a time such as 09:00.");
+
+/** Yesterday in UTC: tour days are local, and some places are a day ahead of UTC. */
+function earliestDay(now: Date): string {
+  return utcToday(new Date(now.getTime() - 24 * 60 * 60 * 1000));
 }
 
 export function OwnDatesPage() {
@@ -73,9 +84,10 @@ function Dates({ tour }: { tour: OwnTour }) {
       />
     );
   }
-  const today = utcToday(new Date());
-  const coming = query.data.filter(({ date }) => date >= today);
-  const past = query.data.filter(({ date }) => date < today).reverse();
+  // A date counts as past once it has started, on the tour's own clock.
+  const now = new Date();
+  const coming = query.data.filter(({ starts_at }) => new Date(starts_at) > now);
+  const past = query.data.filter(({ starts_at }) => new Date(starts_at) <= now).reverse();
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="grid min-w-0 gap-6 max-lg:order-2">
@@ -85,6 +97,11 @@ function Dates({ tour }: { tour: OwnTour }) {
               Travelers see these dates once the tour is live.
             </p>
           )}
+          {tour.time_zone ? (
+            <p className="mb-4 text-sm text-muted-foreground">
+              Start times are {zoneCity(tour.time_zone)} time, where the tour happens.
+            </p>
+          ) : null}
           {coming.length ? (
             <ul className="divide-y divide-border">
               {coming.map((date) => (
@@ -110,7 +127,17 @@ function Dates({ tour }: { tour: OwnTour }) {
           </details>
         ) : null}
       </div>
-      {editable ? (
+      {editable && !tour.time_zone ? (
+        <Alert>
+          <p>
+            Choose where the tour happens before you add dates, so travelers see the right start
+            time.{" "}
+            <Link to={ownTourPath(tour.id)} className="font-semibold text-primary underline">
+              Choose a time zone
+            </Link>
+          </p>
+        </Alert>
+      ) : editable ? (
         <AddDate tour={tour} dates={query.data} />
       ) : datesLocked(tour) ? (
         <Alert>The dates of this tour can't be changed any more.</Alert>
@@ -126,7 +153,7 @@ function useKeepDate() {
     queryClient.setQueryData(ownDatesQuery(changed.tour_id).queryKey, (old) =>
       old
         ? [...old.filter(({ id }) => id !== changed.id), changed].sort((a, b) =>
-            a.date.localeCompare(b.date),
+            a.starts_at.localeCompare(b.starts_at),
           )
         : old,
     );
@@ -139,21 +166,27 @@ function AddDate({ tour, dates }: { tour: OwnTour; dates: OwnDate[] }) {
   const queryClient = useQueryClient();
   const [problem, setProblem] = useState<string | null>(null);
   const [added, setAdded] = useState<string | null>(null);
-  const today = utcToday(new Date());
+  const earliest = earliestDay(new Date());
   const schema = z.object({
     date: z
       .string()
       .refine((value) => readDay(value) !== null, "Choose a date.")
-      .refine((value) => value >= utcToday(new Date()), "Choose today or a later day.")
+      .refine((value) => value >= earliestDay(new Date()), "Choose today or a later day.")
       .refine(
         (value) => !dates.some(({ date }) => date === value),
         "This tour already has this date.",
       ),
+    start_time: startTimeSchema,
     capacity: placesSchema(0),
   });
+  const usual = tour.default_start_time ?? "09:00";
   const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
-    defaultValues: { date: "", capacity: tour.max_group_size?.toString() ?? "" },
+    defaultValues: {
+      date: "",
+      start_time: usual,
+      capacity: tour.max_group_size?.toString() ?? "",
+    },
   });
   const { errors, isSubmitting } = form.formState;
 
@@ -168,13 +201,15 @@ function AddDate({ tour, dates }: { tour: OwnTour; dates: OwnDate[] }) {
       const taken = new Set(dates.map(({ date }) => date));
       let next = nextDay(item.date);
       while (taken.has(next)) next = nextDay(next);
-      form.reset({ date: next, capacity: String(values.capacity) });
+      form.reset({ date: next, start_time: values.start_time, capacity: String(values.capacity) });
     } catch (error) {
       const code = error instanceof ApiError ? error.code : null;
       if (code === "TOUR_DATE_EXISTS" || code === "DATE_IN_PAST") {
         form.setError("date", { type: "server", message: errorMessage(error) });
+      } else if (code === "TIME_NOT_IN_ZONE") {
+        form.setError("start_time", { type: "server", message: errorMessage(error) });
       } else {
-        setProblem(applyApiError(error, form.setError, ["date", "capacity"]));
+        setProblem(applyApiError(error, form.setError, ["date", "start_time", "capacity"]));
       }
       if (error instanceof ApiError && [403, 404, 409].includes(error.status)) {
         void queryClient.invalidateQueries({ queryKey: ["provider"] });
@@ -186,7 +221,14 @@ function AddDate({ tour, dates }: { tour: OwnTour; dates: OwnDate[] }) {
     <Section title="Add a date">
       <form onSubmit={onSubmit} noValidate className="grid gap-4">
         <FormField label="Date" error={errors.date?.message}>
-          <Input type="date" min={today} {...form.register("date")} />
+          <Input type="date" min={earliest} {...form.register("date")} />
+        </FormField>
+        <FormField
+          label="Start time"
+          hint={`On the tour's clock, ${zoneCity(tour.time_zone ?? "UTC")} time.`}
+          error={errors.start_time?.message}
+        >
+          <Input type="time" step={60} {...form.register("start_time")} />
         </FormField>
         <FormField
           label="Places"
@@ -213,7 +255,9 @@ function DateRow({ date, editable }: { date: OwnDate; editable: boolean }) {
   const queryClient = useQueryClient();
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["provider"] });
   const open = date.status === "open";
-  const name = formatDate(date.date);
+  const clock = formatClock(date.starts_at, date.time_zone);
+  const name = `${formatDate(date.date)}, ${clock}`;
+  const movable = date.reserved_capacity === 0;
   const toggle = useMutation({
     mutationFn: () => updateDate(date.id, { status: open ? "closed" : "open" }),
     onSuccess: keep,
@@ -284,6 +328,28 @@ function DateRow({ date, editable }: { date: OwnDate; editable: boolean }) {
             run={async (capacity) => keep(await updateDate(date.id, { capacity }))}
             onRefused={refresh}
           />
+          {movable ? (
+            <ActionDialog
+              label="Change start time"
+              confirmLabel="Save start time"
+              button={{
+                size: "sm",
+                variant: "outline",
+                "aria-label": `Change start time on ${name}`,
+              }}
+              title="Change start time"
+              description={`${formatDate(date.date)}, on the tour's clock (${zoneCity(date.time_zone)} time).`}
+              field={{
+                name: "start_time",
+                label: "Start time",
+                initial: date.start_time,
+                schema: startTimeSchema,
+                input: <Input type="time" step={60} />,
+              }}
+              run={async (start_time) => keep(await updateDate(date.id, { start_time }))}
+              onRefused={refresh}
+            />
+          ) : null}
           <Button
             type="button"
             size="sm"

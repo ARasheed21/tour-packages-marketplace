@@ -17,6 +17,7 @@ from app.modules.tours.models import TourStatus
 from app.modules.tours.moderation import TourModerationService
 from app.modules.tours.photos import Photos, build_many, build_one
 from app.modules.tours.schemas import (
+    AdminTourDateUpdate,
     AdminTourOut,
     ImageOrder,
     PublicTourDateOut,
@@ -66,14 +67,18 @@ async def get_tour(tour_id: uuid.UUID, session: SessionDep, media: MediaDep) -> 
 
 @public_router.get("/{tour_id}/dates", response_model=list[PublicTourDateOut])
 async def list_tour_dates(tour_id: uuid.UUID, session: SessionDep) -> list[PublicTourDateOut]:
-    items = await TourBrowser(session).upcoming_dates(tour_id)
+    tour, items = await TourBrowser(session).upcoming_dates(tour_id)
     hours = (await load_settings(session)).cancellation_cutoff_hours
     return [
         PublicTourDateOut(
             id=i.id,
             date=i.date,
+            start_time=i.start_time,
+            starts_at=i.starts_at,
+            ends_at=i.ends_at,
+            time_zone=tour.time_zone or "UTC",
             available_capacity=i.available_capacity,
-            cancellation_deadline=cancellation_deadline(i.date, hours),
+            cancellation_deadline=cancellation_deadline(i.starts_at, hours),
         )
         for i in items
     ]
@@ -99,7 +104,9 @@ async def list_own_tours(
 
 @provider_router.post(
     "/tours",
-    responses=documents(*UNAPPROVED, "INVALID_CATEGORY", "INVALID_DESTINATION"),
+    responses=documents(
+        *UNAPPROVED, "INVALID_CATEGORY", "INVALID_DESTINATION", "INVALID_TIME_ZONE"
+    ),
     status_code=status.HTTP_201_CREATED,
     response_model=TourOut,
 )
@@ -122,7 +129,13 @@ async def get_own_tour(
 @provider_router.patch(
     "/tours/{tour_id}",
     responses=documents(
-        *UNAPPROVED, "TOUR_NOT_EDITABLE", "INVALID_CATEGORY", "INVALID_DESTINATION"
+        *UNAPPROVED,
+        "TOUR_NOT_EDITABLE",
+        "INVALID_CATEGORY",
+        "INVALID_DESTINATION",
+        "INVALID_TIME_ZONE",
+        "DATE_HAS_BOOKINGS",
+        "TIME_NOT_IN_ZONE",
     ),
     response_model=TourOut,
 )
@@ -153,32 +166,49 @@ async def delete_tour(
 async def list_own_tour_dates(
     tour_id: uuid.UUID, user: ProviderUser, session: SessionDep
 ) -> list[TourDateOut]:
-    items = await TourService(session).list_dates(user, tour_id)
-    return [TourDateOut.model_validate(i) for i in items]
+    tour, items = await TourService(session).list_dates(user, tour_id)
+    return [TourDateOut.build(i, tour.time_zone or "UTC") for i in items]
 
 
 @provider_router.post(
     "/tours/{tour_id}/dates",
-    responses=documents(*UNAPPROVED, "TOUR_DATE_EXISTS", "TOUR_NOT_EDITABLE", "DATE_IN_PAST"),
+    responses=documents(
+        *UNAPPROVED,
+        "TOUR_DATE_EXISTS",
+        "TOUR_NOT_EDITABLE",
+        "TOUR_TIME_ZONE_MISSING",
+        "DATE_IN_PAST",
+        "TIME_NOT_IN_ZONE",
+    ),
     status_code=status.HTTP_201_CREATED,
     response_model=TourDateOut,
 )
 async def add_tour_date(
     tour_id: uuid.UUID, body: TourDateCreate, user: ApprovedProvider, session: SessionDep
 ) -> TourDateOut:
-    return TourDateOut.model_validate(await TourService(session).add_date(user, tour_id, body))
+    item, tour = await TourService(session).add_date(user, tour_id, body)
+    return TourDateOut.build(item, tour.time_zone or "UTC")
 
 
 @provider_router.patch(
     "/tour-dates/{tour_date_id}",
-    responses=documents(*UNAPPROVED, "CAPACITY_BELOW_RESERVED", "TOUR_NOT_EDITABLE"),
+    responses=documents(
+        *UNAPPROVED,
+        "CAPACITY_BELOW_RESERVED",
+        "TOUR_NOT_EDITABLE",
+        "TOUR_DATE_PASSED",
+        "DATE_HAS_BOOKINGS",
+        "TOUR_TIME_ZONE_MISSING",
+        "DATE_IN_PAST",
+        "TIME_NOT_IN_ZONE",
+    ),
     response_model=TourDateOut,
 )
 async def update_tour_date(
     tour_date_id: uuid.UUID, body: TourDateUpdate, user: ApprovedProvider, session: SessionDep
 ) -> TourDateOut:
-    item = await TourService(session).update_date(user, tour_date_id, body)
-    return TourDateOut.model_validate(item)
+    item, tour = await TourService(session).update_date(user, tour_date_id, body)
+    return TourDateOut.build(item, tour.time_zone or "UTC")
 
 
 async def _limit_uploads(user: ApprovedProvider, limiter: RateLimiterDep) -> None:
@@ -304,6 +334,35 @@ async def list_tours_for_admin(
         items=await build_many(AdminTourOut, session, media, rows),
         page=AdminPageInfo(limit=page.limit, next_cursor=next_cursor, total=total),
     )
+
+
+@admin_router.get("/{tour_id}/dates", response_model=list[TourDateOut])
+async def list_tour_dates_for_admin(
+    tour_id: uuid.UUID, _: AdminUser, session: SessionDep
+) -> list[TourDateOut]:
+    tour, items = await TourModerationService(session).list_dates(tour_id)
+    return [TourDateOut.build(i, tour.time_zone or "UTC") for i in items]
+
+
+@admin_router.patch(
+    "/{tour_id}/dates/{tour_date_id}",
+    responses=documents("TOUR_DATE_PASSED", "DATE_IN_PAST", "TIME_NOT_IN_ZONE"),
+    response_model=TourDateOut,
+)
+async def move_tour_date(
+    tour_id: uuid.UUID,
+    tour_date_id: uuid.UUID,
+    body: AdminTourDateUpdate,
+    admin: AdminUser,
+    session: SessionDep,
+    request: Request,
+) -> TourDateOut:
+    """Change when a date starts. Allowed with bookings, unlike for providers; each traveler
+    with a pending or accepted booking on the date gets a TourTimeChanged notice."""
+    item, tour = await TourModerationService(session).move_date(
+        tour_id, tour_date_id, body.start_time, admin, request
+    )
+    return TourDateOut.build(item, tour.time_zone or "UTC")
 
 
 @admin_router.get("/{tour_id}", response_model=AdminTourOut)

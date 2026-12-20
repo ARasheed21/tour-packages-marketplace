@@ -59,17 +59,27 @@ async def test_deadlines_follow_status_and_settings(
     )
 
 
-async def test_answer_is_due_before_the_date_is_over(
+async def test_answer_is_due_before_the_tour_starts(
     client: AsyncClient, db_session: AsyncSession
 ) -> None:
-    """Nobody can accept a request for a date that has passed, so 48 hours would be a lie."""
+    """Nobody can accept a request once its tour has started, so 48 hours would be a lie."""
     traveler = await make_user(db_session)
-    tour = await make_tour(db_session, await make_provider(db_session), status=TourStatus.published)
-    today = await make_tour_date(db_session, tour, days_from_now=0)
-    booking = await make_booking(db_session, traveler, tour, today)
+    tour = await make_tour(
+        db_session,
+        await make_provider(db_session),
+        status=TourStatus.published,
+        time_zone="Africa/Cairo",
+    )
+    tomorrow = await make_tour_date(db_session, tour, days_from_now=1, start_time=time(9))
+    booking = await make_booking(db_session, traveler, tour, tomorrow)
     r = await client.get(f"/api/v1/bookings/{booking.id}", headers=auth_headers(traveler))
-    ends = datetime.combine(today.date, time(), UTC) + timedelta(days=1)
-    assert _moment(r.json()["answer_due_at"]) == ends
+    body = r.json()
+    starts = datetime.combine(tomorrow.date, time(7), UTC)  # 09:00 in Cairo in winter
+    assert _moment(body["answer_due_at"]) == starts
+    assert _moment(body["starts_at"]) == starts
+    assert (body["start_time"], body["time_zone"]) == ("09:00", "Africa/Cairo")
+    # Accepted bookings can be cancelled until 24 hours before the start, in Cairo too.
+    assert _moment(body["cancellation_deadline"]) == starts - timedelta(hours=24)
 
 
 @pytest.mark.parametrize("status", list(BookingStatus))

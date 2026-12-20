@@ -184,4 +184,5 @@ resets are deleted after 90 days, and everything else after 2 years
 | Old sessions and reset codes stay in the database | The tables grow slowly. They hold hashes only | Delete expired rows on a schedule after the MVP |
 | Admins sign in with a password only | A stolen admin password is enough | Second factor after the MVP |
 | Documents are not scanned for viruses | A PDF passes if it starts with `%PDF-` | Served only as downloads, privately. A scanner needs ~1 GB of memory |
+| Tour times depend on the server's clock and the `tzdata` package | A wrong clock opens or closes bookings at the wrong moment; an old `tzdata` shows the wrong hour after a country changes its clocks. No trust boundary changes | Hosts keep their clocks synced. `tzdata` is pinned and updated with the other dependencies; the `tour_times_refresh` job then moves dates that haven't started ([ADR 9](adr/0009-booking-time-model.md)) |
 | A file left in a bucket after a crash | The worker saves versions before it records them; a crash in between leaves files no row names | The next run makes the same keys again. A weekly orphan report comes in M2 |
