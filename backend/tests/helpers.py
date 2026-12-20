@@ -27,3 +27,18 @@ def image_bytes(fmt: str = "JPEG", size: tuple[int, int] = (64, 48), **save: Any
     buffer = BytesIO()
     Image.new("RGB", size, (200, 120, 40)).save(buffer, fmt, **save)
     return buffer.getvalue()
+
+
+def media_context(public: Any, private: Any | None = None, **values: Any) -> Any:
+    """The app's media service, on the given stores."""
+    from app.integrations.media import MarketplaceMediaAccess
+    from app.media_config import PURPOSES
+    from app.modules.media.context import MediaContext
+
+    return MediaContext(
+        purposes=PURPOSES,
+        public=public,
+        private=private if private is not None else public,
+        access=MarketplaceMediaAccess(),
+        **values,
+    )

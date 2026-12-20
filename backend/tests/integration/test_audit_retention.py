@@ -114,7 +114,7 @@ async def test_the_tick_reports_the_counts(
     async def tick() -> list[int]:
         h = {"Authorization": "Bearer " + "t" * 40}
         jobs = (await client.post("/internal/tick", headers=h)).json()["jobs"]
-        assert list(jobs)[-4:] == names
+        assert [k for k in jobs if k.startswith("audit_")] == names
         return [jobs[k] for k in names]
 
     # Retention runs before the seal, so the old entry goes in the next tick.

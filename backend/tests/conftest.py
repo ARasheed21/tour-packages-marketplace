@@ -37,6 +37,7 @@ from app.modules.announcements.models import Announcement  # noqa: E402
 from app.modules.audit.models import AuditChain, AuditEvent  # noqa: E402
 from app.modules.bookings.models import Booking  # noqa: E402
 from app.modules.catalog.models import Category, Destination  # noqa: E402
+from app.modules.media.models import Media  # noqa: E402
 from app.modules.notifications.models import Notification, NotificationPreference  # noqa: E402
 from app.modules.reviews.models import Review  # noqa: E402
 from app.modules.settings.models import PlatformSetting  # noqa: E402
@@ -97,6 +98,7 @@ async def delete_everything(session: AsyncSession) -> None:
         Review,
         Booking,
         Tour,
+        Media,  # after the tours, whose photos point at it
         Category,
         Destination,
         AuditEvent,
@@ -134,7 +136,11 @@ def media_root(tmp_path: Path) -> Path:
 def app(db_session: AsyncSession, media_root: Path) -> FastAPI:
     application = create_app(
         get_settings().model_copy(
-            update={"media_root": str(media_root), "media_base_url": "http://test/media"}
+            update={
+                "media_root": str(media_root),
+                "media_base_url": "http://test/media",
+                "media_local_private_root": str(media_root.parent / "media-private"),
+            }
         )
     )
 

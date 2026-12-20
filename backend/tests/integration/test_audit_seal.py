@@ -303,6 +303,7 @@ async def test_the_tick_seals_and_publishes_the_head(
     [seq] = await _add(db_session, _event(60))
     r = await client.post("/internal/tick", headers={"Authorization": "Bearer " + "t" * 40})
     body = r.json()
-    assert list(body["jobs"])[-1] == "audit_sealed" and body["jobs"]["audit_sealed"] == 1
+    audit_jobs = [k for k in body["jobs"] if k.startswith("audit_")]
+    assert audit_jobs[-1] == "audit_sealed" and body["jobs"]["audit_sealed"] == 1
     [sealed] = await _hashes(db_session, [seq])
     assert body["audit_head"] == {"seq": seq, "hash": sealed.hex()}  # type: ignore[union-attr]

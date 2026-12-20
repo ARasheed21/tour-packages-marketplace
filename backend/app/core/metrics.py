@@ -45,6 +45,17 @@ class Metrics:
             "Age of the oldest event still waiting, when the worker last finished.",
             registry=self.registry,
         )
+        self._media = Counter(
+            "media_processed",
+            "Uploads the worker handled, by result: ready, failed, retry or stale.",
+            ("result",),
+            registry=self.registry,
+        )
+        self._media_seconds = Histogram(
+            "media_processing_seconds",
+            "Time to check one upload and store its versions.",
+            registry=self.registry,
+        )
         self._seconds = Histogram(
             "http_request_duration_seconds",
             "Time to answer a request.",
@@ -59,6 +70,10 @@ class Metrics:
 
     def delivery(self, channel: str, provider: str, outcome: str) -> None:
         self._deliveries.labels(channel, provider, outcome).inc()
+
+    def media(self, result: str, seconds: float) -> None:
+        self._media.labels(result).inc()
+        self._media_seconds.observe(seconds)
 
     def event(self, event_type: str, outcome: str) -> None:
         self._events.labels(event_type, outcome).inc()

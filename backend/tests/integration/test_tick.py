@@ -29,6 +29,7 @@ NO_AUDIT = {
     "audit_deleted": 0,
     "audit_sealed": 0,
 }
+NO_MEDIA = {"media_processed": 0, "media_deleted": 0, "media_reset": 0, "media_raw_swept": 0}
 NO_HEAD = {"audit_head": {"seq": 0, "hash": None}}
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 
@@ -85,6 +86,7 @@ async def test_a_tick_expires_requests_and_sends_their_emails(
                 "retention": 0,
             }
             | NO_AUDIT
+            | NO_MEDIA
         }
         | NO_HEAD
     )
@@ -114,6 +116,7 @@ async def test_a_failing_job_does_not_stop_the_others(
                 "retention": 0,
             }
             | NO_AUDIT
+            | NO_MEDIA
         }
         | NO_HEAD
     )

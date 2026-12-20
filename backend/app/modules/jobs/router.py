@@ -22,6 +22,7 @@ from app.modules.audit.retention import purge as purge_audit
 from app.modules.audit.seal import head as audit_head
 from app.modules.audit.seal import seal as seal_audit
 from app.modules.bookings.closing import close_unanswered
+from app.modules.media.api import MediaContext, cleanup_media
 
 log = structlog.get_logger()
 
@@ -38,7 +39,7 @@ def _authorised(request: Request, settings: Settings) -> bool:
     return secrets.compare_digest(given.encode(), expected.encode())
 
 
-def tick_jobs(sessions: Sessions, worker: Worker) -> list[Job]:
+def tick_jobs(sessions: Sessions, worker: Worker, media: MediaContext) -> list[Job]:
     async def expire_bookings(_: float) -> int:
         return len(await close_unanswered(sessions))
 
@@ -48,7 +49,11 @@ def tick_jobs(sessions: Sessions, worker: Worker) -> list[Job]:
     async def drain(left: float) -> dict[str, int]:
         # Also sends what the jobs above just queued.
         done = await worker.drain(left)
-        return {"events": done.get("outbox", 0), "deliveries": done.get("deliveries", 0)}
+        return {
+            "events": done.get("outbox", 0),
+            "deliveries": done.get("deliveries", 0),
+            "media_processed": done.get("media", 0),
+        }
 
     async def retention(_: float) -> int:
         return await purge(sessions, utc_now())
@@ -59,6 +64,9 @@ def tick_jobs(sessions: Sessions, worker: Worker) -> list[Job]:
     async def audit_seal(_: float) -> dict[str, int]:
         return {"audit_sealed": (await seal_audit(sessions, utc_now()))["audit_sealed"]}
 
+    async def media_cleanup(_: float) -> dict[str, int]:
+        return await cleanup_media(sessions, media, utc_now())
+
     return [
         Job("expire_bookings", expire_bookings),
         Job("reminders", reminders),
@@ -66,6 +74,7 @@ def tick_jobs(sessions: Sessions, worker: Worker) -> list[Job]:
         Job("retention", retention),
         Job("audit_retention", audit_retention),
         Job("audit_seal", audit_seal),
+        Job("media_cleanup", media_cleanup),
     ]
 
 
@@ -78,7 +87,7 @@ async def tick(request: Request) -> dict[str, Any]:
     limiter.hit(rate_limit.TICK, "tick")
     worker: Worker = request.app.state.worker
     # The worker's sessions: the background work's own connections, never a request's.
-    jobs = tick_jobs(worker.sessions, worker)
+    jobs = tick_jobs(worker.sessions, worker, request.app.state.media)
     done = await run_jobs(jobs, TICK_BUDGET)
     # Published in the GitHub Actions log: if the database's history is rewritten later, it no
     # longer leads to the heads printed there (A§10).
