@@ -3,6 +3,7 @@ import { delay, http, HttpResponse } from "msw";
 
 import { API, apiError, page } from "@/test/handlers";
 import { asProvider, catalog, makeOwnTour, makePhoto, nothingSold, TOUR_ID } from "@/test/provider";
+import { serveMedia } from "@/test/media";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/server";
 
@@ -275,27 +276,30 @@ describe("Tour editor", () => {
 });
 
 describe("Photos", () => {
-  // Vitest can't read jsdom's files to send them, so Node's own form sends their names instead.
-  beforeEach(async () => {
-    const form = await new Response(new URLSearchParams()).formData();
-    vi.stubGlobal("FormData", form.constructor);
-  });
-  afterEach(() => vi.unstubAllGlobals());
-
   const file = (name: string) => new File(["x"], name, { type: "image/jpeg" });
 
-  it("sends photos one by one, and explains the ones that don't work", async () => {
-    const state = serveTour({ images: [] });
-    let count = 0;
+  /** Adding an uploaded photo to the tour, as the API does. */
+  function serveAdding(state: { tour: Tour }, answer?: (count: number) => Response | undefined) {
+    const added: string[] = [];
     server.use(
-      http.post(`${TOUR_API}/images`, () => {
-        count += 1;
-        if (count === 2) return apiError(415, "UNSUPPORTED_MEDIA_TYPE");
-        const photo = makePhoto(`new-${count}`);
+      http.post(`${TOUR_API}/images`, async ({ request }) => {
+        const { media_id } = (await request.json()) as { media_id: string };
+        added.push(media_id);
+        const refused = answer?.(added.length);
+        if (refused) return refused;
+        const photo = { ...makePhoto(`new-${added.length}`), media_id };
         state.tour = { ...state.tour, images: [...state.tour.images, photo] };
         return HttpResponse.json(photo, { status: 201 });
       }),
     );
+    return added;
+  }
+
+  it("uploads photos with a bar each, and explains the ones that don't work", async () => {
+    const state = serveTour({ images: [] });
+    const media = serveMedia({ failing: ["two.jpg"] });
+    server.use(...media.handlers);
+    const added = serveAdding(state);
     const { user } = renderApp(PATH);
     await user.upload(await screen.findByLabelText("Photo files"), [
       file("one.jpg"),
@@ -304,15 +308,21 @@ describe("Photos", () => {
     ]);
     expect(await screen.findByText("2 photos added.")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("1 photo was not added");
-    expect(screen.getByRole("alert")).toHaveTextContent("two.jpg");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "two.jpg: This isn't a JPEG, PNG or WebP photo the server can read.",
+    );
     expect(screen.getByText("Cover")).toBeInTheDocument();
-    expect(count).toBe(3);
+    expect(media.state.sent).toHaveLength(3);
+    // In the order they were chosen, whichever finished first.
+    expect(added).toEqual(["media-1", "media-3"]);
   });
 
-  it("waits for the photos before the tour can be sent or left", async () => {
-    serveTour();
+  it("shows each photo's progress, and waits before the tour can be sent or left", async () => {
+    const state = serveTour();
+    server.use(...serveMedia({ processing: true }).handlers);
     let finish = () => {};
     const sent = new Promise<void>((resolve) => (finish = resolve));
+    serveAdding(state);
     server.use(
       http.post(`${TOUR_API}/images`, async () => {
         await sent;
@@ -322,26 +332,22 @@ describe("Photos", () => {
     const { user } = renderApp(PATH);
     await user.upload(await screen.findByLabelText("Photo files"), [file("one.jpg")]);
     expect(await screen.findByText("Your photos are still being sent.")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: /^one\.jpg/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send for review" })).toBeDisabled();
     await user.click(screen.getByRole("link", { name: "My tours" }));
     await user.click(await screen.findByRole("button", { name: "Stay here" }));
     finish();
     expect(await screen.findByText("1 photo added.")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send for review" })).toBeEnabled();
   });
 
   it("stops at the limit, and can send the rest later", async () => {
     const state = serveTour({ images: [] });
+    server.use(...serveMedia().handlers);
     let full = true;
-    let count = 0;
-    server.use(
-      http.post(`${TOUR_API}/images`, () => {
-        count += 1;
-        if (full && count > 1) return apiError(409, "TOO_MANY_IMAGES", { limit: 10 });
-        const photo = makePhoto(`new-${count}`);
-        state.tour = { ...state.tour, images: [...state.tour.images, photo] };
-        return HttpResponse.json(photo, { status: 201 });
-      }),
+    const added = serveAdding(state, (count) =>
+      full && count > 1 ? apiError(409, "TOO_MANY_IMAGES", { limit: 10 }) : undefined,
     );
     const { user } = renderApp(PATH);
     await user.upload(await screen.findByLabelText("Photo files"), [
@@ -350,7 +356,7 @@ describe("Photos", () => {
       file("three.jpg"),
     ]);
     expect(await screen.findByText("2 photos were not added")).toBeInTheDocument();
-    expect(count).toBe(2);
+    expect(added).toHaveLength(2);
     full = false;
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("2 photos added.")).toBeInTheDocument();

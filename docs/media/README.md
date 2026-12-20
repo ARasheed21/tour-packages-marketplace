@@ -5,8 +5,8 @@ documents when their features come. A feature never touches a bucket: it takes a
 the client and attaches it. The module is built to be copied into another project. The design
 and its reasons are in the [spec](../superpowers/specs/2026-12-20-media-service-design.md).
 
-> First draft (phase M1). Phase M2 adds the website uploader, the admin Media page, the backfill
-> of smaller sizes for old photos, a weekly orphan report and `schema.sql`.
+Phases: M1 (the service and the API) and M2 (the website uploader, the admin Media page, the
+backfill of smaller sizes for old photos, the weekly orphan report, and this kit).
 
 ## How an upload works
 
@@ -26,6 +26,14 @@ and its reasons are in the [spec](../superpowers/specs/2026-12-20-media-service-
                                      `failed` (then `error_code` says why)
 5. Use it: POST /api/v1/provider/tours/{tour_id}/images {media_id, alt_text}
 ```
+
+The website does all of this in `uploadMedia(file, purpose, {onProgress, signal})`
+(`frontend/src/features/media/upload.ts`): it shrinks big photos first, sends with
+`XMLHttpRequest` for a progress bar, retries once on a failed connection or an expired link with
+the same key, and maps `error_code` to words. `<MediaImage urls sizes>` shows the result with a
+`srcset` (320w, 960w, 2048w), so a phone loads the small version. Since the upload goes straight
+to the bucket, the website's `Content-Security-Policy` must allow the bucket's address in
+`connect-src` (`frontend/public/_headers`).
 
 To try it without the website, `scripts/upload_media.py` does all of this for one file, in
 either mode, with an access token from `POST /auth/login`:
@@ -80,7 +88,19 @@ await session.commit()  # both or neither
 - `detach(session, media, ids)` when the feature lets go: remove your own row in the same
   transaction; the cleanup job removes the files.
 - `views(session, media, ids)` gives many items' URLs in one query, for lists.
+- `ingest(session, media, owner_id, purpose, data, filename)` stores an image the server itself
+  has (seed data, an import) in one step. Users' uploads never take this way.
 - Only `app.modules.media.api` may be imported from outside the module (boundary test).
+
+## Admins
+
+`GET /admin/media/usage` gives the count and bytes per purpose against the free storage
+(`STORAGE_BUDGET_BYTES` in `app/media_config.py`, 5 GB), `GET /admin/media` every item (filters:
+`status`, `purpose`, `owner_id`, `attached`), and `DELETE /admin/media/{id}` with
+`{"reason_code": ...}` removes any item. If a feature uses it, the feature's removal hook (in
+`MediaContext.removed_hooks`, by `attached_type`) drops it first, under the feature's own lock;
+tours remove the photo. The removal is in the audit log as `media.removed`. The website shows
+this as **Admin → Media**.
 
 ## Storage
 
@@ -112,17 +132,36 @@ The `media_cleanup` job runs in the 2-hourly tick, 200 items at a time:
    the rest stay `deleted` and are tried again next tick.
 4. Raw files of `ready` items that could not be deleted after processing are deleted.
 
+Two more jobs in the same tick:
+
+- `media_backfill` (20 a tick, within the tick's time): photos from before the media service have
+  only their `large` file and no measurements. It reads that file, makes `thumb` and `medium`,
+  and records width, height and size. It answers `media_backfilled` and `media_backfill_left`;
+  once the latter is 0 it never has work again. A broken or missing old file gets `error_code`
+  `backfill_failed` and stays as it was. The admin page counts what is left ("without sizes").
+- `media_reconcile` (the first tick of each Monday, UTC, 1000 keys): lists `m/` and `tours/` in
+  the public bucket and `raw/` and `d/` in the private one, and logs `media_orphan_found` for each
+  key no item knows and each raw upload older than a day. It deletes nothing. It answers
+  `media_keys_checked` and `media_orphans`; any orphan is worth a look in the logs.
+
 The worker step `MediaProcess` claims at most 2 items per pass and decodes one image at a time
 per process. It runs right after `complete` (the app is awake then) and in every tick.
 
 ## Adopting it in another project
 
-Copy `app/contracts/media.py`, `app/modules/media/`, and the additions to `app/core/storage.py`
-and `app/core/images.py`. Then provide:
+Copy `app/contracts/media.py`, `app/modules/media/`, the additions to `app/core/storage.py`
+and `app/core/images.py`, and `frontend/src/features/media/`. Create the table from
+[`schema.sql`](schema.sql) (or the migration `0013_media.py`). Then provide:
 
 1. A purposes file like `app/media_config.py`.
 2. A `MediaAccess` (`app/modules/media/ports.py`): `may_upload` and `may_read`, about 15 lines.
-3. Two buckets (public and private) with the same keys, and a CORS rule on the private one.
+3. Two buckets (public and private) with the same keys, and a CORS rule on the private one
+   (`backend/scripts/set_media_cors.py` sets and checks it).
 4. The settings `S3_*`, `S3_PRIVATE_BUCKET`, `MEDIA_UPLOAD_MODE`.
-5. In the app: a `MediaContext` on `app.state.media`, `MediaProcess` in the worker,
-   `cleanup_media` in the scheduler, the router, and a body limit for `/media/{id}/content`.
+5. In the app: a `MediaContext` on `app.state.media` (with `audit` and `removed_hooks` for the
+   admin routes), `MediaProcess` in the worker, `cleanup_media`, `backfill_media` and
+   `reconcile_media` in the scheduler, both routers, and a body limit for `/media/{id}/content`.
+6. On the website: the bucket's address in `connect-src`.
+
+Then, in a feature, take a `media_id` from the client and call `attach()` in the same
+transaction as the feature's own row.

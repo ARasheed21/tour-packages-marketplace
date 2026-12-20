@@ -212,6 +212,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Media
+         * @description Every upload, newest first.
+         */
+        get: operations["list_media_api_v1_admin_media_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/media/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Media Usage
+         * @description Storage used per purpose, against the bucket's free storage.
+         */
+        get: operations["media_usage_api_v1_admin_media_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/media/{media_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Media
+         * @description Remove any upload. Where it is used, it disappears (a tour loses the photo). Its files
+         *     go with the next cleanup. Recorded in the audit log as `media.removed`.
+         */
+        delete: operations["remove_media_api_v1_admin_media__media_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/notifications": {
         parameters: {
             query?: never;
@@ -1269,9 +1330,8 @@ export interface paths {
         put?: never;
         /**
          * Add Tour Image
-         * @description Add a photo. JSON: a `media_id` from `POST /media/uploads` (purpose `tour_photo`), once
-         *     its status is `ready`. Multipart (`file`, up to 5 MB, processed right away): the old way,
-         *     removed in a later release.
+         * @description Add a photo: a `media_id` from `POST /media/uploads` (purpose `tour_photo`), once its
+         *     status is `ready`. Sending the same one again returns the same photo.
          */
         post: operations["add_tour_image_api_v1_provider_tours__tour_id__images_post"];
         delete?: never;
@@ -1617,6 +1677,50 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** AdminMediaOut */
+        AdminMediaOut: {
+            /** Attached Id */
+            attached_id: string | null;
+            /** Attached Type */
+            attached_type: string | null;
+            /** Content Type */
+            content_type: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Error Code
+             * @description Why processing failed, for failed items.
+             */
+            error_code: string | null;
+            /** Height */
+            height: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Owner Id
+             * Format: uuid
+             */
+            owner_id: string;
+            /**
+             * Preview Url
+             * @description The smallest size of a ready public image.
+             */
+            preview_url: string | null;
+            /** Purpose */
+            purpose: string;
+            /** Size Bytes */
+            size_bytes: number | null;
+            status: components["schemas"]["MediaStatus"];
+            visibility: components["schemas"]["Visibility"];
+            /** Width */
+            width: number | null;
+        };
         /**
          * AdminNotificationOut
          * @description A notification as its reader sees it, and what happened to each delivery.
@@ -1687,6 +1791,12 @@ export interface components {
         AdminPage_AdminEventOut_: {
             /** Items */
             items: components["schemas"]["AdminEventOut"][];
+            page: components["schemas"]["AdminPageInfo"];
+        };
+        /** AdminPage[AdminMediaOut] */
+        AdminPage_AdminMediaOut_: {
+            /** Items */
+            items: components["schemas"]["AdminMediaOut"][];
             page: components["schemas"]["AdminPageInfo"];
         };
         /** AdminPage[AdminProviderOut] */
@@ -2380,11 +2490,34 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** MediaRemove */
+        MediaRemove: {
+            /**
+             * Reason Code
+             * @description Why, for the audit log: `inappropriate`, `copyright`, `personal_data`, `poor_quality`, `owner_request` or `other`.
+             * @enum {string}
+             */
+            reason_code: "inappropriate" | "copyright" | "personal_data" | "poor_quality" | "owner_request" | "other";
+        };
         /**
          * MediaStatus
          * @enum {string}
          */
         MediaStatus: "pending" | "uploaded" | "processing" | "ready" | "failed" | "deleted";
+        /** MediaUsage */
+        MediaUsage: {
+            /**
+             * Budget Bytes
+             * @description The free storage of the bucket.
+             */
+            budget_bytes: number;
+            /** Purposes */
+            purposes: components["schemas"]["PurposeUsage"][];
+            /** Used Bytes */
+            used_bytes: number;
+            /** Used Percent */
+            used_percent: number;
+        };
         /**
          * MediaView
          * @description What other modules and the API see of an item. URLs only once it is ready.
@@ -2869,6 +3002,31 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** PurposeUsage */
+        PurposeUsage: {
+            /**
+             * Bytes
+             * @description What they take in storage, every size together.
+             */
+            bytes: number;
+            /**
+             * Count
+             * @description Items that are not deleted.
+             */
+            count: number;
+            /**
+             * Failed
+             * @description Items whose processing failed. Removed after a day.
+             */
+            failed: number;
+            /** Purpose */
+            purpose: string;
+            /**
+             * Without Sizes
+             * @description Photos from before the media service that still have only their large size. The media_backfill job makes the others.
+             */
+            without_sizes: number;
+        };
         /** RejectRequest */
         RejectRequest: {
             /** Reason */
@@ -3093,6 +3251,20 @@ export interface components {
             /** Capacity */
             capacity?: number;
             status?: components["schemas"]["TourDateStatus"];
+        };
+        /** TourImageAttach */
+        TourImageAttach: {
+            /**
+             * Alt Text
+             * @description Describes the image for people who cannot see it.
+             */
+            alt_text?: string | null;
+            /**
+             * Media Id
+             * Format: uuid
+             * @description From POST /media/uploads, purpose `tour_photo`.
+             */
+            media_id: string;
         };
         /** TourImageOut */
         TourImageOut: {
@@ -3381,6 +3553,11 @@ export interface components {
             reason?: string | null;
             status: components["schemas"]["UserStatus"];
         };
+        /**
+         * Visibility
+         * @enum {string}
+         */
+        Visibility: "public" | "private";
     };
     responses: never;
     parameters: never;
@@ -4555,6 +4732,237 @@ export interface operations {
             };
             /** @description - `INVALID_STATE_TRANSITION`: The current status does not allow this action. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_media_api_v1_admin_media_get: {
+        parameters: {
+            query?: {
+                /** @description Leave out for every item that is not deleted. */
+                status?: components["schemas"]["MediaStatus"] | null;
+                /** @description Such as `tour_photo`. */
+                purpose?: string | null;
+                /** @description A user's id. */
+                owner_id?: string | null;
+                /** @description `true`: in use. `false`: not in use (yet). */
+                attached?: boolean | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPage_AdminMediaOut_"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
+             *     - `INVALID_CURSOR`: The cursor is damaged or belongs to another sort order.
+             */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    media_usage_api_v1_admin_media_usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaUsage"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    remove_media_api_v1_admin_media__media_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaRemove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `MEDIA_ALREADY_ATTACHED`: The file is already in use. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10020,25 +10428,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    /**
-                     * Alt Text
-                     * @description Describes the image for people who cannot see it.
-                     */
-                    alt_text?: string | null;
-                    /**
-                     * Media Id
-                     * Format: uuid
-                     * @description From POST /media/uploads, purpose `tour_photo`.
-                     */
-                    media_id: string;
-                };
-                "multipart/form-data": {
-                    /** @description Describes the image for people who cannot see it. */
-                    alt_text?: string;
-                    /** Format: binary */
-                    file: string;
-                };
+                "application/json": components["schemas"]["TourImageAttach"];
             };
         };
         responses: {
@@ -10118,18 +10508,8 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `UNSUPPORTED_MEDIA_TYPE`: The file is not a JPEG, PNG or WebP image. */
-            415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
             /**
              * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
-             *     - `IMAGE_TOO_LARGE`: The image has too many pixels.
              *     - `MEDIA_WRONG_PURPOSE`: No such upload purpose, or the file is for another.
              */
             422: {

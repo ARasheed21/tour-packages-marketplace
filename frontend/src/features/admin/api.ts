@@ -485,3 +485,51 @@ export function auditQuery(filter: AuditFilter) {
     ),
   );
 }
+
+// --- media ------------------------------------------------------------------------------
+
+export type AdminMedia = Schemas["AdminMediaOut"];
+export type MediaUsage = Schemas["MediaUsage"];
+export type MediaStatus = Schemas["MediaStatus"];
+export type RemovalReason = Schemas["MediaRemove"]["reason_code"];
+
+export interface MediaFilter {
+  status: MediaStatus | null;
+  purpose: string | null;
+  attached: "true" | "false" | null;
+  owner: string | null;
+}
+
+export function mediaQuery(filter: MediaFilter) {
+  return listQuery("media", filter, (page, signal) =>
+    unwrap(
+      api.GET("/api/v1/admin/media", {
+        params: {
+          query: {
+            status: filter.status,
+            purpose: filter.purpose,
+            attached: filter.attached === null ? null : filter.attached === "true",
+            owner_id: filter.owner,
+            ...page,
+          },
+        },
+        signal,
+      }),
+    ),
+  );
+}
+
+export const mediaUsageQuery = queryOptions({
+  queryKey: ["admin", "media", "usage"],
+  queryFn: ({ signal }) => unwrap(api.GET("/api/v1/admin/media/usage", { signal })),
+  ...FRESH,
+});
+
+export function removeMedia(id: string, reason: RemovalReason) {
+  return unwrap(
+    api.DELETE("/api/v1/admin/media/{media_id}", {
+      params: { path: { media_id: id } },
+      body: { reason_code: reason },
+    }),
+  );
+}

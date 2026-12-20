@@ -49,6 +49,15 @@ class ObjectInfo:
 
 
 @dataclass(frozen=True)
+class StoredObject:
+    """One entry of a listing."""
+
+    key: str
+    size: int
+    modified: datetime
+
+
+@dataclass(frozen=True)
 class PresignedUpload:
     """A form the browser posts the file to, straight into the bucket."""
 
@@ -83,6 +92,10 @@ class Storage(Protocol):
     ) -> PresignedUpload: ...
 
     def presign_get(self, key: str, expires: timedelta, filename: str | None = None) -> str: ...
+
+    async def list_objects(self, prefix: str, limit: int) -> list[StoredObject]:
+        """Up to `limit` objects whose keys start with `prefix`, in key order."""
+        ...
 
 
 def attachment(filename: str | None) -> str:
@@ -154,6 +167,27 @@ class LocalStorage:
             params["name"] = filename
         params["sig"] = self._signature(key, params)
         return f"{self.url(key)}?{urlencode(params)}"
+
+    async def list_objects(self, prefix: str, limit: int) -> list[StoredObject]:
+        return await asyncio.to_thread(self._list_objects, prefix, limit)
+
+    def _list_objects(self, prefix: str, limit: int) -> list[StoredObject]:
+        root = self.root.resolve()
+        if not root.is_dir():
+            return []
+        found: list[StoredObject] = []
+        for path in sorted(root.rglob("*")):
+            key = path.relative_to(root).as_posix()
+            # Half-written files (see _write) are not objects yet.
+            if not path.is_file() or path.name.startswith(".") or not key.startswith(prefix):
+                continue
+            stat = path.stat()
+            found.append(
+                StoredObject(key, stat.st_size, datetime.fromtimestamp(stat.st_mtime, UTC))
+            )
+            if len(found) >= limit:
+                break
+        return found
 
     def check(self, key: str, params: dict[str, str]) -> bool:
         """Whether a presign_get() link is genuine and not expired."""
@@ -308,6 +342,27 @@ class S3Storage:
         return self.client.generate_presigned_url(
             "get_object", Params=params, ExpiresIn=int(expires.total_seconds())
         )
+
+    async def list_objects(self, prefix: str, limit: int) -> list[StoredObject]:
+        found: list[StoredObject] = []
+        token: str | None = None
+        while len(found) < limit:
+            params: dict[str, Any] = {
+                "Bucket": self.bucket,
+                "Prefix": prefix,
+                "MaxKeys": min(1000, limit - len(found)),
+            }
+            if token:
+                params["ContinuationToken"] = token
+            page = await asyncio.to_thread(self.client.list_objects_v2, **params)
+            found += [
+                StoredObject(o["Key"], o["Size"], o["LastModified"])
+                for o in page.get("Contents", [])
+            ]
+            token = page.get("NextContinuationToken")
+            if not page.get("IsTruncated") or not token:
+                break
+        return found[:limit]
 
 
 def private_base_url(settings: Settings) -> str:

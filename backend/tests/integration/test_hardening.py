@@ -23,7 +23,7 @@ from app.modules.tours.models import Tour, TourStatus
 from app.modules.users.models import ApprovalStatus, UserRole, UserStatus
 from scripts.seed import seed
 from tests.factories import make_provider, make_tour, make_user
-from tests.helpers import auth_headers, image_bytes
+from tests.helpers import auth_headers
 
 
 @pytest.fixture
@@ -123,21 +123,39 @@ async def test_a_failed_write_leaves_nothing_behind(
 
 
 async def test_a_failed_save_adds_no_image(
-    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, media_root: Path
+    client: AsyncClient,
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+    media_root: Path,
 ) -> None:
     provider = await make_provider(db_session)
     tour = await make_tour(db_session, provider, with_image=False)
 
-    async def broken(*_: Any) -> None:
+    async def broken(*_: Any, **__: Any) -> None:
         raise OSError("No space left on device")
 
     monkeypatch.setattr(LocalStorage, "save", broken)
+    created = await client.post(
+        "/api/v1/media/uploads",
+        headers=auth_headers(provider),
+        json={
+            "purpose": "tour_photo",
+            "filename": "a.jpg",
+            "content_type": "image/jpeg",
+            "size_bytes": 10,
+        },
+    )
+    assert created.status_code == 201
+    r = await client.put(
+        created.json()["upload"]["url"], headers=auth_headers(provider), content=b"0123456789"
+    )
+    assert (r.status_code, r.json()["error"]["code"]) == (500, "INTERNAL_ERROR")
     r = await client.post(
         f"/api/v1/provider/tours/{tour.id}/images",
         headers=auth_headers(provider),
-        files={"file": ("a.jpg", image_bytes(), "image/jpeg")},
+        json={"media_id": created.json()["media_id"]},
     )
-    assert (r.status_code, r.json()["error"]["code"]) == (500, "INTERNAL_ERROR")
+    assert (r.status_code, r.json()["error"]["code"]) == (409, "MEDIA_NOT_READY")
     r = await client.get(f"/api/v1/provider/tours/{tour.id}", headers=auth_headers(provider))
     assert r.json()["images"] == []
 

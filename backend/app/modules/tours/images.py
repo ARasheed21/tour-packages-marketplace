@@ -1,17 +1,15 @@
 import uuid
 
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import AppError, ConflictError, NotFoundError, UnprocessableError
-from app.core.storage import delete_files
+from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.modules.media import api as media_api
 from app.modules.settings.service import load_settings
 from app.modules.tours.models import Tour, TourImage
 from app.modules.tours.photos import PURPOSE
 from app.modules.tours.service import TourService
 from app.modules.users.models import User
-
-MAX_FILE_BYTES = 5 * 1_048_576  # the old upload form (M1 only); uploads through media take 10 MB
 
 
 class TourImageService:
@@ -43,40 +41,6 @@ class TourImageService:
         )
         image = self._new_image(tour, media_id, alt_text)
         await self.session.commit()
-        return image
-
-    async def upload(
-        self, user: User, tour_id: uuid.UUID, data: bytes, alt_text: str | None
-    ) -> TourImage:
-        """The old upload form: the image comes with the request and is processed right away.
-        Same limits and errors as before the media service. Removed in M2."""
-        # Check before the slow decoding and saving, then again under the lock.
-        limit = (await load_settings(self.session)).max_images_per_tour
-        self._check_room(await self.tours.get_editable(user, tour_id, for_update=False), limit)
-        if len(data) > MAX_FILE_BYTES:
-            raise AppError("PAYLOAD_TOO_LARGE", "The image is larger than 5 MB.", 413)
-        await self.session.commit()  # give the connection back while the image is decoded
-        keys: list[str] = []
-        try:
-            item, keys = await media_api.ingest(
-                self.session, self.media, user.id, PURPOSE, data, None
-            )
-            tour = await self.tours.get_editable(user, tour_id)
-            self._check_room(tour, limit)
-            await media_api.attach(
-                self.session,
-                self.media,
-                item.id,
-                owner_id=user.id,
-                purpose=PURPOSE,
-                target=("tour", tour_id),
-            )
-            image = self._new_image(tour, item.id, alt_text)
-            await self.session.commit()
-        except Exception:
-            await self.session.rollback()  # not holding the lock while the files are removed
-            await delete_files(self.media.public, keys)
-            raise
         return image
 
     async def delete(self, user: User, tour_id: uuid.UUID, image_id: uuid.UUID) -> None:
@@ -121,3 +85,14 @@ class TourImageService:
                 f"A tour can have at most {limit} {'image' if limit == 1 else 'images'}.",
                 {"limit": limit},
             )
+
+
+async def drop_removed_photo(
+    session: AsyncSession, tour_id: uuid.UUID, media_id: uuid.UUID
+) -> None:
+    """An admin removed a tour photo through the media service (registered in app/main.py).
+    Takes the tour's lock first, as every photo change does; the tour may be published."""
+    await session.execute(select(Tour.id).where(Tour.id == tour_id).with_for_update())
+    await session.execute(
+        delete(TourImage).where(TourImage.tour_id == tour_id, TourImage.media_id == media_id)
+    )

@@ -155,7 +155,7 @@ async def make_tour_image(
     """A photo of a tour, attached like the media service attaches one."""
     key = key or f"tours/{tour.id}/{uuid7().hex[-8:]}.webp"
     media = await make_media(session, provider, key=key, attached_type="tour", attached_id=tour.id)
-    image = TourImage(tour_id=tour.id, media_id=media.id, storage_key=key, sort_order=sort_order)
+    image = TourImage(tour_id=tour.id, media_id=media.id, sort_order=sort_order)
     session.add(image)
     await session.flush()
     return image

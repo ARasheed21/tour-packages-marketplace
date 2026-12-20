@@ -1,17 +1,28 @@
 import { Mountain } from "lucide-react";
 import { useState } from "react";
 
+import { MediaImage } from "@/features/media/MediaImage";
 import { cn } from "@/lib/cn";
 
-/** A tour photo that fills its box. Without one, or when it fails to load, a navy stand-in. */
+/** What the API gives for a photo: its sizes by name, and the large one. */
+export interface PhotoUrls {
+  url: string;
+  urls: Readonly<Record<string, string>>;
+}
+
+/** A tour photo that fills its box, in the size that fits it. Without one, or when it fails to
+ * load, a navy stand-in. */
 export function TourPhoto({
-  url,
+  photo,
+  sizes,
   alt,
   eager = false,
   fit = "cover",
   className,
 }: {
-  url: string | undefined;
+  photo: PhotoUrls | undefined | null;
+  /** How wide the photo is shown, such as "(min-width: 768px) 33vw, 100vw". */
+  sizes: string;
   /** Empty when the text next to it already says the same. */
   alt: string;
   /** For the photo people see first. Others load when they come near the screen. */
@@ -20,8 +31,9 @@ export function TourPhoto({
   className?: string;
 }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const urls = photo ? (Object.keys(photo.urls).length ? photo.urls : { large: photo.url }) : null;
 
-  if (!url || failedUrl === url) {
+  if (!photo || !urls || failedUrl === photo.url) {
     return (
       <div
         {...(alt ? { role: "img", "aria-label": alt } : { "aria-hidden": true })}
@@ -35,13 +47,12 @@ export function TourPhoto({
     );
   }
   return (
-    <img
-      src={url}
+    <MediaImage
+      urls={urls}
+      sizes={sizes}
       alt={alt}
-      loading={eager ? "eager" : "lazy"}
-      fetchPriority={eager ? "high" : "auto"}
-      decoding="async"
-      onError={() => setFailedUrl(url)}
+      eager={eager}
+      onError={() => setFailedUrl(photo.url)}
       className={cn("size-full", fit === "cover" ? "object-cover" : "object-contain", className)}
     />
   );

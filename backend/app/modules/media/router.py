@@ -1,18 +1,35 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Query, Request, status
+from pydantic import StringConstraints
 
-from app.contracts.media import MediaView
+from app.contracts.media import MediaStatus, MediaView, Visibility
 from app.core import rate_limit
-from app.core.deps import CurrentUser, SessionDep, idempotency_header
+from app.core.deps import AdminUser, CurrentUser, SessionDep, idempotency_header
 from app.core.error_catalog import documents
+from app.core.pagination import (
+    AdminPage,
+    AdminPageInfo,
+    PageParamsDep,
+    encode_cursor,
+    id_from_cursor,
+)
 from app.core.rate_limit import RateLimiterDep
-from app.modules.media.context import MediaDep
-from app.modules.media.schemas import UploadCreate, UploadOut
+from app.modules.media.admin import MediaAdminService, MediaFilters
+from app.modules.media.context import MediaContext, MediaDep
+from app.modules.media.models import Media
+from app.modules.media.schemas import (
+    AdminMediaOut,
+    MediaRemove,
+    MediaUsage,
+    UploadCreate,
+    UploadOut,
+)
 from app.modules.media.service import MediaService, build_view, too_large, unknown_purpose
 
 router = APIRouter(prefix="/media", tags=["media"])
+admin_router = APIRouter(prefix="/admin/media", tags=["admin: media"])
 
 
 async def _limit_uploads(user: CurrentUser, limiter: RateLimiterDep) -> None:
@@ -120,3 +137,85 @@ async def delete_media_item(
 ) -> None:
     """Remove an upload that is not in use. Its files are removed by the next cleanup."""
     await MediaService(session, media).delete(media_id, user.id)
+
+
+# --- admin ---------------------------------------------------------------------
+
+
+def _admin_out(media: MediaContext, item: Media) -> AdminMediaOut:
+    preview = None
+    if item.status == MediaStatus.READY and item.visibility == Visibility.PUBLIC:
+        sized = [v for v in item.variants.values() if v.get("key")]
+        if sized:
+            smallest = min(sized, key=lambda v: v.get("w") or 1_000_000)
+            preview = media.public.url(smallest["key"])
+    return AdminMediaOut(
+        id=item.id,
+        owner_id=item.owner_id,
+        purpose=item.purpose,
+        visibility=Visibility(item.visibility),
+        status=MediaStatus(item.status),
+        content_type=item.content_type,
+        size_bytes=item.size_bytes,
+        width=item.width,
+        height=item.height,
+        attached_type=item.attached_type,
+        attached_id=item.attached_id,
+        error_code=item.error_code,
+        preview_url=preview,
+        created_at=item.created_at,
+    )
+
+
+_Purpose = Annotated[str, StringConstraints(pattern=r"^[a-z_]{1,40}$")]
+
+
+@admin_router.get("/usage", response_model=MediaUsage)
+async def media_usage(_: AdminUser, session: SessionDep, media: MediaDep) -> MediaUsage:
+    """Storage used per purpose, against the bucket's free storage."""
+    return await MediaAdminService(session, media).usage()
+
+
+@admin_router.get("", response_model=AdminPage[AdminMediaOut])
+async def list_media(
+    _: AdminUser,
+    session: SessionDep,
+    media: MediaDep,
+    page: PageParamsDep,
+    status: Annotated[
+        MediaStatus | None, Query(description="Leave out for every item that is not deleted.")
+    ] = None,
+    purpose: Annotated[_Purpose | None, Query(description="Such as `tour_photo`.")] = None,
+    owner_id: Annotated[uuid.UUID | None, Query(description="A user's id.")] = None,
+    attached: Annotated[
+        bool | None, Query(description="`true`: in use. `false`: not in use (yet).")
+    ] = None,
+) -> AdminPage[AdminMediaOut]:
+    """Every upload, newest first."""
+    filters = MediaFilters(status, purpose, owner_id, attached)
+    rows, total = await MediaAdminService(session, media).list_page(
+        filters, page.limit, id_from_cursor(page.cursor)
+    )
+    items = rows[: page.limit]
+    more = len(rows) > page.limit
+    return AdminPage[AdminMediaOut](
+        items=[_admin_out(media, i) for i in items],
+        page=AdminPageInfo(
+            limit=page.limit,
+            next_cursor=encode_cursor({"id": str(items[-1].id)}) if more else None,
+            total=total,
+        ),
+    )
+
+
+@admin_router.delete(
+    "/{media_id}",
+    responses=documents("MEDIA_ALREADY_ATTACHED"),
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def remove_media(
+    media_id: uuid.UUID, body: MediaRemove, admin: AdminUser, session: SessionDep, media: MediaDep
+) -> None:
+    """Remove any upload. Where it is used, it disappears (a tour loses the photo). Its files
+    go with the next cleanup. Recorded in the audit log as `media.removed`."""
+    await MediaAdminService(session, media).remove(media_id, admin.id, body.reason_code)

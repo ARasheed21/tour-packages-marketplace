@@ -139,8 +139,6 @@ class TourImage(UUIDPkMixin, CreatedAtMixin, Base):
     media_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("media.id", ondelete="RESTRICT"), unique=True
     )
-    # Before the media service: the photo's key. Kept for one release (M1), dropped in M2.
-    storage_key: Mapped[str | None] = mapped_column(String(255))
     alt_text: Mapped[str | None] = mapped_column(String(200))
     sort_order: Mapped[int]
 

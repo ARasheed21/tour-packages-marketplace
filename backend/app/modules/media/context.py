@@ -10,7 +10,7 @@ from fastapi import Depends, Request
 from app.contracts.media import PurposeSpec, Visibility
 from app.core.clock import utc_now
 from app.core.storage import Storage
-from app.modules.media.ports import MediaAccess
+from app.modules.media.ports import AuditRecorder, MediaAccess, RemovedHook
 
 UPLOAD_LINK_TTL = timedelta(minutes=10)  # presigned upload forms
 PRIVATE_LINK_TTL = timedelta(minutes=10)  # presigned download links
@@ -28,6 +28,11 @@ class MediaContext:
     wake: Callable[[], None] = lambda: None  # wakes the worker after a complete
     clock: Callable[[], datetime] = field(default=utc_now)
     api_prefix: str = "/api/v1"
+    # What the admin page measures usage against (the free storage of the host's bucket).
+    budget_bytes: int = 5 * 1024**3
+    audit: AuditRecorder | None = None  # admin removals are recorded here
+    # Per attached_type, what the owning feature does when an admin removes its item.
+    removed_hooks: dict[str, RemovedHook] = field(default_factory=dict)
 
     def store(self, visibility: str) -> Storage:
         return self.public if visibility == Visibility.PUBLIC else self.private

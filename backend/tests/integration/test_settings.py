@@ -15,8 +15,9 @@ from app.modules.settings.schemas import PlatformSettingsUpdate
 from app.modules.settings.service import update_settings
 from app.modules.tours.models import TourStatus
 from app.modules.users.models import User, UserRole
+from tests.conftest import Drain
 from tests.factories import make_booking, make_provider, make_tour, make_tour_date, make_user
-from tests.helpers import auth_headers, image_bytes
+from tests.helpers import add_photo, auth_headers
 
 URL = "/api/v1/admin/settings"
 DEFAULTS = {
@@ -108,17 +109,15 @@ async def test_cancellation_cutoff(
     assert r.status_code == 200
 
 
-async def test_image_limit(client: AsyncClient, db_session: AsyncSession, admin: User) -> None:
+async def test_image_limit(
+    client: AsyncClient, db_session: AsyncSession, admin: User, drain: Drain
+) -> None:
     provider = await make_provider(db_session)
     tour = await make_tour(db_session, provider, with_image=False)
     await _set(client, admin, max_images_per_tour=1)
     codes = []
     for _ in range(2):
-        r = await client.post(
-            f"/api/v1/provider/tours/{tour.id}/images",
-            headers=auth_headers(provider),
-            files={"file": ("a.jpg", image_bytes(), "image/jpeg")},
-        )
+        r = await add_photo(client, provider, tour.id, drain)
         codes.append(r.status_code)
     assert codes == [201, 409]
     assert "at most 1 image" in r.json()["error"]["message"]

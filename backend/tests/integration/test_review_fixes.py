@@ -25,7 +25,7 @@ from tests.factories import (
     make_tour_date,
     make_user,
 )
-from tests.helpers import auth_headers, image_bytes
+from tests.helpers import add_photo, auth_headers
 
 Outbox = list[tuple[str, str, str]]
 NEW_PASSWORD = "N3w-Passw0rd!"
@@ -317,19 +317,14 @@ async def test_search_is_limited_per_address(app: FastAPI, client: AsyncClient) 
 
 
 async def test_uploads_are_limited_per_user(
-    app: FastAPI, client: AsyncClient, db_session: AsyncSession
+    app: FastAPI, client: AsyncClient, db_session: AsyncSession, drain: Drain
 ) -> None:
     app.state.rate_limiter = RateLimiter(enabled=True)
     first, second = await make_provider(db_session), await make_provider(db_session)
     tours = {p.id: await make_tour(db_session, p, with_image=False) for p in (first, second)}
 
     async def upload(user: User) -> int:
-        r = await client.post(
-            f"/api/v1/provider/tours/{tours[user.id].id}/images",
-            headers=auth_headers(user),
-            files={"file": ("a.jpg", image_bytes(), "image/jpeg")},
-        )
-        return r.status_code
+        return (await add_photo(client, user, tours[user.id].id, drain)).status_code
 
     codes = [await upload(first) for _ in range(21)]
     assert codes == [201] * 10 + [409] * 10 + [429]

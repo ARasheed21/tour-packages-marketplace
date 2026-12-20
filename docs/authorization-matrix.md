@@ -94,6 +94,9 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `POST /api/v1/admin/destinations` | Admin |  |
 | `PATCH /api/v1/admin/destinations/{destination_id}` | Admin |  |
 | `GET /api/v1/admin/events` | Admin |  |
+| `GET /api/v1/admin/media` | Admin |  |
+| `GET /api/v1/admin/media/usage` | Admin |  |
+| `DELETE /api/v1/admin/media/{media_id}` | Admin |  |
 | `POST /api/v1/admin/events/{event_id}/retry` | Admin |  |
 | `GET /api/v1/admin/notifications` | Admin |  |
 | `POST /api/v1/admin/notifications` | Admin |  |

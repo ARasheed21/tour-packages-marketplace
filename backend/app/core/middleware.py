@@ -9,8 +9,6 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.core.errors import error_response
 
 DEFAULT_MAX_BODY = 1_048_576  # 1 MB for JSON
-IMAGE_MAX_BODY = 5 * 1_048_576 + 65_536  # a 5 MB image plus multipart overhead
-_IMAGE_UPLOAD_PATH = re.compile(r"^/api/v1/provider/tours/[^/]+/images$")
 
 
 BodyLimits = Sequence[tuple[re.Pattern[str], int]]
@@ -23,7 +21,7 @@ class BodySizeLimitMiddleware:
 
     def __init__(self, app: ASGIApp, limits: BodyLimits = ()) -> None:
         self.app = app
-        self.limits = [(_IMAGE_UPLOAD_PATH, IMAGE_MAX_BODY), *limits]
+        self.limits = list(limits)
 
     def _limit_for(self, path: str) -> int:
         return next((n for pattern, n in self.limits if pattern.match(path)), DEFAULT_MAX_BODY)
