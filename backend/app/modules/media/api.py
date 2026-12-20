@@ -12,7 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.contracts.media import MediaStatus, MediaView
 from app.core.errors import ConflictError, UnprocessableError
 from app.modules.media.context import MediaContext, MediaDep, get_media
+from app.modules.media.lifecycle import backfill as backfill_media
 from app.modules.media.lifecycle import cleanup as cleanup_media
+from app.modules.media.lifecycle import reconcile as reconcile_media
+from app.modules.media.lifecycle import reconcile_due
 from app.modules.media.models import Media
 from app.modules.media.service import build_view, ingest, mark_deleted, not_found
 
@@ -21,10 +24,13 @@ __all__ = [
     "MediaDep",
     "MediaView",
     "attach",
+    "backfill_media",
     "cleanup_media",
     "detach",
     "get_media",
     "ingest",
+    "reconcile_due",
+    "reconcile_media",
     "views",
 ]
 

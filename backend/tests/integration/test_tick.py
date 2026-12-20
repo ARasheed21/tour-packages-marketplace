@@ -29,9 +29,22 @@ NO_AUDIT = {
     "audit_deleted": 0,
     "audit_sealed": 0,
 }
-NO_MEDIA = {"media_processed": 0, "media_deleted": 0, "media_reset": 0, "media_raw_swept": 0}
+NO_MEDIA = {
+    "media_processed": 0,
+    "media_deleted": 0,
+    "media_reset": 0,
+    "media_raw_swept": 0,
+    "media_backfilled": 0,
+    "media_backfill_left": 0,
+}
 NO_HEAD = {"audit_head": {"seq": 0, "hash": None}}
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
+
+
+@pytest.fixture(autouse=True)
+def not_monday(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The weekly media_reconcile adds its counts on Monday nights only."""
+    monkeypatch.setattr("app.modules.jobs.router.reconcile_due", lambda _: False)
 
 
 @pytest.fixture
@@ -173,3 +186,12 @@ async def test_a_tick_removes_old_events(
     await db_session.flush()
     assert (await client.post(URL, headers=AUTH)).json()["jobs"]["retention"] == 1
     assert (await db_session.scalars(select(OutboxEvent.id))).all() == []
+
+
+async def test_the_weekly_reconcile_runs_when_due(
+    client: AsyncClient, token: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.modules.jobs.router.reconcile_due", lambda _: True)
+    r = await client.post(URL, headers=AUTH)
+    jobs = r.json()["jobs"]
+    assert (jobs["media_keys_checked"], jobs["media_orphans"]) == (0, 0)

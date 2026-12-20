@@ -22,7 +22,13 @@ from app.modules.audit.retention import purge as purge_audit
 from app.modules.audit.seal import head as audit_head
 from app.modules.audit.seal import seal as seal_audit
 from app.modules.bookings.closing import close_unanswered
-from app.modules.media.api import MediaContext, cleanup_media
+from app.modules.media.api import (
+    MediaContext,
+    backfill_media,
+    cleanup_media,
+    reconcile_due,
+    reconcile_media,
+)
 
 log = structlog.get_logger()
 
@@ -67,6 +73,13 @@ def tick_jobs(sessions: Sessions, worker: Worker, media: MediaContext) -> list[J
     async def media_cleanup(_: float) -> dict[str, int]:
         return await cleanup_media(sessions, media, utc_now())
 
+    async def media_backfill(left: float) -> dict[str, int]:
+        return await backfill_media(sessions, media, seconds=left)
+
+    async def media_reconcile(_: float) -> dict[str, int]:
+        now = utc_now()
+        return await reconcile_media(sessions, media, now) if reconcile_due(now) else {}
+
     return [
         Job("expire_bookings", expire_bookings),
         Job("reminders", reminders),
@@ -75,6 +88,8 @@ def tick_jobs(sessions: Sessions, worker: Worker, media: MediaContext) -> list[J
         Job("audit_retention", audit_retention),
         Job("audit_seal", audit_seal),
         Job("media_cleanup", media_cleanup),
+        Job("media_backfill", media_backfill),
+        Job("media_reconcile", media_reconcile),
     ]
 
 

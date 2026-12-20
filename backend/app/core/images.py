@@ -161,6 +161,17 @@ def make_variants(data: bytes, sizes: Sequence[Size]) -> Variants:
     return _safely(lambda: _make_variants(data, sizes))
 
 
+def _probe(data: bytes) -> tuple[int, int]:
+    with Image.open(BytesIO(data), formats=tuple(MAX_PIXELS)) as source:
+        return source.size
+
+
+def probe(data: bytes) -> tuple[int, int]:
+    """Width and height from the header alone, without decoding the pixels. Same errors as
+    process_image() for a file that is not an image."""
+    return _safely(lambda: _probe(data))
+
+
 def _safely[T](work: Callable[[], T]) -> T:
     try:
         with warnings.catch_warnings():
