@@ -8,7 +8,9 @@ test("every page comes with the security headers", async ({ request }) => {
   for (const path of ["/", "/tours", "/no-such-page"]) {
     const headers = (await request.get(path)).headers();
     const policy = headers["content-security-policy"] ?? "";
-    for (const rule of ["script-src 'self';", "object-src 'none'", "frame-ancestors 'none'"])
+    // Scripts: our own, and Google's sign-in button, nothing else (no inline code).
+    const scripts = "script-src 'self' https://accounts.google.com/gsi/client;";
+    for (const rule of [scripts, "object-src 'none'", "frame-ancestors 'none'"])
       expect(policy, path).toContain(rule);
     expect(headers["strict-transport-security"], path).toContain("max-age=31536000");
     expect(headers["x-content-type-options"], path).toBe("nosniff");
