@@ -8,6 +8,10 @@
 
 This works without touching the database, because migrations only add things in the release that introduces them. The older version sees that the database is ahead of it, says so in the deploy log, and starts anyway. Versions from before 2026-12-12 cannot do that: they refuse to start once a migration after `0006` is applied, so do not roll back past that day. Do not run `alembic downgrade` on the hosted database: it deletes data.
 
+## The website can't reach the API after a change of the edge
+
+Railway → Variables: set `ORIGIN_LOCK` to `report`. The API then answers calls without the edge secret again, about a minute later. This is also needed before rolling the website back to a version from before 2026-12-22 if that version has no secret. To stop the bot check, remove `TURNSTILE_SECRET`.
+
 ## The data is broken
 
 Neon can go back 6 hours on the free plan.

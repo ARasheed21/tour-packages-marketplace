@@ -10,11 +10,14 @@ Every answer has an `X-Request-ID` header, and errors repeat it as `request_id`.
 | `500 INTERNAL_ERROR` | A bug, or the image bucket refuses | Search the logs for the request id |
 | Railway says the service is stopped | The month's $5 is used up, or the 30-day trial ended | Railway → Usage. After the trial, choose the Free plan and redeploy |
 | Nobody gets emails | `email_provider_failed` or `email_failed` in the logs has an error code. `delivery_dead` means one email gave up; see below | `no_script`: the Google script's deployment is gone or not open to anyone. `wrong_key`: `EMAIL_SCRIPT_KEY`. `daily_limit`: Gmail's 100 a day. `script_failed`: look under **Executions** in the script. If the log says `email_sent`, look in the spam folder |
-| Many `429` for everybody | All visitors share one address | Check that `PROXY_SECRET` is the same in Railway and [Cloudflare](website.md), then `CLIENT_IP_HEADER`, and `ip_address` in the audit log |
+| The website says "Please use the website's address" everywhere (`403 EDGE_REQUIRED`) | The website's server and the API don't have the same secret | Set `ORIGIN_LOCK` to `report` in Railway, which brings the website back. Then set the same secret in both ([how](website.md#the-first-setup)) |
+| Nobody can register (`403 HUMAN_CHECK_FAILED`) | The website was built without the site key, or for another widget | Remove `TURNSTILE_SECRET` in Railway, then follow [the steps](website.md#turning-on-the-bot-check) again |
+| Somebody says they are blocked | Their address is on the list, perhaps by itself after many failed sign-ins | Admin → **Blocked addresses** → **Unblock** |
+| Many `429` for everybody | All visitors share one address | Check that the edge secret is the same in Railway and [Cloudflare](website.md), then `CLIENT_IP_HEADER`, and `ip_address` in the audit log |
 | The website opens, but says it can't reach the server | The API is down | Open `/ready` of the API |
 | The website opens, but everything says "Something went wrong on our side" without a reference | The website's 100,000 requests of the day are used up | Cloudflare → the Worker → Metrics. It works again at midnight UTC |
 | Requests are not closed after 48 hours | The tick did not run, or `booking_close_failed` in the logs | GitHub → **Actions → Jobs**: is it enabled, did the last run pass? Then read the traceback |
-| The tick step of **Jobs** fails with `404` | `JOBS_TOKEN` differs between Railway and the GitHub secret, or is missing in one | Set both to the same value ([how](deploy.md#the-scheduled-tick)) |
+| The tick step of **Jobs** fails with `404` | The API key in the GitHub secret `JOBS_API_KEY` was revoked or expired, or may not run jobs | Make a new one ([how](deploy.md#the-scheduled-tick)) |
 | Accepted trips don't complete by themselves | The tick did not run, or a traveler reported a problem (the booking is held) | **Jobs** as above. Held bookings: Admin → Bookings → **Needs attention**: read the note, then complete it, mark a no-show, cancel it or release the hold |
 | Notifications stopped arriving | An event or email is `dead` | See [dead events and emails](#dead-events-and-emails) |
 
@@ -31,7 +34,9 @@ Every change publishes an event; the worker turns it into notifications, and eac
 - **Database password:** Neon → Roles → reset it, then update `DATABASE_URL` in Railway.
 - **`JWT_SECRET`:** replace it in Railway. All access tokens end at once.
 - **Image bucket key:** Neon → Connect → Storage → rotate, then update Railway.
-- **`PROXY_SECRET`:** make a new one and save it in Railway and in Cloudflare. Until both match, visitors of the website share one rate limit.
+- **The edge secret (`EDGE_SECRET`, `PROXY_SECRET`):** make a new one. In Railway, set `EDGE_SECRETS` to `new,old` and wait for the deploy; set the new one as `EDGE_SECRET` in Cloudflare; then set `EDGE_SECRETS` to the new one alone and remove `PROXY_SECRET`. In another order the website is down in between, because the API refuses calls without a secret it knows.
+- **`TURNSTILE_SECRET`:** Cloudflare → Turnstile → the widget → rotate the secret key, then update Railway.
+- **An API key:** Admin → API keys → Revoke, then make a new one.
 - **Email script key:** run `setup` in the Google script again, then update `EMAIL_SCRIPT_KEY` in Railway.
 - **`JOBS_TOKEN`:** make a new one and save it in Railway and as the GitHub secret.
 - **An admin's account:** suspend it as another admin, then use `create_admin.py --reset-password` ([how](deploy.md)).

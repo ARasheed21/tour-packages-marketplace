@@ -132,18 +132,42 @@ route that serves user records accepts one.
 
 Visitors reach the API through the website's server on Cloudflare, which sends their address and a
 secret. The API ignores the address without the right secret, and then uses the one Railway's edge
-writes. The website's server removes both headers from what a visitor sends
-(`unit/test_client_ip.py`, `security/test_limits.py`, and `frontend/worker/index.test.ts`).
+writes. The website's server removes both headers, and every other one that names an address or the
+edge, from what a visitor sends (`unit/test_client_ip.py`, `security/test_limits.py`, and
+`frontend/worker/index.test.ts`).
 The secret can change without downtime: `EDGE_SECRETS` holds the current and the previous one, and
 each is compared in constant time (`security/test_edge_trust.py`).
 
 ### Can someone skip the website's server and call the API directly?
 
-The Railway address is public. The gateway marks every request that carries the edge secret. In
-`report` mode (now) a direct API call is served, logged as `origin_direct_call` and counted in
-`gateway_rejections_total{reason="origin_report"}`; in `enforce` mode (G3) it gets
-`403 EDGE_REQUIRED`. Health, readiness, metrics (token), the tick (token) and the docs stay open
-directly. Rate limits, the block list and every auth check apply either way.
+The Railway address is public. The gateway marks every request that carries the edge secret. With
+`ORIGIN_LOCK=enforce` a direct API call gets `403 EDGE_REQUIRED`; with `report` it is served, logged
+as `origin_direct_call` and counted in `gateway_rejections_total{reason="origin_report"}`. Health,
+readiness, metrics and the tick (each with its token or key), the docs and calls with a working API
+key stay open directly (`security/test_edge_trust.py`). The browser journeys run with the lock on.
+Rate limits, the block list and every auth check apply either way.
+
+### Can the edge show one person's data to another?
+
+It keeps only answers that the API marks as public (`cache_public()` on the tour, category,
+destination and review lists), only for requests without credentials, never under `/api/v1/auth/`,
+never with a cookie and never an error. Everything else is `no-store`
+(`integration/test_gateway_edge.py`, `frontend/worker/index.test.ts`). A tour that is hidden or
+changed can still be seen by visitors who are not signed in for up to a minute.
+
+### Can a robot create accounts or guess passwords?
+
+With Turnstile on, registering and "Forgot password" need a token that shows a person, and so does
+signing in from an address with three wrong passwords in 15 minutes. A token counts once. The rate
+limits and the temporary block of an address apply as well. The check fails open: if Turnstile is
+down, people get through with only the rate limits, and `human_check_skipped` is logged
+(`unit/gateway/test_human.py`).
+
+### Can the API's documentation page act for a visitor?
+
+`/docs` also opens on the website's address, where a script could use the visitor's session. The page
+may only run one exact version of Swagger UI, checked by its hash, and may only call the API it came
+from.
 
 ### Can a flood or a slow request take the API down?
 
@@ -234,7 +258,8 @@ resets are deleted after 90 days, and everything else after 2 years
 | Gap | What it means | Plan |
 | --- | --- | --- |
 | Rate limits and breakers are kept in memory | They restart with the server and are per instance | One instance for now. `RATE_LIMIT_STORE=postgres` keeps the counts in an unlogged table when there are more |
-| The origin lock only reports | Anyone who knows the Railway address can skip the website's server | Enforced in G3, once the docs and the tick work through the edge |
+| The origin lock and the bot check are settings | Until `ORIGIN_LOCK=enforce` and the Turnstile keys are set, direct calls are only counted and forms have only rate limits | Turned on by hand after the G3 deploy ([how](runbooks/deploy.md#the-origin-lock)) |
+| The edge's limits are approximate | They count per Cloudflare location | They only stop floods. The API's limits are exact |
 | Emails come from a personal Gmail account, through a script anyone can call | The script only acts with the right key, and can only send. With a leaked key, someone could send emails as that account. There are 100 a day | Use a domain and Mailjet before launch |
 | Emails are sent once, after the response | One that fails, or is cut off by a restart, is only logged | Queue them in the database when they matter more |
 | Email addresses are not verified | Someone can register with an address that is not theirs | After the MVP |
