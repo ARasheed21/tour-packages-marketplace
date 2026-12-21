@@ -55,7 +55,7 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 413 | `MEDIA_TOO_LARGE` | The file is larger than this kind of upload takes. |
 | 413 | `PAYLOAD_TOO_LARGE` | The body is over 1 MB, the image over 5 MB or the file over 10 MB. |
 | 415 | `MEDIA_TYPE_NOT_ALLOWED` | This kind of upload does not take this file type. |
-| 415 | `UNSUPPORTED_MEDIA_TYPE` | The file is not a JPEG, PNG or WebP image. |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | The body is not JSON, or the image is not a JPEG, PNG or WebP file. |
 | 422 | `DATE_IN_PAST` | A tour date must start in the future. |
 | 422 | `GROUP_TOO_LARGE` | The tour does not take groups of this size. |
 | 422 | `IMAGE_TOO_LARGE` | The image has too many pixels. |
@@ -77,4 +77,18 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 429 | `RATE_LIMITED` | Too many requests. Wait for `Retry-After` seconds. |
 | 500 | `INTERNAL_ERROR` | Something broke. Report the `request_id`. |
 | 503 | `DB_UNAVAILABLE` | The database cannot be reached. |
-| 503 | `SERVER_BUSY` | Too many people sign in at once. Try again in some seconds. |
+| 503 | `SERVER_BUSY` | Too many requests at once. Try again after `Retry-After`. |
+| 409 | `BLOCK_EXISTS` | This address or network is already blocked. |
+| 409 | `TOO_MANY_BLOCKS` | The block list is full (1000 entries). |
+| 422 | `BLOCK_OWN_ADDRESS` | The network holds your own address. |
+| 422 | `BLOCK_TOO_WIDE` | A /0 network would block everyone. |
+| 400 | `IDEMPOTENCY_KEY_REQUIRED` | This operation needs an `Idempotency-Key` header. |
+| 403 | `BLOCKED` | Requests from this address are blocked for now. |
+| 403 | `EDGE_REQUIRED` | Call the API through the website's address. |
+| 409 | `IDEMPOTENCY_IN_PROGRESS` | A request with this key is still running. Retry soon. |
+| 414 | `URI_TOO_LONG` | The address is over 32 KB or has over 50 query parameters. |
+| 422 | `IDEMPOTENCY_KEY_REUSED` | The key was already used for a different request. |
+| 431 | `HEADERS_TOO_LARGE` | The request's headers are over 16 KB. |
+| 502 | `UPSTREAM_UNAVAILABLE` | An outside service we depend on is not answering. |
+| 504 | `TIMEOUT` | The request took too long and was stopped. Try again. |
+| 504 | `UPSTREAM_TIMEOUT` | An outside service we depend on took too long. |

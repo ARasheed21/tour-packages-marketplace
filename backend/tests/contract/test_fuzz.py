@@ -31,6 +31,7 @@ from app.core.config import get_settings
 from app.core.outbox import OutboxEvent, OutboxStatus
 from app.main import create_app
 from app.modules.bookings.models import BookingStatus
+from app.modules.gateway_admin.models import GatewayBlock
 from app.modules.notifications.models import Notification
 from app.modules.tours.models import TourStatus
 from app.modules.users.models import UserRole
@@ -92,6 +93,9 @@ async def _rows(session: AsyncSession) -> tuple[dict[Access, dict[str, str]], di
         idempotency_key=f"test:{uuid7()}",
     )
     session.add(notice)
+    # A documentation network: it never blocks the fuzzing client.
+    block = GatewayBlock(network="192.0.2.0/24", reason="test")
+    session.add(block)
     await session.commit()
     assert spare.provider_profile is not None
     p = auth_headers(provider)
@@ -119,6 +123,7 @@ async def _rows(session: AsyncSession) -> tuple[dict[Access, dict[str, str]], di
         "event_id": dead.id,
         "notification_id": notice.id,
         "media_id": upload.id,
+        "block_id": block.id,
     }
     return accounts, {name: str(value) for name, value in ids.items()}
 

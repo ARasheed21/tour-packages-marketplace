@@ -63,7 +63,7 @@ def test_contracts_need_only_stdlib_and_pydantic() -> None:
 
 def _outside_audit(target: str) -> bool:
     """What the audit module may not import, so that another project can copy it (A§5)."""
-    own = ("app.core", "app.contracts", "app.modules.audit")
+    own = ("app.core", "app.contracts", "app.gateway", "app.modules.audit")
     return _is(target, "app") and not any(_is(target, prefix) for prefix in own)
 
 
@@ -124,7 +124,7 @@ def test_the_checker_catches_from_app_import_modules() -> None:
 
 def _outside_media(target: str) -> bool:
     """What the media module may not import, so that another project can copy it."""
-    own = ("app.core", "app.contracts", "app.modules.media")
+    own = ("app.core", "app.contracts", "app.gateway", "app.modules.media")
     return _is(target, "app") and not any(_is(target, prefix) for prefix in own)
 
 
@@ -160,3 +160,47 @@ def test_the_media_checks_see_the_difference() -> None:
     assert _into_media_internals("app.modules.media.models")
     assert not _into_media_internals("app.modules.media.api")
     assert "app.modules.media" in _targets("from app.modules import media", "app.modules.tours")
+
+
+# --- API gateway (GW§5) -------------------------------------------------------------
+
+GATEWAY_ALLOWED = {
+    "starlette",
+    "fastapi",
+    "pydantic",
+    "limits",
+    "jwt",
+    "httpx",
+    "structlog",
+    "prometheus_client",
+    "sqlalchemy",
+    "uuid6",
+}
+
+
+def _outside_gateway(target: str) -> bool:
+    """What the gateway may not import, so another project can copy it (GW§13)."""
+    top = target.split(".")[0]
+    if top == "app":
+        return not _is(target, "app.gateway")
+    return top not in sys.stdlib_module_names and top not in GATEWAY_ALLOWED
+
+
+def test_the_gateway_imports_nothing_from_the_app() -> None:
+    root = APP / "gateway"
+    assert root.is_dir()
+    bad = [(p.name, t) for p, t in _imports(root) if _outside_gateway(t)]
+    assert not bad, bad
+
+
+def test_the_gateway_check_sees_the_difference() -> None:
+    package = "app.gateway"
+    for source in (
+        "from app.core.config import Settings",
+        "from app.modules.users.models import User",
+        "from app import integrations",
+        "import boto3",
+    ):
+        assert any(_outside_gateway(t) for t in _targets(source, package)), source
+    for source in ("from .errors import GatewayError", "import httpx", "from limits import parse"):
+        assert not any(_outside_gateway(t) for t in _targets(source, package)), source

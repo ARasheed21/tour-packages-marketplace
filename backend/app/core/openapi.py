@@ -18,11 +18,15 @@ def _implied_errors(operation: dict[str, Any]) -> dict[int, list[str]]:
         errors[403] = ["ACCOUNT_SUSPENDED"]
         if operation["tags"] not in (["me"], ["notifications"]):  # the rest is for one role
             errors[403].append("FORBIDDEN")
+    if any(p["in"] == "query" for p in parameters):
+        errors[414] = ["URI_TOO_LONG"]
     if any(p["in"] == "path" for p in parameters):
         errors[404] = ["NOT_FOUND"]
     if "requestBody" in operation:
         errors[400] = ["BAD_REQUEST"]
         errors[413] = ["PAYLOAD_TOO_LARGE"]
+        if "application/json" in operation["requestBody"].get("content", {}):
+            errors[415] = ["UNSUPPORTED_MEDIA_TYPE"]
     if parameters or "requestBody" in operation:
         errors[422] = ["VALIDATION_ERROR"]
     if any(p["name"] == "cursor" for p in parameters):
@@ -36,7 +40,8 @@ def _document_errors(operation: dict[str, Any]) -> None:
     errors = _implied_errors(operation)
     for status, response in responses.items():
         if "x-error-codes" in response:
-            errors.setdefault(int(status), []).extend(response["x-error-codes"])
+            known = errors.setdefault(int(status), [])
+            known.extend(c for c in response["x-error-codes"] if c not in known)
     for status, codes in sorted(errors.items()):
         responses[str(status)] = {
             "description": describe(status, codes),

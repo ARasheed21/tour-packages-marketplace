@@ -1,12 +1,10 @@
 import asyncio
-import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from functools import cache
 from pathlib import Path
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import APIRouter, Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,21 +18,30 @@ from app.core.email import ProviderHealth, create_email_sender
 from app.core.errors import ErrorEnvelope, register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.metrics import Metrics
-from app.core.middleware import (
-    BodySizeLimitMiddleware,
-    ClientIpMiddleware,
-    SecurityHeadersMiddleware,
-)
 from app.core.openapi import install_openapi
 from app.core.outbox import OutboxRelay, install_wakeup, oldest_pending_seconds
-from app.core.rate_limit import RateLimiter
-from app.core.request_id import RequestIdMiddleware
 from app.core.storage import create_private_storage, create_storage, serve_private
 from app.core.worker import Sessions, Worker
+from app.gateway import (
+    GatewayPorts,
+    MemoryStore,
+    PostgresStore,
+    RateLimiter,
+    default_limits,
+    install_gateway,
+)
 from app.integrations.audit import UserActorDirectory
+from app.integrations.gateway import (
+    API_PREFIX,
+    MEDIA_CONTENT_PATH,
+    SqlBlockListSource,
+    gateway_config,
+    idempotency_store,
+    principal_key,
+)
 from app.integrations.media import MarketplaceMediaAccess
 from app.integrations.notifications import AdminProblemFanout, AnnouncementFanout, UserDirectory
-from app.media_config import MAX_UPLOAD_BYTES, PURPOSES, STORAGE_BUDGET_BYTES
+from app.media_config import PURPOSES, STORAGE_BUDGET_BYTES
 from app.modules.announcements.router import admin_router as announcements_admin_router
 from app.modules.audit.router import admin_router as audit_admin_router
 from app.modules.audit.service import record
@@ -46,6 +53,7 @@ from app.modules.bookings.router import traveler_router as bookings_router
 from app.modules.catalog.router import admin_router as catalog_admin_router
 from app.modules.catalog.router import public_router as catalog_public_router
 from app.modules.events_admin.router import admin_router as events_admin_router
+from app.modules.gateway_admin.router import admin_router as gateway_admin_router
 from app.modules.health.router import router as health_router
 from app.modules.jobs.router import router as jobs_router
 from app.modules.media.context import MediaContext
@@ -73,10 +81,6 @@ from app.modules.tours.router import public_router as tours_public_router
 from app.modules.users.router import admin_router as users_admin_router
 from app.modules.users.router import router as users_router
 
-API_PREFIX = "/api/v1"
-# The proxy upload route takes a file as its body: the largest any purpose allows, plus a margin.
-MEDIA_CONTENT_PATH = re.compile(r"^/api/v1/media/[^/]+/content$")
-MEDIA_MAX_BODY = MAX_UPLOAD_BYTES + 65_536
 NOTIFICATION_CONFIG = Path(__file__).resolve().parent / "notification_config"
 
 
@@ -119,7 +123,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.metrics = Metrics()
     app.state.email_sender = create_email_sender(settings, ProviderHealth())
     app.state.error_alerts = ErrorAlerts(settings.alert_email, lambda: app.state.email_sender)
-    app.state.rate_limiter = RateLimiter(enabled=settings.environment != "test")
+    store = (
+        PostgresStore(app.state.sessionmaker)
+        if settings.rate_limit_store == "postgres"
+        else MemoryStore()
+    )
+    app.state.rate_limiter = RateLimiter(
+        enabled=settings.environment != "test", store=store, metrics=app.state.metrics
+    )
     app.state.storage = create_storage(settings)
     app.state.private_storage = create_private_storage(settings)
     app.state.notification_wakeup = asyncio.Event()
@@ -139,52 +150,49 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.audit_actors = UserActorDirectory()
     _install_notifications(app, settings)
     register_exception_handlers(app)
-    # Starlette runs the last-added middleware first: RequestId wraps everything.
-    app.add_middleware(BodySizeLimitMiddleware, limits=[(MEDIA_CONTENT_PATH, MEDIA_MAX_BODY)])
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.cors_origins,
-        allow_credentials=True,
-        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
-        allow_headers=["Authorization", "Content-Type", "X-Request-ID", "Idempotency-Key"],
-        expose_headers=["X-Request-ID", "Retry-After"],
-    )
-    app.add_middleware(SecurityHeadersMiddleware, hsts=settings.hosted)
-    app.add_middleware(AuditContextMiddleware)  # after ClientIp, which finds the address
-    proxy_secret = settings.proxy_secret.get_secret_value() if settings.proxy_secret else None
-    if settings.client_ip_header or proxy_secret:
-        app.add_middleware(
-            ClientIpMiddleware, header=settings.client_ip_header, proxy_secret=proxy_secret
-        )
-    app.add_middleware(
-        RequestIdMiddleware, metrics=app.state.metrics, alerts=app.state.error_alerts
+    install_gateway(
+        app,
+        gateway_config(settings),
+        GatewayPorts(
+            principal_key=principal_key(settings),
+            block_source=SqlBlockListSource(app.state.sessionmaker),
+            idempotency=idempotency_store(app.state.sessionmaker),
+        ),
+        metrics=app.state.metrics,
+        on_error=app.state.error_alerts.unexpected_error,
+        raw_paths=[MEDIA_CONTENT_PATH],
+        after_client=[AuditContextMiddleware],  # needs the visitor's address
     )
     app.include_router(health_router)
-    app.include_router(auth_router, prefix=API_PREFIX)
-    app.include_router(users_router, prefix=API_PREFIX)
-    app.include_router(catalog_public_router, prefix=API_PREFIX)
-    app.include_router(catalog_admin_router, prefix=API_PREFIX)
-    app.include_router(provider_router, prefix=API_PREFIX)
-    app.include_router(providers_admin_router, prefix=API_PREFIX)
-    app.include_router(tours_public_router, prefix=API_PREFIX)
-    app.include_router(provider_tours_router, prefix=API_PREFIX)
-    app.include_router(tours_admin_router, prefix=API_PREFIX)
-    app.include_router(bookings_router, prefix=API_PREFIX)
-    app.include_router(provider_bookings_router, prefix=API_PREFIX)
-    app.include_router(bookings_admin_router, prefix=API_PREFIX)
-    app.include_router(reviews_router, prefix=API_PREFIX)
-    app.include_router(reviews_public_router, prefix=API_PREFIX)
-    app.include_router(reviews_admin_router, prefix=API_PREFIX)
-    app.include_router(users_admin_router, prefix=API_PREFIX)
-    app.include_router(settings_admin_router, prefix=API_PREFIX)
-    app.include_router(audit_admin_router, prefix=API_PREFIX)
-    app.include_router(events_admin_router, prefix=API_PREFIX)
-    app.include_router(announcements_admin_router, prefix=API_PREFIX)
-    app.include_router(notifications_router, prefix=API_PREFIX)
-    app.include_router(preferences_router, prefix=API_PREFIX)
-    app.include_router(notifications_admin_router, prefix=API_PREFIX)
-    app.include_router(media_router, prefix=API_PREFIX)
-    app.include_router(media_admin_router, prefix=API_PREFIX)
+    # Every API route also has the gateway's default rate limits.
+    api = APIRouter(prefix=API_PREFIX, dependencies=[Depends(default_limits)])
+    api.include_router(auth_router)
+    api.include_router(users_router)
+    api.include_router(catalog_public_router)
+    api.include_router(catalog_admin_router)
+    api.include_router(provider_router)
+    api.include_router(providers_admin_router)
+    api.include_router(tours_public_router)
+    api.include_router(provider_tours_router)
+    api.include_router(tours_admin_router)
+    api.include_router(bookings_router)
+    api.include_router(provider_bookings_router)
+    api.include_router(bookings_admin_router)
+    api.include_router(reviews_router)
+    api.include_router(reviews_public_router)
+    api.include_router(reviews_admin_router)
+    api.include_router(users_admin_router)
+    api.include_router(settings_admin_router)
+    api.include_router(audit_admin_router)
+    api.include_router(events_admin_router)
+    api.include_router(announcements_admin_router)
+    api.include_router(gateway_admin_router)
+    api.include_router(notifications_router)
+    api.include_router(preferences_router)
+    api.include_router(notifications_admin_router)
+    api.include_router(media_router)
+    api.include_router(media_admin_router)
+    app.include_router(api)
     app.include_router(jobs_router)
     if not settings.s3_bucket:
         files = StaticFiles(directory=settings.media_root, check_dir=False)

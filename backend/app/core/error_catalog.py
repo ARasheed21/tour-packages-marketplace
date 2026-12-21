@@ -2,6 +2,8 @@
 
 from typing import Any, NamedTuple
 
+from app.gateway.errors import GATEWAY_ERRORS
+
 
 class ErrorInfo(NamedTuple):
     status: int
@@ -67,7 +69,11 @@ CATALOG = (
         "The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
     ),
     ErrorInfo(415, "MEDIA_TYPE_NOT_ALLOWED", "This kind of upload does not take this file type."),
-    ErrorInfo(415, "UNSUPPORTED_MEDIA_TYPE", "The file is not a JPEG, PNG or WebP image."),
+    ErrorInfo(
+        415,
+        "UNSUPPORTED_MEDIA_TYPE",
+        "The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+    ),
     ErrorInfo(422, "DATE_IN_PAST", "A tour date must start in the future."),
     ErrorInfo(422, "GROUP_TOO_LARGE", "The tour does not take groups of this size."),
     ErrorInfo(422, "IMAGE_TOO_LARGE", "The image has too many pixels."),
@@ -96,7 +102,12 @@ CATALOG = (
     ErrorInfo(429, "RATE_LIMITED", "Too many requests. Wait for `Retry-After` seconds."),
     ErrorInfo(500, "INTERNAL_ERROR", "Something broke. Report the `request_id`."),
     ErrorInfo(503, "DB_UNAVAILABLE", "The database cannot be reached."),
-    ErrorInfo(503, "SERVER_BUSY", "Too many people sign in at once. Try again in some seconds."),
+    ErrorInfo(503, "SERVER_BUSY", "Too many requests at once. Try again after `Retry-After`."),
+    ErrorInfo(409, "BLOCK_EXISTS", "This address or network is already blocked."),
+    ErrorInfo(409, "TOO_MANY_BLOCKS", "The block list is full (1000 entries)."),
+    ErrorInfo(422, "BLOCK_OWN_ADDRESS", "The network holds your own address."),
+    ErrorInfo(422, "BLOCK_TOO_WIDE", "A /0 network would block everyone."),
+    *(ErrorInfo(*error) for error in GATEWAY_ERRORS),
 )
 _STATUSES: dict[str, list[int]] = {}
 for _error in CATALOG:

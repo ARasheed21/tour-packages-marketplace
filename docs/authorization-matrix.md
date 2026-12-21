@@ -84,6 +84,9 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `POST /api/v1/provider/bookings/{booking_id}/complete` | Approved provider | yes |
 | `POST /api/v1/provider/bookings/{booking_id}/no-show` | Approved provider | yes |
 | `POST /api/v1/admin/announcements` | Admin |  |
+| `GET /api/v1/admin/blocks` | Admin |  |
+| `POST /api/v1/admin/blocks` | Admin |  |
+| `DELETE /api/v1/admin/blocks/{block_id}` | Admin |  |
 | `GET /api/v1/admin/audit-events` | Admin |  |
 | `GET /api/v1/admin/audit-events/verify` | Admin |  |
 | `GET /api/v1/admin/bookings` | Admin |  |

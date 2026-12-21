@@ -14,7 +14,7 @@ from uuid6 import uuid7
 from app.contracts.notifications import Channel
 from app.core.clock import utc_now
 from app.core.outbox import OutboxEvent, OutboxStatus
-from app.core.rate_limit import RateLimiter
+from app.gateway import RateLimiter
 from app.modules.announcements.models import Announcement
 from app.modules.audit.models import AuditEvent
 from app.modules.notifications.models import Notification, NotificationDelivery

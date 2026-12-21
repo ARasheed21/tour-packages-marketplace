@@ -19,7 +19,11 @@ def _codes_in_the_code() -> set[str]:
         for node in ast.walk(ast.parse(f.read_text(encoding="utf-8")))
         if isinstance(node, ast.Constant) and isinstance(node.value, str)
     }
-    return {s for s in strings if re.fullmatch(r"[A-Z]+(_[A-Z]+)+|FORBIDDEN|UNAUTHENTICATED", s)}
+    return {
+        s
+        for s in strings
+        if re.fullmatch(r"[A-Z]+(_[A-Z]+)+|FORBIDDEN|UNAUTHENTICATED|BLOCKED|TIMEOUT", s)
+    }
 
 
 def test_the_catalog_lists_exactly_the_codes_in_use() -> None:

@@ -7,6 +7,7 @@ from app.modules.audit import models as audit_models
 from app.modules.auth import models as auth_models
 from app.modules.bookings import models as bookings_models
 from app.modules.catalog import models as catalog_models
+from app.modules.gateway_admin import models as gateway_admin_models
 from app.modules.media import models as media_models
 from app.modules.notifications import models as notifications_models
 from app.modules.reviews import models as reviews_models
@@ -22,6 +23,7 @@ __all__ = [
     "auth_models",
     "bookings_models",
     "catalog_models",
+    "gateway_admin_models",
     "media_models",
     "notifications_models",
     "reviews_models",

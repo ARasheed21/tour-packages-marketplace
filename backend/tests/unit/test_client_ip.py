@@ -2,7 +2,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from starlette.types import Receive, Scope, Send
 
-from app.core.middleware import ClientIpMiddleware
+from app.gateway import ClientAddress as ClientIpMiddleware
 
 
 async def _seen(headers: list[tuple[str, str]]) -> str:

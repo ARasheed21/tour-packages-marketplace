@@ -14,7 +14,7 @@ from uuid6 import uuid7
 
 from app.core.clock import utc_now
 from app.core.outbox import OutboxEvent, OutboxStatus
-from app.core.rate_limit import RateLimiter
+from app.gateway import RateLimiter
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.notifications.models import DeliveryStatus, NotificationDelivery
 from app.modules.tours.models import TourStatus

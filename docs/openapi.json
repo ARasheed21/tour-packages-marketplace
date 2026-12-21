@@ -1849,6 +1849,114 @@
         "title": "AuditVerifyOut",
         "type": "object"
       },
+      "BlockCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the block ends by itself. None: until removed.",
+            "title": "Expires At"
+          },
+          "network": {
+            "description": "An address (203.0.113.7) or a network (203.0.113.0/24, 2001:db8::/48).",
+            "maxLength": 64,
+            "title": "Network",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "network",
+          "reason"
+        ],
+        "title": "BlockCreate",
+        "type": "object"
+      },
+      "BlockList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BlockOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "BlockList",
+        "type": "object"
+      },
+      "BlockOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "network": {
+            "title": "Network",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "network",
+          "reason",
+          "created_by",
+          "created_at",
+          "expires_at"
+        ],
+        "title": "BlockOut",
+        "type": "object"
+      },
       "BookingAccept": {
         "additionalProperties": false,
         "properties": {
@@ -5979,6 +6087,29 @@
       "post": {
         "description": "Tell everyone in the audience something, in their inbox on the site. It arrives within\nseconds and cannot be taken back.",
         "operationId": "create_announcement_api_v1_admin_announcements_post",
+        "parameters": [
+          {
+            "description": "Any unique value per intended action (a UUID is fine). A repeated request with the same key gets the first answer again, with `Idempotent-Replayed: true`.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "minLength": 1,
+                  "pattern": "^[\\x21-\\x7e]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Any unique value per intended action (a UUID is fine). A repeated request with the same key gets the first answer again, with `Idempotent-Replayed: true`.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -6041,6 +6172,19 @@
               "FORBIDDEN"
             ]
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `IDEMPOTENCY_IN_PROGRESS`: A request with this key is still running. Retry soon.",
+            "x-error-codes": [
+              "IDEMPOTENCY_IN_PROGRESS"
+            ]
+          },
           "413": {
             "content": {
               "application/json": {
@@ -6054,6 +6198,19 @@
               "PAYLOAD_TOO_LARGE"
             ]
           },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6062,9 +6219,10 @@
                 }
               }
             },
-            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `IDEMPOTENCY_KEY_REUSED`: The key was already used for a different request.",
             "x-error-codes": [
-              "VALIDATION_ERROR"
+              "VALIDATION_ERROR",
+              "IDEMPOTENCY_KEY_REUSED"
             ]
           },
           "429": {
@@ -6305,6 +6463,19 @@
               "FORBIDDEN"
             ]
           },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6406,6 +6577,19 @@
               "FORBIDDEN"
             ]
           },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6451,6 +6635,307 @@
         "summary": "Verify Audit Chain",
         "tags": [
           "admin: audit log"
+        ]
+      }
+    },
+    "/api/v1/admin/blocks": {
+      "get": {
+        "description": "Addresses and networks the API refuses now (at most 1000). Expired ones are left out.",
+        "operationId": "list_blocks_api_v1_admin_blocks_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Blocks",
+        "tags": [
+          "admin: gateway"
+        ]
+      },
+      "post": {
+        "description": "Refuse every request from an address or network, within a minute, with `403 BLOCKED`.",
+        "operationId": "create_block_api_v1_admin_blocks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlockCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `BAD_REQUEST`: The body could not be read, for example a broken file upload.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `BLOCK_EXISTS`: This address or network is already blocked.\n- `TOO_MANY_BLOCKS`: The block list is full (1000 entries).",
+            "x-error-codes": [
+              "BLOCK_EXISTS",
+              "TOO_MANY_BLOCKS"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `BLOCK_TOO_WIDE`: A /0 network would block everyone.\n- `BLOCK_OWN_ADDRESS`: The network holds your own address.",
+            "x-error-codes": [
+              "VALIDATION_ERROR",
+              "BLOCK_TOO_WIDE",
+              "BLOCK_OWN_ADDRESS"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Block",
+        "tags": [
+          "admin: gateway"
+        ]
+      }
+    },
+    "/api/v1/admin/blocks/{block_id}": {
+      "delete": {
+        "operationId": "delete_block_api_v1_admin_blocks__block_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "block_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Block Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Block",
+        "tags": [
+          "admin: gateway"
         ]
       }
     },
@@ -6648,6 +7133,19 @@
             "x-error-codes": [
               "ACCOUNT_SUSPENDED",
               "FORBIDDEN"
+            ]
+          },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
             ]
           },
           "422": {
@@ -6919,6 +7417,19 @@
               "PAYLOAD_TOO_LARGE"
             ]
           },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7016,6 +7527,19 @@
             "x-error-codes": [
               "ACCOUNT_SUSPENDED",
               "FORBIDDEN"
+            ]
+          },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
             ]
           },
           "422": {
@@ -7141,6 +7665,19 @@
             "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
             ]
           },
           "422": {
@@ -7296,6 +7833,19 @@
               "PAYLOAD_TOO_LARGE"
             ]
           },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7393,6 +7943,19 @@
             "x-error-codes": [
               "ACCOUNT_SUSPENDED",
               "FORBIDDEN"
+            ]
+          },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
             ]
           },
           "422": {
@@ -7517,6 +8080,19 @@
             "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
             ]
           },
           "422": {
@@ -7671,6 +8247,19 @@
               "PAYLOAD_TOO_LARGE"
             ]
           },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7810,6 +8399,19 @@
               "FORBIDDEN"
             ]
           },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7909,9 +8511,8 @@
                 }
               }
             },
-            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.\n- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
             "x-error-codes": [
-              "NOT_FOUND",
               "NOT_FOUND"
             ]
           },
@@ -8109,6 +8710,19 @@
             "x-error-codes": [
               "ACCOUNT_SUSPENDED",
               "FORBIDDEN"
+            ]
+          },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
             ]
           },
           "422": {
@@ -8320,6 +8934,19 @@
             "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
             ]
           },
           "422": {
@@ -8541,6 +9168,19 @@
               "FORBIDDEN"
             ]
           },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -8701,6 +9341,19 @@
             "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
             ]
           },
           "422": {
@@ -9065,6 +9718,19 @@
             "x-error-codes": [
               "ACCOUNT_SUSPENDED",
               "FORBIDDEN"
+            ]
+          },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
             ]
           },
           "422": {
@@ -9437,6 +10103,19 @@
               "PAYLOAD_TOO_LARGE"
             ]
           },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -9710,6 +10389,19 @@
             "x-error-codes": [
               "ACCOUNT_SUSPENDED",
               "FORBIDDEN"
+            ]
+          },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
             ]
           },
           "422": {
@@ -10118,6 +10810,19 @@
               "PAYLOAD_TOO_LARGE"
             ]
           },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -10257,6 +10962,19 @@
             "x-error-codes": [
               "ACCOUNT_SUSPENDED",
               "FORBIDDEN"
+            ]
+          },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
             ]
           },
           "422": {
@@ -10520,6 +11238,19 @@
             "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
             ]
           },
           "422": {
@@ -10905,6 +11636,19 @@
               "PAYLOAD_TOO_LARGE"
             ]
           },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -11286,6 +12030,19 @@
             "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
             ]
           },
           "422": {
@@ -11677,6 +12434,19 @@
               "FORBIDDEN"
             ]
           },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -11933,6 +12703,19 @@
               "PAYLOAD_TOO_LARGE"
             ]
           },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -12016,6 +12799,19 @@
             "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
             ]
           },
           "422": {
@@ -12137,6 +12933,19 @@
               "PAYLOAD_TOO_LARGE"
             ]
           },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -12171,7 +12980,7 @@
                 }
               }
             },
-            "description": "- `SERVER_BUSY`: Too many people sign in at once. Try again in some seconds.",
+            "description": "- `SERVER_BUSY`: Too many requests at once. Try again after `Retry-After`.",
             "x-error-codes": [
               "SERVER_BUSY"
             ]
@@ -12366,6 +13175,19 @@
               "PAYLOAD_TOO_LARGE"
             ]
           },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -12400,7 +13222,7 @@
                 }
               }
             },
-            "description": "- `SERVER_BUSY`: Too many people sign in at once. Try again in some seconds.",
+            "description": "- `SERVER_BUSY`: Too many requests at once. Try again after `Retry-After`.",
             "x-error-codes": [
               "SERVER_BUSY"
             ]
@@ -12465,6 +13287,19 @@
               "PAYLOAD_TOO_LARGE"
             ]
           },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -12500,7 +13335,7 @@
                 }
               }
             },
-            "description": "- `SERVER_BUSY`: Too many people sign in at once. Try again in some seconds.",
+            "description": "- `SERVER_BUSY`: Too many requests at once. Try again after `Retry-After`.",
             "x-error-codes": [
               "SERVER_BUSY"
             ]
@@ -12650,6 +13485,19 @@
             "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
             ]
           },
           "422": {
@@ -12927,6 +13775,19 @@
               "PAYLOAD_TOO_LARGE"
             ]
           },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -12975,6 +13836,27 @@
               "format": "uuid",
               "title": "Booking Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "Any unique value per intended action (a UUID is fine). A repeated request with the same key gets the first answer again, with `Idempotent-Replayed: true`.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "minLength": 1,
+                  "pattern": "^[\\x21-\\x7e]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Any unique value per intended action (a UUID is fine). A repeated request with the same key gets the first answer again, with `Idempotent-Replayed: true`.",
+              "title": "Idempotency-Key"
             }
           }
         ],
@@ -13061,11 +13943,12 @@
                 }
               }
             },
-            "description": "- `PROBLEM_WINDOW_CLOSED`: It is too late to report a problem with this booking.\n- `TOUR_NOT_STARTED`: This can be done once the tour has started.\n- `INVALID_STATE_TRANSITION`: The current status does not allow this action.",
+            "description": "- `PROBLEM_WINDOW_CLOSED`: It is too late to report a problem with this booking.\n- `TOUR_NOT_STARTED`: This can be done once the tour has started.\n- `INVALID_STATE_TRANSITION`: The current status does not allow this action.\n- `IDEMPOTENCY_IN_PROGRESS`: A request with this key is still running. Retry soon.",
             "x-error-codes": [
               "PROBLEM_WINDOW_CLOSED",
               "TOUR_NOT_STARTED",
-              "INVALID_STATE_TRANSITION"
+              "INVALID_STATE_TRANSITION",
+              "IDEMPOTENCY_IN_PROGRESS"
             ]
           },
           "413": {
@@ -13081,6 +13964,19 @@
               "PAYLOAD_TOO_LARGE"
             ]
           },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -13089,9 +13985,10 @@
                 }
               }
             },
-            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `IDEMPOTENCY_KEY_REUSED`: The key was already used for a different request.",
             "x-error-codes": [
-              "VALIDATION_ERROR"
+              "VALIDATION_ERROR",
+              "IDEMPOTENCY_KEY_REUSED"
             ]
           },
           "429": {
@@ -13141,6 +14038,27 @@
               "format": "uuid",
               "title": "Booking Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "Any unique value per intended action (a UUID is fine). A repeated request with the same key gets the first answer again, with `Idempotent-Replayed: true`.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "minLength": 1,
+                  "pattern": "^[\\x21-\\x7e]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Any unique value per intended action (a UUID is fine). A repeated request with the same key gets the first answer again, with `Idempotent-Replayed: true`.",
+              "title": "Idempotency-Key"
             }
           }
         ],
@@ -13227,10 +14145,11 @@
                 }
               }
             },
-            "description": "- `REVIEW_ALREADY_EXISTS`: This booking already has a review.\n- `REVIEW_NOT_ALLOWED`: Only completed bookings can be reviewed.",
+            "description": "- `REVIEW_ALREADY_EXISTS`: This booking already has a review.\n- `REVIEW_NOT_ALLOWED`: Only completed bookings can be reviewed.\n- `IDEMPOTENCY_IN_PROGRESS`: A request with this key is still running. Retry soon.",
             "x-error-codes": [
               "REVIEW_ALREADY_EXISTS",
-              "REVIEW_NOT_ALLOWED"
+              "REVIEW_NOT_ALLOWED",
+              "IDEMPOTENCY_IN_PROGRESS"
             ]
           },
           "413": {
@@ -13246,6 +14165,19 @@
               "PAYLOAD_TOO_LARGE"
             ]
           },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -13254,9 +14186,10 @@
                 }
               }
             },
-            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `IDEMPOTENCY_KEY_REUSED`: The key was already used for a different request.",
             "x-error-codes": [
-              "VALIDATION_ERROR"
+              "VALIDATION_ERROR",
+              "IDEMPOTENCY_KEY_REUSED"
             ]
           },
           "default": {
@@ -13489,6 +14422,19 @@
               "PAYLOAD_TOO_LARGE"
             ]
           },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -13611,6 +14557,19 @@
             "x-error-codes": [
               "ACCOUNT_SUSPENDED",
               "FORBIDDEN"
+            ]
+          },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
             ]
           },
           "422": {
@@ -13789,6 +14748,19 @@
               "PAYLOAD_TOO_LARGE"
             ]
           },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -13950,8 +14922,9 @@
                 }
               }
             },
-            "description": "- `MEDIA_TYPE_NOT_ALLOWED`: This kind of upload does not take this file type.",
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.\n- `MEDIA_TYPE_NOT_ALLOWED`: This kind of upload does not take this file type.",
             "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE",
               "MEDIA_TYPE_NOT_ALLOWED"
             ]
           },
@@ -14558,6 +15531,19 @@
               "ACCOUNT_SUSPENDED"
             ]
           },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -14952,6 +15938,19 @@
               "FORBIDDEN"
             ]
           },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -15214,6 +16213,19 @@
             "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
             ]
           },
           "422": {
@@ -15607,6 +16619,19 @@
               "PAYLOAD_TOO_LARGE"
             ]
           },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -15781,6 +16806,19 @@
             "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
             ]
           },
           "422": {
@@ -16017,6 +17055,19 @@
               "PAYLOAD_TOO_LARGE"
             ]
           },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -16143,6 +17194,19 @@
               "FORBIDDEN"
             ]
           },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -16255,6 +17319,19 @@
             "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
             ]
           },
           "422": {
@@ -16622,6 +17699,19 @@
               "PAYLOAD_TOO_LARGE"
             ]
           },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -16885,6 +17975,19 @@
               "PAYLOAD_TOO_LARGE"
             ]
           },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -17042,6 +18145,19 @@
             "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
             ]
           },
           "422": {
@@ -17213,6 +18329,19 @@
             "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
             "x-error-codes": [
               "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
             ]
           },
           "422": {
@@ -17836,6 +18965,19 @@
             },
             "description": "Successful Response"
           },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
+            ]
+          },
           "422": {
             "content": {
               "application/json": {
@@ -18088,6 +19230,19 @@
             "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
             "x-error-codes": [
               "NOT_FOUND"
+            ]
+          },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
             ]
           },
           "422": {

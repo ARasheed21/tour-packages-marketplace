@@ -6,13 +6,14 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.core.request_id import request_id_ctx
+from app.gateway.errors import Details, GatewayError, error_body, error_response
 
 log = structlog.get_logger()
 
-Details = dict[str, Any] | list[Any] | None
+__all__ = ["Details", "error_body", "error_response"]
 
 
 class ErrorBody(BaseModel):
@@ -28,15 +29,11 @@ class ErrorEnvelope(BaseModel):
     error: ErrorBody
 
 
-class AppError(Exception):
-    """Base for all expected, client-facing errors."""
+class AppError(GatewayError):
+    """Base for all expected, client-facing errors. The gateway's handler answers them."""
 
     def __init__(self, code: str, message: str, status_code: int, details: Details = None) -> None:
-        super().__init__(message)
-        self.code = code
-        self.message = message
-        self.status_code = status_code
-        self.details = details
+        super().__init__(code, message, status_code, details)
 
 
 class NotFoundError(AppError):
@@ -74,37 +71,7 @@ class UnprocessableError(AppError):
         super().__init__(code, message, 422, details)
 
 
-def error_body(code: str, message: str, details: Details = None) -> dict[str, Any]:
-    return {
-        "error": {
-            "code": code,
-            "message": message,
-            "details": details,
-            "request_id": request_id_ctx.get(),
-        }
-    }
-
-
-def error_response(
-    status_code: int,
-    code: str,
-    message: str,
-    details: Details = None,
-    headers: dict[str, str] | None = None,
-) -> JSONResponse:
-    return JSONResponse(
-        error_body(code, message, details), status_code=status_code, headers=headers
-    )
-
-
 _HTTP_CODES = {400: "BAD_REQUEST", 404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED"}
-
-
-async def _app_error(_: Request, exc: Exception) -> JSONResponse:
-    assert isinstance(exc, AppError)
-    retry_after = getattr(exc, "retry_after", None)
-    headers = {"Retry-After": str(retry_after)} if retry_after is not None else None
-    return error_response(exc.status_code, exc.code, exc.message, exc.details, headers=headers)
 
 
 def _field_path(loc: Sequence[int | str], body: Any) -> Sequence[int | str]:
@@ -155,8 +122,17 @@ def internal_error_response() -> JSONResponse:
     return error_response(500, "INTERNAL_ERROR", "An unexpected error occurred.")
 
 
+async def _pool_timeout(_: Request, exc: Exception) -> JSONResponse:
+    """Every database connection stayed busy for the pool's whole wait: too many at once."""
+    log.warning("db_pool_timeout")
+    return error_response(
+        503, "SERVER_BUSY", "The server is busy. Please try again.", headers={"Retry-After": "2"}
+    )
+
+
 def register_exception_handlers(app: FastAPI) -> None:
-    app.add_exception_handler(AppError, _app_error)
+    """The app's handlers. The gateway's install adds the one for AppError (a GatewayError)."""
+    app.add_exception_handler(PoolTimeoutError, _pool_timeout)
     app.add_exception_handler(RequestValidationError, _validation_error)
     app.add_exception_handler(StarletteHTTPException, _http_error)
     app.add_exception_handler(Exception, _unhandled_error)

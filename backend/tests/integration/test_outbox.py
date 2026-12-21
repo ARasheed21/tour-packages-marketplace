@@ -24,7 +24,7 @@ from app.contracts.events import (
     TourApprovedData,
 )
 from app.core.outbox import OutboxEvent, OutboxStatus, install_wakeup, publish
-from app.core.request_id import request_id_ctx
+from app.gateway import request_id_ctx
 from app.models_registry import Base
 
 

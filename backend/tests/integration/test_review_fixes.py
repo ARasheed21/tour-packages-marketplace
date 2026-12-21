@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.contracts.audit import REDACTED
 from app.core import alerts
 from app.core.alerts import ErrorAlerts
-from app.core.rate_limit import RateLimiter
+from app.gateway import RateLimiter
 from app.modules.audit.models import AuditEvent
 from app.modules.bookings.models import Booking
 from app.modules.tours.models import Tour, TourDate, TourStatus

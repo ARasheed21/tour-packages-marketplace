@@ -11,7 +11,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.clock import utc_now
-from app.core.rate_limit import RateLimiter
+from app.gateway import RateLimiter
 from app.modules.audit.models import AuditChain, AuditEvent
 from app.modules.audit.retention import purge
 from app.modules.audit.seal import seal, verify

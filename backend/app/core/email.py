@@ -11,6 +11,7 @@ import structlog
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.logging import mask_email
+from app.gateway import CircuitBreaker, ResilientClient
 
 log = structlog.get_logger("email")
 
@@ -59,7 +60,11 @@ class MailjetEmailSender:
     ) -> None:
         self.auth = httpx.BasicAuth(api_key, secret_key)
         self.sender = {"Email": sender, "Name": sender_name}
-        self.transport = transport
+        # Not retried: a repeated send could deliver the email twice. ProviderHealth below is
+        # this sender's breaker (it also knows about quotas), so the client has none of its own.
+        self.client = ResilientClient(
+            "email.mailjet", timeout=10, transport=transport, breaker=CircuitBreaker.disabled()
+        )
 
     async def send(
         self, to: str, subject: str, body: str, *, custom_id: str | None = None
@@ -73,8 +78,9 @@ class MailjetEmailSender:
         }
         if custom_id is not None:
             message["CustomID"] = custom_id
-        async with httpx.AsyncClient(timeout=10, transport=self.transport) as client:
-            response = await client.post(self.URL, json={"Messages": [message]}, auth=self.auth)
+        response = await self.client.post(
+            self.URL, safe=False, json={"Messages": [message]}, auth=self.auth
+        )
         if not (response.is_success and _accepted(response)):
             raise EmailRefusedError(response.status_code, _error_code(response))
         log.info("email_sent", to=mask_email(to), subject=subject)
@@ -114,7 +120,14 @@ class GmailScriptSender:
         self.url = url
         self.key = key
         self.sender_name = sender_name
-        self.transport = transport
+        # Google runs the script first, and then redirects to its answer. Not retried either.
+        self.client = ResilientClient(
+            "email.gmail_script",
+            timeout=30,
+            transport=transport,
+            follow_redirects=True,
+            breaker=CircuitBreaker.disabled(),
+        )
 
     async def send(self, to: str, subject: str, body: str) -> None:
         message = {
@@ -124,11 +137,7 @@ class GmailScriptSender:
             "body": body,
             "name": self.sender_name,
         }
-        # Google runs the script first, and then redirects to its answer.
-        async with httpx.AsyncClient(
-            timeout=30, follow_redirects=True, transport=self.transport
-        ) as client:
-            response = await client.post(self.url, json=message)
+        response = await self.client.post(self.url, safe=False, json=message)
         try:
             answer = response.json()
         except ValueError:  # one of Google's own pages: the script is off, or not open to anyone

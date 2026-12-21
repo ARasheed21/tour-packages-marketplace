@@ -1,0 +1,28 @@
+"""The marketplace's named rate limits, as gateway policies. Same numbers as before the gateway
+(GW§6.7); every API route also has the gateway's default limits.
+
+The audit and media modules keep theirs (AUDIT_VERIFY, MEDIA_UPLOAD) in their own routers, so
+they can be copied without this file."""
+
+from app.gateway import Key, RatePolicy
+
+# Sign-in and account recovery: exact (moving window), and repeated refusals of one address
+# count towards a temporary block.
+LOGIN = RatePolicy("login", "5/minute", algorithm="moving", auto_block=True)  # per IP + email
+LOGIN_PER_EMAIL = RatePolicy("login-email", "10/minute", algorithm="moving")  # any IP
+# Any email, also when the body is invalid.
+LOGIN_PER_IP = RatePolicy("login-ip", "30/minute", algorithm="moving", auto_block=True)
+REGISTER = RatePolicy("register", "5/minute", algorithm="moving", auto_block=True)
+FORGOT_PASSWORD = RatePolicy("forgot", "3/minute", algorithm="moving", auto_block=True)
+# Any IP; going over it is not reported.
+FORGOT_PASSWORD_PER_EMAIL = RatePolicy("forgot-email", "5/hour", algorithm="moving")
+RESET_PASSWORD = RatePolicy("reset", "10/minute", algorithm="moving", auto_block=True)
+REFRESH = RatePolicy("refresh", "30/minute")
+
+BOOKING_CREATE = RatePolicy("booking", "10/minute", key=Key.principal)
+PROBLEM_REPORT = RatePolicy("problem_report", "5/hour", key=Key.principal)  # each asks an admin
+IMAGE_UPLOAD = RatePolicy("upload", "20/minute", key=Key.principal)
+ANNOUNCEMENT = RatePolicy("announcement", "10/hour", key=Key.principal)
+TICK = RatePolicy("tick", "6/minute", key=Key.global_)  # the scheduled jobs, everyone together
+# Generous: a household or an office can share one address.
+SEARCH = RatePolicy("search", "120/minute")

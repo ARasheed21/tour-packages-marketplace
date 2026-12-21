@@ -14,8 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core import storage as storage_module
 from app.core.clock import utc_now
-from app.core.rate_limit import RateLimiter
 from app.core.storage import LocalStorage
+from app.gateway import RateLimiter
 from app.modules.audit.models import AuditEvent
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.reviews.models import Review

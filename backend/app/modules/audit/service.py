@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.contracts.audit import REDACTED, AuditEntry
 from app.core.audit_context import NO_CONTEXT, audit_context_ctx
 from app.core.config import get_settings
-from app.core.request_id import request_id_ctx
+from app.gateway import request_id_ctx
 from app.modules.audit.models import AuditEvent
 
 log = structlog.get_logger()

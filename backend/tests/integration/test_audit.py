@@ -14,7 +14,7 @@ from app.contracts.audit import REDACTED, AuditEntry
 from app.core.audit_context import AuditContext, audit_context_ctx
 from app.core.config import get_settings
 from app.core.db import get_session
-from app.core.request_id import request_id_ctx
+from app.gateway import request_id_ctx
 from app.main import create_app
 from app.modules.audit.models import AuditEvent
 from app.modules.audit.service import MAX_ENTRY_SIZE, record
