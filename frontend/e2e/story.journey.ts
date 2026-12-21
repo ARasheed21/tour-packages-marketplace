@@ -212,7 +212,13 @@ test("a tour from the provider's first visit to the traveler's review", async ({
     await expect(latecomer.getByText(/Our team is looking at it/)).toBeVisible();
 
     await admin.goto("/admin/bookings?held=1");
-    await admin.getByRole("article").filter({ hasText: "Omar Said" }).getByRole("link").click();
+    // The phone and desktop runs share the database: pick this run's booking by its tour.
+    await admin
+      .getByRole("article")
+      .filter({ hasText: "Omar Said" })
+      .filter({ hasText: title })
+      .getByRole("link")
+      .click();
     await expect(admin.getByText("I waited at the market from 7:45.")).toBeVisible();
     await admin.getByRole("button", { name: "Mark as completed" }).click();
     await admin.getByRole("dialog").getByRole("button", { name: "Mark as completed" }).click();
