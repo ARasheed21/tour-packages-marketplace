@@ -18,7 +18,9 @@ from app.gateway import (
     GatewayMetrics,
     PostgresStore,
     ResilientClient,
+    RetryPolicy,
     SqlIdempotencyStore,
+    Turnstile,
 )
 from app.gateway.config import DefaultLimits
 from app.gateway.identity import ApiKeyFacts, Authenticator, GoogleKeys, GoogleVerifier
@@ -63,6 +65,15 @@ def google_verifier(settings: Settings, metrics: GatewayMetrics | None) -> Googl
         return None
     client = ResilientClient("google.jwks", timeout=5.0, metrics=metrics)
     return GoogleVerifier(settings.google_client_id, GoogleKeys(client))
+
+
+def human_check_service(settings: Settings, metrics: GatewayMetrics | None) -> Turnstile | None:
+    if settings.turnstile_secret is None:
+        return None
+    client = ResilientClient(
+        "turnstile", timeout=4.0, retry=RetryPolicy(attempts=1), metrics=metrics
+    )
+    return Turnstile(settings.turnstile_secret.get_secret_value(), client, metrics)
 
 
 def user_facts(user: User, session: AuthSession | None, session_id: UUID | None) -> UserFacts:

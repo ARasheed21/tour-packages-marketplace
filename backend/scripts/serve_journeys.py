@@ -87,6 +87,9 @@ def main() -> int:
         "DATABASE_URL": url.render_as_string(hide_password=False),
         "JWT_SECRET": "only-for-browser-tests-on-this-machine",
         "REFRESH_COOKIE_SECURE": "false",
+        # As hosted: only the website's server may call the API (frontend/playwright.config.ts).
+        "EDGE_SECRETS": "only-for-browser-tests-on-this-machine",
+        "ORIGIN_LOCK": "enforce",
         "LOG_LEVEL": "WARNING",
         "MEDIA_ROOT": str(folder / "media"),
         "MEDIA_LOCAL_PRIVATE_ROOT": str(folder / "media-private"),

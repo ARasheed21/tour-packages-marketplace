@@ -17,8 +17,16 @@ from app.core.deps import (
 )
 from app.core.email import send_quietly
 from app.core.error_catalog import documents
-from app.core.errors import NotFoundError
-from app.gateway import RateLimitedError, RateLimiterDep, client_ip, rate_limit
+from app.core.errors import NotFoundError, UnauthenticatedError
+from app.gateway import (
+    RateLimitedError,
+    RateLimiterDep,
+    client_ip,
+    human_check,
+    human_check_after_failures,
+    note_failure,
+    rate_limit,
+)
 from app.gateway.identity import GoogleVerifier
 from app.modules.auth.google import GoogleSignIn
 from app.modules.auth.repository import AuthRepository
@@ -83,10 +91,12 @@ def _token_response(pair: TokenPair, response: Response, settings: Settings) -> 
 
 @router.post(
     "/register",
-    responses=documents("EMAIL_ALREADY_REGISTERED", "RATE_LIMITED", "SERVER_BUSY"),
+    responses=documents(
+        "EMAIL_ALREADY_REGISTERED", "HUMAN_CHECK_FAILED", "RATE_LIMITED", "SERVER_BUSY"
+    ),
     status_code=status.HTTP_201_CREATED,
     response_model=UserOut,
-    dependencies=[rate_limit(rate_policies.REGISTER)],
+    dependencies=[rate_limit(rate_policies.REGISTER), human_check()],
 )
 async def register(
     body: RegisterRequest,
@@ -100,10 +110,14 @@ async def register(
 @router.post(
     "/login",
     responses=documents(
-        "INVALID_CREDENTIALS", (403, "ACCOUNT_SUSPENDED"), "RATE_LIMITED", "SERVER_BUSY"
+        "INVALID_CREDENTIALS",
+        (403, "ACCOUNT_SUSPENDED"),
+        "HUMAN_CHECK_FAILED",
+        "RATE_LIMITED",
+        "SERVER_BUSY",
     ),
     response_model=TokenResponse,
-    dependencies=[rate_limit(rate_policies.LOGIN_PER_IP)],
+    dependencies=[rate_limit(rate_policies.LOGIN_PER_IP), human_check_after_failures()],
 )
 async def login(
     body: LoginRequest,
@@ -116,7 +130,11 @@ async def login(
     email = body.email.lower()
     await limiter.hit(rate_policies.LOGIN, client_ip(request), email, request=request)
     await limiter.hit(rate_policies.LOGIN_PER_EMAIL, email, request=request)
-    pair = await AuthService(session, settings).login(body.email, body.password, request)
+    try:
+        pair = await AuthService(session, settings).login(body.email, body.password, request)
+    except UnauthenticatedError:
+        note_failure(request)  # after a few, this address needs the bot check
+        raise
     return _token_response(pair, response, settings)
 
 
@@ -157,10 +175,10 @@ async def logout(
 
 @router.post(
     "/forgot-password",
-    responses=documents("RATE_LIMITED"),
+    responses=documents("HUMAN_CHECK_FAILED", "RATE_LIMITED"),
     status_code=status.HTTP_202_ACCEPTED,
     response_model=AcceptedResponse,
-    dependencies=[rate_limit(rate_policies.FORGOT_PASSWORD)],
+    dependencies=[rate_limit(rate_policies.FORGOT_PASSWORD), human_check()],
 )
 async def forgot_password(
     body: ForgotPasswordRequest,

@@ -8976,7 +8976,10 @@ export interface operations {
     forgot_password_api_v1_auth_forgot_password_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The Turnstile token of the form. Needed while the bot check is on. */
+                "X-Human-Check"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -8997,6 +9000,15 @@ export interface operations {
             };
             /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `HUMAN_CHECK_FAILED`: The form's bot check is missing or was refused. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9464,7 +9476,10 @@ export interface operations {
     login_api_v1_auth_login_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The Turnstile token of the form. Needed while the bot check is on. */
+                "X-Human-Check"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -9501,7 +9516,10 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `ACCOUNT_SUSPENDED`: An admin suspended this account. */
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `HUMAN_CHECK_FAILED`: The form's bot check is missing or was refused.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9656,7 +9674,10 @@ export interface operations {
     register_api_v1_auth_register_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The Turnstile token of the form. Needed while the bot check is on. */
+                "X-Human-Check"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -9677,6 +9698,15 @@ export interface operations {
             };
             /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `HUMAN_CHECK_FAILED`: The form's bot check is missing or was refused. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

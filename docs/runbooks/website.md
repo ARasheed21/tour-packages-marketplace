@@ -1,6 +1,6 @@
 # The website on Cloudflare
 
-The website runs on Cloudflare's free plan, which needs no credit card: the pages are plain files, and a small [Worker](../../frontend/worker/index.ts) passes `/api/*` on to the API on Railway. Why one address: [ADR 7](../adr/0007-frontend-same-origin.md).
+The website runs on Cloudflare's free plan, which needs no credit card: the pages are plain files, and a small [Worker](../../frontend/worker/index.ts) passes `/api/*`, `/docs` and `/openapi.json` on to the API on Railway. Why one address: [ADR 7](../adr/0007-frontend-same-origin.md).
 
 ## Every change
 
@@ -20,12 +20,38 @@ A change to both the API and the website reaches the two hosts at slightly diffe
    - Builds for other branches: off
    - Under the build settings, **Build watch paths:** include `frontend/*`
 2. **One secret on both sides.** Make it with `openssl rand -hex 32`, and save the same value as
-   - `PROXY_SECRET` in Cloudflare → the Worker → Settings → Variables and Secrets, type **Secret**
+   - `EDGE_SECRET` in Cloudflare → the Worker → Settings → Variables and Secrets, type **Secret** (its older name `PROXY_SECRET` works too)
    - `PROXY_SECRET` in Railway → the service → Variables
 
-With the secret the API believes the visitor's address that the Worker sends. Without it everything still works, but all visitors share one rate limit: five new accounts and 30 page loads by signed-in people a minute for everybody, and above that signed-in people look signed out. So set it before you share the address. Nobody outside can use a made-up address, because they don't have the secret.
+With the secret the API believes the visitor's address that the Worker sends. Once the API has `ORIGIN_LOCK=enforce`, it also refuses every call without it, so **a missing or different secret takes the website down**; change it as [incidents](incidents.md#a-secret-leaked) says. While the lock only reports, everything works without the secret, but all visitors share one rate limit: five new accounts and 30 page loads by signed-in people a minute for everybody, and above that signed-in people look signed out. So set it before you share the address. Nobody outside can use a made-up address, because they don't have the secret.
 
 To check it, log in on the website and look at `ip_address` of that login in the audit log. It must be your own address, as <https://www.cloudflare.com/cdn-cgi/trace> shows it.
+
+## What the Worker does
+
+In this order ([frontend/worker/edge](../../frontend/worker/edge)); the API checks everything again itself:
+
+| Step | Answers itself with |
+| --- | --- |
+| Only `/api/*`, `/docs` and `/openapi.json`, and known methods | `404`, `405` |
+| The block list of Admin → **Blocked addresses**. It uses its last copy and fetches a new one at most once a minute, when a request goes to the API anyway. A change takes up to two minutes | `403 BLOCKED` |
+| Bodies over 1 MB (photos through the API: 10 MB) | `413` |
+| 600 requests a minute from one address, 60 on `/api/v1/auth/*`. Approximate, per Cloudflare location (`ratelimits` in [wrangler.jsonc](../../frontend/wrangler.jsonc)) | `429` |
+| Public tours, categories, destinations and reviews are kept for 60 seconds for visitors who are not signed in. The `X-Edge-Cache` header says `HIT` or `MISS` | the kept answer |
+| Asks the API, for at most 30 seconds. Reads are tried a second time when Railway does not answer | `502 UPSTREAM_UNAVAILABLE`, `504 UPSTREAM_TIMEOUT` |
+
+Each request leaves one line in Cloudflare → the Worker → **Observability** with its `request_id`, which is the same id as in Railway's log. An answer from the cache or a refusal has no line in Railway.
+
+## Turning on the bot check
+
+[Turnstile](https://developers.cloudflare.com/turnstile/) is free and needs no card. It guards registering and "Forgot password", and signing in after three wrong passwords from one address. It is off until both keys are set. **Set them in this order**, or nobody can register in between:
+
+1. Cloudflare → **Turnstile** → **Add widget**: any name, hostnames `tour-packages.ara4eed21.workers.dev` and `localhost`, mode **Managed**, pre-clearance off. The website asks for the quiet form of it: only somebody it is unsure about sees a box to tick.
+2. The **site key** (public): Cloudflare → the Worker → Settings → **Build** → Variables: `VITE_TURNSTILE_SITE_KEY`. Then retry the last build, and wait until it is live.
+3. The **secret key**: Railway → Variables: `TURNSTILE_SECRET`.
+4. Register a new account on the website. Then try the same in `/docs`, where there is no check to pass: `403 HUMAN_CHECK_FAILED`.
+
+To turn it off, remove `TURNSTILE_SECRET` in Railway. If Turnstile itself is down, the API lets people through and logs `human_check_skipped`.
 
 ## Google sign-in
 
@@ -42,7 +68,7 @@ A rollback of the website does not touch the API or the data. If the API is the 
 
 ## Limits of the free plan
 
-100,000 API requests a day. Over that, the pages still open but the API answers `429` until midnight UTC. Page files are unlimited, and there are 3,000 build minutes a month.
+100,000 requests to the Worker a day, answers from its cache included. Over that, the pages still open, but `/api/*` gets Cloudflare's error 1027 until midnight UTC. Page files are unlimited, and there are 3,000 build minutes a month.
 
 ## Trying the hosted version on a PC
 

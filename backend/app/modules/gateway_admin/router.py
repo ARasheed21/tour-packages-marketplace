@@ -1,10 +1,13 @@
+import hashlib
 import uuid
 
 from fastapi import APIRouter, Request, Response, status
 
 from app.core.deps import AdminUser, SessionDep, SettingsDep
 from app.core.error_catalog import documents
-from app.gateway import gateway_of
+from app.core.errors import NotFoundError
+from app.gateway import GatewayError, gateway_of
+from app.gateway.identity import authenticator_of, credentials_of
 from app.modules.gateway_admin.api_keys import create_key, list_keys, revoke_key
 from app.modules.gateway_admin.schemas import (
     ApiKeyCreate,
@@ -14,6 +17,7 @@ from app.modules.gateway_admin.schemas import (
     BlockCreate,
     BlockList,
     BlockOut,
+    EdgeConfig,
 )
 from app.modules.gateway_admin.service import active_blocks, add_block, remove_block
 
@@ -82,3 +86,37 @@ async def delete_api_key(key_id: uuid.UUID, admin: AdminUser, session: SessionDe
     """Revoke a key: it stops working at once. The row stays, for the record."""
     await revoke_key(session, key_id, admin.id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+edge_router = APIRouter(include_in_schema=False)
+EDGE_SCOPE = "edge:config"
+
+
+async def _is_edge(request: Request) -> bool:
+    """The website's server (its secret), or an API key with the edge:config scope."""
+    if request.scope.get("state", {}).get("edge"):
+        return True
+    found = credentials_of(request)
+    if found is None or found.scheme != "api_key":
+        return False
+    try:
+        facts = await authenticator_of(request).api_key_facts(found.value)
+    except GatewayError:
+        return False
+    return EDGE_SCOPE in facts.scopes
+
+
+@edge_router.get("/internal/edge-config", response_model=EdgeConfig)
+async def edge_config(request: Request, response: Response) -> EdgeConfig | Response:
+    """What the website's server needs to turn requests away itself: the blocked networks. To
+    anyone else it answers 404, like a route that does not exist."""
+    gateway = gateway_of(request)
+    if gateway is None or not await _is_edge(request):
+        raise NotFoundError()
+    blocks = sorted(str(network) for network in await gateway.blocks.networks())
+    version = hashlib.sha256("\n".join(blocks).encode()).hexdigest()[:16]
+    headers = {"ETag": f'"{version}"', "Cache-Control": "no-store"}
+    if request.headers.get("if-none-match") == headers["ETag"]:
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+    response.headers.update(headers)
+    return EdgeConfig(version=version, blocks=blocks)

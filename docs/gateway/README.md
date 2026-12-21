@@ -22,11 +22,12 @@ around its route. It imports nothing from the marketplace, so another FastAPI pr
 | `IdempotencyCapture` | keeps the answer of a request whose `Idempotency-Key` was begun | |
 
 Then the route's dependencies: `rate_limit(...)` (and the default limits), `idempotent(...)`,
-`deprecated(...)`, `budget(...)`.
+`deprecated(...)`, `budget(...)`, `cache_public(...)`, `human_check()`.
 
 ## Adopting it in another project
 
-1. Copy `backend/app/gateway/` (and, from G3, `frontend/worker/edge/`). Its dependencies: `fastapi`,
+1. Copy `backend/app/gateway/`, and `frontend/worker/edge/` if a Cloudflare Worker serves your site
+   (see [below](#the-edge)). Its dependencies: `fastapi`,
    `starlette`, `pydantic`, `limits`, `pyjwt`, `httpx`, `structlog`, `prometheus_client`,
    `sqlalchemy` (stores only) and `uuid6`.
 2. Create the tables in [`schema.sql`](schema.sql) (only those you use).
@@ -34,6 +35,7 @@ Then the route's dependencies: `rate_limit(...)` (and the default limits), `idem
    - `principal_key(request) -> str | None`: who is calling, without a database read (for limits and
      idempotency). Ours reads the user id from a valid access token.
    - `BlockListSource`: `networks()` and `add_temporary(network, reason, until)`.
+   - `HumanCheck`: `Turnstile(secret, ResilientClient("turnstile"), metrics)` is ready to use. None: off.
    - `IdempotencyStore`: `SqlIdempotencyStore(sessionmaker)` is ready to use.
 4. Call it once, after your own exception handlers:
 
@@ -58,6 +60,8 @@ Then the route's dependencies: `rate_limit(...)` (and the default limits), `idem
    @router.post("/login", dependencies=[rate_limit(LOGIN)])
    @router.post("/orders", dependencies=[idempotent("orders.create")])
    @router.post("/internal/tick", dependencies=[budget(55)])
+   @router.get("/articles", dependencies=[cache_public(60)])   # the edge may keep it
+   @router.post("/register", dependencies=[rate_limit(REGISTER), human_check()])
    @router.get("/old", dependencies=[deprecated(date(2027, 6, 30), "/docs/changes")])
    ```
 
@@ -65,9 +69,18 @@ Then the route's dependencies: `rate_limit(...)` (and the default limits), `idem
    `safe=True` only for calls that do no harm when repeated.
 7. Run its tests: `tests/unit/gateway/` work on a bare app; copy them with the package.
 
+## The edge
+
+`frontend/worker/edge/` is a filter in front of the API, for a Cloudflare Worker on the free plan. It
+has no dependencies. Change `config.ts` (addresses, limits, timeouts), call `createEdge()` from the
+Worker, and add the `ratelimits` bindings and `run_worker_first` of `wrangler.jsonc`. The API needs a
+route that tells it the blocked networks (ours: `edge_config` in `modules/gateway_admin/router.py`)
+and one of the edge secrets on both sides. What each step does:
+[the website's runbook](../runbooks/website.md#what-the-worker-does).
+
 ## Errors it adds
 
-`BLOCKED`, `EDGE_REQUIRED` (403), `IDEMPOTENCY_KEY_REQUIRED` (400), `IDEMPOTENCY_IN_PROGRESS` (409),
+`BLOCKED`, `EDGE_REQUIRED`, `HUMAN_CHECK_FAILED` (403), `IDEMPOTENCY_KEY_REQUIRED` (400), `IDEMPOTENCY_IN_PROGRESS` (409),
 `IDEMPOTENCY_KEY_REUSED` (422), `URI_TOO_LONG` (414), `HEADERS_TOO_LARGE` (431), `TIMEOUT`,
 `UPSTREAM_TIMEOUT` (504), `UPSTREAM_UNAVAILABLE` (502). `errors.GATEWAY_ERRORS` lists them for your
 catalog.

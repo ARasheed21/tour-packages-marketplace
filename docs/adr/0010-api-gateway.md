@@ -6,7 +6,7 @@ log, the visitor's address (with a ring of edge secrets), the origin lock, the b
 headers and CORS, request shape limits, load shedding, deadlines, declarative rate limits, generic
 `Idempotency-Key` replay, a resilient client for outside services, and API versions. The app plugs in
 through small ports (`app/integrations/gateway.py`) and calls `install_gateway(app, config, ports)`
-once. In G3 the Cloudflare Worker that already serves the website adds a cheap filter in front
+once. The Cloudflare Worker that already serves the website is a cheap filter in front
 (allowlist, header hygiene, block list, coarse limits, short caching, Turnstile). The API stays the real
 guard: anything the edge checks, the API checks again.
 
@@ -20,8 +20,17 @@ but were spread over `app/core/*`, each written for one need, so another project
 app. The audit and media modules may use the gateway, as they used `app.core` before. Limits and
 breakers are in memory while there is one Railway instance; `RATE_LIMIT_STORE=postgres` switches the
 counters to an unlogged table when there are more. The origin lock starts in `report` mode and is
-enforced in G3. Bookings and media keep their own idempotency keys (they already replay, and their
+enforced once the edge is live. Bookings and media keep their own idempotency keys (they already replay, and their
 contracts differ: concurrent double clicks all succeed, media keys expire after an hour); the generic
 replay serves the routes that had none (reviews, problem reports, announcements). Phases: G1 the
 package (no visible change), G2 identity (sessions, Google, API keys), G3 the edge
 ([spec](../superpowers/specs/2026-12-21-api-gateway-design.md)).
+
+**The edge (G3).** `frontend/worker/edge/` has one small file per step; `config.ts` holds everything
+that is about this project. Choices made while building it: the block list is refreshed behind a
+request that goes to the API anyway, so it never delays a visitor or wakes the sleeping server. Public answers are kept in
+Cloudflare's cache and in the isolate's memory, because Cloudflare does not say that the first works
+on `workers.dev`. They carry no `stale-while-revalidate`: the Cache API ignores it and browsers would
+show people old versions of their own changes. The edge allows 60 sign-in calls a minute, not 30,
+because the API's own limits (30 refreshes and 30 sign-ins) should be the ones people meet. The API's
+"busy" is passed on, never retried.

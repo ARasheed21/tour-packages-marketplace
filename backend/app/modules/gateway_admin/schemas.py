@@ -48,6 +48,13 @@ class BlockList(ResponseModel):
     items: list[BlockOut]
 
 
+class EdgeConfig(ResponseModel):
+    """For the website's server (frontend/worker/edge/blocks.ts)."""
+
+    version: str
+    blocks: list[str]
+
+
 # What an API key may do (GW§7.5). Routes name the scope they need.
 ApiScope = Literal["jobs:run", "metrics:read", "edge:config"]
 

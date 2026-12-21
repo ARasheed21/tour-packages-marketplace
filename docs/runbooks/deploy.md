@@ -43,20 +43,21 @@ PATH=/app/.venv/bin:$PATH python scripts/create_admin.py --reset-password
 | `DATABASE_URL` | Secret. Neon's address as shown there. `sslmode` and `channel_binding` are translated |
 | `JWT_SECRET` | Secret, 32 characters or more: `openssl rand -hex 32`. Changing it ends every access token; people stay signed in through their refresh cookie |
 | `GOOGLE_CLIENT_ID` | `861903529926-rsusvsf0s1jg8oatu7oamedb5c8e2f45.apps.googleusercontent.com` (public). Without it Google sign-in is off and the button is hidden. Google Cloud project "Tour Packages"; allowed origins are the website and `http://localhost:5173` |
+| `TURNSTILE_SECRET` | Secret, from Cloudflare. Turns the bot check on. Only after the website has its site key: [how](website.md#turning-on-the-bot-check) |
 | `JWT_KEYS` | Optional. A JSON list `[{"kid":"k2","secret":"…"},{"kid":"k1","secret":"…"}]`, each secret 32 characters or more; the first signs. To change the key without signing anyone out: add the new one second, deploy, move it first, deploy, remove the old one 15 minutes later. Without it, `JWT_SECRET` is the only key |
 | `JWT_ISSUER`, `JWT_AUDIENCE`, `SESSION_ABSOLUTE_DAYS` | Optional, defaults `tpm-api`, `tpm-web`, `90` |
 | `METRICS_TOKEN` | Secret, made the same way. Send it as a bearer token to read `/metrics`. Or create an API key with `metrics:read` (admin → API keys) and send it as `X-API-Key` |
 | `CLIENT_IP_HEADER` | `x-real-ip`. Where the visitor's address is. Railway's edge overwrites it. Only safe while no other service runs in the same Railway project |
 | `PROXY_SECRET` | Secret, 32 characters or more. The same value as in Cloudflare. With it the API believes the visitor's address that the [website's server](website.md) sends |
 | `EDGE_SECRETS` | Optional. The edge secret ring: the current and the previous secret, comma separated, each 32 characters or more. `PROXY_SECRET` keeps working as one of them. To change the secret without downtime: put `new,old` here, then set the new one in Cloudflare, then remove the old one |
-| `ORIGIN_LOCK` | Optional, default `report` when hosted. API calls that skip the website's server are logged (`origin_direct_call`) and counted; `enforce` refuses them with `403 EDGE_REQUIRED` (G3). Back to `report` in a minute if something breaks |
+| `ORIGIN_LOCK` | Optional, default `report` when hosted. API calls that skip the website's server are logged (`origin_direct_call`) and counted; `enforce` refuses them with `403 EDGE_REQUIRED`. See [the origin lock](#the-origin-lock). Back to `report` in a minute if something breaks |
 | `MAX_IN_FLIGHT` | Optional, default `64`. Requests inside the app at once; more get `503 SERVER_BUSY` |
 | `REQUEST_BUDGET_SECONDS` | Optional, default `15`. Then `504 TIMEOUT`; statements stop a second earlier. The tick has 55 |
 | `RATE_LIMIT_STORE` | Optional, default `memory`. `postgres` when the API runs on more than one instance |
 | `ALLOWED_HOSTS` | Optional, a JSON list. Leave it out: Railway already routes by host. With it, other `Host` headers get `400` (include Railway's health-check host) |
 | `FORWARDED_ALLOW_IPS` | `100.64.0.0/10`. The proxies whose `X-Forwarded-Proto` is believed |
 | `BOOKING_EXPIRY_INTERVAL_SECONDS` | `0`. Unanswered requests are closed by the [scheduled tick](#the-scheduled-tick) instead, which wakes the database far less often. Requests may close up to 2 hours after their 48 hours |
-| `JOBS_TOKEN` | Secret, 32 characters or more: `openssl rand -hex 32`. The same value as the GitHub secret of the [scheduled tick](#the-scheduled-tick). Without it the tick answers `404`. An API key with `jobs:run` also works |
+| `JOBS_TOKEN` | Secret, 32 characters or more: `openssl rand -hex 32`. The same value as the GitHub secret of the [scheduled tick](#the-scheduled-tick). Without it the tick answers `404`. Not needed once the tick uses an API key |
 | `SITE_URL` | `https://tour-packages.ara4eed21.workers.dev`. The website, for the links in emails |
 | `NOTIFICATIONS_WORKER` | `inline` (the default). The API relays events in the background, and touches the database only when something is due within 15 minutes. `off` only with a separate `python -m app.worker` process |
 | `S3_BUCKET`, `S3_REGION` | `tour-images`, `eu-central-1` |
@@ -76,6 +77,16 @@ PATH=/app/.venv/bin:$PATH python scripts/create_admin.py --reset-password
 
 The API refuses to start when hosted with the example secret, insecure cookies, a local database or a `CORS_ORIGINS` address that is not `https`.
 
+## The origin lock
+
+With `ORIGIN_LOCK=enforce`, API calls must come through the website's address. The health checks, `/metrics`, the tick, `/docs` and calls with an API key still work on Railway's address. To turn it on:
+
+1. Check that the website's calls carry the secret: in Railway's log, the lines of your own clicks on the website say `"edge": true`. If they say `false`, fix [the secret](website.md#the-first-setup) first, or the lock takes the website down.
+2. Railway → Variables: `ORIGIN_LOCK` = `enforce`.
+3. Open a tour on the website, run **Actions → Jobs** once, and open `/api/v1/tours` on Railway's address: it must answer `403 EDGE_REQUIRED`.
+
+If anything breaks, set it back to `report`.
+
 ## Turning on emails
 
 From a Gmail account, for testing. It needs no domain, and Google allows 100 recipients a day:
@@ -92,11 +103,11 @@ For real customers, use a domain and [Mailjet](https://www.mailjet.com): confirm
 
 ## The scheduled tick
 
-[jobs.yml](../../.github/workflows/jobs.yml) runs every 2 hours on GitHub. It asks `/ready` (a failure emails whoever last changed the schedule), then calls `POST /internal/tick` with `JOBS_TOKEN`, which closes unanswered booking requests, queues reminders for tomorrow's tours and for reviews, sends any notification emails still due, removes old notification data, [tidies the audit log](../audit/README.md#retention) (the three `audit_*` counts), [seals new audit entries](../audit/README.md#tamper-evidence) (`audit_sealed`), processes uploads still waiting (`media_processed`), [cleans up uploads](../media/README.md#lifecycle) that expired, failed or were removed (`media_deleted`, `media_reset`, `media_raw_swept`), makes the smaller sizes of photos from before the media service (`media_backfilled`, `media_backfill_left`, 0 once done), and on Monday's first tick lists the buckets for files nobody knows (`media_keys_checked`, `media_orphans`; each orphan is a `media_orphan_found` line in the Railway log). Its answer also has `audit_head`, which the workflow prints: keep it as the outside witness of the audit log. It answers with how many of each it did; `-1` means that job failed and the log says why.
+[jobs.yml](../../.github/workflows/jobs.yml) runs every 2 hours on GitHub. It asks `/ready` (a failure emails whoever last changed the schedule), then calls `POST /internal/tick` with an API key, which closes unanswered booking requests, queues reminders for tomorrow's tours and for reviews, sends any notification emails still due, removes old notification data, [tidies the audit log](../audit/README.md#retention) (the three `audit_*` counts), [seals new audit entries](../audit/README.md#tamper-evidence) (`audit_sealed`), processes uploads still waiting (`media_processed`), [cleans up uploads](../media/README.md#lifecycle) that expired, failed or were removed (`media_deleted`, `media_reset`, `media_raw_swept`), makes the smaller sizes of photos from before the media service (`media_backfilled`, `media_backfill_left`, 0 once done), and on Monday's first tick lists the buckets for files nobody knows (`media_keys_checked`, `media_orphans`; each orphan is a `media_orphan_found` line in the Railway log). Its answer also has `audit_head`, which the workflow prints: keep it as the outside witness of the audit log. It answers with how many of each it did; `-1` means that job failed and the log says why.
 
-1. Make a token: `openssl rand -hex 32`.
-2. Railway → Variables: `JOBS_TOKEN` = the token, and `BOOKING_EXPIRY_INTERVAL_SECONDS` = `0`.
-3. GitHub → the repository → **Settings → Secrets and variables → Actions → New repository secret**: `JOBS_TOKEN` = the same token.
+1. Railway → Variables: `BOOKING_EXPIRY_INTERVAL_SECONDS` = `0`.
+2. The website → Admin → **API keys**: a key named "GitHub scheduled jobs" that may **Run scheduled jobs**. Copy it.
+3. GitHub → the repository → **Settings → Secrets and variables → Actions → New repository secret**: `JOBS_API_KEY` = the key. Without it the workflow uses the older `JOBS_TOKEN`, the same value in GitHub and Railway.
 4. **Actions → Jobs → Run workflow** once. Both steps should pass.
 
 GitHub turns a schedule off after 60 days without activity in the repository. Turn it on again under **Actions → Jobs → Enable workflow**. GitHub can also start a scheduled run up to about 30 minutes late.

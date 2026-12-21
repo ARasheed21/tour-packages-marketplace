@@ -7,6 +7,13 @@ from app.gateway.client import ClientAddress, client_ip, network_of
 from app.gateway.config import DefaultLimits, GatewayConfig
 from app.gateway.context import RequestContext, new_request_id, route_template
 from app.gateway.errors import GatewayError, error_body, error_response
+from app.gateway.human import (
+    HumanCheckFailed,
+    Turnstile,
+    human_check,
+    human_check_after_failures,
+    note_failure,
+)
 from app.gateway.idempotency import IdempotencyStore, SqlIdempotencyStore, idempotent
 from app.gateway.identity import (
     Authenticator,
@@ -24,7 +31,7 @@ from app.gateway.outbound import (
     UpstreamTimeout,
     UpstreamUnavailable,
 )
-from app.gateway.ports import BlockListSource, PrincipalKey
+from app.gateway.ports import BlockListSource, HumanCheck, PrincipalKey
 from app.gateway.ratelimit import (
     Key,
     MemoryStore,
@@ -37,7 +44,7 @@ from app.gateway.ratelimit import (
     limit_per_ip,
     rate_limit,
 )
-from app.gateway.routes import budget
+from app.gateway.routes import budget, cache_public
 from app.gateway.runtime import Gateway, gateway_of
 from app.gateway.state import remaining_budget, request_id_ctx
 from app.gateway.versions import ApiVersion, deprecated, version_marker
@@ -58,6 +65,8 @@ __all__ = [
     "GatewayError",
     "GatewayMetrics",
     "GatewayPorts",
+    "HumanCheck",
+    "HumanCheckFailed",
     "IdempotencyStore",
     "Key",
     "MemoryStore",
@@ -71,21 +80,26 @@ __all__ = [
     "ResilientClient",
     "RetryPolicy",
     "SqlIdempotencyStore",
+    "Turnstile",
     "UpstreamTimeout",
     "UpstreamUnavailable",
     "budget",
+    "cache_public",
     "client_ip",
     "default_limits",
     "deprecated",
     "error_body",
     "error_response",
     "gateway_of",
+    "human_check",
+    "human_check_after_failures",
     "idempotent",
     "install_gateway",
     "limit_per_ip",
     "middleware_order",
     "network_of",
     "new_request_id",
+    "note_failure",
     "rate_limit",
     "remaining_budget",
     "request_id_ctx",

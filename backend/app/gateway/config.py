@@ -40,6 +40,7 @@ class GatewayConfig:
         "Content-Type",
         "X-Request-ID",
         "Idempotency-Key",
+        "X-Human-Check",
     )
     cors_expose: tuple[str, ...] = (
         "X-Request-ID",

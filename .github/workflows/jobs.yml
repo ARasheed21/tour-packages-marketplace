@@ -26,13 +26,21 @@ jobs:
           "$API/ready"
       - name: Tick
         env:
+          # An API key with the jobs:run scope (admin → API keys). JOBS_TOKEN is the older way,
+          # used until the key is there.
+          JOBS_API_KEY: ${{ secrets.JOBS_API_KEY }}
           JOBS_TOKEN: ${{ secrets.JOBS_TOKEN }}
-        run: >-
-          curl --fail --silent --show-error --max-time 60
-          --retry 2 --retry-delay 20
-          -X POST -H "Authorization: Bearer $JOBS_TOKEN"
-          --output tick.json
-          "$API/internal/tick"
+        run: |
+          if [ -n "$JOBS_API_KEY" ]; then
+            credentials="X-API-Key: $JOBS_API_KEY"
+          else
+            credentials="Authorization: Bearer $JOBS_TOKEN"
+          fi
+          curl --fail --silent --show-error --max-time 60 \
+            --retry 2 --retry-delay 20 \
+            -X POST -H "$credentials" \
+            --output tick.json \
+            "$API/internal/tick"
       # The audit log's chain head, kept here as an outside witness (docs/audit/README.md): if
       # the database's history is rewritten later, it no longer leads to the heads in these logs.
       - name: Results

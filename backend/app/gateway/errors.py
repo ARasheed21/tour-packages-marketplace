@@ -77,6 +77,7 @@ GATEWAY_ERRORS = (
     ErrorCode(401, "SESSION_ENDED", "This sign-in was ended (signed out elsewhere, or too old)."),
     ErrorCode(403, "INSUFFICIENT_SCOPE", "The API key lacks a scope this operation needs."),
     ErrorCode(403, "BLOCKED", "Requests from this address are blocked for now."),
+    ErrorCode(403, "HUMAN_CHECK_FAILED", "The form's bot check is missing or was refused."),
     ErrorCode(403, "EDGE_REQUIRED", "Call the API through the website's address."),
     ErrorCode(
         409, "IDEMPOTENCY_IN_PROGRESS", "A request with this key is still running. Retry soon."

@@ -1,11 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Briefcase, Compass } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { Link, useSearchParams } from "react-router";
 import type { z } from "zod";
 
 import { type RegisterInput, register as registerAccount } from "@/auth/api";
+import { prepareHumanCheck } from "@/auth/humanCheck";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
@@ -58,6 +59,7 @@ const TYPES: { value: AccountType; title: string; text: string; Icon: typeof Com
 
 export function RegisterPage() {
   useDocumentTitle("Create an account");
+  useEffect(prepareHumanCheck, []);
   const [params] = useSearchParams();
   const [formError, setFormError] = useState<string | null>(null);
   const form = useForm<Input, unknown, Output>({

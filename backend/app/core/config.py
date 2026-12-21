@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     session_absolute_days: int = Field(default=90, ge=1)
     # The OAuth web client id from Google Cloud (public). Empty: Google sign-in is off.
     google_client_id: str | None = None
+    # The secret of the Turnstile widget (bot check) on sign-up, password recovery and repeated
+    # failed sign-ins. Empty: the check is off. Set it only once the website has the site key.
+    turnstile_secret: SecretStr | None = None
     # The websites whose pages may call the API with the visitor's cookie. None unless named.
     cors_origins: list[str] = []
     refresh_cookie_secure: bool = True

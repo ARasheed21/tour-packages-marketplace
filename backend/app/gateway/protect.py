@@ -19,7 +19,7 @@ from app.gateway.config import OriginLockMode
 from app.gateway.errors import error_response
 from app.gateway.metrics import GatewayMetrics
 from app.gateway.ports import BlockListSource
-from app.gateway.routes import TIMEOUT_KEY
+from app.gateway.routes import CACHE_KEY, TIMEOUT_KEY
 from app.gateway.state import deadline_ctx
 
 log = structlog.get_logger("gateway")
@@ -253,7 +253,10 @@ class SecurityHeaders:
                 if csp:
                     headers.setdefault("Content-Security-Policy", API_CSP)
                 if api:
-                    headers.setdefault("Cache-Control", "no-store")
+                    # Set by the route's cache_public() marker. An error is never kept.
+                    public = scope.get("state", {}).get(CACHE_KEY)
+                    keep = public if public and message["status"] == 200 else "no-store"
+                    headers.setdefault("Cache-Control", keep)
                 if self.hsts:
                     headers.setdefault(
                         "Strict-Transport-Security", "max-age=31536000; includeSubDomains"

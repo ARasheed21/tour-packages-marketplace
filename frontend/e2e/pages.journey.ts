@@ -162,6 +162,8 @@ test("pages for admins", async ({ page, context }) => {
     "/admin/notifications?tab=events",
     "/admin/notifications?tab=announcement",
     "/admin/settings",
+    "/admin/blocks",
+    "/admin/api-keys",
     "/admin/audit-log",
     await one("providers"),
     await one("users"),

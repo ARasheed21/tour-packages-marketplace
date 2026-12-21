@@ -375,6 +375,13 @@ export const routes: RouteObject[] = [
                 },
               },
               {
+                path: "blocks",
+                lazy: async () => {
+                  const { BlocksPage } = await import("@/features/admin/blocks/BlocksPage");
+                  return { element: <BlocksPage /> };
+                },
+              },
+              {
                 path: "api-keys",
                 lazy: async () => {
                   const { ApiKeysPage } = await import("@/features/admin/api-keys/ApiKeysPage");

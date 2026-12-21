@@ -7,6 +7,15 @@ import { defineConfig, devices } from "@playwright/test";
 const ci = Boolean(process.env.CI);
 const SITE = "http://localhost:8788";
 const API = "http://127.0.0.1:8010";
+// The secret is the one in backend/scripts/serve_journeys.py. All tests come from one address, so
+// they run without the edge's rate limits, as the API there runs without its own.
+const VARS = [
+  `API_ORIGIN:${API}`,
+  "EDGE_SECRET:only-for-browser-tests-on-this-machine",
+  "EDGE_LIMITS:off",
+]
+  .map((setting) => `--var ${setting}`)
+  .join(" ");
 
 // Locally the installed Chrome, so there is no browser to download. Or PW_CHANNEL=msedge.
 const channel = ci ? undefined : (process.env.PW_CHANNEL ?? "chrome");
@@ -44,7 +53,9 @@ export default defineConfig({
       reuseExistingServer: !ci,
     },
     {
-      command: `npm run build && npx wrangler dev --port 8788 --var API_ORIGIN:${API} --show-interactive-dev-session=false`,
+      command: `npm run build && npx wrangler dev --port 8788 ${VARS} --show-interactive-dev-session=false`,
+      // Turnstile's test key. The tests answer for Turnstile themselves (e2e/support.ts).
+      env: { VITE_TURNSTILE_SITE_KEY: "1x00000000000000000000BB" },
       url: SITE,
       timeout: 120_000,
       // What already runs there could be a preview that uses the live API.

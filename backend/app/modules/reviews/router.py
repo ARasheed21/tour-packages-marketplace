@@ -6,7 +6,7 @@ from fastapi import APIRouter, Query, Request, status
 from app.core.deps import AdminUser, SessionDep, TravelerUser
 from app.core.error_catalog import documents
 from app.core.pagination import AdminPage, AdminPageInfo, Page, PageInfo, PageParamsDep
-from app.gateway import idempotent
+from app.gateway import cache_public, idempotent
 from app.modules.reviews.models import ReviewStatus
 from app.modules.reviews.repository import ReviewFilters
 from app.modules.reviews.schemas import AdminReviewOut, PublicReviewOut, ReviewCreate, ReviewOut
@@ -35,7 +35,11 @@ async def review_booking(
     return ReviewOut.model_validate(await ReviewService(session).create(user, booking_id, body))
 
 
-@public_router.get("/tours/{tour_id}/reviews", response_model=Page[PublicReviewOut])
+@public_router.get(
+    "/tours/{tour_id}/reviews",
+    response_model=Page[PublicReviewOut],
+    dependencies=[cache_public()],
+)
 async def list_tour_reviews(
     tour_id: uuid.UUID, session: SessionDep, page: PageParamsDep
 ) -> Page[PublicReviewOut]:

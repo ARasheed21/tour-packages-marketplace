@@ -18,6 +18,8 @@ REJECTIONS = frozenset(
         "idempotency",
         "limiter_error",
         "block_list_error",
+        "human_check",
+        "human_check_error",
     }
 )
 _OUTCOMES = frozenset({"ok", "error", "timeout", "refused", "open"})
