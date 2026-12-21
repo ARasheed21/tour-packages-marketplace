@@ -1,0 +1,20 @@
+# To the traveler: the provider (or our team) says they didn't come.
+category = "bookings"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "Marked as a no-show"
+body = "{{ tour_title }} on {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }} is marked as a no-show. If you were there, or something went wrong, report a problem within 14 days."
+link = "/account/bookings/{{ booking_id }}"
+
+[email]
+subject = "Your booking was marked as a no-show"
+body = """
+{% if marked_by == 'admin' %}Our team{% else %}The provider{% endif %} marked your booking as a no-show: you didn't come to the tour.
+
+Tour: {{ tour_title }}
+Starts: {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}
+Travelers: {{ travelers }}
+
+If you were there, or something went wrong, report a problem on your booking within 14 days and our team will look at it: {{ site_url }}{{ link }}
+"""

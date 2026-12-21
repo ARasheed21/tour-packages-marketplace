@@ -32,6 +32,16 @@ OpenRequests = Annotated[
         description="How many booking requests a traveler can have waiting for an answer at once.",
     ),
 ]
+AutoCompleteDays = Annotated[
+    int,
+    Field(
+        strict=True,
+        ge=1,
+        le=30,
+        description="An accepted booking completes by itself this many days after its tour "
+        "ended, unless the provider marks a no-show or the traveler reports a problem.",
+    ),
+]
 MaxImages = Annotated[int, Field(strict=True, ge=1, le=30)]
 ShowContact = Annotated[
     bool,
@@ -51,6 +61,7 @@ class PlatformSettings(BaseModel):
     cancellation_cutoff_hours: CutoffHours = 24
     pending_booking_expiry_hours: ExpiryHours = 48
     max_open_requests_per_traveler: OpenRequests = 10
+    auto_complete_after_days: AutoCompleteDays = 3
     max_images_per_tour: MaxImages = 10
     show_provider_contact_to_travelers: ShowContact = False
 
@@ -61,5 +72,6 @@ class PlatformSettingsUpdate(PatchModel):
     cancellation_cutoff_hours: CutoffHours | None = None
     pending_booking_expiry_hours: ExpiryHours | None = None
     max_open_requests_per_traveler: OpenRequests | None = None
+    auto_complete_after_days: AutoCompleteDays | None = None
     max_images_per_tour: MaxImages | None = None
     show_provider_contact_to_travelers: ShowContact | None = None

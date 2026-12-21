@@ -6,7 +6,6 @@ import { Quote, Section } from "@/components/ui/section";
 import { DateLeaf } from "@/features/bookings/components/DateLeaf";
 import { Details } from "@/features/bookings/components/Details";
 import { StatusBadge } from "@/features/bookings/components/StatusBadge";
-import { canComplete } from "@/features/provider/bookings/status";
 import { formatMoment, formatPrice, formatTourStart, formatTravelers } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
@@ -14,7 +13,12 @@ import { type AdminBooking, bookingQuery, keepOne, updateBooking } from "../api"
 import { MailLink, OnePage, OneTitle, Related, StatusCard, TextLink } from "../components/OnePage";
 import { listPath, onePath } from "../paths";
 import { useDecision } from "../use-decision";
-import { ADMIN_STATUS_LABEL, adminBookingText } from "./status";
+import {
+  ADMIN_STATUS_LABEL,
+  adminBookingText,
+  adminCanComplete,
+  adminCanMarkNoShow,
+} from "./status";
 
 export function AdminBookingPage() {
   return (
@@ -58,10 +62,28 @@ function Booking({ booking }: { booking: AdminBooking }) {
                 {...dialog}
                 label="Mark as completed"
                 button={{ variant: "primary" }}
-                offered={canComplete(booking, now)}
+                offered={adminCanComplete(booking, now)}
                 title="Did this trip take place?"
-                description="The traveler can then write a review. This can't be undone."
+                description="The traveler can then write a review. A problem report ends with it."
                 run={async () => keep(await updateBooking(id, { status: "completed" }))}
+              />
+              <ActionDialog
+                {...dialog}
+                label="Mark no-show"
+                button={{ variant: "outline" }}
+                offered={adminCanMarkNoShow(booking, now)}
+                title="Did the traveler not come?"
+                description="The traveler is told. A problem report ends with it. A booking the traveler has reviewed can't become a no-show."
+                run={async () => keep(await updateBooking(id, { status: "no_show" }))}
+              />
+              <ActionDialog
+                {...dialog}
+                label="Release hold"
+                button={{ variant: "outline" }}
+                offered={booking.completion_held}
+                title="End the problem report?"
+                description="Nothing else changes. An accepted booking then completes by itself again."
+                run={async () => keep(await updateBooking(id, { hold: false }))}
               />
               <ActionDialog
                 {...dialog}
@@ -89,6 +111,11 @@ function Booking({ booking }: { booking: AdminBooking }) {
             </>
           }
         >
+          {booking.completion_hold_note ? (
+            <Quote title={`Problem reported by ${booking.contact_name}`}>
+              {booking.completion_hold_note}
+            </Quote>
+          ) : null}
           {booking.traveler_note ? (
             <Quote title={`Note from ${booking.contact_name}`}>{booking.traveler_note}</Quote>
           ) : null}

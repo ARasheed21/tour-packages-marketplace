@@ -42,7 +42,7 @@ def _sample(model: type[BaseModel]) -> dict[str, Any]:
             out[name] = _booking()
         elif name == "cause":
             out[name] = "provider"
-        elif name == "cancelled_by":
+        elif name in {"cancelled_by", "marked_by", "completed_by"}:
             out[name] = "admin"
         elif name == "audience":
             out[name] = "all"
@@ -50,7 +50,7 @@ def _sample(model: type[BaseModel]) -> dict[str, Any]:
             out[name] = "no_answer"
         elif name in {"note", "reason"}:
             out[name] = None
-        elif name in {"starts_at", "old_starts_at", "new_starts_at"}:
+        elif name in {"starts_at", "old_starts_at", "new_starts_at", "auto_complete_at"}:
             out[name] = "2027-01-02T07:00:00Z"
         elif name == "starts_on":
             out[name] = "2027-01-02"
@@ -64,8 +64,8 @@ def _sample(model: type[BaseModel]) -> dict[str, Any]:
     return out
 
 
-def test_catalogue_has_fifteen_events() -> None:
-    assert len(EVENT_TYPES) == 15
+def test_catalogue_has_eighteen_events() -> None:
+    assert len(EVENT_TYPES) == 18
 
 
 @pytest.mark.parametrize("name", sorted(EVENT_TYPES))

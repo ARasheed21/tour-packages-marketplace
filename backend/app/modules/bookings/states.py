@@ -15,6 +15,10 @@ class BookingAction(StrEnum):
     cancel = "cancel"
     complete = "complete"
     expire = "expire"  # nobody answered in time: the system closes the request
+    auto_complete = "auto_complete"  # the system, some days after the tour ended
+    no_show = "no_show"  # the traveler didn't come
+    correct_to_completed = "correct_to_completed"  # an admin: it was a no-show by mistake
+    correct_to_no_show = "correct_to_no_show"  # an admin: it was completed by mistake
 
 
 _TRANSITIONS: dict[BookingAction, tuple[frozenset[BookingStatus], BookingStatus]] = {
@@ -23,14 +27,24 @@ _TRANSITIONS: dict[BookingAction, tuple[frozenset[BookingStatus], BookingStatus]
     BookingAction.cancel: (frozenset({S.pending, S.accepted}), S.cancelled),
     BookingAction.complete: (frozenset({S.accepted}), S.completed),
     BookingAction.expire: (frozenset({S.pending}), S.expired),
+    BookingAction.auto_complete: (frozenset({S.accepted}), S.completed),
+    BookingAction.no_show: (frozenset({S.accepted}), S.no_show),
+    BookingAction.correct_to_completed: (frozenset({S.no_show}), S.completed),
+    BookingAction.correct_to_no_show: (frozenset({S.completed}), S.no_show),
 }
+
+# Actions that close a booking after its tour, and the corrections between those two ends.
+CLOSING_ACTIONS = frozenset(
+    {BookingAction.complete, BookingAction.auto_complete, BookingAction.no_show}
+)
+CORRECTIONS = frozenset({BookingAction.correct_to_completed, BookingAction.correct_to_no_show})
 
 
 # Bookings that keep their travelers' places on the date. Past dates no longer matter, but the
 # count stays truthful. Leaving this set releases the places.
-_HOLDS_PLACES = frozenset({S.pending, S.accepted, S.completed})
+_HOLDS_PLACES = frozenset({S.pending, S.accepted, S.completed, S.no_show})
 # Bookings that count in the tour's booking_count.
-_COUNTS_AS_BOOKING = frozenset({S.accepted, S.completed})
+_COUNTS_AS_BOOKING = frozenset({S.accepted, S.completed, S.no_show})
 
 
 def holds_places(status: BookingStatus) -> bool:
@@ -55,6 +69,15 @@ def next_status(current: BookingStatus, action: BookingAction) -> BookingStatus:
             {"from": current.value, "action": action.value},
         )
     return target
+
+
+def auto_complete_at(ends_at: dt.datetime, after_days: int) -> dt.datetime:
+    """When an accepted booking completes by itself, unless someone acts or objects first."""
+    return ends_at + dt.timedelta(days=after_days)
+
+
+# A traveler can report a problem with a no-show this long after it was marked.
+NO_SHOW_REPORT_DAYS = 14
 
 
 def cancellation_deadline(starts_at: dt.datetime, cutoff_hours: int) -> dt.datetime:

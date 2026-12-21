@@ -93,6 +93,7 @@ async def test_a_tick_expires_requests_and_sends_their_emails(
         == {
             "jobs": {
                 "expire_bookings": 1,
+                "complete_bookings": 0,
                 "reminders": 0,
                 "events": 1,
                 "deliveries": 1,
@@ -123,6 +124,7 @@ async def test_a_failing_job_does_not_stop_the_others(
         == {
             "jobs": {
                 "expire_bookings": -1,
+                "complete_bookings": 0,
                 "reminders": 0,
                 "events": 0,
                 "deliveries": 0,

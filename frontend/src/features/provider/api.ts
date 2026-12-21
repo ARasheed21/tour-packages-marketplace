@@ -289,6 +289,14 @@ export function completeBooking(id: string) {
   );
 }
 
+export function markNoShow(id: string) {
+  return unwrap(
+    api.POST("/api/v1/provider/bookings/{booking_id}/no-show", {
+      params: { path: { booking_id: id } },
+    }),
+  );
+}
+
 /** After an answer: shows it at once. The lists and the places of the dates changed with it. */
 export function keepProviderBooking(queryClient: QueryClient, booking: ProviderBooking): void {
   stopLoading(queryClient, providerBookingQuery(booking.id).queryKey);

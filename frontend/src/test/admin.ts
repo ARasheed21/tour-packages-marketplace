@@ -46,6 +46,7 @@ export function makeAdminBooking(
 ): Schemas["AdminBookingOut"] {
   return {
     ...makeProviderBooking(),
+    completion_hold_note: null,
     contact_email: "mona@example.com",
     provider: { id: PROVIDER_ID, business_name: "Nile Trips" },
     traveler: { id: TRAVELER_ID, name: "Mona Hassan", email: "mona@example.com" },

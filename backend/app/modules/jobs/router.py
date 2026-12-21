@@ -21,7 +21,7 @@ from app.integrations.notifications import purge, scan_reminders
 from app.modules.audit.retention import purge as purge_audit
 from app.modules.audit.seal import head as audit_head
 from app.modules.audit.seal import seal as seal_audit
-from app.modules.bookings.closing import close_unanswered
+from app.modules.bookings.closing import close_unanswered, complete_due
 from app.modules.media.api import (
     MediaContext,
     backfill_media,
@@ -49,6 +49,9 @@ def _authorised(request: Request, settings: Settings) -> bool:
 def tick_jobs(sessions: Sessions, worker: Worker, media: MediaContext) -> list[Job]:
     async def expire_bookings(_: float) -> int:
         return len(await close_unanswered(sessions))
+
+    async def complete_bookings(_: float) -> int:
+        return len(await complete_due(sessions))
 
     async def reminders(_: float) -> int:
         return await scan_reminders(sessions, utc_now())
@@ -87,6 +90,7 @@ def tick_jobs(sessions: Sessions, worker: Worker, media: MediaContext) -> list[J
 
     return [
         Job("expire_bookings", expire_bookings),
+        Job("complete_bookings", complete_bookings),
         Job("reminders", reminders),
         Job("worker", drain),
         Job("retention", retention),

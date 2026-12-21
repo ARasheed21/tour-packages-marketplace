@@ -6,6 +6,7 @@ export const STATUSES: readonly BookingStatus[] = [
   "pending",
   "accepted",
   "completed",
+  "no_show",
   "rejected",
   "expired",
   "cancelled",
@@ -15,6 +16,7 @@ export const STATUS_LABEL: Record<BookingStatus, string> = {
   pending: "Waiting for an answer",
   accepted: "Accepted",
   completed: "Completed",
+  no_show: "No-show",
   rejected: "Not accepted",
   expired: "No answer in time",
   cancelled: "Cancelled",
@@ -61,20 +63,27 @@ export function cancelRule(booking: Limits, now: Date): string | null {
 /** What the status means for the traveler, and what comes next. */
 export function statusText(booking: Booking, now: Date): string {
   const provider = booking.provider.business_name;
-  const today = now.toISOString().slice(0, 10);
   switch (booking.status) {
     case "pending":
       return booking.answer_due_at
         ? `${provider} has until ${formatMoment(booking.answer_due_at)} to answer. Your places are held until then.`
         : `${provider} has your request. Your places are held until they answer.`;
     case "accepted":
-      return booking.date < today
-        ? `You can review this tour once ${provider} marks it as completed.`
-        : `${provider} is expecting you. They have your contact details.`;
+      if (booking.completion_held)
+        return "You reported a problem. Our team is looking at it and will contact you.";
+      if (new Date(booking.starts_at) > now)
+        return `${provider} is expecting you. They have your contact details.`;
+      return booking.auto_complete_at
+        ? `You can review this tour once it is completed: ${provider} marks it, or it completes by itself on or soon after ${formatMoment(booking.auto_complete_at)}. If something went wrong, report a problem before then.`
+        : `You can review this tour once ${provider} marks it as completed.`;
     case "completed":
       return booking.review
         ? "Thank you for your review."
         : "How was it? Your review helps other travelers choose.";
+    case "no_show":
+      return booking.completion_held
+        ? "You reported a problem. Our team is looking at it and will contact you."
+        : `${provider} says you didn't come to this tour. If you were there, or something went wrong, report a problem within 14 days.`;
     case "rejected":
       return "Your places were released. You can ask for another date or look for a similar tour.";
     case "expired":
@@ -84,4 +93,27 @@ export function statusText(booking: Booking, now: Date): string {
     case "cancelled":
       return "Your places were released.";
   }
+}
+
+/** A no-show can be disputed for this long after it was marked, as the API allows. */
+const NO_SHOW_REPORT_DAYS = 14;
+
+/** Whether the traveler can still report a problem. The API decides in the end. */
+export function canReportProblem(
+  booking: Pick<
+    Booking,
+    "status" | "starts_at" | "auto_complete_at" | "completed_at" | "completion_held"
+  >,
+  now: Date,
+): boolean {
+  if (booking.completion_held) return false;
+  if (booking.status === "accepted") {
+    const until = booking.auto_complete_at;
+    return new Date(booking.starts_at) <= now && (!until || now < new Date(until));
+  }
+  if (booking.status === "no_show" && booking.completed_at) {
+    const until = new Date(booking.completed_at).getTime() + NO_SHOW_REPORT_DAYS * 86_400_000;
+    return now.getTime() < until;
+  }
+  return false;
 }

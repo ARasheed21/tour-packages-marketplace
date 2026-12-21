@@ -22,6 +22,7 @@ FORGOT_PASSWORD_PER_EMAIL = parse("5/hour")  # any IP; going over it is not repo
 RESET_PASSWORD = parse("10/minute")
 REFRESH = parse("30/minute")
 BOOKING_CREATE = parse("10/minute")  # per user
+PROBLEM_REPORT = parse("5/hour")  # per traveler: each one asks an admin to look
 IMAGE_UPLOAD = parse("20/minute")  # per user
 MEDIA_UPLOAD = parse("30/minute")  # per user, starting an upload
 ANNOUNCEMENT = parse("10/hour")  # per admin

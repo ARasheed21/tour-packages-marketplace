@@ -34,6 +34,7 @@ test("a tour from the provider's first visit to the traveler's review", async ({
 
   const admin = await newPerson();
   const traveler = await newPerson();
+  const latecomer = await newPerson();
 
   await test.step("a provider joins", async () => {
     await provider.goto("/register?as=provider");
@@ -157,16 +158,65 @@ test("a tour from the provider's first visit to the traveler's review", async ({
     await expect(traveler.getByText("See you at the market.")).toBeVisible();
   });
 
+  await test.step("a second traveler asks for one place, and the provider accepts", async () => {
+    await latecomer.goto("/register");
+    await latecomer.getByLabel("Full name").fill("Omar Said");
+    await latecomer.getByLabel("Email", { exact: true }).fill(email("omar"));
+    await latecomer.getByLabel("Password", { exact: true }).fill(PASSWORD);
+    await latecomer.getByRole("button", { name: "Create account" }).click();
+    await expect(latecomer).not.toHaveURL(/register/);
+    await latecomer.goto(`/tours?q=${encodeURIComponent(title)}`);
+    await latecomer.getByRole("link", { name: title }).click();
+    await latecomer
+      .getByRole("link", { name: /book|request/i })
+      .first()
+      .click();
+    await latecomer.getByRole("combobox", { name: "Date" }).selectOption({ index: 1 });
+    await latecomer.getByRole("textbox", { name: "Travelers" }).fill("1");
+    await latecomer.getByRole("button", { name: "Send request" }).click();
+    await expect(latecomer.getByRole("heading", { name: "Your request is sent" })).toBeVisible();
+
+    await provider.goto("/provider/bookings?status=pending");
+    await provider.getByRole("link", { name: title }).click();
+    await provider.getByRole("button", { name: "Accept" }).click();
+    await provider.getByRole("button", { name: "Accept request" }).click();
+    await expect(provider.getByText(email("omar"))).toBeVisible();
+  });
+
   await test.step("the trip takes place", async () => {
     // A trip can be completed once it has started.
     await provider.waitForTimeout(Math.max(0, start.getTime() - Date.now() + 1_000));
-    await provider.reload();
+    await provider.goto("/provider/bookings?status=accepted");
+    await provider.getByRole("article").filter({ hasText: "Mona Adel" }).getByRole("link").click();
     await provider.getByRole("button", { name: /completed/i }).click();
     await provider
       .getByRole("dialog")
       .getByRole("button", { name: /completed/i })
       .click();
     await expect(provider.getByRole("button", { name: /completed/i })).toBeHidden();
+  });
+
+  await test.step("the second traveler didn't come, objects, and the admin decides", async () => {
+    await provider.goto("/provider/bookings?status=accepted");
+    await provider.getByRole("article").filter({ hasText: "Omar Said" }).getByRole("link").click();
+    await provider.getByRole("button", { name: "Mark no-show" }).click();
+    await provider.getByRole("button", { name: "Mark as no-show" }).click();
+    await expect(provider.getByText(/The traveler didn't come/)).toBeVisible();
+
+    await latecomer.goto("/account/bookings");
+    await latecomer.getByRole("link", { name: title }).click();
+    await expect(latecomer.getByText(/says you didn't come/)).toBeVisible();
+    await latecomer.getByRole("button", { name: "Report a problem" }).click();
+    await latecomer.getByLabel("What went wrong?").fill("I waited at the market from 7:45.");
+    await latecomer.getByRole("button", { name: "Send to our team" }).click();
+    await expect(latecomer.getByText(/Our team is looking at it/)).toBeVisible();
+
+    await admin.goto("/admin/bookings?held=1");
+    await admin.getByRole("article").filter({ hasText: "Omar Said" }).getByRole("link").click();
+    await expect(admin.getByText("I waited at the market from 7:45.")).toBeVisible();
+    await admin.getByRole("button", { name: "Mark as completed" }).click();
+    await admin.getByRole("dialog").getByRole("button", { name: "Mark as completed" }).click();
+    await expect(admin.getByText("I waited at the market from 7:45.")).toBeHidden();
   });
 
   await test.step("the traveler reviews it, and everyone can read that", async () => {

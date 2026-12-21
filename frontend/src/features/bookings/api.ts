@@ -70,6 +70,15 @@ export function cancelBooking(id: string, reason: string | null) {
   );
 }
 
+export function reportProblem(id: string, note: string) {
+  return unwrap(
+    api.POST("/api/v1/bookings/{booking_id}/report-problem", {
+      params: { path: { booking_id: id } },
+      body: { note },
+    }),
+  );
+}
+
 export function reviewBooking(id: string, body: ReviewInput) {
   return unwrap(
     api.POST("/api/v1/bookings/{booking_id}/reviews", {

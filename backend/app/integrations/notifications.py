@@ -12,6 +12,8 @@ from sqlalchemy.orm import aliased
 
 from app.contracts.events import (
     AnnouncementPublishedData,
+    BookingCompletionDueData,
+    BookingProblemReportedData,
     Envelope,
     ReviewReminderDueData,
     TourDateApproachingData,
@@ -22,14 +24,16 @@ from app.core.outbox import OutboxEvent, publish
 from app.core.worker import Sessions
 from app.modules.bookings.events import summary_of
 from app.modules.bookings.models import Booking, BookingStatus
+from app.modules.bookings.states import auto_complete_at
 from app.modules.notifications.consumer import ServiceFactory
 from app.modules.notifications.retention import purge
 from app.modules.providers.events import recipient_of
 from app.modules.reviews.models import Review
+from app.modules.settings.service import load_settings
 from app.modules.tours.models import Tour, TourDate
 from app.modules.users.models import ProviderProfile, User, UserRole, UserStatus
 
-__all__ = ["AnnouncementFanout", "UserDirectory", "purge", "scan_reminders"]
+__all__ = ["AdminProblemFanout", "AnnouncementFanout", "UserDirectory", "purge", "scan_reminders"]
 
 ANNOUNCEMENT_PAGE = 500
 REMINDER_LIMIT = 500  # per scan and tick
@@ -37,9 +41,9 @@ REMINDER_BATCH = 100  # per transaction
 APPROACHING_WITHIN = timedelta(hours=24)
 REVIEW_REMINDER_AFTER = timedelta(days=3)
 # A processed event is deleted after 30 days (retention), and with it the dedupe key that says
-# "already asked". Tours older than this are left alone, so nobody is asked twice. It also
-# keeps the first run from writing to everyone who ever booked. A tour asked about 3 days after
-# its start keeps its key until day 33, so 31 days is safe.
+# "already asked". Bookings completed longer ago are left alone, so nobody is asked twice. It
+# also keeps the first run from writing to everyone who ever booked. A booking asked about 3
+# days after it completed keeps its key until day 33, so 31 days is safe.
 REVIEW_REMINDER_UNTIL = timedelta(days=31)
 
 
@@ -103,6 +107,37 @@ class AnnouncementFanout:
         return [(user_id, name) for user_id, name in rows]
 
 
+class AdminProblemFanout:
+    """The subscriber of BookingProblemReported for admins: one in-app notification each, like
+    an announcement. The provider is told by the ordinary rules."""
+
+    def __init__(self, service_factory: ServiceFactory) -> None:
+        self._service = service_factory
+
+    async def __call__(self, session: AsyncSession, envelope: Envelope) -> None:
+        data = parse_data(envelope)
+        assert isinstance(data, BookingProblemReportedData)  # what it is subscribed to
+        service = self._service(session)
+        summary = data.booking.model_dump(mode="json")
+        stmt = (
+            select(User.id, User.name)
+            .where(User.status == UserStatus.active, User.role == UserRole.admin)
+            .order_by(User.id)
+        )
+        for user_id, name in await session.execute(stmt):
+            await service.ingest(
+                NotificationRequest(
+                    recipient_id=str(user_id),
+                    type="booking_problem_reported_admin",
+                    data={**summary, "traveler_name": data.traveler.name},
+                    channel=Channel.in_app,
+                    recipient=RecipientContact(user_id=str(user_id), email=None, name=name),
+                    idempotency_key=f"evt:{envelope.id}:problem:{user_id}",
+                    source_event_id=envelope.id,
+                )
+            )
+
+
 # --- reminders -------------------------------------------------------------------
 
 _Traveler, _Provider = aliased(User), aliased(User)
@@ -119,6 +154,19 @@ def _approaching(
         traveler=recipient_of(traveler),
         provider=recipient_of(provider),
     )
+
+
+def _completion_due(after_days: int) -> _Build:
+    def build(
+        booking: Booking, tour: Tour, date: TourDate, traveler: User, provider: User
+    ) -> BaseModel:
+        return BookingCompletionDueData(
+            booking=summary_of(booking, tour, date),
+            auto_complete_at=auto_complete_at(date.ends_at, after_days),
+            provider=recipient_of(provider),
+        )
+
+    return build
 
 
 def _review_due(
@@ -142,18 +190,32 @@ async def scan_reminders(sessions: Sessions, now: datetime, limit: int = REMINDE
         TourDate.starts_at > now,
         TourDate.starts_at <= now + APPROACHING_WITHIN,
     )
+    async with sessions() as session:
+        after_days = (await load_settings(session)).auto_complete_after_days
+    # Once the tour has ended: the provider learns it completes by itself unless they act.
+    completion = await _scan(
+        sessions,
+        "BookingCompletionDue",
+        _completion_due(after_days),
+        limit,
+        Booking.status == BookingStatus.accepted,
+        Booking.completion_held_at.is_(None),
+        TourDate.ends_at <= now,
+        # Not for trips long over, such as on the first run.
+        TourDate.ends_at > now - timedelta(days=after_days),
+    )
     reviews = await _scan(
         sessions,
         "ReviewReminderDue",
         _review_due,
         limit,
         Booking.status == BookingStatus.completed,
-        TourDate.starts_at <= now - REVIEW_REMINDER_AFTER,
-        TourDate.starts_at > now - REVIEW_REMINDER_UNTIL,
+        Booking.completed_at <= now - REVIEW_REMINDER_AFTER,
+        Booking.completed_at > now - REVIEW_REMINDER_UNTIL,
         _Traveler.status == UserStatus.active,  # the others cannot sign in to write one
         ~select(Review.id).where(Review.booking_id == Booking.id).exists(),
     )
-    return approaching + reviews
+    return approaching + completion + reviews
 
 
 async def _scan(

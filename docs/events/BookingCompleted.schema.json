@@ -114,6 +114,23 @@
     "booking": {
       "$ref": "#/$defs/BookingSummary"
     },
+    "completed_by": {
+      "anyOf": [
+        {
+          "enum": [
+            "provider",
+            "admin",
+            "system"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Completed By"
+    },
     "provider": {
       "$ref": "#/$defs/Recipient"
     },

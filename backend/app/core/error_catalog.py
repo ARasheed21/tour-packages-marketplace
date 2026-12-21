@@ -50,6 +50,11 @@ CATALOG = (
     ErrorInfo(409, "DATE_HAS_BOOKINGS", "Dates with open bookings keep their time. Ask an admin."),
     ErrorInfo(409, "TOUR_DATE_PASSED", "The tour date has already started."),
     ErrorInfo(409, "TOUR_NOT_STARTED", "This can be done once the tour has started."),
+    ErrorInfo(409, "COMPLETION_HELD", "The traveler reported a problem: our team decides."),
+    ErrorInfo(
+        409, "PROBLEM_WINDOW_CLOSED", "It is too late to report a problem with this booking."
+    ),
+    ErrorInfo(409, "REVIEW_EXISTS_FOR_BOOKING", "A reviewed booking can't become a no-show."),
     ErrorInfo(409, "TOUR_TIME_ZONE_MISSING", "Set the tour's time zone before adding dates."),
     ErrorInfo(409, "TOUR_DATE_UNAVAILABLE", "The tour date is closed, cancelled or in the past."),
     ErrorInfo(409, "TOUR_NOT_DELETABLE", "Only draft tours can be deleted."),

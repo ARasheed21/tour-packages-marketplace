@@ -41,6 +41,12 @@ Consumers accept the versions they know and dead-letter the rest
   (`old_starts_at`, `new_starts_at`) tells the traveler when our team moves the start of a date
   they booked. See [ADR 9](../adr/0009-booking-time-model.md).
 
+- **2026-12-20, booking fixes B3:** new `BookingNoShow` (`marked_by`), `BookingCompletionDue`
+  (`auto_complete_at`, to the provider once a tour has ended) and `BookingProblemReported`
+  (without the traveler's words; to the provider, and to every admin through their own
+  subscriber). `BookingCompleted` gains an optional `completed_by` (`system` when it completed
+  by itself). Review reminders now count from the booking's `completed_at`.
+
 ## Audit entries
 
 `AuditEntry.schema.json` (from `backend/app/contracts/audit.py`) is not an event. It is what

@@ -4,7 +4,7 @@ channels = ["in_app", "email"]
 
 [in_app]
 title = "How was your tour?"
-body = "{{ tour_title }} is complete. Leave a review to help other travelers."
+body = "{% if (completed_by | default(none)) == 'system' %}Your trip is marked as completed. {% endif %}{{ tour_title }} is complete. Leave a review to help other travelers."
 link = "/account/bookings/{{ booking_id }}"
 
 [email]

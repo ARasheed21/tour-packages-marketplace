@@ -1,0 +1,9 @@
+# To the provider, in the app only, once a tour has ended: the booking completes by itself
+# unless they mark a no-show first.
+category = "bookings"
+channels = ["in_app"]
+
+[in_app]
+title = "A trip is over"
+body = "{{ tour_title }} on {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }} is marked as completed on {{ auto_complete_at | local_time(time_zone) }}. If the traveler didn't come, mark a no-show before then."
+link = "/provider/bookings/{{ booking_id }}"

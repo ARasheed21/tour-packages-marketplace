@@ -98,7 +98,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update Booking As Admin */
+        /**
+         * Update Booking As Admin
+         * @description Cancel, complete or mark a no-show (also to correct one into the other), or end a
+         *     traveler's problem report with `{"hold": false}`. Each of these ends the report.
+         */
         patch: operations["update_booking_as_admin_api_v1_admin_bookings__booking_id__patch"];
         trace?: never;
     };
@@ -896,6 +900,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/bookings/{booking_id}/report-problem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report Problem
+         * @description Something went wrong with a trip: it stops the booking from completing by itself, and
+         *     our team looks at it. Open on an accepted booking from the start of the tour until it
+         *     would complete, and for 14 days after a no-show. Reporting again while it is held changes
+         *     nothing.
+         */
+        post: operations["report_problem_api_v1_bookings__booking_id__report_problem_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bookings/{booking_id}/reviews": {
         parameters: {
             query?: never;
@@ -1227,6 +1254,26 @@ export interface paths {
         put?: never;
         /** Complete Booking */
         post: operations["complete_booking_api_v1_provider_bookings__booking_id__complete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/provider/bookings/{booking_id}/no-show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark No Show
+         * @description The traveler didn't come. Possible once the tour has started, while it is accepted.
+         */
+        post: operations["mark_no_show_api_v1_provider_bookings__booking_id__no_show_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1569,28 +1616,62 @@ export interface components {
             /** Reason */
             reason: string;
             /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
+             * Status
+             * @constant
              */
             status: "cancelled";
         };
         /**
          * AdminBookingComplete
-         * @description Complete an accepted booking, once its tour has started.
+         * @description Complete an accepted booking once its tour has started, or correct a no-show.
          */
         AdminBookingComplete: {
             /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
+             * Status
+             * @constant
              */
             status: "completed";
         };
+        /**
+         * AdminBookingNoShow
+         * @description Mark an accepted booking as a no-show once its tour has started, or correct a completed
+         *     one that has no review (409 REVIEW_EXISTS_FOR_BOOKING).
+         */
+        AdminBookingNoShow: {
+            /**
+             * Status
+             * @constant
+             */
+            status: "no_show";
+        };
         /** AdminBookingOut */
         AdminBookingOut: {
+            /**
+             * Auto Complete At
+             * @description When an accepted booking completes by itself, unless the provider marks a no-show or the traveler reports a problem first. Null otherwise. The scheduled job runs every few hours, so it happens on or soon after this moment.
+             */
+            auto_complete_at?: string | null;
             /** Cancellation Reason */
             cancellation_reason: string | null;
             /** Cancelled At */
             cancelled_at: string | null;
+            /**
+             * Completed At
+             * @description When the booking was closed after its tour, as completed or as a no-show.
+             */
+            completed_at: string | null;
+            /** @description Who closed it: the provider, an admin, or the system (automatically). */
+            completed_by: components["schemas"]["CompletedBy"] | null;
+            /**
+             * Completion Held
+             * @description The traveler reported a problem: the booking doesn't complete by itself, and our team decides.
+             */
+            completion_held: boolean;
+            /**
+             * Completion Hold Note
+             * @description What the traveler wrote when they reported a problem, while it is held.
+             */
+            completion_hold_note: string | null;
             /** Contact Email */
             contact_email: string;
             /** Contact Name */
@@ -1740,6 +1821,18 @@ export interface components {
             type: string;
             /** Version */
             version: number;
+        };
+        /**
+         * AdminHoldRelease
+         * @description End a traveler's problem report without changing the status: the booking completes by
+         *     itself again.
+         */
+        AdminHoldRelease: {
+            /**
+             * Hold
+             * @constant
+             */
+            hold: false;
         };
         /** AdminMediaOut */
         AdminMediaOut: {
@@ -2265,6 +2358,11 @@ export interface components {
              */
             answer_due_at?: string | null;
             /**
+             * Auto Complete At
+             * @description When an accepted booking completes by itself, unless the provider marks a no-show or the traveler reports a problem first. Null otherwise. The scheduled job runs every few hours, so it happens on or soon after this moment.
+             */
+            auto_complete_at?: string | null;
+            /**
              * Cancellation Deadline
              * @description The last moment the traveler can cancel once the booking is accepted. While it is pending it can be cancelled at any time. Null when it is over.
              */
@@ -2273,6 +2371,23 @@ export interface components {
             cancellation_reason: string | null;
             /** Cancelled At */
             cancelled_at: string | null;
+            /**
+             * Completed At
+             * @description When the booking was closed after its tour, as completed or as a no-show.
+             */
+            completed_at: string | null;
+            /** @description Who closed it: the provider, an admin, or the system (automatically). */
+            completed_by: components["schemas"]["CompletedBy"] | null;
+            /**
+             * Completion Held
+             * @description The traveler reported a problem: the booking doesn't complete by itself, and our team decides.
+             */
+            completion_held: boolean;
+            /**
+             * Completion Hold Note
+             * @description What the traveler wrote when they reported a problem, while it is held.
+             */
+            completion_hold_note: string | null;
             /** Contact Email */
             contact_email: string;
             /** Contact Name */
@@ -2347,6 +2462,14 @@ export interface components {
              */
             updated_at: string;
         };
+        /**
+         * BookingProblemReport
+         * @description What went wrong. Our team reads it; the provider doesn't.
+         */
+        BookingProblemReport: {
+            /** Note */
+            note: string;
+        };
         /** BookingProviderRef */
         BookingProviderRef: {
             /** Business Name */
@@ -2366,7 +2489,7 @@ export interface components {
          * BookingStatus
          * @enum {string}
          */
-        BookingStatus: "pending" | "accepted" | "rejected" | "cancelled" | "completed" | "expired";
+        BookingStatus: "pending" | "accepted" | "rejected" | "cancelled" | "completed" | "expired" | "no_show";
         /** BookingTourRef */
         BookingTourRef: {
             /**
@@ -2452,6 +2575,12 @@ export interface components {
          * @enum {string}
          */
         Channel: "email" | "in_app" | "sms" | "push";
+        /**
+         * CompletedBy
+         * @description Who closed a booking after its tour: as completed, or as a no-show.
+         * @enum {string}
+         */
+        CompletedBy: "provider" | "admin" | "system";
         /**
          * DeliveryStatus
          * @enum {string}
@@ -2743,6 +2872,12 @@ export interface components {
          */
         PlatformSettings: {
             /**
+             * Auto Complete After Days
+             * @description An accepted booking completes by itself this many days after its tour ended, unless the provider marks a no-show or the traveler reports a problem.
+             * @default 3
+             */
+            auto_complete_after_days: number;
+            /**
              * Cancellation Cutoff Hours
              * @description How many hours before the tour date a traveler can still cancel an accepted booking.
              * @default 24
@@ -2777,6 +2912,11 @@ export interface components {
          * @description Only the settings you send change. They apply to existing bookings too.
          */
         PlatformSettingsUpdate: {
+            /**
+             * Auto Complete After Days
+             * @description An accepted booking completes by itself this many days after its tour ended, unless the provider marks a no-show or the traveler reports a problem.
+             */
+            auto_complete_after_days?: number;
             /**
              * Cancellation Cutoff Hours
              * @description How many hours before the tour date a traveler can still cancel an accepted booking.
@@ -2845,10 +2985,27 @@ export interface components {
              * @description You can accept a pending request until this moment at the latest. Null once it is answered.
              */
             answer_due_at?: string | null;
+            /**
+             * Auto Complete At
+             * @description When an accepted booking completes by itself, unless the provider marks a no-show or the traveler reports a problem first. Null otherwise. The scheduled job runs every few hours, so it happens on or soon after this moment.
+             */
+            auto_complete_at?: string | null;
             /** Cancellation Reason */
             cancellation_reason: string | null;
             /** Cancelled At */
             cancelled_at: string | null;
+            /**
+             * Completed At
+             * @description When the booking was closed after its tour, as completed or as a no-show.
+             */
+            completed_at: string | null;
+            /** @description Who closed it: the provider, an admin, or the system (automatically). */
+            completed_by: components["schemas"]["CompletedBy"] | null;
+            /**
+             * Completion Held
+             * @description The traveler reported a problem: the booking doesn't complete by itself, and our team decides.
+             */
+            completion_held: boolean;
             /** Contact Email */
             contact_email: string | null;
             /** Contact Name */
@@ -4040,6 +4197,8 @@ export interface operations {
                 date_from?: string | null;
                 /** @description Tour date, last day included. */
                 date_to?: string | null;
+                /** @description true: only bookings a traveler reported a problem with. */
+                held?: boolean | null;
                 limit?: number;
                 cursor?: string | null;
             };
@@ -4189,7 +4348,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AdminBookingCancel"] | components["schemas"]["AdminBookingComplete"];
+                "application/json": components["schemas"]["AdminBookingCancel"] | components["schemas"]["AdminBookingComplete"] | components["schemas"]["AdminBookingNoShow"] | components["schemas"]["AdminHoldRelease"];
             };
         };
         responses: {
@@ -4247,6 +4406,7 @@ export interface operations {
             /**
              * @description - `INVALID_STATE_TRANSITION`: The current status does not allow this action.
              *     - `TOUR_NOT_STARTED`: This can be done once the tour has started.
+             *     - `REVIEW_EXISTS_FOR_BOOKING`: A reviewed booking can't become a no-show.
              */
             409: {
                 headers: {
@@ -8255,6 +8415,123 @@ export interface operations {
             };
         };
     };
+    report_problem_api_v1_bookings__booking_id__report_problem_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookingProblemReport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingOut"];
+                };
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `PROBLEM_WINDOW_CLOSED`: It is too late to report a problem with this booking.
+             *     - `TOUR_NOT_STARTED`: This can be done once the tour has started.
+             *     - `INVALID_STATE_TRANSITION`: The current status does not allow this action.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     review_booking_api_v1_bookings__booking_id__reviews_post: {
         parameters: {
             query?: never;
@@ -9706,6 +9983,94 @@ export interface operations {
         };
     };
     complete_booking_api_v1_provider_bookings__booking_id__complete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderBookingOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             *     - `PROVIDER_NOT_APPROVED`: The provider profile is pending or rejected.
+             *     - `PROVIDER_SUSPENDED`: An admin suspended this provider.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `INVALID_STATE_TRANSITION`: The current status does not allow this action.
+             *     - `TOUR_NOT_STARTED`: This can be done once the tour has started.
+             *     - `COMPLETION_HELD`: The traveler reported a problem: our team decides.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    mark_no_show_api_v1_provider_bookings__booking_id__no_show_post: {
         parameters: {
             query?: never;
             header?: never;

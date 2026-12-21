@@ -65,6 +65,22 @@ template = "booking_completed"
 recipient = "traveler"
 
 [[rule]]
+event = "BookingNoShow"
+template = "booking_no_show"
+recipient = "traveler"
+
+[[rule]]
+event = "BookingCompletionDue"
+template = "booking_completion_due"
+recipient = "provider"
+
+# Admins hear through their own fan-out (AdminProblemFanout), without the traveler's words.
+[[rule]]
+event = "BookingProblemReported"
+template = "booking_problem_reported"
+recipient = "provider"
+
+[[rule]]
 event = "ReviewSubmitted"
 template = "review_submitted"
 recipient = "provider"

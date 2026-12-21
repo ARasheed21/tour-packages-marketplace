@@ -254,6 +254,11 @@ async def _add_bookings(session: AsyncSession, provider_id: uuid.UUID, traveler:
                 contact_name=traveler.name,
                 contact_email=traveler.email,
                 traveler_note="Sample booking created by the seed script.",
+                **(
+                    {"completed_at": date.ends_at, "completed_by": "provider"}
+                    if status is BookingStatus.completed
+                    else {}
+                ),
             )
         )
     await session.flush()

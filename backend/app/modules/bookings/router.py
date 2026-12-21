@@ -25,6 +25,7 @@ from app.modules.bookings.schemas import (
     BookingCancel,
     BookingCreate,
     BookingOut,
+    BookingProblemReport,
     BookingReject,
     ProviderBookingOut,
 )
@@ -116,6 +117,33 @@ async def cancel_my_booking(
     return BookingOut.build(booking, await load_settings(session))
 
 
+async def _limit_reports(user: TravelerUser, limiter: RateLimiterDep) -> None:
+    limiter.hit(rate_limit.PROBLEM_REPORT, "problem_report", str(user.id))
+
+
+@traveler_router.post(
+    "/bookings/{booking_id}/report-problem",
+    responses=documents(
+        "PROBLEM_WINDOW_CLOSED", "TOUR_NOT_STARTED", "INVALID_STATE_TRANSITION", "RATE_LIMITED"
+    ),
+    response_model=BookingOut,
+    dependencies=[Depends(_limit_reports)],
+)
+async def report_problem(
+    booking_id: uuid.UUID,
+    body: BookingProblemReport,
+    user: TravelerUser,
+    session: SessionDep,
+    request: Request,
+) -> BookingOut:
+    """Something went wrong with a trip: it stops the booking from completing by itself, and
+    our team looks at it. Open on an accepted booking from the start of the tour until it
+    would complete, and for 14 days after a no-show. Reporting again while it is held changes
+    nothing."""
+    booking = await BookingService(session).report_problem(user, booking_id, body.note, request)
+    return BookingOut.build(booking, await load_settings(session))
+
+
 # --- provider ------------------------------------------------------------------
 
 DateFrom = Annotated[dt.date | None, Query(description="Tour date, first day included.")]
@@ -190,13 +218,28 @@ async def reject_booking(
 
 @provider_router.post(
     "/{booking_id}/complete",
-    responses=documents(*UNAPPROVED, "INVALID_STATE_TRANSITION", "TOUR_NOT_STARTED"),
+    responses=documents(
+        *UNAPPROVED, "INVALID_STATE_TRANSITION", "TOUR_NOT_STARTED", "COMPLETION_HELD"
+    ),
     response_model=ProviderBookingOut,
 )
 async def complete_booking(
     booking_id: uuid.UUID, user: ApprovedProvider, session: SessionDep, request: Request
 ) -> ProviderBookingOut:
     booking = await BookingService(session).complete(user, booking_id, request)
+    return ProviderBookingOut.build(booking, await load_settings(session))
+
+
+@provider_router.post(
+    "/{booking_id}/no-show",
+    responses=documents(*UNAPPROVED, "INVALID_STATE_TRANSITION", "TOUR_NOT_STARTED"),
+    response_model=ProviderBookingOut,
+)
+async def mark_no_show(
+    booking_id: uuid.UUID, user: ApprovedProvider, session: SessionDep, request: Request
+) -> ProviderBookingOut:
+    """The traveler didn't come. Possible once the tour has started, while it is accepted."""
+    booking = await BookingService(session).no_show(user, booking_id, request)
     return ProviderBookingOut.build(booking, await load_settings(session))
 
 
@@ -214,6 +257,10 @@ async def list_bookings_for_admin(
     tour_id: uuid.UUID | None = None,
     date_from: DateFrom = None,
     date_to: DateTo = None,
+    held: Annotated[
+        bool | None,
+        Query(description="true: only bookings a traveler reported a problem with."),
+    ] = None,
 ) -> AdminPage[AdminBookingOut]:
     filters = BookingFilters(
         status=status,
@@ -222,12 +269,14 @@ async def list_bookings_for_admin(
         tour_id=tour_id,
         date_from=date_from,
         date_to=date_to,
+        held=held,
     )
     service = BookingService(session)
     rows, next_cursor = await service.list_page(filters, page)
     total = await service.repo.count(filters)
+    settings = await load_settings(session)
     return AdminPage[AdminBookingOut](
-        items=[AdminBookingOut.model_validate(b) for b in rows],
+        items=[AdminBookingOut.build(b, settings) for b in rows],
         page=AdminPageInfo(limit=page.limit, next_cursor=next_cursor, total=total),
     )
 
@@ -236,12 +285,15 @@ async def list_bookings_for_admin(
 async def get_booking_for_admin(
     booking_id: uuid.UUID, _: AdminUser, session: SessionDep
 ) -> AdminBookingOut:
-    return AdminBookingOut.model_validate(await BookingService(session).get_for_admin(booking_id))
+    booking = await BookingService(session).get_for_admin(booking_id)
+    return AdminBookingOut.build(booking, await load_settings(session))
 
 
 @admin_router.patch(
     "/{booking_id}",
-    responses=documents("INVALID_STATE_TRANSITION", "TOUR_NOT_STARTED"),
+    responses=documents(
+        "INVALID_STATE_TRANSITION", "TOUR_NOT_STARTED", "REVIEW_EXISTS_FOR_BOOKING"
+    ),
     response_model=AdminBookingOut,
 )
 async def update_booking_as_admin(
@@ -251,5 +303,7 @@ async def update_booking_as_admin(
     session: SessionDep,
     request: Request,
 ) -> AdminBookingOut:
+    """Cancel, complete or mark a no-show (also to correct one into the other), or end a
+    traveler's problem report with `{"hold": false}`. Each of these ends the report."""
     booking = await BookingService(session).update_as_admin(admin, booking_id, body, request)
-    return AdminBookingOut.model_validate(booking)
+    return AdminBookingOut.build(booking, await load_settings(session))

@@ -45,6 +45,10 @@ const ACTIONS: Record<string, string> = {
   "booking.expired": "expired a booking request",
   "booking.cancelled": "cancelled a booking",
   "booking.completed": "marked a booking as completed",
+  "booking.no_show": "marked a booking as a no-show",
+  "booking.corrected": "corrected how a booking ended",
+  "booking.completion_held": "reported a problem with a booking",
+  "booking.hold_released": "ended a problem report on a booking",
   "review.hidden": "hid a review",
   "review.restored": "restored a review",
   "category.created": "added a category",
@@ -112,6 +116,8 @@ function describeChanges(type: string, changes: AuditEvent["changes"]): string[]
 /** Who did what, such as "Ahmed approved a tour". */
 export function eventTitle({ action, actor, changes }: AuditEvent): string {
   if (!actor && action === "booking.rejected") return "A booking request was closed automatically";
+  if (!actor && action === "booking.completed")
+    return "A booking completed automatically after the trip";
   if (!actor && action === "booking.expired")
     return "A booking request expired because nobody answered";
   const text =

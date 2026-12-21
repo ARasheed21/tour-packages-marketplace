@@ -26,9 +26,19 @@ function serveBooking(overrides: Partial<Booking>) {
   server.use(
     http.get(`${API}/admin/bookings/${OWN_BOOKING_ID}`, () => HttpResponse.json(booking)),
     http.patch(`${API}/admin/bookings/${OWN_BOOKING_ID}`, async ({ request }) => {
-      const body = (await request.json()) as { status: Booking["status"]; reason?: string };
+      const body = (await request.json()) as {
+        status?: Booking["status"];
+        reason?: string;
+        hold?: false;
+      };
       sent.push(body);
-      booking = { ...booking, status: body.status, cancellation_reason: body.reason ?? null };
+      booking = {
+        ...booking,
+        status: body.status ?? booking.status,
+        cancellation_reason: body.reason ?? null,
+        completion_held: false,
+        completion_hold_note: null,
+      };
       return HttpResponse.json(booking);
     }),
   );
@@ -109,5 +119,35 @@ describe("Bookings for admins", () => {
     await user.click(dialog.getByRole("button", { name: "Mark as completed" }));
     expect(await screen.findByText("Completed")).toBeInTheDocument();
     expect(sent).toEqual([{ status: "completed" }]);
+  });
+
+  it("shows a traveler's problem report and can end it", async () => {
+    const sent = serveBooking({
+      status: "accepted",
+      starts_at: "2026-01-10T07:00:00Z",
+      completion_held: true,
+      completion_hold_note: "Nobody was at the meeting point.",
+    });
+    const { user } = renderApp(PATH);
+    expect(await screen.findByText("Nobody was at the meeting point.")).toBeInTheDocument();
+    expect(screen.getByText(/reported a problem, so this doesn't complete/)).toBeInTheDocument();
+    // An admin may also mark it as a no-show or complete it while it is held.
+    expect(screen.getByRole("button", { name: "Mark no-show" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Release hold" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Release hold" }),
+    );
+    await waitFor(() => expect(sent).toEqual([{ hold: false }]));
+    await waitFor(() =>
+      expect(screen.queryByText("Nobody was at the meeting point.")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("lists the bookings that need attention", async () => {
+    const { asked, handler } = serveList("/admin/bookings", () => adminPage([makeAdminBooking()]));
+    server.use(handler);
+    const { user } = renderApp("/admin/bookings");
+    await user.click(await screen.findByRole("link", { name: "Needs attention" }));
+    await waitFor(() => expect(asked.at(-1)).toBe("held=true"));
   });
 });

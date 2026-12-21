@@ -15,6 +15,7 @@ Every answer has an `X-Request-ID` header, and errors repeat it as `request_id`.
 | The website opens, but everything says "Something went wrong on our side" without a reference | The website's 100,000 requests of the day are used up | Cloudflare → the Worker → Metrics. It works again at midnight UTC |
 | Requests are not closed after 48 hours | The tick did not run, or `booking_close_failed` in the logs | GitHub → **Actions → Jobs**: is it enabled, did the last run pass? Then read the traceback |
 | The tick step of **Jobs** fails with `404` | `JOBS_TOKEN` differs between Railway and the GitHub secret, or is missing in one | Set both to the same value ([how](deploy.md#the-scheduled-tick)) |
+| Accepted trips don't complete by themselves | The tick did not run, or a traveler reported a problem (the booking is held) | **Jobs** as above. Held bookings: Admin → Bookings → **Needs attention**: read the note, then complete it, mark a no-show, cancel it or release the hold |
 | Notifications stopped arriving | An event or email is `dead` | See [dead events and emails](#dead-events-and-emails) |
 
 ## Dead events and emails

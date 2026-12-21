@@ -23,6 +23,7 @@ export function AdminBookingsPage() {
     tour: id("tour"),
     from: day("from"),
     to: day("to"),
+    held: oneOf("held", ["1"]) !== null,
   };
   return (
     <DashboardShell title="Bookings" description="Every request and trip, newest first.">
@@ -36,11 +37,18 @@ export function AdminBookingsPage() {
       </FilterBar>
       <FilterLinks
         label="Filter bookings"
-        links={[null, ...STATUSES].map((status) => ({
-          to: pathWith({ status }),
-          text: status ? ADMIN_STATUS_LABEL[status] : "All",
-          current: status === filter.status,
-        }))}
+        links={[
+          ...[null, ...STATUSES].map((status) => ({
+            to: pathWith({ status, held: null }),
+            text: status ? ADMIN_STATUS_LABEL[status] : "All",
+            current: status === filter.status && !filter.held,
+          })),
+          {
+            to: pathWith({ status: null, held: "1" }),
+            text: "Needs attention",
+            current: filter.held === true,
+          },
+        ]}
       />
       <AdminList
         query={useInfiniteQuery(bookingsQuery(filter))}

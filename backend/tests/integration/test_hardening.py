@@ -13,6 +13,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core import storage as storage_module
+from app.core.clock import utc_now
 from app.core.rate_limit import RateLimiter
 from app.core.storage import LocalStorage
 from app.modules.audit.models import AuditEvent
@@ -247,7 +248,11 @@ async def test_seed_adds_one_review(
     added = await seed(db_session, storage, "Passw0rd!")
     assert {k: v for k, v in added.items() if v} == {"reviews": 1}
     # Trips completed while trying the app do not collect sample reviews.
-    await db_session.execute(update(Booking).values(status=BookingStatus.completed))
+    await db_session.execute(
+        update(Booking).values(
+            status=BookingStatus.completed, completed_at=utc_now(), completed_by="provider"
+        )
+    )
     assert not any((await seed(db_session, storage, "Passw0rd!")).values())
 
 

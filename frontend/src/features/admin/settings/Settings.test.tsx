@@ -11,6 +11,7 @@ const SETTINGS: Settings = {
   cancellation_cutoff_hours: 24,
   pending_booking_expiry_hours: 48,
   max_open_requests_per_traveler: 10,
+  auto_complete_after_days: 3,
   max_images_per_tour: 10,
   show_provider_contact_to_travelers: false,
 };

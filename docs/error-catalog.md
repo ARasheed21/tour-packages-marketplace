@@ -44,6 +44,9 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 409 | `DATE_HAS_BOOKINGS` | Dates with open bookings keep their time. Ask an admin. |
 | 409 | `TOUR_DATE_PASSED` | The tour date has already started. |
 | 409 | `TOUR_NOT_STARTED` | This can be done once the tour has started. |
+| 409 | `COMPLETION_HELD` | The traveler reported a problem: our team decides. |
+| 409 | `PROBLEM_WINDOW_CLOSED` | It is too late to report a problem with this booking. |
+| 409 | `REVIEW_EXISTS_FOR_BOOKING` | A reviewed booking can't become a no-show. |
 | 409 | `TOUR_TIME_ZONE_MISSING` | Set the tour's time zone before adding dates. |
 | 409 | `TOUR_DATE_UNAVAILABLE` | The tour date is closed, cancelled or in the past. |
 | 409 | `TOUR_NOT_DELETABLE` | Only draft tours can be deleted. |

@@ -111,6 +111,39 @@ describe("Booking page", () => {
     expect(screen.getByText("Sun, Dec 20, 2099, 2:00 AM your time")).toBeInTheDocument();
   });
 
+  it("reports a problem with a trip that has started", async () => {
+    const state = serveBooking({
+      status: "accepted",
+      starts_at: "2020-01-01T07:00:00Z",
+      auto_complete_at: "2099-01-04T22:00:00Z",
+    });
+    const sent: unknown[] = [];
+    server.use(
+      http.post(`${API}/bookings/${BOOKING_ID}/report-problem`, async ({ request }) => {
+        const body = (await request.json()) as { note: string };
+        sent.push(body);
+        state.booking = {
+          ...state.booking,
+          completion_held: true,
+          completion_hold_note: body.note,
+          auto_complete_at: null,
+        };
+        return HttpResponse.json(state.booking);
+      }),
+    );
+    const { user } = renderApp(PATH);
+    await user.click(await screen.findByRole("button", { name: "Report a problem" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Send to our team" }));
+    expect(await dialog.findByText("Tell us what went wrong.")).toBeInTheDocument();
+    await user.type(dialog.getByLabelText("What went wrong?"), "The guide never came.");
+    await user.click(dialog.getByRole("button", { name: "Send to our team" }));
+    await waitFor(() => expect(sent).toEqual([{ note: "The guide never came." }]));
+    expect(await screen.findByText("The guide never came.")).toBeInTheDocument();
+    expect(screen.getByText(/Our team is looking at it/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Report a problem" })).not.toBeInTheDocument();
+  });
+
   it("cancels with a reason after asking", async () => {
     const state = serveBooking();
     let body: unknown;
