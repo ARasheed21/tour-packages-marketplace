@@ -37,6 +37,7 @@ from app.modules.announcements.models import Announcement  # noqa: E402
 from app.modules.audit.models import AuditChain, AuditEvent  # noqa: E402
 from app.modules.bookings.models import Booking  # noqa: E402
 from app.modules.catalog.models import Category, Destination  # noqa: E402
+from app.modules.gateway_admin.models import GatewayBlock  # noqa: E402
 from app.modules.media.models import Media  # noqa: E402
 from app.modules.notifications.models import Notification, NotificationPreference  # noqa: E402
 from app.modules.reviews.models import Review  # noqa: E402
@@ -107,6 +108,7 @@ async def delete_everything(session: AsyncSession) -> None:
         OutboxEvent,
         PlatformSetting,
         Announcement,
+        GatewayBlock,
         User,
     ):
         await session.execute(delete(model))

@@ -6,12 +6,11 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import AfterValidator, AwareDatetime, StringConstraints
 
 from app.contracts.audit import ActorType
-from app.core import rate_limit
 from app.core.deps import AdminUser, SessionDep
 from app.core.error_catalog import documents
 from app.core.pagination import AdminPage, AdminPageInfo, PageParamsDep, id_from_cursor, split_page
-from app.core.rate_limit import RateLimiterDep
 from app.core.schemas import reject_nul
+from app.gateway import Key, RateLimiterDep, RatePolicy
 from app.modules.audit.ports import ActorDirectory
 from app.modules.audit.repository import AuditFilters, AuditRepository
 from app.modules.audit.schemas import AuditEventOut, AuditVerifyOut
@@ -68,8 +67,11 @@ async def list_audit_events(
     )
 
 
-async def _limit_verify(admin: AdminUser, limiter: RateLimiterDep) -> None:
-    limiter.hit(rate_limit.AUDIT_VERIFY, "audit-verify", str(admin.id))
+AUDIT_VERIFY = RatePolicy("audit-verify", "30/minute", key=Key.principal)  # 5000 entries each
+
+
+async def _limit_verify(admin: AdminUser, limiter: RateLimiterDep, request: Request) -> None:
+    await limiter.hit(AUDIT_VERIFY, str(admin.id), request=request)
 
 
 @admin_router.get(

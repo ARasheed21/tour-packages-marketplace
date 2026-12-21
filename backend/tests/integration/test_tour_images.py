@@ -97,7 +97,8 @@ async def test_the_old_upload_form_is_gone(
         headers=auth_headers(provider),
         files={"file": ("a.jpg", b"\xff\xd8\xff", "image/jpeg")},
     )
-    assert r.status_code == 422
+    # The gateway turns away bodies that are not JSON before the route (GW§6.5); was 422.
+    assert (r.status_code, r.json()["error"]["code"]) == (415, "UNSUPPORTED_MEDIA_TYPE")
     assert _files(media_root) == []
 
 

@@ -51,8 +51,18 @@ def create_engine_from_settings(settings: Settings) -> AsyncEngine:
         pool_timeout=10,
         hide_parameters=True,
         # Seconds. A database that hangs must not hold requests forever.
-        connect_args={"timeout": 10, "command_timeout": 30},
+        connect_args={
+            "timeout": 10,
+            "command_timeout": 30,
+            # A slow statement must not outlive its request: one second under the gateway's
+            # request budget. Set per connection, so it costs no round trip.
+            "server_settings": {"statement_timeout": str(statement_timeout_ms(settings))},
+        },
     )
+
+
+def statement_timeout_ms(settings: Settings) -> int:
+    return int((settings.request_budget_seconds - 1) * 1000)
 
 
 def create_sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:

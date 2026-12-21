@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query, Request, status
 from app.core.deps import AdminUser, SessionDep, TravelerUser
 from app.core.error_catalog import documents
 from app.core.pagination import AdminPage, AdminPageInfo, Page, PageInfo, PageParamsDep
+from app.gateway import idempotent
 from app.modules.reviews.models import ReviewStatus
 from app.modules.reviews.repository import ReviewFilters
 from app.modules.reviews.schemas import AdminReviewOut, PublicReviewOut, ReviewCreate, ReviewOut
@@ -18,9 +19,15 @@ admin_router = APIRouter(prefix="/admin/reviews", tags=["admin: reviews"])
 
 @traveler_router.post(
     "/bookings/{booking_id}/reviews",
-    responses=documents("REVIEW_ALREADY_EXISTS", "REVIEW_NOT_ALLOWED"),
+    responses=documents(
+        "REVIEW_ALREADY_EXISTS",
+        "REVIEW_NOT_ALLOWED",
+        "IDEMPOTENCY_IN_PROGRESS",
+        "IDEMPOTENCY_KEY_REUSED",
+    ),
     status_code=status.HTTP_201_CREATED,
     response_model=ReviewOut,
+    dependencies=[idempotent("reviews.create")],
 )
 async def review_booking(
     booking_id: uuid.UUID, body: ReviewCreate, user: TravelerUser, session: SessionDep

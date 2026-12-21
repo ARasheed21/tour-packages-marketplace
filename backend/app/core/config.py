@@ -49,7 +49,21 @@ class Settings(BaseSettings):
     # proxy always overwrites it, or visitors can choose their own address.
     client_ip_header: str | None = None
     # Shared with the website's server, which passes its visitors' addresses on with it.
+    # EDGE_SECRETS: the current and the previous one, comma separated, so the secret can change
+    # without downtime (docs/runbooks/deploy.md). PROXY_SECRET is the older name of one.
     proxy_secret: SecretStr | None = None
+    edge_secrets: SecretStr | None = None
+    # API calls that skip the website's server: "report" logs and counts them, "enforce"
+    # refuses them (403 EDGE_REQUIRED). Default: "report" when hosted, else "off".
+    origin_lock: Literal["off", "report", "enforce"] | None = None
+    # Host headers the API answers. Empty: any (the hosting proxy already routes by host).
+    allowed_hosts: list[str] = []
+    # At most this many requests inside the app at once; more get 503 SERVER_BUSY at once.
+    max_in_flight: int = Field(default=64, ge=1)
+    # Seconds a request may take (504 TIMEOUT after). Statements get one second less.
+    request_budget_seconds: float = Field(default=15.0, ge=2.0)
+    # Where rate-limit counts live: "memory" (one instance) or "postgres" (several).
+    rate_limit_store: Literal["memory", "postgres"] = "memory"
     # Needed to read /metrics anywhere but on a developer's machine.
     metrics_token: SecretStr | None = None
     # How often unanswered booking requests are looked for and closed. 0 turns it off.
@@ -106,6 +120,22 @@ class Settings(BaseSettings):
         return self.environment in ("staging", "production")
 
     @property
+    def origin_lock_in_use(self) -> Literal["off", "report", "enforce"]:
+        if self.origin_lock is not None:
+            return self.origin_lock
+        return "report" if self.hosted else "off"
+
+    @property
+    def edge_secret_ring(self) -> list[str]:
+        """Every accepted edge secret, the current one first."""
+        ring = []
+        if self.edge_secrets is not None:
+            ring = [s.strip() for s in self.edge_secrets.get_secret_value().split(",")]
+        if self.proxy_secret is not None:
+            ring.append(self.proxy_secret.get_secret_value())
+        return list(dict.fromkeys(s for s in ring if s))
+
+    @property
     def media_upload_mode_in_use(self) -> Literal["direct", "proxy"]:
         return self.media_upload_mode if self.s3_bucket else "proxy"
 
@@ -138,6 +168,15 @@ class Settings(BaseSettings):
     def _proxy_secret_long_enough(cls, v: SecretStr | None) -> SecretStr | None:
         if v is not None and len(v.get_secret_value().encode()) < 32:
             raise ValueError("PROXY_SECRET must be at least 32 bytes")
+        return v
+
+    @field_validator("edge_secrets")
+    @classmethod
+    def _edge_secrets_long_enough(cls, v: SecretStr | None) -> SecretStr | None:
+        if v is not None and any(
+            len(s.strip().encode()) < 32 for s in v.get_secret_value().split(",") if s.strip()
+        ):
+            raise ValueError("each of EDGE_SECRETS must be at least 32 bytes")
         return v
 
     @model_validator(mode="after")

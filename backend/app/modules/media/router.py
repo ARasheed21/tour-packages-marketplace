@@ -5,7 +5,6 @@ from fastapi import APIRouter, Depends, Query, Request, status
 from pydantic import StringConstraints
 
 from app.contracts.media import MediaStatus, MediaView, Visibility
-from app.core import rate_limit
 from app.core.deps import AdminUser, CurrentUser, SessionDep, idempotency_header
 from app.core.error_catalog import documents
 from app.core.pagination import (
@@ -15,7 +14,7 @@ from app.core.pagination import (
     encode_cursor,
     id_from_cursor,
 )
-from app.core.rate_limit import RateLimiterDep
+from app.gateway import Key, RateLimiterDep, RatePolicy
 from app.modules.media.admin import MediaAdminService, MediaFilters
 from app.modules.media.context import MediaContext, MediaDep
 from app.modules.media.models import Media
@@ -32,8 +31,11 @@ router = APIRouter(prefix="/media", tags=["media"])
 admin_router = APIRouter(prefix="/admin/media", tags=["admin: media"])
 
 
-async def _limit_uploads(user: CurrentUser, limiter: RateLimiterDep) -> None:
-    limiter.hit(rate_limit.MEDIA_UPLOAD, "media-upload", str(user.id))
+MEDIA_UPLOAD = RatePolicy("media-upload", "30/minute", key=Key.principal)  # starting an upload
+
+
+async def _limit_uploads(user: CurrentUser, limiter: RateLimiterDep, request: Request) -> None:
+    await limiter.hit(MEDIA_UPLOAD, str(user.id), request=request)
 
 
 @router.post(

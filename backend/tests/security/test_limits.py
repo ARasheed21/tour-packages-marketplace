@@ -5,7 +5,7 @@ from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.rate_limit import RateLimiter
+from app.gateway import RateLimiter
 from app.main import create_app
 from tests.factories import make_user
 from tests.helpers import auth_headers

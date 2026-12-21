@@ -53,6 +53,10 @@ other (`integration/test_suspension_race.py`, `integration/test_admin_users.py`)
 | Searching tours | 120 per minute and address |
 | Image uploads | 20 per minute and user |
 | Booking requests | 10 per minute and user, and 10 waiting for an answer at once (platform setting) |
+| Every API route | 300 per minute and address when signed out, 600 per user when signed in, and 120 writes per minute (gateway defaults) |
+| Requests at once | 64 inside the app; more get `503 SERVER_BUSY` with `Retry-After` at once |
+| Time | 15 seconds per request (the tick 55), then `504 TIMEOUT` and a rollback; statements stop a second earlier |
+| Address and headers | 32 KB address, 50 query parameters, 16 KB of headers; API bodies must be JSON (`415`) |
 
 Requests with missing or wrong fields count too (`integration/test_hardening.py`). A body that is not
 JSON at all is refused before it is counted, and before any other work.
@@ -105,6 +109,34 @@ Visitors reach the API through the website's server on Cloudflare, which sends t
 secret. The API ignores the address without the right secret, and then uses the one Railway's edge
 writes. The website's server removes both headers from what a visitor sends
 (`unit/test_client_ip.py`, `security/test_limits.py`, and `frontend/worker/index.test.ts`).
+The secret can change without downtime: `EDGE_SECRETS` holds the current and the previous one, and
+each is compared in constant time (`security/test_edge_trust.py`).
+
+### Can someone skip the website's server and call the API directly?
+
+The Railway address is public. The gateway marks every request that carries the edge secret. In
+`report` mode (now) a direct API call is served, logged as `origin_direct_call` and counted in
+`gateway_rejections_total{reason="origin_report"}`; in `enforce` mode (G3) it gets
+`403 EDGE_REQUIRED`. Health, readiness, metrics (token), the tick (token) and the docs stay open
+directly. Rate limits, the block list and every auth check apply either way.
+
+### Can a flood or a slow request take the API down?
+
+At most 64 requests are inside the app at once; the next get `503 SERVER_BUSY` immediately instead of
+queueing for the small database pool, and health checks are always answered. Every request has a
+deadline: past it the handler is cancelled, its transaction rolls back and its row locks are freed
+(`integration/test_gateway_deadline.py`). Postgres stops a statement one second before the deadline,
+and a full connection pool answers `503` instead of `500`. Admins can block an address or network
+(`/api/v1/admin/blocks`); an address that keeps hitting the sign-in limits (20 refusals in an hour) is
+blocked for an hour by itself, audited as the system.
+
+### Can someone replay another user's answer with an Idempotency-Key?
+
+No. Records are kept per caller, scope and key, so the same key from someone else runs as a new
+request (`integration/test_gateway_idempotency.py`). The stored body is the answer that caller already
+received. The same key with another body is refused (`422 IDEMPOTENCY_KEY_REUSED`); a key still
+running answers `409 IDEMPOTENCY_IN_PROGRESS`; a 5xx drops the record so a retry runs again. Records
+expire after 24 hours and the tick deletes them.
 
 ### Can text or a link from a provider run code in a visitor's browser?
 
@@ -176,7 +208,8 @@ resets are deleted after 90 days, and everything else after 2 years
 
 | Gap | What it means | Plan |
 | --- | --- | --- |
-| Rate limits are kept in memory | They restart with the server and are per instance | One instance for now. Use Redis when there are more |
+| Rate limits and breakers are kept in memory | They restart with the server and are per instance | One instance for now. `RATE_LIMIT_STORE=postgres` keeps the counts in an unlogged table when there are more |
+| The origin lock only reports | Anyone who knows the Railway address can skip the website's server | Enforced in G3, once the docs and the tick work through the edge |
 | Emails come from a personal Gmail account, through a script anyone can call | The script only acts with the right key, and can only send. With a leaked key, someone could send emails as that account. There are 100 a day | Use a domain and Mailjet before launch |
 | Emails are sent once, after the response | One that fails, or is cut off by a restart, is only logged | Queue them in the database when they matter more |
 | Email addresses are not verified | Someone can register with an address that is not theirs | After the MVP |

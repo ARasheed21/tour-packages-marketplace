@@ -1,27 +1,18 @@
-"""Request, event and notification counts in the Prometheus format."""
+"""Event, notification and media counts in the Prometheus format. The request series come
+from the gateway, on the same registry."""
 
 from collections.abc import Mapping
 
-from prometheus_client import (
-    CollectorRegistry,
-    Counter,
-    Gauge,
-    Histogram,
-    generate_latest,
-)
+from prometheus_client import Counter, Gauge, Histogram
 
-_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
+from app.gateway import GatewayMetrics
 
 
-class Metrics:
+class Metrics(GatewayMetrics):
     """One registry per app. Labels only take known values, so visitors cannot grow it."""
 
     def __init__(self) -> None:
-        self.registry = CollectorRegistry()
-        labels = ("method", "route", "status")
-        self._requests = Counter(
-            "http_requests", "HTTP requests answered.", labels, registry=self.registry
-        )
+        super().__init__()
         self._deliveries = Counter(
             "notifications_deliveries",
             "Tries to deliver a notification, by channel, provider and outcome.",
@@ -56,17 +47,6 @@ class Metrics:
             "Time to check one upload and store its versions.",
             registry=self.registry,
         )
-        self._seconds = Histogram(
-            "http_request_duration_seconds",
-            "Time to answer a request.",
-            labels[:2],
-            registry=self.registry,
-        )
-
-    def observe(self, method: str, route: str | None, status: int, seconds: float) -> None:
-        known = (method if method in _METHODS else "other", route or "unmatched")
-        self._requests.labels(*known, str(status)).inc()
-        self._seconds.labels(*known).observe(seconds)
 
     def delivery(self, channel: str, provider: str, outcome: str) -> None:
         self._deliveries.labels(channel, provider, outcome).inc()
@@ -83,6 +63,3 @@ class Metrics:
         for status, count in depth.items():
             self._queue_depth.labels(status).set(count)
         self._oldest_pending.set(oldest_pending_seconds)
-
-    def render(self) -> bytes:
-        return generate_latest(self.registry)

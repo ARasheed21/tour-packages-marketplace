@@ -1,0 +1,487 @@
+"""Steps that protect the app: origin lock, block list, security headers, request shape, load
+shedding and deadlines (GW§6.3 to §6.6). Each works on a bare Starlette app."""
+
+import asyncio
+import ipaddress
+import re
+import time
+from collections.abc import Sequence
+from datetime import timedelta
+from typing import Any
+
+import structlog
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from app.gateway.clock import Clock, utc_now
+from app.gateway.config import OriginLockMode
+from app.gateway.errors import error_response
+from app.gateway.metrics import GatewayMetrics
+from app.gateway.ports import BlockListSource
+from app.gateway.routes import TIMEOUT_KEY
+from app.gateway.state import deadline_ctx
+
+log = structlog.get_logger("gateway")
+
+Network = ipaddress.IPv4Network | ipaddress.IPv6Network
+
+
+def _starts(path: str, prefixes: Sequence[str]) -> bool:
+    return any(path == p or path.startswith(p.rstrip("/") + "/") for p in prefixes)
+
+
+async def _refuse(
+    scope: Scope, receive: Receive, send: Send, status: int, code: str, message: str, **h: str
+) -> None:
+    response = error_response(status, code, message, headers=dict(h) or None)
+    await response(scope, receive, send)
+
+
+# --- origin lock (GW§6.3) -----------------------------------------------------------------
+
+
+class OriginLock:
+    """API calls that did not come through the edge: counted and logged in `report`, refused in
+    `enforce`. The exempt paths are always open (health, metrics, jobs, docs)."""
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        mode: OriginLockMode,
+        metrics: GatewayMetrics,
+        api_prefix: str = "/api/",
+        exempt: Sequence[str] = (),
+    ) -> None:
+        self.app = app
+        self.mode = mode
+        self.metrics = metrics
+        self.api_prefix = api_prefix
+        self.exempt = tuple(exempt)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and self.mode != "off" and self._direct(scope):
+            if self.mode == "enforce":
+                self.metrics.rejected("origin")
+                await _refuse(
+                    scope, receive, send, 403, "EDGE_REQUIRED", "Use the website's address."
+                )
+                return
+            self.metrics.rejected("origin_report")
+            log.warning("origin_direct_call", method=scope["method"], path=scope["path"])
+        await self.app(scope, receive, send)
+
+    def _direct(self, scope: Scope) -> bool:
+        path: str = scope["path"]
+        if not path.startswith(self.api_prefix) or _starts(path, self.exempt):
+            return False
+        if scope["method"] == "OPTIONS":  # preflights carry no secrets
+            return False
+        return not scope.get("state", {}).get("edge")
+
+
+# --- block list (GW§6.4) ------------------------------------------------------------------
+
+
+class BlockList:
+    """The blocked networks, read from the app's source at most once a minute. If reading
+    fails, the last list stays (fail open), with a metric and a warning."""
+
+    def __init__(
+        self,
+        source: BlockListSource | None,
+        metrics: GatewayMetrics,
+        cache_seconds: float = 60.0,
+        clock: Clock = utc_now,
+    ) -> None:
+        self.source = source
+        self.metrics = metrics
+        self.cache_seconds = cache_seconds
+        self.clock = clock
+        self._networks: list[Network] = []
+        self._loaded_at: float | None = None
+        self._lock = asyncio.Lock()
+
+    def invalidate(self) -> None:
+        """Read again on the next request, such as after an admin added a block."""
+        self._loaded_at = None
+
+    async def networks(self) -> list[Network]:
+        if self.source is None:
+            return []
+        now = time.monotonic()
+        if self._loaded_at is not None and now - self._loaded_at < self.cache_seconds:
+            return self._networks
+        async with self._lock:
+            if self._loaded_at is not None and now - self._loaded_at < self.cache_seconds:
+                return self._networks
+            try:
+                found = await self.source.networks()
+                self._networks = [ipaddress.ip_network(n, strict=False) for n in found]
+            except Exception as exc:
+                self.metrics.rejected("block_list_error")
+                log.warning("block_list_unavailable", error=type(exc).__name__)
+            self._loaded_at = now  # also after a failure: try again in a minute, not at once
+        return self._networks
+
+    async def blocked(self, host: str | None) -> bool:
+        if not host:
+            return False
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            return False
+        if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+            address = address.ipv4_mapped
+        return any(address in network for network in await self.networks())
+
+    async def block(self, network: str, reason: str, seconds: int) -> None:
+        if self.source is None:
+            return
+        await self.source.add_temporary(network, reason, self.clock() + timedelta(seconds=seconds))
+        self.invalidate()
+
+
+class BlockListGuard:
+    def __init__(
+        self, app: ASGIApp, blocks: BlockList, metrics: GatewayMetrics, exempt: Sequence[str]
+    ) -> None:
+        self.app = app
+        self.blocks = blocks
+        self.metrics = metrics
+        self.exempt = tuple(exempt)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and not _starts(scope["path"], self.exempt):
+            client = scope.get("client")
+            if await self.blocks.blocked(client[0] if client else None):
+                self.metrics.rejected("blocked")
+                await _refuse(
+                    scope, receive, send, 403, "BLOCKED", "Requests from here are blocked."
+                )
+                return
+        await self.app(scope, receive, send)
+
+
+class AutoBlocker:
+    """Counts rate-limited auth requests per address; past the threshold within an hour, the
+    address is blocked for a while (GW§6.4). In memory: one instance."""
+
+    WINDOW = 3600.0
+
+    def __init__(self, blocks: BlockList, threshold: int, seconds: int) -> None:
+        self.blocks = blocks
+        self.threshold = threshold
+        self.seconds = seconds
+        self._hits: dict[str, list[float]] = {}
+
+    async def limited(self, network: str) -> bool:
+        """Count one; True when this one blocked the network. Never this machine itself."""
+        if _loopback(network):
+            return False
+        now = time.monotonic()
+        recent = [t for t in self._hits.get(network, []) if now - t < self.WINDOW]
+        recent.append(now)
+        if len(recent) < self.threshold:
+            self._hits[network] = recent
+            self._forget_old(now)
+            return False
+        self._hits.pop(network, None)
+        try:
+            await self.blocks.block(network, "auto", self.seconds)
+        except Exception as exc:
+            log.warning("auto_block_failed", error=type(exc).__name__)
+            return False
+        log.warning("auto_blocked", seconds=self.seconds)
+        return True
+
+    def _forget_old(self, now: float) -> None:
+        if len(self._hits) > 10_000:  # bounded: drop addresses with nothing recent
+            self._hits = {k: v for k, v in self._hits.items() if v and now - v[-1] < self.WINDOW}
+
+
+def _loopback(network: str) -> bool:
+    try:
+        return ipaddress.ip_network(network, strict=False).is_loopback
+    except ValueError:
+        return False
+
+
+# --- security headers (GW§6.5) --------------------------------------------------------------
+
+
+API_CSP = "default-src 'none'; frame-ancestors 'none'"
+
+
+class SecurityHeaders:
+    def __init__(
+        self,
+        app: ASGIApp,
+        hsts: bool,
+        api_prefix: str = "/api/",
+        csp_exempt: Sequence[str] = ("/docs", "/redoc"),
+    ) -> None:
+        self.app = app
+        self.hsts = hsts
+        self.api_prefix = api_prefix
+        self.csp_exempt = tuple(csp_exempt)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path: str = scope["path"]
+        csp = not _starts(path, self.csp_exempt)
+        api = path.startswith(self.api_prefix)
+
+        async def send_with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers.setdefault("X-Content-Type-Options", "nosniff")
+                headers.setdefault("X-Frame-Options", "DENY")
+                headers.setdefault("Referrer-Policy", "no-referrer")
+                headers.setdefault("Cross-Origin-Resource-Policy", "same-site")
+                if csp:
+                    headers.setdefault("Content-Security-Policy", API_CSP)
+                if api:
+                    headers.setdefault("Cache-Control", "no-store")
+                if self.hsts:
+                    headers.setdefault(
+                        "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+                    )
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
+# --- request shape (GW§6.5) -----------------------------------------------------------------
+
+
+BodyLimits = Sequence[tuple[re.Pattern[str], int]]
+_JSON = re.compile(r"^application/([\w.+-]+\+)?json\s*(;.*)?$", re.IGNORECASE)
+
+
+class RequestShape:
+    """Turn away what no route takes, before anything reads the body: unknown methods, very
+    long addresses, too many query parameters or header bytes, bodies over the limit (413,
+    also when streamed without Content-Length), and API bodies that are not JSON (415).
+
+    `limits`: bigger limits for some paths, such as file uploads; the first match counts.
+    `raw_paths`: API paths that take other content types, such as a file sent as the body."""
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        limits: BodyLimits = (),
+        *,
+        max_body: int = 1_048_576,
+        raw_paths: Sequence[re.Pattern[str]] = (),
+        api_prefix: str = "/api/",
+        max_url: int = 2048,
+        max_query_params: int = 50,
+        max_header_bytes: int = 16_384,
+        methods: frozenset[str] | None = None,
+        metrics: GatewayMetrics | None = None,
+    ) -> None:
+        self.app = app
+        self.limits = list(limits)
+        self.max_body = max_body
+        self.raw_paths = list(raw_paths)
+        self.api_prefix = api_prefix
+        self.max_url = max_url
+        self.max_query_params = max_query_params
+        self.max_header_bytes = max_header_bytes
+        self.methods = methods
+        self.metrics = metrics
+
+    def _limit_for(self, path: str) -> int:
+        return next((n for pattern, n in self.limits if pattern.match(path)), self.max_body)
+
+    def _rejected(self, reason: str) -> None:
+        if self.metrics is not None:
+            self.metrics.rejected(reason)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        refusal = self._shape(scope)
+        if refusal is not None:
+            self._rejected("bad_shape")
+            await _refuse(scope, receive, send, *refusal)
+            return
+        headers = dict(scope["headers"])
+        length = headers.get(b"content-length")
+        if self._wrong_type(scope, headers, length):
+            self._rejected("unsupported_type")
+            await _refuse(
+                scope,
+                receive,
+                send,
+                415,
+                "UNSUPPORTED_MEDIA_TYPE",
+                "Send the body as application/json.",
+            )
+            return
+        limit = self._limit_for(scope["path"])
+        if length is not None and length.isdigit() and int(length) > limit:
+            await self._too_large(scope, receive, send)
+            return
+        if length is not None:
+            await self.app(scope, receive, send)
+            return
+
+        # No Content-Length (chunked): buffer up to the limit, then replay to the app.
+        chunks: list[Message] = []
+        received = 0
+        while True:
+            message = await receive()
+            if message["type"] != "http.request":
+                chunks.append(message)
+                break
+            received += len(message.get("body", b""))
+            if received > limit:
+                await self._too_large(scope, receive, send)
+                return
+            chunks.append(message)
+            if not message.get("more_body", False):
+                break
+
+        async def replay() -> Message:
+            return chunks.pop(0) if chunks else await receive()
+
+        await self.app(scope, replay, send)
+
+    def _shape(self, scope: Scope) -> tuple[int, str, str] | None:
+        if self.methods is not None and scope["method"] not in self.methods:
+            return 405, "METHOD_NOT_ALLOWED", "This method is not supported."
+        query: bytes = scope.get("query_string", b"")
+        if len(scope.get("raw_path") or scope["path"].encode()) + len(query) > self.max_url:
+            return 414, "URI_TOO_LONG", "The address is too long."
+        if query and query.count(b"&") + 1 > self.max_query_params:
+            return 414, "URI_TOO_LONG", "The address has too many query parameters."
+        size = sum(len(k) + len(v) + 4 for k, v in scope["headers"])
+        if size > self.max_header_bytes:
+            return 431, "HEADERS_TOO_LARGE", "The request's headers are too large."
+        return None
+
+    def _wrong_type(self, scope: Scope, headers: dict[bytes, bytes], length: bytes | None) -> bool:
+        if not scope["path"].startswith(self.api_prefix):
+            return False
+        if scope["method"] not in ("POST", "PUT", "PATCH", "DELETE"):
+            return False
+        has_body = (length is not None and length not in (b"0", b"")) or (
+            length is None and b"chunked" in headers.get(b"transfer-encoding", b"")
+        )
+        if not has_body:
+            return False
+        if any(pattern.match(scope["path"]) for pattern in self.raw_paths):
+            return False
+        content_type = headers.get(b"content-type", b"").decode("latin-1")
+        # None given: FastAPI reads JSON anyway, as it always has.
+        return bool(content_type) and not _JSON.match(content_type)
+
+    async def _too_large(self, scope: Scope, receive: Receive, send: Send) -> None:
+        self._rejected("too_large")
+        await _refuse(
+            scope, receive, send, 413, "PAYLOAD_TOO_LARGE", "The request body is too large."
+        )
+
+
+# Compatibility: the body limit's old name.
+BodySizeLimitMiddleware = RequestShape
+
+
+# --- load shedding and deadlines (GW§6.6) ---------------------------------------------------
+
+
+class LoadShedder:
+    """At most `max_in_flight` requests inside; the next ones get 503 at once instead of
+    queueing for the small database pool. Health and metrics are always answered."""
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        max_in_flight: int,
+        metrics: GatewayMetrics,
+        exempt: Sequence[str] = (),
+    ) -> None:
+        self.app = app
+        self.max_in_flight = max_in_flight
+        self.metrics = metrics
+        self.exempt = tuple(exempt)
+        self.in_flight = 0
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or _starts(scope["path"], self.exempt):
+            await self.app(scope, receive, send)
+            return
+        if self.in_flight >= self.max_in_flight:
+            self.metrics.rejected("shed")
+            scope.setdefault("state", {})["shed"] = True
+            await _refuse(
+                scope,
+                receive,
+                send,
+                503,
+                "SERVER_BUSY",
+                "The server is busy. Please try again in a moment.",
+                **{"Retry-After": "2"},
+            )
+            return
+        self.in_flight += 1
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            self.in_flight -= 1
+
+
+class Deadline:
+    """Every request has a budget. Over it, the handler is cancelled (its database session
+    rolls back) and the answer is 504, or the connection is closed if the answer had started.
+    A route can change its budget with the `budget()` marker."""
+
+    def __init__(self, app: ASGIApp, seconds: float, metrics: GatewayMetrics) -> None:
+        self.app = app
+        self.seconds = seconds
+        self.metrics = metrics
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        state: dict[str, Any] = scope.setdefault("state", {})
+        loop = asyncio.get_running_loop()
+        started_at = loop.time()
+        answer_started = False
+
+        async def watched_send(message: Message) -> None:
+            nonlocal answer_started
+            if message["type"] == "http.response.start":
+                answer_started = True
+            elif message["type"] == "http.response.body" and not message.get("more_body"):
+                # Answered: what runs after it (background tasks) is not held to the budget.
+                timeout.reschedule(None)
+                deadline_ctx.set(None)
+            await send(message)
+
+        token = deadline_ctx.set(started_at + self.seconds)
+        timeout = asyncio.timeout_at(started_at + self.seconds)
+        state[TIMEOUT_KEY] = timeout
+        state["gateway_started"] = started_at
+        try:
+            async with timeout:
+                await self.app(scope, receive, watched_send)
+        except TimeoutError:
+            if not timeout.expired():
+                raise  # the app's own timeout, such as the database's: not ours to answer
+            self.metrics.rejected("timeout")
+            state["timed_out"] = True
+            log.warning("request_timed_out", method=scope["method"], path=scope["path"])
+            if answer_started:
+                raise
+            await _refuse(
+                scope, receive, send, 504, "TIMEOUT", "The request took too long. Try again."
+            )
+        finally:
+            deadline_ctx.reset(token)
+            state.pop(TIMEOUT_KEY, None)

@@ -10,13 +10,14 @@ from typing import Any
 import structlog
 from fastapi import APIRouter, Request
 
-from app.core import rate_limit
+from app import rate_policies
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.errors import NotFoundError
 from app.core.jobs import Job, run_jobs
-from app.core.rate_limit import RateLimiter
 from app.core.worker import Sessions, Worker
+from app.gateway import RateLimiter, budget
+from app.integrations.gateway import cleanup_gateway_tables
 from app.integrations.notifications import purge, scan_reminders
 from app.modules.audit.retention import purge as purge_audit
 from app.modules.audit.seal import head as audit_head
@@ -36,6 +37,7 @@ log = structlog.get_logger()
 router = APIRouter(include_in_schema=False)
 
 TICK_BUDGET = 25.0  # seconds; GitHub's curl waits 60
+REQUEST_BUDGET = 55.0  # the gateway stops the request after this
 
 
 def _authorised(request: Request, settings: Settings) -> bool:
@@ -88,6 +90,9 @@ def tick_jobs(sessions: Sessions, worker: Worker, media: MediaContext) -> list[J
         moved = await refresh_tour_times(sessions, utc_now())
         return {"tour_times_refreshed": moved} if moved else {}
 
+    async def gateway_cleanup(_: float) -> dict[str, int]:
+        return await cleanup_gateway_tables(sessions)
+
     return [
         Job("expire_bookings", expire_bookings),
         Job("complete_bookings", complete_bookings),
@@ -100,16 +105,17 @@ def tick_jobs(sessions: Sessions, worker: Worker, media: MediaContext) -> list[J
         Job("media_backfill", media_backfill),
         Job("media_reconcile", media_reconcile),
         Job("tour_times_refresh", tour_times_refresh),  # rare, and cheap when nothing changed
+        Job("idempotency_cleanup", gateway_cleanup),
     ]
 
 
-@router.post("/internal/tick")
+@router.post("/internal/tick", dependencies=[budget(REQUEST_BUDGET)])
 async def tick(request: Request) -> dict[str, Any]:
     settings: Settings = request.app.state.settings
     if not _authorised(request, settings):
         raise NotFoundError()
     limiter: RateLimiter = request.app.state.rate_limiter
-    limiter.hit(rate_limit.TICK, "tick")
+    await limiter.hit(rate_policies.TICK, request=request)
     worker: Worker = request.app.state.worker
     # The worker's sessions: the background work's own connections, never a request's.
     jobs = tick_jobs(worker.sessions, worker, request.app.state.media)

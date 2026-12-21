@@ -3,11 +3,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, status
 
-from app.core import rate_limit
+from app import rate_policies
 from app.core.deps import AdminUser, ApprovedProvider, ProviderUser, SessionDep
 from app.core.error_catalog import UNAPPROVED, documents
 from app.core.pagination import AdminPage, AdminPageInfo, Page, PageInfo, PageParamsDep
-from app.core.rate_limit import RateLimiterDep, limit_per_ip
+from app.gateway import RateLimiterDep, rate_limit
 from app.modules.bookings.states import cancellation_deadline
 from app.modules.media.api import MediaDep
 from app.modules.settings.service import load_settings
@@ -47,7 +47,7 @@ admin_router = APIRouter(prefix="/admin/tours", tags=["admin: tours"])
     "",
     responses=documents("RATE_LIMITED"),
     response_model=Page[TourCardOut],
-    dependencies=[Depends(limit_per_ip(rate_limit.SEARCH, "search"))],
+    dependencies=[rate_limit(rate_policies.SEARCH)],
 )
 async def browse_tours(
     params: Annotated[TourSearch, Query()], session: SessionDep, media: MediaDep
@@ -211,8 +211,8 @@ async def update_tour_date(
     return TourDateOut.build(item, tour.time_zone or "UTC")
 
 
-async def _limit_uploads(user: ApprovedProvider, limiter: RateLimiterDep) -> None:
-    limiter.hit(rate_limit.IMAGE_UPLOAD, "upload", str(user.id))
+async def _limit_uploads(user: ApprovedProvider, limiter: RateLimiterDep, request: Request) -> None:
+    await limiter.hit(rate_policies.IMAGE_UPLOAD, str(user.id), request=request)
 
 
 @provider_router.post(

@@ -308,7 +308,7 @@ async def test_documents_are_private_and_download(
 
 
 async def test_the_upload_rate_limit(app: FastAPI, client: AsyncClient, provider: User) -> None:
-    from app.core.rate_limit import RateLimiter
+    from app.gateway import RateLimiter
 
     app.state.rate_limiter = RateLimiter(enabled=True)
     for _ in range(30):

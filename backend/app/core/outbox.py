@@ -27,8 +27,8 @@ from app.contracts.events import EVENT_TYPES, Envelope
 from app.core.clock import utc_now
 from app.core.db import Base
 from app.core.metrics import Metrics
-from app.core.request_id import request_id_ctx
 from app.core.worker import Sessions, Step, StepResult, backoff_delay
+from app.gateway import request_id_ctx
 
 log = structlog.get_logger()
 

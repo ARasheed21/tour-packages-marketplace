@@ -1,14 +1,14 @@
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Cookie, Request, Response, status
 
-from app.core import rate_limit
+from app import rate_policies
 from app.core.config import Settings
 from app.core.deps import EmailSenderDep, SessionDep, SettingsDep
 from app.core.email import send_quietly
 from app.core.error_catalog import documents
-from app.core.rate_limit import RateLimitedError, RateLimiterDep, client_ip, limit_per_ip
+from app.gateway import RateLimitedError, RateLimiterDep, client_ip, rate_limit
 from app.modules.auth.schemas import (
     AcceptedResponse,
     ForgotPasswordRequest,
@@ -64,7 +64,7 @@ def _token_response(pair: TokenPair, response: Response, settings: Settings) -> 
     responses=documents("EMAIL_ALREADY_REGISTERED", "RATE_LIMITED", "SERVER_BUSY"),
     status_code=status.HTTP_201_CREATED,
     response_model=UserOut,
-    dependencies=[Depends(limit_per_ip(rate_limit.REGISTER, "register"))],
+    dependencies=[rate_limit(rate_policies.REGISTER)],
 )
 async def register(
     body: RegisterRequest,
@@ -81,7 +81,7 @@ async def register(
         "INVALID_CREDENTIALS", (403, "ACCOUNT_SUSPENDED"), "RATE_LIMITED", "SERVER_BUSY"
     ),
     response_model=TokenResponse,
-    dependencies=[Depends(limit_per_ip(rate_limit.LOGIN_PER_IP, "login-ip"))],
+    dependencies=[rate_limit(rate_policies.LOGIN_PER_IP)],
 )
 async def login(
     body: LoginRequest,
@@ -92,8 +92,8 @@ async def login(
     limiter: RateLimiterDep,
 ) -> TokenResponse:
     email = body.email.lower()
-    limiter.hit(rate_limit.LOGIN, "login", client_ip(request), email)
-    limiter.hit(rate_limit.LOGIN_PER_EMAIL, "login-email", email)
+    await limiter.hit(rate_policies.LOGIN, client_ip(request), email, request=request)
+    await limiter.hit(rate_policies.LOGIN_PER_EMAIL, email, request=request)
     pair = await AuthService(session, settings).login(body.email, body.password, request)
     return _token_response(pair, response, settings)
 
@@ -107,7 +107,7 @@ RefreshCookie = Annotated[str | None, Cookie(alias=REFRESH_COOKIE, include_in_sc
         "UNAUTHENTICATED", "REFRESH_TOKEN_REUSED", (403, "ACCOUNT_SUSPENDED"), "RATE_LIMITED"
     ),
     response_model=TokenResponse,
-    dependencies=[Depends(limit_per_ip(rate_limit.REFRESH, "refresh"))],
+    dependencies=[rate_limit(rate_policies.REFRESH)],
 )
 async def refresh(
     response: Response,
@@ -134,7 +134,7 @@ async def logout(
     responses=documents("RATE_LIMITED"),
     status_code=status.HTTP_202_ACCEPTED,
     response_model=AcceptedResponse,
-    dependencies=[Depends(limit_per_ip(rate_limit.FORGOT_PASSWORD, "forgot"))],
+    dependencies=[rate_limit(rate_policies.FORGOT_PASSWORD)],
 )
 async def forgot_password(
     body: ForgotPasswordRequest,
@@ -145,7 +145,7 @@ async def forgot_password(
     limiter: RateLimiterDep,
 ) -> AcceptedResponse:
     try:
-        limiter.hit(rate_limit.FORGOT_PASSWORD_PER_EMAIL, "forgot-email", body.email.lower())
+        await limiter.hit(rate_policies.FORGOT_PASSWORD_PER_EMAIL, body.email.lower())
     except RateLimitedError:
         return AcceptedResponse()  # nobody's inbox can be flooded, and nobody learns why
     email = await AuthService(session, settings).forgot_password(body.email)
@@ -159,7 +159,7 @@ async def forgot_password(
     "/reset-password",
     responses=documents("INVALID_RESET_TOKEN", "RATE_LIMITED", "SERVER_BUSY"),
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(limit_per_ip(rate_limit.RESET_PASSWORD, "reset"))],
+    dependencies=[rate_limit(rate_policies.RESET_PASSWORD)],
 )
 async def reset_password(
     body: ResetPasswordRequest, request: Request, session: SessionDep, settings: SettingsDep

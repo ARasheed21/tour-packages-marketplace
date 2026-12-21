@@ -1,7 +1,7 @@
 import pytest
 from starlette.requests import Request
 
-from app.core.rate_limit import client_ip
+from app.gateway import client_ip
 
 
 def _request(address: str | None) -> Request:

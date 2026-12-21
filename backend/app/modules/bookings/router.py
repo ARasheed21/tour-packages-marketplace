@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, status
 
-from app.core import rate_limit
+from app import rate_policies
 from app.core.deps import (
     AdminUser,
     ApprovedProvider,
@@ -15,7 +15,7 @@ from app.core.deps import (
 )
 from app.core.error_catalog import UNAPPROVED, documents
 from app.core.pagination import AdminPage, AdminPageInfo, Page, PageInfo, PageParamsDep
-from app.core.rate_limit import RateLimiterDep
+from app.gateway import RateLimiterDep, idempotent
 from app.modules.bookings.models import BookingStatus
 from app.modules.bookings.repository import BookingFilters
 from app.modules.bookings.schemas import (
@@ -46,8 +46,8 @@ IdempotencyKey = Annotated[
 ]
 
 
-async def _limit_bookings(user: TravelerUser, limiter: RateLimiterDep) -> None:
-    limiter.hit(rate_limit.BOOKING_CREATE, "booking", str(user.id))
+async def _limit_bookings(user: TravelerUser, limiter: RateLimiterDep, request: Request) -> None:
+    await limiter.hit(rate_policies.BOOKING_CREATE, str(user.id), request=request)
 
 
 @traveler_router.post(
@@ -117,17 +117,22 @@ async def cancel_my_booking(
     return BookingOut.build(booking, await load_settings(session))
 
 
-async def _limit_reports(user: TravelerUser, limiter: RateLimiterDep) -> None:
-    limiter.hit(rate_limit.PROBLEM_REPORT, "problem_report", str(user.id))
+async def _limit_reports(user: TravelerUser, limiter: RateLimiterDep, request: Request) -> None:
+    await limiter.hit(rate_policies.PROBLEM_REPORT, str(user.id), request=request)
 
 
 @traveler_router.post(
     "/bookings/{booking_id}/report-problem",
     responses=documents(
-        "PROBLEM_WINDOW_CLOSED", "TOUR_NOT_STARTED", "INVALID_STATE_TRANSITION", "RATE_LIMITED"
+        "PROBLEM_WINDOW_CLOSED",
+        "TOUR_NOT_STARTED",
+        "INVALID_STATE_TRANSITION",
+        "RATE_LIMITED",
+        "IDEMPOTENCY_IN_PROGRESS",
+        "IDEMPOTENCY_KEY_REUSED",
     ),
     response_model=BookingOut,
-    dependencies=[Depends(_limit_reports)],
+    dependencies=[Depends(_limit_reports), idempotent("bookings.report_problem")],
 )
 async def report_problem(
     booking_id: uuid.UUID,
