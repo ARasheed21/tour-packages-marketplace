@@ -56,7 +56,9 @@ async def _booking(
 ) -> Booking:
     tour = await make_tour(session, provider, status=TourStatus.published, title="Nile Cruise")
     date = await make_tour_date(session, tour, days_from_now=days)
-    return await make_booking(session, traveler, tour, date, status=status)
+    # Completed when the tour started: review reminders count from then.
+    closed = {"completed_at": date.starts_at} if status is S.completed else {}
+    return await make_booking(session, traveler, tour, date, status=status, **closed)
 
 
 async def _events(session: AsyncSession) -> list[tuple[str, str]]:
@@ -148,7 +150,8 @@ async def test_no_review_reminder_when_reviewed_too_early_or_long_ago(
     reviewed = await _booking(db_session, traveler, provider, S.completed, -3)
     await make_review(db_session, reviewed)
     await _booking(db_session, traveler, provider, S.completed, -2)
-    await _booking(db_session, traveler, provider, S.accepted, -3)  # never completed
+    # Never completed, and ended too long ago for the "it completes soon" note.
+    await _booking(db_session, traveler, provider, S.accepted, -5)
     # Older than the events are kept: the event that says "already asked" may be gone.
     await _booking(db_session, traveler, provider, S.completed, -31)
     gone = await make_user(db_session, status=UserStatus.suspended)

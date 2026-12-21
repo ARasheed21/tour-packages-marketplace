@@ -5,7 +5,15 @@ import { makeBooking } from "@/test/bookings";
 
 import type { BookingStatus } from "./api";
 
-import { canCancel, cancelRule, readStatus, STATUS_LABEL, STATUSES, statusText } from "./status";
+import {
+  canCancel,
+  cancelRule,
+  canReportProblem,
+  readStatus,
+  STATUS_LABEL,
+  STATUSES,
+  statusText,
+} from "./status";
 
 const DEADLINE = "2026-12-19T00:00:00Z";
 const before = new Date("2026-12-18T23:59:00Z");
@@ -47,10 +55,44 @@ describe("texts", () => {
     expect(cancelRule(at("pending"), after)).toMatch(/Once it is accepted, you can't cancel/);
   });
 
-  it("explains an accepted trip that is over but not marked as completed", () => {
+  it("explains an accepted trip that has started but isn't completed yet", () => {
+    const trip = { ...at("accepted"), starts_at: "2026-12-20T07:00:00Z" };
     const late = new Date("2026-12-21T10:00:00Z");
-    expect(statusText(at("accepted"), late)).toMatch(/once Nile Adventures marks it as completed/);
-    expect(statusText(at("accepted"), before)).toMatch(/expecting you/);
+    expect(statusText(trip, late)).toMatch(/Nile Adventures marks it, or it completes by itself/);
+    expect(statusText({ ...trip, auto_complete_at: null }, late)).toMatch(
+      /once Nile Adventures marks it as completed/,
+    );
+    expect(statusText(trip, before)).toMatch(/expecting you/);
+    expect(statusText({ ...trip, completion_held: true }, late)).toMatch(/reported a problem/);
+  });
+
+  it("explains a no-show and how to object", () => {
+    expect(statusText(at("no_show"), before)).toMatch(/report a problem within 14 days/);
+  });
+});
+
+describe("canReportProblem", () => {
+  const started = {
+    ...makeBooking(),
+    status: "accepted" as const,
+    starts_at: "2026-12-20T07:00:00Z",
+  };
+  const due = "2026-12-24T22:00:00Z";
+
+  it("is open from the start until the booking would complete by itself", () => {
+    const trip = { ...started, auto_complete_at: due };
+    expect(canReportProblem(trip, new Date("2026-12-20T06:59:00Z"))).toBe(false);
+    expect(canReportProblem(trip, new Date("2026-12-20T07:00:00Z"))).toBe(true);
+    expect(canReportProblem(trip, new Date(due))).toBe(false);
+    expect(canReportProblem({ ...trip, completion_held: true }, new Date("2026-12-21"))).toBe(
+      false,
+    );
+  });
+
+  it("stays open for 14 days after a no-show", () => {
+    const missed = { ...started, status: "no_show" as const, completed_at: "2026-12-20T12:00:00Z" };
+    expect(canReportProblem(missed, new Date("2027-01-03T11:59:00Z"))).toBe(true);
+    expect(canReportProblem(missed, new Date("2027-01-03T12:00:00Z"))).toBe(false);
   });
 });
 

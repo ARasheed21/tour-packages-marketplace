@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.clock import utc_now
 from app.core.errors import ConflictError
 from app.modules.bookings.events import CancelledBy
-from app.modules.bookings.models import Booking, ExpiredReason
+from app.modules.bookings.models import Booking, CompletedBy, ExpiredReason
 from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.states import BookingAction
 from app.modules.bookings.workflow import apply_action
@@ -34,6 +34,8 @@ async def apply_many(
     request: Request | None = None,
     cancelled_by: CancelledBy | None = None,
     expired_reason: ExpiredReason | None = None,
+    by: CompletedBy | None = None,
+    after_days: int | None = None,
     **texts: Any,
 ) -> list[uuid.UUID]:
     """Apply an action to many bookings and return the ones it moved.
@@ -54,6 +56,8 @@ async def apply_many(
                 audit_reason=audit_reason,
                 cancelled_by=cancelled_by,
                 expired_reason=expired_reason,
+                by=by,
+                after_days=after_days,
                 **texts,
             )
             await session.commit()
@@ -100,6 +104,32 @@ async def close_unanswered(sessions: Sessions) -> list[uuid.UUID]:
             )
     if closed:
         log.info("unanswered_bookings_expired", count=len(closed))
+    return closed
+
+
+# At most this many bookings complete per tick. The rest wait for the next.
+COMPLETION_BATCH = 200
+
+
+async def complete_due(sessions: Sessions) -> list[uuid.UUID]:
+    """Complete the accepted bookings whose tour ended the configured number of days ago,
+    unless the traveler reported a problem. Safe to run twice at once: each booking is
+    locked and checked again before it changes, so it completes once."""
+    async with sessions() as session:
+        days = (await load_settings(session)).auto_complete_after_days
+        due = await BookingRepository(session).completion_due(utc_now(), days, COMPLETION_BATCH)
+        await session.commit()
+        closed = await apply_many(
+            session,
+            due,
+            BookingAction.auto_complete,
+            actor_id=None,
+            audit_reason="auto_complete",
+            by=CompletedBy.system,
+            after_days=days,
+        )
+    if closed:
+        log.info("bookings_auto_completed", count=len(closed))
     return closed
 
 

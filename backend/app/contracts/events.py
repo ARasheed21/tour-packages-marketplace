@@ -100,6 +100,34 @@ class BookingCancelledData(BaseModel):
 
 class BookingCompletedData(BaseModel):
     booking: BookingSummary
+    # Since B3. None in events queued before.
+    completed_by: Literal["provider", "admin", "system"] | None = None
+    traveler: Recipient
+    provider: Recipient
+
+
+class BookingNoShowData(BaseModel):
+    """The traveler didn't come, says the provider or an admin."""
+
+    booking: BookingSummary
+    marked_by: Literal["provider", "admin"]
+    traveler: Recipient
+    provider: Recipient
+
+
+class BookingCompletionDueData(BaseModel):
+    """The tour has ended: the booking completes by itself at auto_complete_at."""
+
+    booking: BookingSummary
+    auto_complete_at: datetime
+    provider: Recipient
+
+
+class BookingProblemReportedData(BaseModel):
+    """A traveler reported a problem, so the booking doesn't complete by itself. Without the
+    traveler's words: they may hold personal details, and admins read them on the booking."""
+
+    booking: BookingSummary
     traveler: Recipient
     provider: Recipient
 
@@ -164,6 +192,9 @@ EVENT_TYPES: dict[str, type[BaseModel]] = {
     "BookingExpired": BookingExpiredData,
     "BookingCancelled": BookingCancelledData,
     "BookingCompleted": BookingCompletedData,
+    "BookingNoShow": BookingNoShowData,
+    "BookingCompletionDue": BookingCompletionDueData,
+    "BookingProblemReported": BookingProblemReportedData,
     "TourDateApproaching": TourDateApproachingData,
     "TourTimeChanged": TourTimeChangedData,
     "ReviewReminderDue": ReviewReminderDueData,

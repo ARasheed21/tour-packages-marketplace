@@ -104,6 +104,8 @@ def _body(operation: str, order: Any) -> dict[str, Any]:
         return {"json": {"date": "2099-01-01", "capacity": 5}}
     if operation.endswith("/reviews"):
         return {"json": {"rating": 5}}
+    if operation.endswith("/report-problem"):
+        return {"json": {"note": "Nobody came."}}
     if operation.endswith("/reject"):
         return {"json": {"note": "Fully booked"}}
     return {} if operation.startswith(("GET", "DELETE")) else {"json": {}}

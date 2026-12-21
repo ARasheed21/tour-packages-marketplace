@@ -15,6 +15,8 @@ from app.contracts.events import (
     BookingCompletedData,
     BookingCreatedData,
     BookingExpiredData,
+    BookingNoShowData,
+    BookingProblemReportedData,
     BookingRejectedData,
     BookingSummary,
     Recipient,
@@ -97,6 +99,7 @@ async def publish_booking_change(
         | BookingExpiredData
         | BookingCancelledData
         | BookingCompletedData
+        | BookingNoShowData
     )
     if target is S.pending:
         data = BookingCreatedData(booking=summary, provider=provider)
@@ -136,9 +139,36 @@ async def publish_booking_change(
             traveler=traveler,
             provider=provider,
         )
+    elif target is S.no_show:
+        data = BookingNoShowData(
+            booking=summary,
+            marked_by="admin" if booking.completed_by == "admin" else "provider",
+            traveler=traveler,
+            provider=provider,
+        )
     else:
-        data = BookingCompletedData(booking=summary, traveler=traveler, provider=provider)
+        data = BookingCompletedData(
+            booking=summary,
+            completed_by=booking.completed_by,  # checked by the database
+            traveler=traveler,
+            provider=provider,
+        )
     await publish(session, data, actor_id=actor_id)
+
+
+async def publish_problem_reported(
+    session: AsyncSession, booking: Booking, *, actor_id: uuid.UUID
+) -> None:
+    tour, date, traveler, provider = await _load(session, booking)
+    await publish(
+        session,
+        BookingProblemReportedData(
+            booking=summary_of(booking, tour, date),
+            traveler=recipient_of(traveler),
+            provider=recipient_of(provider),
+        ),
+        actor_id=actor_id,
+    )
 
 
 async def publish_tour_time_changed(

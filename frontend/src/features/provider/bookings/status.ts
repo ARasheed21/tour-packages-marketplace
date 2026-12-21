@@ -8,6 +8,7 @@ import type { ProviderBooking } from "../api";
 export const PROVIDER_STATUS_LABEL: Record<BookingStatus, string> = {
   ...STATUS_LABEL,
   pending: "Waiting for your answer",
+  no_show: "No-show",
   expired: "Expired: no answer",
 };
 
@@ -17,10 +18,23 @@ export function utcToday(now: Date): string {
 }
 
 type Trip = Pick<ProviderBooking, "status" | "starts_at" | "answer_due_at"> &
-  Partial<Pick<ProviderBooking, "expired_reason">>;
+  Partial<Pick<ProviderBooking, "expired_reason" | "completion_held" | "auto_complete_at">>;
 
-/** The API completes a booking once the tour has started, on the tour's own clock. */
-export function canComplete(booking: Pick<Trip, "status" | "starts_at">, now: Date): boolean {
+/**
+ * The API completes a booking, or marks a no-show, once the tour has started on the tour's own
+ * clock. A booking the traveler reported a problem with waits for our team.
+ */
+export function canComplete(
+  booking: Pick<Trip, "status" | "starts_at" | "completion_held">,
+  now: Date,
+): boolean {
+  return (
+    booking.status === "accepted" && !booking.completion_held && new Date(booking.starts_at) <= now
+  );
+}
+
+/** A no-show can be marked while a problem report waits, too: our team decides then. */
+export function canMarkNoShow(booking: Pick<Trip, "status" | "starts_at">, now: Date): boolean {
   return booking.status === "accepted" && new Date(booking.starts_at) <= now;
 }
 
@@ -47,9 +61,17 @@ export function providerStatusText(booking: Trip, now: Date): string {
         : "The time to answer is over, so this request can't be accepted any more. Decline it, or let it expire by itself.";
     }
     case "accepted":
-      return canComplete(booking, now)
-        ? "Did the trip take place? Mark it as completed, so the traveler can write a review."
-        : "The traveler is coming. You can mark the booking as completed once the tour has started.";
+      if (booking.completion_held)
+        return "The traveler reported a problem, so this booking doesn't complete until our team has looked at it. We may contact you.";
+      if (!canComplete(booking, now))
+        return "The traveler is coming. You can mark the booking as completed, or as a no-show, once the tour has started.";
+      return booking.auto_complete_at
+        ? `Did the trip take place? Mark it as completed. If the traveler didn't come, mark a no-show. Otherwise it completes by itself on or soon after ${formatMoment(booking.auto_complete_at)}.`
+        : "Did the trip take place? Mark it as completed, or mark a no-show if the traveler didn't come.";
+    case "no_show":
+      return booking.completion_held
+        ? "The traveler reported a problem with this no-show. Our team will look at it and may contact you."
+        : "The traveler didn't come. They can report a problem for 14 days if they disagree.";
     case "completed":
       return "The trip took place. The traveler can write a review.";
     case "rejected":

@@ -166,7 +166,9 @@ draft --delete(provider)--> (hard delete; only drafts)
 > Phase B2 is built: every tour has a time zone and every date a start time, and "before the
 > tour" and "on/after the tour date" below mean before or after `starts_at`, the start on the
 > tour's own clock ([ADR 9](../../adr/0009-booking-time-model.md)). "Times in UTC" now holds
-> for stored instants only.
+> for stored instants only. Phase B3 is built: `no_show`, automatic completion some days after
+> the tour ends (`auto_complete_after_days`), and the traveler's problem report that holds a
+> booking for an admin (see the booking model design §5).
 
 ```text
 pending --accept(provider)--> accepted

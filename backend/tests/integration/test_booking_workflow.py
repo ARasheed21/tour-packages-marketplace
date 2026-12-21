@@ -185,7 +185,7 @@ async def test_contact_details_follow_the_status(
         ):
             body = r.json().get("items", [r.json()])[0]
             assert (body["id"], body["contact_name"]) == (str(booking.id), "Mona Adel")
-            shown = status in (S.accepted, S.completed)
+            shown = status in (S.accepted, S.completed, S.no_show)
             assert (body["contact_email"], body["contact_phone"]) == (
                 ("mona@example.com", "+201000000") if shown else (None, None)
             )

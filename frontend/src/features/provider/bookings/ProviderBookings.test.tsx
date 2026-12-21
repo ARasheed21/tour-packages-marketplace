@@ -166,6 +166,40 @@ describe("Provider bookings", () => {
     expect(await screen.findByText(/The trip took place/)).toBeInTheDocument();
   });
 
+  it("marks a no-show once the tour has started", async () => {
+    const state = serveBooking({
+      status: "accepted",
+      starts_at: "2020-01-01T07:00:00Z",
+      answer_due_at: null,
+    });
+    server.use(
+      http.post(`${BOOKING_API}/no-show`, () => {
+        state.booking = { ...state.booking, status: "no_show", auto_complete_at: null };
+        return HttpResponse.json(state.booking);
+      }),
+    );
+    const { user } = renderApp(PATH);
+    expect(await screen.findByText(/completes by itself on or soon after/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Mark no-show" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Mark as no-show" }),
+    );
+    expect(await screen.findByText(/The traveler didn't come/)).toBeInTheDocument();
+  });
+
+  it("waits for our team when the traveler reported a problem", async () => {
+    serveBooking({
+      status: "accepted",
+      starts_at: "2020-01-01T07:00:00Z",
+      answer_due_at: null,
+      completion_held: true,
+      auto_complete_at: null,
+    });
+    renderApp(PATH);
+    expect(await screen.findByText(/reported a problem/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mark as completed" })).not.toBeInTheDocument();
+  });
+
   it("explains an address that is no booking, or someone else's", async () => {
     server.use(http.get(BOOKING_API, () => apiError(404, "NOT_FOUND")));
     const first = renderApp(PATH);

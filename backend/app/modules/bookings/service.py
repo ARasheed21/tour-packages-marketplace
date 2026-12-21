@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta
 from typing import Any
 
 from fastapi import Request
@@ -11,11 +12,23 @@ from app.core.db import violated_constraint
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
 from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.modules.audit.service import record
-from app.modules.bookings.events import publish_booking_change
-from app.modules.bookings.models import IDEMPOTENCY_CONSTRAINT, Booking, BookingStatus
+from app.modules.bookings.events import publish_booking_change, publish_problem_reported
+from app.modules.bookings.models import (
+    IDEMPOTENCY_CONSTRAINT,
+    Booking,
+    BookingStatus,
+    CompletedBy,
+)
 from app.modules.bookings.repository import BookingFilters, BookingRepository
-from app.modules.bookings.schemas import AdminBookingCancel, AdminBookingComplete, BookingCreate
-from app.modules.bookings.states import BookingAction
+from app.modules.bookings.schemas import (
+    AdminBookingCancel,
+    AdminBookingComplete,
+    AdminBookingNoShow,
+    AdminBookingUpdate,
+    AdminHoldRelease,
+    BookingCreate,
+)
+from app.modules.bookings.states import NO_SHOW_REPORT_DAYS, BookingAction, auto_complete_at
 from app.modules.bookings.workflow import apply_action
 from app.modules.settings.service import load_settings
 from app.modules.tours.models import Tour, TourDate, TourDateStatus
@@ -41,6 +54,13 @@ def _check_bookable(tour: Tour, date: TourDate, travelers: int) -> None:
             "The selected tour date does not have enough capacity.",
             {"requested": travelers, "available": date.available_capacity},
         )
+
+
+def _window_closed() -> ConflictError:
+    return ConflictError(
+        "PROBLEM_WINDOW_CLOSED",
+        "It's too late to report a problem with this booking. Contact our support instead.",
+    )
 
 
 class BookingService:
@@ -145,6 +165,55 @@ class BookingService:
     async def get_for_traveler(self, user: User, booking_id: uuid.UUID) -> Booking:
         return await self._get(booking_id, traveler_id=user.id)
 
+    async def report_problem(
+        self, user: User, booking_id: uuid.UUID, note: str, request: Request | None
+    ) -> Booking:
+        """Hold the booking for an admin: it doesn't complete by itself, and the provider can't
+        complete it. Reporting again while it is held changes nothing."""
+        booking = await self.get_for_traveler(user, booking_id)
+        _, date, booking = await self.repo.lock_for_change(booking)
+        days = (await load_settings(self.session)).auto_complete_after_days
+        now = utc_now()
+        S = BookingStatus
+        if booking.status is S.accepted:
+            if now < date.starts_at:
+                raise ConflictError(
+                    "TOUR_NOT_STARTED", "You can report a problem once the tour has started."
+                )
+            open_until = auto_complete_at(date.ends_at, days)
+        elif booking.status is S.no_show:
+            assert booking.completed_at is not None  # the database checks it
+            open_until = booking.completed_at + timedelta(days=NO_SHOW_REPORT_DAYS)
+        elif booking.status is S.completed:
+            raise _window_closed()
+        else:
+            raise ConflictError(
+                "INVALID_STATE_TRANSITION",
+                f"A problem can't be reported for a booking that is {booking.status.value}.",
+                {"from": booking.status.value, "action": "report_problem"},
+            )
+        if booking.completion_held_at is not None:
+            await self.session.commit()  # already held: nothing to save
+            return await self._get(booking.id)
+        if now >= open_until:
+            raise _window_closed()
+        booking.completion_held_at = now
+        booking.completion_hold_note = note
+        await record(
+            self.session,
+            AuditEntry(
+                actor_id=user.id,
+                action="booking.completion_held",
+                entity_type="booking",
+                entity_id=booking.id,
+                changes={"held": [False, True]},  # not the note: people type details there
+                reason="problem_reported",
+            ),
+        )
+        await publish_problem_reported(self.session, booking, actor_id=user.id)
+        await self.session.commit()
+        return await self._get(booking.id)
+
     async def cancel_own(
         self, user: User, booking_id: uuid.UUID, reason: str | None, request: Request | None
     ) -> Booking:
@@ -194,7 +263,15 @@ class BookingService:
 
     async def complete(self, user: User, booking_id: uuid.UUID, request: Request | None) -> Booking:
         booking = await self._lock_for_answer(user, booking_id)
-        return await self._act(booking, BookingAction.complete, user, request)
+        return await self._act(
+            booking, BookingAction.complete, user, request, by=CompletedBy.provider
+        )
+
+    async def no_show(self, user: User, booking_id: uuid.UUID, request: Request | None) -> Booking:
+        booking = await self._lock_for_answer(user, booking_id)
+        return await self._act(
+            booking, BookingAction.no_show, user, request, by=CompletedBy.provider
+        )
 
     # --- admin -----------------------------------------------------------------------
 
@@ -205,15 +282,57 @@ class BookingService:
         self,
         admin: User,
         booking_id: uuid.UUID,
-        data: AdminBookingCancel | AdminBookingComplete,
+        data: AdminBookingUpdate,
         request: Request | None,
     ) -> Booking:
+        """Every admin decision also ends a traveler's problem report: it has been looked at."""
         booking = await self._get(booking_id)
+        S = BookingStatus
+        if isinstance(data, AdminHoldRelease):
+            return await self._release_hold(admin, booking)
         if isinstance(data, AdminBookingCancel):
             return await self._act(
-                booking, BookingAction.cancel, admin, request, reason=data.reason
+                booking, BookingAction.cancel, admin, request, reason=data.reason, release_hold=True
             )
-        return await self._act(booking, BookingAction.complete, admin, request)
+        if isinstance(data, AdminBookingComplete):
+            action = (
+                BookingAction.correct_to_completed
+                if booking.status is S.no_show
+                else BookingAction.complete
+            )
+        else:
+            assert isinstance(data, AdminBookingNoShow)
+            action = (
+                BookingAction.correct_to_no_show
+                if booking.status is S.completed
+                else BookingAction.no_show
+            )
+        return await self._act(
+            booking, action, admin, request, by=CompletedBy.admin, release_hold=True
+        )
+
+    async def _release_hold(self, admin: User, booking: Booking) -> Booking:
+        _, _, booking = await self.repo.lock_for_change(booking)
+        if booking.completion_held_at is None:
+            raise ConflictError(
+                "INVALID_STATE_TRANSITION",
+                "Nobody has reported a problem with this booking.",
+                {"from": booking.status.value, "action": "release_hold"},
+            )
+        booking.completion_held_at = None
+        booking.completion_hold_note = None
+        await record(
+            self.session,
+            AuditEntry(
+                actor_id=admin.id,
+                action="booking.hold_released",
+                entity_type="booking",
+                entity_id=booking.id,
+                changes={"held": [True, False]},
+            ),
+        )
+        await self.session.commit()
+        return await self._get(booking.id)
 
     # --- helpers ---------------------------------------------------------------------
 

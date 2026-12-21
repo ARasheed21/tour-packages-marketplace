@@ -1,4 +1,4 @@
-import { Ban, CheckCircle2, CircleSlash, Clock, Flag, TimerOff } from "lucide-react";
+import { Ban, CheckCircle2, CircleSlash, Clock, Flag, TimerOff, UserX } from "lucide-react";
 
 import { Badge, type BadgeLook } from "@/components/ui/badge";
 
@@ -9,6 +9,7 @@ const LOOK: Record<BookingStatus, BadgeLook> = {
   pending: { Icon: Clock, tone: "info" },
   accepted: { Icon: CheckCircle2, tone: "success" },
   completed: { Icon: Flag, tone: "done" },
+  no_show: { Icon: UserX, tone: "neutral" },
   rejected: { Icon: CircleSlash, tone: "danger" },
   expired: { Icon: TimerOff, tone: "neutral" },
   cancelled: { Icon: Ban, tone: "neutral" },

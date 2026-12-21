@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.modules.audit.models import AuditEvent
 from app.modules.bookings import workflow
 from app.modules.bookings.models import BookingStatus
+from app.modules.bookings.schemas import CONTACT_STATUSES
 from app.modules.bookings.states import cancellation_deadline
 from app.modules.settings.schemas import PlatformSettingsUpdate
 from app.modules.settings.service import update_settings
@@ -24,6 +25,7 @@ DEFAULTS = {
     "cancellation_cutoff_hours": 24,
     "pending_booking_expiry_hours": 48,
     "max_open_requests_per_traveler": 10,
+    "auto_complete_after_days": 3,
     "max_images_per_tour": 10,
     "show_provider_contact_to_travelers": False,
 }
@@ -139,7 +141,7 @@ async def test_provider_contact_follows_the_setting(
             booking = await make_booking(db_session, traveler, tour, date, status=status)
             one = (await client.get(f"/api/v1/bookings/{booking.id}", headers=h)).json()
             first = (await client.get("/api/v1/me/bookings", headers=h)).json()["items"][0]
-            shown = enabled and status in (BookingStatus.accepted, BookingStatus.completed)
+            shown = enabled and status in CONTACT_STATUSES
             for body in (one, first):
                 contact = (body["provider"]["contact_email"], body["provider"]["phone"])
                 assert contact == (("desk@nile.example", "+20123456") if shown else (None, None))

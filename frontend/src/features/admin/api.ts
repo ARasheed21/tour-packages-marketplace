@@ -260,6 +260,8 @@ export interface BookingFilter {
   /** The first and the last tour date, included. */
   from: string | null;
   to: string | null;
+  /** Only bookings a traveler reported a problem with. */
+  held?: boolean;
 }
 
 function loadBookings(filter: BookingFilter): LoadPage<AdminBooking> {
@@ -274,6 +276,7 @@ function loadBookings(filter: BookingFilter): LoadPage<AdminBooking> {
             tour_id: filter.tour,
             date_from: filter.from,
             date_to: filter.to,
+            held: filter.held || undefined,
             ...page,
           },
         },
@@ -304,7 +307,11 @@ export function bookingQuery(id: string) {
 
 export function updateBooking(
   id: string,
-  body: Schemas["AdminBookingCancel"] | Schemas["AdminBookingComplete"],
+  body:
+    | Schemas["AdminBookingCancel"]
+    | Schemas["AdminBookingComplete"]
+    | Schemas["AdminBookingNoShow"]
+    | Schemas["AdminHoldRelease"],
 ) {
   return unwrap(
     api.PATCH("/api/v1/admin/bookings/{booking_id}", {

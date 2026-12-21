@@ -28,6 +28,7 @@ class BookingFilters:
     tour_id: uuid.UUID | None = None
     date_from: dt.date | None = None
     date_to: dt.date | None = None
+    held: bool | None = None  # a traveler reported a problem that an admin hasn't resolved
 
 
 def _filtered(filters: BookingFilters) -> Select[Booking]:
@@ -38,6 +39,9 @@ def _filtered(filters: BookingFilters) -> Select[Booking]:
         stmt = stmt.where(Booking.traveler_id == filters.traveler_id)
     if filters.tour_id is not None:
         stmt = stmt.where(Booking.tour_id == filters.tour_id)
+    if filters.held is not None:
+        held = Booking.completion_held_at.is_not(None)
+        stmt = stmt.where(held if filters.held else ~held)
     if filters.provider_id is not None:
         stmt = stmt.join(Tour, Tour.id == Booking.tour_id).where(
             Tour.provider_id == filters.provider_id
@@ -139,6 +143,24 @@ class BookingRepository:
             (booking_id, ExpiredReason.date_passed if passed else ExpiredReason.no_answer)
             for booking_id, passed in (await self.session.execute(stmt)).all()
         ]
+
+    async def completion_due(
+        self, now: dt.datetime, after_days: int, limit: int
+    ) -> list[uuid.UUID]:
+        """Accepted bookings nobody objected to, whose tour ended `after_days` ago or more,
+        oldest tour first."""
+        stmt = (
+            select(Booking.id)
+            .join(TourDate, TourDate.id == Booking.tour_date_id)
+            .where(
+                Booking.status == BookingStatus.accepted,
+                Booking.completion_held_at.is_(None),
+                TourDate.ends_at <= now - dt.timedelta(days=after_days),
+            )
+            .order_by(TourDate.ends_at, Booking.id)
+            .limit(limit)
+        )
+        return list((await self.session.execute(stmt)).scalars())
 
     # --- locks: always provider, then tour, then date, then booking ------------------
 

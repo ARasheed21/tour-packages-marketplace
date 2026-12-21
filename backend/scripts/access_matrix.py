@@ -88,6 +88,7 @@ _OPERATIONS: dict[Access, str] = {
         POST /api/v1/bookings
         GET /api/v1/bookings/{booking_id}
         POST /api/v1/bookings/{booking_id}/cancel
+        POST /api/v1/bookings/{booking_id}/report-problem
         POST /api/v1/bookings/{booking_id}/reviews
     """,
     Access.provider: """
@@ -116,6 +117,7 @@ _OPERATIONS: dict[Access, str] = {
         POST /api/v1/provider/bookings/{booking_id}/accept
         POST /api/v1/provider/bookings/{booking_id}/reject
         POST /api/v1/provider/bookings/{booking_id}/complete
+        POST /api/v1/provider/bookings/{booking_id}/no-show
     """,
     Access.admin: """
         POST /api/v1/admin/announcements

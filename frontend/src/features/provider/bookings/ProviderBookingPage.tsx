@@ -31,6 +31,7 @@ import { useDocumentTitle } from "@/lib/use-document-title";
 import {
   acceptBooking,
   completeBooking,
+  markNoShow,
   keepProviderBooking,
   type ProviderBooking,
   providerBookingQuery,
@@ -38,7 +39,13 @@ import {
 } from "../api";
 import { ownTourPath, providerBookingsPath } from "../paths";
 import { useCanSell } from "../use-profile";
-import { canAccept, canComplete, PROVIDER_STATUS_LABEL, providerStatusText } from "./status";
+import {
+  canAccept,
+  canComplete,
+  canMarkNoShow,
+  PROVIDER_STATUS_LABEL,
+  providerStatusText,
+} from "./status";
 
 const NOTE_MAX = 2000;
 const TEXT_LINK = "text-primary underline underline-offset-4";
@@ -222,6 +229,16 @@ function Answers({
         title="Mark this booking as completed?"
         description={`${what} Do this once the trip took place. It can't be undone.`}
         run={async () => keep(await completeBooking(booking.id))}
+      />
+      <ActionDialog
+        {...shared}
+        label="Mark no-show"
+        confirmLabel="Mark as no-show"
+        button={{ variant: "outline" }}
+        offered={canSell && canMarkNoShow(booking, now)}
+        title="Did the traveler not come?"
+        description={`${what} The traveler is told, and can report a problem for 14 days if they disagree. Only our team can change it after that.`}
+        run={async () => keep(await markNoShow(booking.id))}
       />
     </div>
   );

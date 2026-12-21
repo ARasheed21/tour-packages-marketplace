@@ -13,11 +13,12 @@ import { useDocumentTitle } from "@/lib/use-document-title";
 import type { Booking } from "./api";
 import { BackToBookings, BookingLoader } from "./components/BookingLoader";
 import { CancelBooking } from "./components/CancelBooking";
+import { ReportProblem } from "./components/ReportProblem";
 import { DateLeaf } from "./components/DateLeaf";
 import { Details } from "./components/Details";
 import { ReviewBooking } from "./components/ReviewBooking";
 import { StatusBadge } from "./components/StatusBadge";
-import { canCancel, cancelRule, statusText } from "./status";
+import { canCancel, cancelRule, canReportProblem, statusText } from "./status";
 
 const TEXT_LINK = "text-primary underline underline-offset-4";
 
@@ -57,6 +58,9 @@ function BookingDetails({ booking }: { booking: Booking }) {
             <StatusBadge status={booking.status} />
             <p className="mt-3 max-w-prose wrap-anywhere">{statusText(booking, now)}</p>
           </div>
+          {booking.completion_hold_note ? (
+            <Quote title="Your report to our team">{booking.completion_hold_note}</Quote>
+          ) : null}
           {booking.provider_note ? (
             <Quote
               title={
@@ -80,6 +84,11 @@ function BookingDetails({ booking }: { booking: Booking }) {
             <CancelBooking
               booking={booking}
               offered={canCancel(booking, now)}
+              onClosed={() => status.current?.focus()}
+            />
+            <ReportProblem
+              booking={booking}
+              offered={canReportProblem(booking, now)}
               onClosed={() => status.current?.focus()}
             />
           </div>

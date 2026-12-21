@@ -1,0 +1,132 @@
+{
+  "$defs": {
+    "BookingSummary": {
+      "properties": {
+        "booking_id": {
+          "format": "uuid",
+          "title": "Booking Id",
+          "type": "string"
+        },
+        "start_time": {
+          "anyOf": [
+            {
+              "format": "time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start Time"
+        },
+        "starts_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Starts At"
+        },
+        "time_zone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time Zone"
+        },
+        "total_price": {
+          "title": "Total Price",
+          "type": "string"
+        },
+        "tour_date": {
+          "format": "date",
+          "title": "Tour Date",
+          "type": "string"
+        },
+        "tour_id": {
+          "format": "uuid",
+          "title": "Tour Id",
+          "type": "string"
+        },
+        "tour_title": {
+          "title": "Tour Title",
+          "type": "string"
+        },
+        "travelers": {
+          "title": "Travelers",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "booking_id",
+        "tour_id",
+        "tour_title",
+        "tour_date",
+        "travelers",
+        "total_price"
+      ],
+      "title": "BookingSummary",
+      "type": "object"
+    },
+    "Recipient": {
+      "properties": {
+        "email": {
+          "format": "email",
+          "title": "Email",
+          "type": "string"
+        },
+        "locale": {
+          "default": "en",
+          "title": "Locale",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "user_id": {
+          "format": "uuid",
+          "title": "User Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "user_id",
+        "email",
+        "name"
+      ],
+      "title": "Recipient",
+      "type": "object"
+    }
+  },
+  "description": "A traveler reported a problem, so the booking doesn't complete by itself. Without the\ntraveler's words: they may hold personal details, and admins read them on the booking.",
+  "properties": {
+    "booking": {
+      "$ref": "#/$defs/BookingSummary"
+    },
+    "provider": {
+      "$ref": "#/$defs/Recipient"
+    },
+    "traveler": {
+      "$ref": "#/$defs/Recipient"
+    }
+  },
+  "required": [
+    "booking",
+    "traveler",
+    "provider"
+  ],
+  "title": "BookingProblemReportedData",
+  "type": "object"
+}

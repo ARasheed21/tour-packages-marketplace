@@ -209,6 +209,9 @@ async def make_booking(
         "cancelled_at": datetime.now(UTC) if status is BookingStatus.cancelled else None,
         "expired_reason": "no_answer" if status is BookingStatus.expired else None,
     }
+    if status in (BookingStatus.completed, BookingStatus.no_show):
+        values["completed_at"] = datetime.now(UTC)
+        values["completed_by"] = "provider"
     values.update(fields)
     booking = Booking(
         tour_id=tour.id,

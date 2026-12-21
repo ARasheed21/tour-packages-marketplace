@@ -59,6 +59,7 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `POST /api/v1/bookings` | Traveler |  |
 | `GET /api/v1/bookings/{booking_id}` | Traveler | yes |
 | `POST /api/v1/bookings/{booking_id}/cancel` | Traveler | yes |
+| `POST /api/v1/bookings/{booking_id}/report-problem` | Traveler | yes |
 | `POST /api/v1/bookings/{booking_id}/reviews` | Traveler | yes |
 | `GET /api/v1/provider/profile` | Any provider |  |
 | `POST /api/v1/provider/profile/resubmit` | Any provider |  |
@@ -81,6 +82,7 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `POST /api/v1/provider/bookings/{booking_id}/accept` | Approved provider | yes |
 | `POST /api/v1/provider/bookings/{booking_id}/reject` | Approved provider | yes |
 | `POST /api/v1/provider/bookings/{booking_id}/complete` | Approved provider | yes |
+| `POST /api/v1/provider/bookings/{booking_id}/no-show` | Approved provider | yes |
 | `POST /api/v1/admin/announcements` | Admin |  |
 | `GET /api/v1/admin/audit-events` | Admin |  |
 | `GET /api/v1/admin/audit-events/verify` | Admin |  |

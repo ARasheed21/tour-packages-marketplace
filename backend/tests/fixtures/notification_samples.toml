@@ -58,7 +58,22 @@ reason = "Add photos."
 recipient = { name = "Pat", locale = "en" }
 
 [booking_completed]
+completed_by = "system"
 recipient_role = "traveler"
+
+[booking_no_show]
+marked_by = "provider"
+recipient_role = "traveler"
+
+[booking_completion_due]
+auto_complete_at = "2026-12-23T22:00:00Z"
+recipient_role = "provider"
+
+[booking_problem_reported]
+recipient_role = "provider"
+
+[booking_problem_reported_admin]
+traveler_name = "Mona Adel"
 
 [tour_date_approaching]
 booking_id = "01939b2e-0000-7000-8000-000000000001"

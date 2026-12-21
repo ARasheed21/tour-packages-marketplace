@@ -2,13 +2,13 @@ import datetime as dt
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import EmailStr, Field, StringConstraints
+from pydantic import Discriminator, EmailStr, Field, StringConstraints, Tag
 
 from app.core.schemas import LocalTime, Name, Phone, RequestModel, ResponseModel
-from app.modules.bookings.models import Booking, BookingStatus, ExpiredReason
-from app.modules.bookings.states import cancellation_deadline
+from app.modules.bookings.models import Booking, BookingStatus, CompletedBy, ExpiredReason
+from app.modules.bookings.states import auto_complete_at, cancellation_deadline
 from app.modules.reviews.schemas import ReviewOut
 from app.modules.settings.schemas import PlatformSettings
 
@@ -68,11 +68,34 @@ class _BookingBase(ResponseModel):
         description="Why the platform closed the request, when the status is expired: "
         "no_answer (the provider did not answer in time) or date_passed (the tour started first)."
     )
+    completed_at: datetime | None = Field(
+        description="When the booking was closed after its tour, as completed or as a no-show."
+    )
+    completed_by: CompletedBy | None = Field(
+        description="Who closed it: the provider, an admin, or the system (automatically)."
+    )
+    completion_held: bool = Field(
+        description="The traveler reported a problem: the booking doesn't complete by itself, "
+        "and our team decides."
+    )
+    auto_complete_at: datetime | None = Field(
+        default=None,
+        description="When an accepted booking completes by itself, unless the provider marks "
+        "a no-show or the traveler reports a problem first. Null otherwise. The scheduled job "
+        "runs every few hours, so it happens on or soon after this moment.",
+    )
     created_at: datetime
     updated_at: datetime
 
+    def _with_auto_complete(self, booking: Booking, settings: PlatformSettings) -> Self:
+        if booking.status is BookingStatus.accepted and not booking.completion_held:
+            self.auto_complete_at = auto_complete_at(
+                booking.ends_at, settings.auto_complete_after_days
+            )
+        return self
 
-CONTACT_STATUSES = (BookingStatus.accepted, BookingStatus.completed)
+
+CONTACT_STATUSES = (BookingStatus.accepted, BookingStatus.completed, BookingStatus.no_show)
 
 
 def _answer_due_at(booking: Booking, settings: PlatformSettings) -> datetime | None:
@@ -101,10 +124,13 @@ class BookingOut(_BookingBase):
         description="The provider can accept a pending request until this moment at the latest. "
         "Null once it is answered.",
     )
+    completion_hold_note: str | None = Field(
+        description="What the traveler wrote when they reported a problem, while it is held."
+    )
 
     @classmethod
     def build(cls, booking: Booking, settings: PlatformSettings) -> Self:
-        out = cls.model_validate(booking)
+        out = cls.model_validate(booking)._with_auto_complete(booking, settings)
         if booking.status in (BookingStatus.pending, BookingStatus.accepted):
             out.cancellation_deadline = cancellation_deadline(
                 booking.starts_at, settings.cancellation_cutoff_hours
@@ -131,7 +157,7 @@ class ProviderBookingOut(_BookingBase):
 
     @classmethod
     def build(cls, booking: Booking, settings: PlatformSettings) -> Self:
-        out = cls.model_validate(booking)
+        out = cls.model_validate(booking)._with_auto_complete(booking, settings)
         out.answer_due_at = _answer_due_at(booking, settings)
         if booking.status not in CONTACT_STATUSES:
             out.contact_email = out.contact_phone = None
@@ -150,6 +176,17 @@ class BookingCancel(RequestModel):
     reason: Note | None = None
 
 
+ProblemNote = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)
+]
+
+
+class BookingProblemReport(RequestModel):
+    """What went wrong. Our team reads it; the provider doesn't."""
+
+    note: ProblemNote
+
+
 class BookingTravelerRef(ResponseModel):
     id: uuid.UUID
     name: str
@@ -161,6 +198,13 @@ class AdminBookingOut(_BookingBase):
     contact_email: str
     contact_phone: str | None
     traveler: BookingTravelerRef
+    completion_hold_note: str | None = Field(
+        description="What the traveler wrote when they reported a problem, while it is held."
+    )
+
+    @classmethod
+    def build(cls, booking: Booking, settings: PlatformSettings) -> Self:
+        return cls.model_validate(booking)._with_auto_complete(booking, settings)
 
 
 class AdminBookingCancel(RequestModel):
@@ -171,11 +215,37 @@ class AdminBookingCancel(RequestModel):
 
 
 class AdminBookingComplete(RequestModel):
-    """Complete an accepted booking, once its tour has started."""
+    """Complete an accepted booking once its tour has started, or correct a no-show."""
 
     status: Literal["completed"]
 
 
+class AdminBookingNoShow(RequestModel):
+    """Mark an accepted booking as a no-show once its tour has started, or correct a completed
+    one that has no review (409 REVIEW_EXISTS_FOR_BOOKING)."""
+
+    status: Literal["no_show"]
+
+
+class AdminHoldRelease(RequestModel):
+    """End a traveler's problem report without changing the status: the booking completes by
+    itself again."""
+
+    hold: Literal[False]
+
+
+def _admin_change(value: Any) -> str | None:
+    """Which change an admin sends: a new status, or {"hold": false}."""
+    if isinstance(value, dict):
+        status = value.get("status")
+        return str(status) if status is not None else ("hold" if "hold" in value else None)
+    return str(getattr(value, "status", "hold"))
+
+
 AdminBookingUpdate = Annotated[
-    AdminBookingCancel | AdminBookingComplete, Field(discriminator="status")
+    Annotated[AdminBookingCancel, Tag("cancelled")]
+    | Annotated[AdminBookingComplete, Tag("completed")]
+    | Annotated[AdminBookingNoShow, Tag("no_show")]
+    | Annotated[AdminHoldRelease, Tag("hold")],
+    Discriminator(_admin_change),
 ]

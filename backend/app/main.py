@@ -33,7 +33,7 @@ from app.core.storage import create_private_storage, create_storage, serve_priva
 from app.core.worker import Sessions, Worker
 from app.integrations.audit import UserActorDirectory
 from app.integrations.media import MarketplaceMediaAccess
-from app.integrations.notifications import AnnouncementFanout, UserDirectory
+from app.integrations.notifications import AdminProblemFanout, AnnouncementFanout, UserDirectory
 from app.media_config import MAX_UPLOAD_BYTES, PURPOSES, STORAGE_BUDGET_BYTES
 from app.modules.announcements.router import admin_router as announcements_admin_router
 from app.modules.audit.router import admin_router as audit_admin_router
@@ -210,6 +210,7 @@ def _install_notifications(app: FastAPI, settings: Settings) -> None:
     for event_type in sorted(subscriptions.event_types):
         app.state.outbox_relay.subscribe(event_type, consumer)
     app.state.outbox_relay.subscribe("AnnouncementPublished", AnnouncementFanout(service))
+    app.state.outbox_relay.subscribe("BookingProblemReported", AdminProblemFanout(service))
     app.state.delivery_step = DeliveryStep(
         app.state.email_sender,
         metrics=app.state.metrics,

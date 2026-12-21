@@ -1,0 +1,8 @@
+# To the provider, in the app only: the traveler reported a problem. Never the traveler's words.
+category = "bookings"
+channels = ["in_app"]
+
+[in_app]
+title = "A traveler reported a problem"
+body = "The traveler reported a problem with {{ tour_title }} on {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}. Our team will look at it and may contact you. Until then the booking doesn't complete."
+link = "/provider/bookings/{{ booking_id }}"

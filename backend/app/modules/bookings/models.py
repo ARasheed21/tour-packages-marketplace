@@ -32,11 +32,20 @@ class BookingStatus(StrEnum):
     cancelled = "cancelled"
     completed = "completed"
     expired = "expired"  # closed by the system: nobody answered in time
+    no_show = "no_show"  # the traveler didn't come (phase B3)
 
 
 class ExpiredReason(StrEnum):
     no_answer = "no_answer"  # the provider did not answer within the platform's limit
     date_passed = "date_passed"  # the tour started before anyone answered (phase B2)
+
+
+class CompletedBy(StrEnum):
+    """Who closed a booking after its tour: as completed, or as a no-show."""
+
+    provider = "provider"
+    admin = "admin"
+    system = "system"  # completed automatically, some days after the tour ended
 
 
 class Booking(UUIDPkMixin, TimestampMixin, Base):
@@ -66,6 +75,13 @@ class Booking(UUIDPkMixin, TimestampMixin, Base):
     cancelled_at: Mapped[dt.datetime | None]
     cancellation_reason: Mapped[str | None] = mapped_column(Text)
     expired_reason: Mapped[str | None] = mapped_column(String(20))
+    # When and by whom the booking was closed after its tour (completed or no_show).
+    completed_at: Mapped[dt.datetime | None]
+    completed_by: Mapped[str | None] = mapped_column(String(10))
+    # A traveler reported a problem: the booking doesn't complete by itself until an admin
+    # has looked. The note is the traveler's own words, never copied into the audit log.
+    completion_held_at: Mapped[dt.datetime | None]
+    completion_hold_note: Mapped[str | None] = mapped_column(Text)
     idempotency_key: Mapped[str | None] = mapped_column(String(255))
 
     tour: Mapped[Tour] = relationship(lazy="raise")
@@ -94,6 +110,10 @@ class Booking(UUIDPkMixin, TimestampMixin, Base):
         return self.tour.time_zone or "UTC"
 
     @property
+    def completion_held(self) -> bool:
+        return self.completion_held_at is not None
+
+    @property
     def provider(self) -> ProviderProfile:
         return self.tour.provider
 
@@ -111,11 +131,23 @@ class Booking(UUIDPkMixin, TimestampMixin, Base):
         CheckConstraint(
             "expired_reason IN ('no_answer', 'date_passed')", name="expired_reason_known"
         ),
+        CheckConstraint(
+            "(status IN ('completed', 'no_show')) = (completed_at IS NOT NULL)",
+            name="closed_has_date",
+        ),
+        CheckConstraint(
+            "completed_by IN ('provider', 'admin', 'system')", name="completed_by_known"
+        ),
         Index("ix_bookings_traveler_id_id", "traveler_id", "id"),
         Index("ix_bookings_tour_id_id", "tour_id", "id"),
         Index(
             "ix_bookings_pending_created_at",
             "created_at",
             postgresql_where=text("status = 'pending'"),
+        ),
+        Index(
+            "ix_bookings_accepted_tour_date",
+            "tour_date_id",
+            postgresql_where=text("status = 'accepted'"),
         ),
     )

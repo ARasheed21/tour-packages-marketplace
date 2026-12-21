@@ -1,0 +1,8 @@
+# To every admin, in the app only: a booking waits for a decision. The note is on the booking.
+category = "bookings"
+channels = ["in_app"]
+
+[in_app]
+title = "A traveler reported a problem"
+body = "{{ traveler_name }} reported a problem with {{ tour_title }} on {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}. Complete it, mark a no-show, cancel it or release the hold."
+link = "/admin/bookings/{{ booking_id }}"
