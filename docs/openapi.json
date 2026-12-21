@@ -13662,6 +13662,26 @@
     "/api/v1/auth/forgot-password": {
       "post": {
         "operationId": "forgot_password_api_v1_auth_forgot_password_post",
+        "parameters": [
+          {
+            "description": "The Turnstile token of the form. Needed while the bot check is on.",
+            "in": "header",
+            "name": "X-Human-Check",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Turnstile token of the form. Needed while the bot check is on.",
+              "title": "X-Human-Check"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -13694,6 +13714,19 @@
             "description": "- `BAD_REQUEST`: The body could not be read, for example a broken file upload.",
             "x-error-codes": [
               "BAD_REQUEST"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `HUMAN_CHECK_FAILED`: The form's bot check is missing or was refused.",
+            "x-error-codes": [
+              "HUMAN_CHECK_FAILED"
             ]
           },
           "413": {
@@ -14310,6 +14343,26 @@
     "/api/v1/auth/login": {
       "post": {
         "operationId": "login_api_v1_auth_login_post",
+        "parameters": [
+          {
+            "description": "The Turnstile token of the form. Needed while the bot check is on.",
+            "in": "header",
+            "name": "X-Human-Check",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Turnstile token of the form. Needed while the bot check is on.",
+              "title": "X-Human-Check"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -14365,9 +14418,10 @@
                 }
               }
             },
-            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.",
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `HUMAN_CHECK_FAILED`: The form's bot check is missing or was refused.",
             "x-error-codes": [
-              "ACCOUNT_SUSPENDED"
+              "ACCOUNT_SUSPENDED",
+              "HUMAN_CHECK_FAILED"
             ]
           },
           "413": {
@@ -14551,6 +14605,26 @@
     "/api/v1/auth/register": {
       "post": {
         "operationId": "register_api_v1_auth_register_post",
+        "parameters": [
+          {
+            "description": "The Turnstile token of the form. Needed while the bot check is on.",
+            "in": "header",
+            "name": "X-Human-Check",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Turnstile token of the form. Needed while the bot check is on.",
+              "title": "X-Human-Check"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -14598,6 +14672,19 @@
             "description": "- `BAD_REQUEST`: The body could not be read, for example a broken file upload.",
             "x-error-codes": [
               "BAD_REQUEST"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `HUMAN_CHECK_FAILED`: The form's bot check is missing or was refused.",
+            "x-error-codes": [
+              "HUMAN_CHECK_FAILED"
             ]
           },
           "409": {

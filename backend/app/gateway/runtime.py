@@ -7,7 +7,7 @@ from starlette.requests import Request
 
 from app.gateway.config import GatewayConfig
 from app.gateway.metrics import GatewayMetrics
-from app.gateway.ports import PrincipalKey
+from app.gateway.ports import HumanCheck, PrincipalKey
 from app.gateway.protect import AutoBlocker, BlockList
 
 
@@ -24,6 +24,8 @@ class Gateway:
     principal_key: PrincipalKey = _nobody
     idempotency: Any = None  # an IdempotencyStore, when the app has one
     authenticator: Any = None  # an identity.Authenticator, when the app has one
+    human: HumanCheck | None = None  # None: the bot check is off
+    failures: Any = None  # human.RecentFailures: failed sign-ins per address
     extras: dict[str, Any] = field(default_factory=dict)
 
 

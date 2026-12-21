@@ -10,6 +10,8 @@ from app.gateway.state import deadline_ctx
 
 TIMEOUT_KEY = "gateway_timeout"  # the request's asyncio.Timeout, set by the Deadline step
 
+CACHE_KEY = "gateway_cache"  # the Cache-Control of a public route, read by SecurityHeaders
+
 
 def budget(seconds: float) -> Any:
     """This route may take longer (or must be quicker) than the default request budget.
@@ -26,6 +28,18 @@ def budget(seconds: float) -> Any:
 
     _budget.gateway_budget = seconds  # type: ignore[attr-defined]
     return Depends(_budget)
+
+
+def cache_public(seconds: int = 60) -> Any:
+    """Anyone may see this route's answer, and shared caches (the edge) may keep a 200 for so
+    long. Browsers always ask again, so a person sees their own changes at once. Everything
+    without this marker stays `no-store`."""
+
+    async def _cache(request: Request) -> None:
+        request.scope.setdefault("state", {})[CACHE_KEY] = f"public, max-age=0, s-maxage={seconds}"
+
+    _cache.gateway_cache = seconds  # type: ignore[attr-defined]
+    return Depends(_cache)
 
 
 def add_header(request: Request, name: str, value: str) -> None:

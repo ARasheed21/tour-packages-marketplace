@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.events import EVENT_TYPES
 from app.core.alerts import ErrorAlerts
+from app.core.api_docs import install_api_docs
 from app.core.audit_context import AuditContextMiddleware
 from app.core.clock import utc_now
 from app.core.config import Settings, get_settings
@@ -38,6 +39,7 @@ from app.integrations.gateway import (
     authenticator,
     gateway_config,
     google_verifier,
+    human_check_service,
     idempotency_store,
 )
 from app.integrations.media import MarketplaceMediaAccess
@@ -55,6 +57,7 @@ from app.modules.catalog.router import admin_router as catalog_admin_router
 from app.modules.catalog.router import public_router as catalog_public_router
 from app.modules.events_admin.router import admin_router as events_admin_router
 from app.modules.gateway_admin.router import admin_router as gateway_admin_router
+from app.modules.gateway_admin.router import edge_router
 from app.modules.gateway_admin.router import keys_router as api_keys_router
 from app.modules.health.router import router as health_router
 from app.modules.jobs.router import router as jobs_router
@@ -117,6 +120,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version="0.1.0",
         description="Marketplace for tour packages: travelers, providers and admins.",
         lifespan=_lifespan,
+        docs_url=None,  # our own page: app/core/api_docs.py
+        redoc_url=None,
         responses={"default": {"model": ErrorEnvelope, "description": "Error"}},
     )
     app.state.settings = settings
@@ -160,6 +165,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             authenticator=authenticator(settings, app.state.sessionmaker),
             block_source=SqlBlockListSource(app.state.sessionmaker),
             idempotency=idempotency_store(app.state.sessionmaker),
+            human=human_check_service(settings, app.state.metrics),
         ),
         metrics=app.state.metrics,
         on_error=app.state.error_alerts.unexpected_error,
@@ -198,6 +204,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(media_admin_router)
     app.include_router(api)
     app.include_router(jobs_router)
+    app.include_router(edge_router)
+    install_api_docs(app)
     if not settings.s3_bucket:
         files = StaticFiles(directory=settings.media_root, check_dir=False)
         app.mount("/media", files, name="media")

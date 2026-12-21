@@ -16,6 +16,7 @@ from app.gateway.client import ClientAddress, client_ip
 from app.gateway.config import GatewayConfig
 from app.gateway.context import OnError, RequestContext
 from app.gateway.errors import GatewayError, error_response, gateway_error_handler
+from app.gateway.human import RecentFailures
 from app.gateway.idempotency import (
     IdempotencyCapture,
     IdempotencyStore,
@@ -24,7 +25,7 @@ from app.gateway.idempotency import (
 )
 from app.gateway.identity.authenticate import Authenticator
 from app.gateway.metrics import GatewayMetrics
-from app.gateway.ports import BlockListSource, PrincipalKey
+from app.gateway.ports import BlockListSource, HumanCheck, PrincipalKey
 from app.gateway.protect import (
     AutoBlocker,
     BlockList,
@@ -62,6 +63,8 @@ class GatewayPorts:
     idempotency: IdempotencyStore | None = None
     # Who is calling (G2). Also gives the limits their principal key when none is given.
     authenticator: Authenticator | None = None
+    # Tells people from bots on forms (`human_check()`). None: the check is off.
+    human: HumanCheck | None = None
 
 
 async def _rate_limited(request: Request, exc: Exception) -> JSONResponse:
@@ -108,6 +111,8 @@ def install_gateway(
         auto_blocker=AutoBlocker(blocks, config.auto_block_threshold, config.auto_block_seconds),
         idempotency=ports.idempotency,
         authenticator=ports.authenticator,
+        human=ports.human,
+        failures=RecentFailures(),
     )
     if ports.principal_key is not None:
         gateway.principal_key = ports.principal_key

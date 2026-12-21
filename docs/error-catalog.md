@@ -91,6 +91,7 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 401 | `SESSION_ENDED` | This sign-in was ended (signed out elsewhere, or too old). |
 | 403 | `INSUFFICIENT_SCOPE` | The API key lacks a scope this operation needs. |
 | 403 | `BLOCKED` | Requests from this address are blocked for now. |
+| 403 | `HUMAN_CHECK_FAILED` | The form's bot check is missing or was refused. |
 | 403 | `EDGE_REQUIRED` | Call the API through the website's address. |
 | 409 | `IDEMPOTENCY_IN_PROGRESS` | A request with this key is still running. Retry soon. |
 | 414 | `URI_TOO_LONG` | The address is over 32 KB or has over 50 query parameters. |

@@ -62,5 +62,7 @@ class BlockListSource(Protocol):
         ...
 
 
-class HumanCheck(Protocol):  # G3
-    async def verify(self, token: str, address: str | None) -> bool: ...
+class HumanCheck(Protocol):
+    async def verify(self, token: str, address: str | None) -> bool:
+        """Whether the token shows a person. True when the service can't tell (fail open)."""
+        ...

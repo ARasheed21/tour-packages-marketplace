@@ -4,6 +4,7 @@ from fastapi import APIRouter, Request, status
 
 from app.core.deps import AdminUser, SessionDep
 from app.core.error_catalog import documents
+from app.gateway import cache_public
 from app.modules.catalog.models import CatalogStatus
 from app.modules.catalog.schemas import (
     CategoryCreate,
@@ -19,13 +20,15 @@ public_router = APIRouter(tags=["catalog"])
 admin_router = APIRouter(prefix="/admin", tags=["admin: catalog"])
 
 
-@public_router.get("/categories", response_model=list[CategoryOut])
+@public_router.get("/categories", response_model=list[CategoryOut], dependencies=[cache_public()])
 async def list_categories(session: SessionDep) -> list[CategoryOut]:
     items = await CatalogService(session).list_categories(CatalogStatus.active)
     return [CategoryOut.model_validate(i) for i in items]
 
 
-@public_router.get("/destinations", response_model=list[DestinationOut])
+@public_router.get(
+    "/destinations", response_model=list[DestinationOut], dependencies=[cache_public()]
+)
 async def list_destinations(session: SessionDep) -> list[DestinationOut]:
     items = await CatalogService(session).list_destinations(CatalogStatus.active)
     return [DestinationOut.model_validate(i) for i in items]

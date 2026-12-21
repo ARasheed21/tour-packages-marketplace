@@ -7,7 +7,7 @@ from app import rate_policies
 from app.core.deps import AdminUser, ApprovedProvider, ProviderUser, SessionDep
 from app.core.error_catalog import UNAPPROVED, documents
 from app.core.pagination import AdminPage, AdminPageInfo, Page, PageInfo, PageParamsDep
-from app.gateway import RateLimiterDep, rate_limit
+from app.gateway import RateLimiterDep, cache_public, rate_limit
 from app.modules.bookings.states import cancellation_deadline
 from app.modules.media.api import MediaDep
 from app.modules.settings.service import load_settings
@@ -47,7 +47,7 @@ admin_router = APIRouter(prefix="/admin/tours", tags=["admin: tours"])
     "",
     responses=documents("RATE_LIMITED"),
     response_model=Page[TourCardOut],
-    dependencies=[rate_limit(rate_policies.SEARCH)],
+    dependencies=[rate_limit(rate_policies.SEARCH), cache_public()],
 )
 async def browse_tours(
     params: Annotated[TourSearch, Query()], session: SessionDep, media: MediaDep
@@ -59,7 +59,7 @@ async def browse_tours(
     )
 
 
-@public_router.get("/{tour_id}", response_model=PublicTourOut)
+@public_router.get("/{tour_id}", response_model=PublicTourOut, dependencies=[cache_public()])
 async def get_tour(tour_id: uuid.UUID, session: SessionDep, media: MediaDep) -> PublicTourOut:
     tour = await TourBrowser(session).get(tour_id)
     return await build_one(PublicTourOut, session, media, tour)
