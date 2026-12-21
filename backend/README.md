@@ -44,7 +44,10 @@ CI runs all of these on every pull request against a fresh Postgres 16, then bui
 
 ## Layout
 
-- `app/core/`: config, DB, errors, security, rate limits, middleware, logging
+- `app/core/`: config, DB, errors, security, logging
+- `app/gateway/`: the request pipeline (request id, client address, limits, deadlines, idempotency,
+  outside calls). It imports nothing from the app; see [`docs/gateway/README.md`](../docs/gateway/README.md)
+- `app/rate_policies.py`: the named rate limits
 - `app/modules/<feature>/`: `router.py` → `service.py` → `repository.py`, plus `models.py` and `schemas.py`
 - `migrations/`: Alembic migrations, which run automatically at container start (`entrypoint.sh`)
 - `scripts/`: admin creation, sample data (local only), OpenAPI export, DB wait

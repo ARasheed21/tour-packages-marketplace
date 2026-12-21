@@ -2,6 +2,7 @@
 
 import asyncio
 import uuid
+from typing import Annotated
 
 from fastapi import Depends
 from sqlalchemy import select, text
@@ -29,7 +30,9 @@ async def test_a_cancelled_handler_rolls_back_and_frees_its_lock(
             yield s
 
     @app.post("/api/v1/hold/{user_id}")
-    async def hold(user_id: uuid.UUID, s: AsyncSession = Depends(session)) -> dict[str, str]:
+    async def hold(
+        user_id: uuid.UUID, s: Annotated[AsyncSession, Depends(session)]
+    ) -> dict[str, str]:
         row = await s.get(User, user_id, with_for_update=True)
         assert row is not None
         row.name = "Changed by a request that timed out"

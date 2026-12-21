@@ -235,3 +235,14 @@ async def test_work_after_the_answer_is_not_cut_off() -> None:
     async with client(app) as c:
         assert (await c.post("/api/v1/later")).status_code == 200
     assert done == [True]
+
+
+async def test_this_machine_is_never_blocked_by_itself() -> None:
+    from app.gateway.metrics import GatewayMetrics
+    from app.gateway.protect import AutoBlocker, BlockList
+
+    source = Blocks()
+    blocker = AutoBlocker(BlockList(source, GatewayMetrics()), threshold=1, seconds=60)
+    assert await blocker.limited("127.0.0.1") is False
+    assert await blocker.limited("203.0.113.1") is True
+    assert source.added == [("203.0.113.1", "auto")]

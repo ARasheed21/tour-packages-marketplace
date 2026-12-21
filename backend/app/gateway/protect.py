@@ -175,7 +175,9 @@ class AutoBlocker:
         self._hits: dict[str, list[float]] = {}
 
     async def limited(self, network: str) -> bool:
-        """Count one; True when this one blocked the network."""
+        """Count one; True when this one blocked the network. Never this machine itself."""
+        if _loopback(network):
+            return False
         now = time.monotonic()
         recent = [t for t in self._hits.get(network, []) if now - t < self.WINDOW]
         recent.append(now)
@@ -195,6 +197,13 @@ class AutoBlocker:
     def _forget_old(self, now: float) -> None:
         if len(self._hits) > 10_000:  # bounded: drop addresses with nothing recent
             self._hits = {k: v for k, v in self._hits.items() if v and now - v[-1] < self.WINDOW}
+
+
+def _loopback(network: str) -> bool:
+    try:
+        return ipaddress.ip_network(network, strict=False).is_loopback
+    except ValueError:
+        return False
 
 
 # --- security headers (GW§6.5) --------------------------------------------------------------

@@ -45,6 +45,12 @@ PATH=/app/.venv/bin:$PATH python scripts/create_admin.py --reset-password
 | `METRICS_TOKEN` | Secret, made the same way. Send it as a bearer token to read `/metrics` |
 | `CLIENT_IP_HEADER` | `x-real-ip`. Where the visitor's address is. Railway's edge overwrites it. Only safe while no other service runs in the same Railway project |
 | `PROXY_SECRET` | Secret, 32 characters or more. The same value as in Cloudflare. With it the API believes the visitor's address that the [website's server](website.md) sends |
+| `EDGE_SECRETS` | Optional. The edge secret ring: the current and the previous secret, comma separated, each 32 characters or more. `PROXY_SECRET` keeps working as one of them. To change the secret without downtime: put `new,old` here, then set the new one in Cloudflare, then remove the old one |
+| `ORIGIN_LOCK` | Optional, default `report` when hosted. API calls that skip the website's server are logged (`origin_direct_call`) and counted; `enforce` refuses them with `403 EDGE_REQUIRED` (G3). Back to `report` in a minute if something breaks |
+| `MAX_IN_FLIGHT` | Optional, default `64`. Requests inside the app at once; more get `503 SERVER_BUSY` |
+| `REQUEST_BUDGET_SECONDS` | Optional, default `15`. Then `504 TIMEOUT`; statements stop a second earlier. The tick has 55 |
+| `RATE_LIMIT_STORE` | Optional, default `memory`. `postgres` when the API runs on more than one instance |
+| `ALLOWED_HOSTS` | Optional, a JSON list. Leave it out: Railway already routes by host. With it, other `Host` headers get `400` (include Railway's health-check host) |
 | `FORWARDED_ALLOW_IPS` | `100.64.0.0/10`. The proxies whose `X-Forwarded-Proto` is believed |
 | `BOOKING_EXPIRY_INTERVAL_SECONDS` | `0`. Unanswered requests are closed by the [scheduled tick](#the-scheduled-tick) instead, which wakes the database far less often. Requests may close up to 2 hours after their 48 hours |
 | `JOBS_TOKEN` | Secret, 32 characters or more: `openssl rand -hex 32`. The same value as the GitHub secret of the [scheduled tick](#the-scheduled-tick). Without it the tick answers `404` |
