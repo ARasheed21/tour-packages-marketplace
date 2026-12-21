@@ -1,6 +1,8 @@
 import { api, unwrap } from "@/api/client";
+import { ApiError } from "@/api/errors";
 import type { components } from "@/api/schema";
 
+import { humanToken } from "./humanCheck";
 import { publishSession } from "./session";
 
 type Schemas = components["schemas"];
@@ -10,15 +12,30 @@ export type ProviderRegisterInput = Schemas["ProviderRegister"];
 export type RegisterInput = TravelerRegisterInput | ProviderRegisterInput;
 export type UpdateMeInput = Schemas["UpdateMeRequest"];
 
+/** The header that shows the API a person sent the form. None while the check is off. */
+async function humanHeader(action: string): Promise<{ "X-Human-Check"?: string }> {
+  const token = await humanToken(action);
+  return token ? { "X-Human-Check": token } : {};
+}
+
 export async function login(input: LoginInput) {
-  const token = await unwrap(api.POST("/api/v1/auth/login", { body: input }));
+  const send = (header: { "X-Human-Check"?: string } = {}) =>
+    unwrap(api.POST("/api/v1/auth/login", { body: input, params: { header } }));
+  const token = await send().catch(async (error: unknown) => {
+    // After a few wrong passwords from this address, the API wants to know it is a person.
+    if (!(error instanceof ApiError) || error.code !== "HUMAN_CHECK_FAILED") throw error;
+    const header = await humanHeader("login");
+    if (!header["X-Human-Check"]) throw error;
+    return send(header);
+  });
   publishSession(token);
   return token.user;
 }
 
 /** Creates the account, then signs in with the same details so the person lands signed in. */
 export async function register(input: RegisterInput) {
-  await unwrap(api.POST("/api/v1/auth/register", { body: input }));
+  const header = await humanHeader("register");
+  await unwrap(api.POST("/api/v1/auth/register", { body: input, params: { header } }));
   return login({ email: input.email, password: input.password });
 }
 
@@ -31,8 +48,9 @@ export async function logout() {
   }
 }
 
-export function forgotPassword(email: string) {
-  return unwrap(api.POST("/api/v1/auth/forgot-password", { body: { email } }));
+export async function forgotPassword(email: string) {
+  const header = await humanHeader("forgot-password");
+  return unwrap(api.POST("/api/v1/auth/forgot-password", { body: { email }, params: { header } }));
 }
 
 export function resetPassword(token: string, newPassword: string) {

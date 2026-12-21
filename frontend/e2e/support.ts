@@ -80,8 +80,22 @@ export const test = base.extend<Fixtures>({
   },
 });
 
+/** A Turnstile that takes everybody for a person, so that the tests need no outside service. */
+async function answerForTurnstile(context: BrowserContext): Promise<void> {
+  await context.route("https://challenges.cloudflare.com/**", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: `window.turnstile = {
+        render: (_, options) => (setTimeout(options.callback, 0, "a-person"), "widget"),
+        remove: () => undefined,
+      };`,
+    }),
+  );
+}
+
 async function prepare(context: BrowserContext, problems: string[]): Promise<void> {
   await servePhotos(context);
+  await answerForTurnstile(context);
   context.on("page", (page) => watch(page, problems));
 }
 

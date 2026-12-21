@@ -8,8 +8,9 @@ test("every page comes with the security headers", async ({ request }) => {
   for (const path of ["/", "/tours", "/no-such-page"]) {
     const headers = (await request.get(path)).headers();
     const policy = headers["content-security-policy"] ?? "";
-    // Scripts: our own, and Google's sign-in button, nothing else (no inline code).
-    const scripts = "script-src 'self' https://accounts.google.com/gsi/client;";
+    // Scripts: our own, Google's sign-in button and Turnstile, nothing else (no inline code).
+    const scripts =
+      "script-src 'self' https://accounts.google.com/gsi/client https://challenges.cloudflare.com;";
     for (const rule of [scripts, "object-src 'none'", "frame-ancestors 'none'"])
       expect(policy, path).toContain(rule);
     expect(headers["strict-transport-security"], path).toContain("max-age=31536000");
@@ -27,6 +28,38 @@ test("the API's answers pass through unchanged", async ({ request }) => {
   expect(missing.status()).toBe(404);
   expect(missing.headers()["x-request-id"]).toBeTruthy();
   expect(await missing.json()).toHaveProperty("error.code", "NOT_FOUND");
+});
+
+test("only the website's address leads to the API", async ({ request }) => {
+  const direct = await request.get("http://127.0.0.1:8010/api/v1/tours");
+  expect(direct.status()).toBe(403);
+  expect(await direct.json()).toHaveProperty("error.code", "EDGE_REQUIRED");
+  // What is not public is a page of the website here, or nothing.
+  expect((await request.get("/metrics")).headers()["content-type"]).toContain("text/html");
+  const docs = await request.get("/docs");
+  expect(await docs.text()).toContain("swagger-ui");
+  expect(docs.headers()["content-security-policy"]).toContain("default-src 'none'");
+  expect(await (await request.get("/openapi.json")).json()).toHaveProperty("openapi");
+});
+
+test("visitors who look around share answers for a minute", async ({ request }, { project }) => {
+  const path = `/api/v1/tours?q=shared-${project.name}`; // nobody else asks for this
+  const first = await request.get(path);
+  expect(first.headers()["x-edge-cache"]).toBe("MISS");
+  await expect(async () => {
+    expect((await request.get(path)).headers()["x-edge-cache"]).toBe("HIT");
+  }).toPass({ timeout: 5000 });
+});
+
+test("a registration carries the proof that a person sends it", async ({ page }) => {
+  await page.goto("/register");
+  await page.getByLabel("Full name").fill("Checked Person");
+  await page.getByLabel("Email").fill(`checked-${crypto.randomUUID()}@example.com`);
+  await page.getByLabel("Password", { exact: true }).fill("Passw0rd!");
+  const sent = page.waitForRequest("**/api/v1/auth/register");
+  await page.getByRole("button", { name: "Create account" }).click();
+  expect((await sent).headers()["x-human-check"]).toBe("a-person");
+  await expect(page.getByRole("heading", { level: 1, name: "My bookings" })).toBeVisible();
 });
 
 test("search engines are asked to leave private pages alone", async ({ request }) => {

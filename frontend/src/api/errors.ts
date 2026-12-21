@@ -124,12 +124,16 @@ const MESSAGES: Record<string, string> = {
   SERVER_BUSY: "The service is busy right now. Try again in a few seconds.",
   TIMEOUT: "That took too long. Please try again.",
   BLOCKED: "Requests from your network are blocked for now. Contact support if this is a mistake.",
+  HUMAN_CHECK_FAILED:
+    "We couldn't check that you're a person. Turn off blockers for this page, or try another browser.",
   EDGE_REQUIRED: "Please use the website's address.",
   IDEMPOTENCY_IN_PROGRESS: "We're still working on your last try. Wait a moment.",
   IDEMPOTENCY_KEY_REUSED:
     "This was already sent with other details. Reload the page and try again.",
-  UPSTREAM_UNAVAILABLE: "A service we depend on is not answering. Try again in a few minutes.",
-  UPSTREAM_TIMEOUT: "A service we depend on is slow right now. Try again in a few minutes.",
+  // From the website's own server, mostly while the API wakes up.
+  UPSTREAM_UNAVAILABLE:
+    "We couldn't reach the server. It may be starting up, so try again in a few seconds.",
+  UPSTREAM_TIMEOUT: "The server is slow right now. Try again in a few seconds.",
   BLOCK_EXISTS: "This address or network is already blocked.",
   BLOCK_OWN_ADDRESS: "That would block your own address.",
   BLOCK_TOO_WIDE: "That would block everyone.",

@@ -9,6 +9,7 @@ export type AdminListName =
   | "notifications"
   | "media"
   | "settings"
+  | "blocks"
   | "api-keys"
   | "audit-log";
 

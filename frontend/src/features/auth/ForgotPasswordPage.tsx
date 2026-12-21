@@ -1,10 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link } from "react-router";
 import type { z } from "zod";
 
 import { forgotPassword } from "@/auth/api";
+import { prepareHumanCheck } from "@/auth/humanCheck";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
@@ -19,6 +20,7 @@ type Values = z.infer<typeof forgotSchema>;
 
 export function ForgotPasswordPage() {
   useDocumentTitle("Forgot password");
+  useEffect(prepareHumanCheck, []);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const form = useForm<Values>({
