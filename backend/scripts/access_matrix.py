@@ -58,6 +58,8 @@ _OPERATIONS: dict[Access, str] = {
         POST /api/v1/auth/logout
         POST /api/v1/auth/forgot-password
         POST /api/v1/auth/reset-password
+        GET /api/v1/auth/google/nonce
+        POST /api/v1/auth/google
         GET /api/v1/categories
         GET /api/v1/destinations
         GET /api/v1/tours
@@ -69,6 +71,12 @@ _OPERATIONS: dict[Access, str] = {
         POST /api/v1/auth/refresh
     """,
     Access.user: """
+        GET /api/v1/auth/sessions
+        DELETE /api/v1/auth/sessions/{session_id}
+        POST /api/v1/auth/sessions/end-others
+        GET /api/v1/auth/identities
+        POST /api/v1/auth/identities/google
+        DELETE /api/v1/auth/identities/google
         GET /api/v1/me
         PATCH /api/v1/me
         GET /api/v1/me/notification-preferences
@@ -124,6 +132,9 @@ _OPERATIONS: dict[Access, str] = {
         GET /api/v1/admin/blocks
         POST /api/v1/admin/blocks
         DELETE /api/v1/admin/blocks/{block_id}
+        GET /api/v1/admin/api-keys
+        POST /api/v1/admin/api-keys
+        DELETE /api/v1/admin/api-keys/{key_id}
         GET /api/v1/admin/audit-events
         GET /api/v1/admin/audit-events/verify
         GET /api/v1/admin/bookings
@@ -168,6 +179,7 @@ _OPERATIONS: dict[Access, str] = {
         GET /api/v1/admin/users
         GET /api/v1/admin/users/{user_id}
         PATCH /api/v1/admin/users/{user_id}/status
+        POST /api/v1/admin/users/{user_id}/end-sessions
     """,
 }
 ACCESS: dict[str, Access] = {

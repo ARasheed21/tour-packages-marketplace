@@ -35,6 +35,8 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `POST /api/v1/auth/logout` | Anyone |  |
 | `POST /api/v1/auth/forgot-password` | Anyone |  |
 | `POST /api/v1/auth/reset-password` | Anyone |  |
+| `GET /api/v1/auth/google/nonce` | Anyone |  |
+| `POST /api/v1/auth/google` | Anyone |  |
 | `GET /api/v1/categories` | Anyone |  |
 | `GET /api/v1/destinations` | Anyone |  |
 | `GET /api/v1/tours` | Anyone |  |
@@ -42,6 +44,12 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `GET /api/v1/tours/{tour_id}/dates` | Anyone |  |
 | `GET /api/v1/tours/{tour_id}/reviews` | Anyone |  |
 | `POST /api/v1/auth/refresh` | Refresh cookie |  |
+| `GET /api/v1/auth/sessions` | Any signed-in user |  |
+| `DELETE /api/v1/auth/sessions/{session_id}` | Any signed-in user |  |
+| `POST /api/v1/auth/sessions/end-others` | Any signed-in user |  |
+| `GET /api/v1/auth/identities` | Any signed-in user |  |
+| `POST /api/v1/auth/identities/google` | Any signed-in user |  |
+| `DELETE /api/v1/auth/identities/google` | Any signed-in user |  |
 | `GET /api/v1/me` | Any signed-in user |  |
 | `PATCH /api/v1/me` | Any signed-in user |  |
 | `GET /api/v1/me/notification-preferences` | Any signed-in user |  |
@@ -87,6 +95,9 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `GET /api/v1/admin/blocks` | Admin |  |
 | `POST /api/v1/admin/blocks` | Admin |  |
 | `DELETE /api/v1/admin/blocks/{block_id}` | Admin |  |
+| `GET /api/v1/admin/api-keys` | Admin |  |
+| `POST /api/v1/admin/api-keys` | Admin |  |
+| `DELETE /api/v1/admin/api-keys/{key_id}` | Admin |  |
 | `GET /api/v1/admin/audit-events` | Admin |  |
 | `GET /api/v1/admin/audit-events/verify` | Admin |  |
 | `GET /api/v1/admin/bookings` | Admin |  |
@@ -131,6 +142,7 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `GET /api/v1/admin/users` | Admin |  |
 | `GET /api/v1/admin/users/{user_id}` | Admin |  |
 | `PATCH /api/v1/admin/users/{user_id}/status` | Admin |  |
+| `POST /api/v1/admin/users/{user_id}/end-sessions` | Admin |  |
 
 `GET /metrics` is not part of the API contract. It is open on a developer's machine. When hosted it
 needs the token in `METRICS_TOKEN`, and without that setting it answers 404.

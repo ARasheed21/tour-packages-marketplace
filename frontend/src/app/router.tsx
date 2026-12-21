@@ -375,6 +375,13 @@ export const routes: RouteObject[] = [
                 },
               },
               {
+                path: "api-keys",
+                lazy: async () => {
+                  const { ApiKeysPage } = await import("@/features/admin/api-keys/ApiKeysPage");
+                  return { element: <ApiKeysPage /> };
+                },
+              },
+              {
                 path: "audit-log",
                 lazy: async () => {
                   const { AuditLogPage } = await import("@/features/admin/audit/AuditLogPage");
@@ -383,6 +390,13 @@ export const routes: RouteObject[] = [
               },
               { path: "*", element: <NotFoundPage /> },
             ],
+          },
+          {
+            path: "privacy",
+            lazy: async () => {
+              const { PrivacyPage } = await import("@/pages/PrivacyPage");
+              return { element: <PrivacyPage /> };
+            },
           },
           {
             path: "forbidden",

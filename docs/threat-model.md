@@ -103,6 +103,31 @@ once, including access tokens that have not expired, and every other reset code
 (`integration/test_review_fixes.py`). Logging out ends the refresh token, while the access token runs
 out by itself.
 
+Since G2 every access token names its session (`sid`), and the session row is checked on each
+request: ending a session from the profile page, or an admin ending all of someone's, refuses its
+access tokens at once with `401 SESSION_ENDED`. Sessions end 90 days after sign-in however active
+(`integration/test_sessions.py`). Signing keys sit in a ring with ids, so a key can be replaced
+without signing anyone out.
+
+### Can someone take over an account through Google sign-in?
+
+The website sends Google's ID token; the API checks its signature against Google's published keys,
+the issuer, the audience (our client id), the expiry, a single-use nonce from an `HttpOnly` cookie,
+and that Google verified the email (`unit/gateway/test_google.py`). A Google account whose email
+matches an existing account is **not** joined to it automatically (`409
+ACCOUNT_EXISTS_LINK_REQUIRED`): the owner must sign in with their password first and link Google
+from the profile page (`403 PASSWORD_SIGN_IN_REQUIRED` otherwise). The last way to sign in can't be
+removed (`409 LAST_SIGN_IN_METHOD`). Google accounts are always travelers
+(`integration/test_google_signin.py`).
+
+### What if an API key leaks?
+
+Keys are shown once and stored as SHA-256 hashes; lookup is by a short prefix and the compare is
+constant time. Each key has only the scopes it needs (`jobs:run`, `metrics:read`, `edge:config`), may
+expire, and can be revoked by an admin at once; creating and revoking are audited and use is
+logged with the key id (`integration/test_api_keys.py`). A key never reaches people's data: no
+route that serves user records accepts one.
+
 ### Can someone get around a limit by making up an address?
 
 Visitors reach the API through the website's server on Cloudflare, which sends their address and a
@@ -215,6 +240,7 @@ resets are deleted after 90 days, and everything else after 2 years
 | Email addresses are not verified | Someone can register with an address that is not theirs | After the MVP |
 | An approved provider may rename their business | The new name is not reviewed, but the audit log keeps the old one | Accepted by Ahmed on 2026-12-11. Admins can suspend |
 | Old sessions and reset codes stay in the database | The tables grow slowly. They hold hashes only | Delete expired rows on a schedule after the MVP |
+| Google sign-in depends on Google's keys being reachable | If Google's key endpoint is down and the cached keys are stale, Google sign-in fails; password sign-in still works | The keys are cached as Google says and fetched through a circuit breaker |
 | Admins sign in with a password only | A stolen admin password is enough | Second factor after the MVP |
 | Documents are not scanned for viruses | A PDF passes if it starts with `%PDF-` | Served only as downloads, privately. A scanner needs ~1 GB of memory |
 | A traveler can report a problem to stop a booking from completing | Someone could hold their bookings to annoy a provider | 5 reports an hour per traveler. Only on their own bookings, only after the start and until it completes (14 days after a no-show). Admins see every held booking under **Needs attention** and decide; the note is kept out of the audit log and away from the provider |

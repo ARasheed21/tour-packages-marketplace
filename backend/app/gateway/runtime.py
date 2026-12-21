@@ -23,6 +23,7 @@ class Gateway:
     auto_blocker: AutoBlocker
     principal_key: PrincipalKey = _nobody
     idempotency: Any = None  # an IdempotencyStore, when the app has one
+    authenticator: Any = None  # an identity.Authenticator, when the app has one
     extras: dict[str, Any] = field(default_factory=dict)
 
 

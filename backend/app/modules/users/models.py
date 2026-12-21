@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 from enum import StrEnum
 
 from sqlalchemy import Enum, ForeignKey, Index, String, Text, func
@@ -34,7 +35,8 @@ class User(UUIDPkMixin, TimestampMixin, Base):
 
     name: Mapped[str] = mapped_column(String(120))
     email: Mapped[str] = mapped_column(String(320))
-    password_hash: Mapped[str] = mapped_column(String(255))
+    # None for accounts made with Google, until a password is set through "forgot password".
+    password_hash: Mapped[str | None] = mapped_column(String(255))
     role: Mapped[UserRole] = mapped_column(_pg_enum(UserRole, "user_role"))
     status: Mapped[UserStatus] = mapped_column(
         _pg_enum(UserStatus, "user_status"), default=UserStatus.active
@@ -42,6 +44,8 @@ class User(UUIDPkMixin, TimestampMixin, Base):
     phone: Mapped[str | None] = mapped_column(String(32))
     # Access tokens carry this number. Raising it ends all of them at once.
     token_version: Mapped[int] = mapped_column(default=0, server_default="0")
+    # When the address was shown to be theirs (by Google so far). None: not checked.
+    email_verified_at: Mapped[datetime | None]
 
     provider_profile: Mapped["ProviderProfile | None"] = relationship(
         back_populates="user", uselist=False, lazy="selectin"

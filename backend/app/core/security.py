@@ -7,14 +7,14 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from functools import partial
 
-import jwt
 from pwdlib import PasswordHash
 from pwdlib.hashers.argon2 import Argon2Hasher
 from pydantic import BaseModel, ValidationError
-from uuid6 import uuid7
 
 from app.core.config import Settings
 from app.core.errors import AppError, UnauthenticatedError
+from app.gateway import GatewayError
+from app.gateway.identity import KeyRing, SigningKey, parse_keys
 from app.modules.users.models import UserRole
 
 _password_hash = PasswordHash((Argon2Hasher(),))
@@ -60,14 +60,35 @@ async def verify_password_async(raw: str, hashed: str) -> bool:
 
 
 # --- Access tokens -------------------------------------------------------------
+# Signed and checked by the gateway's key ring (GW§7.2). Tokens from before the ring existed
+# (no kid) are accepted for one token lifetime after this process starts.
 
-_ALGORITHM = "HS256"
+_STARTED = datetime.now(UTC)
+
+
+def key_ring(settings: Settings) -> KeyRing:
+    ttl = timedelta(minutes=settings.access_token_ttl_minutes)
+    legacy_secret = settings.jwt_secret.get_secret_value()
+    keys = (
+        parse_keys(settings.jwt_keys.get_secret_value())
+        if settings.jwt_keys is not None
+        else [SigningKey("k0", legacy_secret, "current")]
+    )
+    return KeyRing(
+        keys,
+        issuer=settings.jwt_issuer,
+        audience=settings.jwt_audience,
+        ttl=ttl,
+        legacy_secret=legacy_secret,
+        legacy_until=_STARTED + ttl,
+    )
 
 
 class AccessClaims(BaseModel):
     sub: uuid.UUID
     role: UserRole
     ver: int = 0  # tokens from before this claim existed
+    sid: uuid.UUID | None = None
 
 
 def create_access_token(
@@ -76,37 +97,24 @@ def create_access_token(
     *,
     settings: Settings,
     version: int = 0,
+    session_id: uuid.UUID | None = None,
     now: datetime | None = None,
 ) -> str:
-    issued = now or datetime.now(UTC)
-    payload = {
-        "sub": str(user_id),
-        "role": role.value,
-        "ver": version,
-        "type": "access",
-        "iat": issued,
-        "exp": issued + timedelta(minutes=settings.access_token_ttl_minutes),
-        "jti": uuid7().hex,
-    }
-    return jwt.encode(payload, settings.jwt_secret.get_secret_value(), algorithm=_ALGORITHM)
+    return key_ring(settings).sign(
+        user_id,
+        session_id=session_id,
+        claims={"role": role.value, "ver": version},
+        now=now,
+    )
 
 
 def decode_access_token(token: str, settings: Settings) -> AccessClaims:
     try:
-        payload = jwt.decode(
-            token,
-            settings.jwt_secret.get_secret_value(),
-            algorithms=[_ALGORITHM],
-            options={"require": ["exp", "iat", "sub", "type"]},
-        )
-    except jwt.ExpiredSignatureError as exc:
-        raise UnauthenticatedError("TOKEN_EXPIRED", "The access token has expired.") from exc
-    except jwt.PyJWTError as exc:
-        raise UnauthenticatedError() from exc
-    if payload.get("type") != "access":
-        raise UnauthenticatedError()
+        claims = key_ring(settings).verify(token)
+    except GatewayError as exc:  # the same code and message, as the app's own error
+        raise UnauthenticatedError(exc.code, exc.message) from exc
     try:
-        return AccessClaims.model_validate(payload)
+        return AccessClaims.model_validate(dict(claims.extra))
     except ValidationError as exc:
         raise UnauthenticatedError() from exc
 

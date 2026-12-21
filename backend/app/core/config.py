@@ -1,4 +1,5 @@
 import os
+from datetime import timedelta
 from functools import lru_cache
 from typing import Literal, Self
 
@@ -6,6 +7,8 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
+
+from app.gateway.identity.tokens import KeyRing, parse_keys
 
 _LOCAL_HOSTS = frozenset({None, "", "localhost", "127.0.0.1", "::1"})
 
@@ -40,6 +43,16 @@ class Settings(BaseSettings):
     jwt_secret: SecretStr
     access_token_ttl_minutes: int = 15
     refresh_token_ttl_days: int = 30
+    # Optional ring of signing keys, so the secret can change without signing anyone out:
+    # [{"kid": "k1", "secret": "...", "status": "current"}, {"kid": "k0", ...}]. Without it,
+    # JWT_SECRET is the one key, named k0 (docs/runbooks/deploy.md).
+    jwt_keys: SecretStr | None = None
+    jwt_issuer: str = "tpm-api"
+    jwt_audience: str = "tpm-web"
+    # A sign-in ends this many days after it began, however often it was used.
+    session_absolute_days: int = Field(default=90, ge=1)
+    # The OAuth web client id from Google Cloud (public). Empty: Google sign-in is off.
+    google_client_id: str | None = None
     # The websites whose pages may call the API with the visitor's cookie. None unless named.
     cors_origins: list[str] = []
     refresh_cookie_secure: bool = True
@@ -149,6 +162,14 @@ class Settings(BaseSettings):
     def _secret_long_enough(cls, v: SecretStr) -> SecretStr:
         if len(v.get_secret_value().encode()) < 32:
             raise ValueError("JWT_SECRET must be at least 32 bytes")
+        return v
+
+    @field_validator("jwt_keys")
+    @classmethod
+    def _jwt_keys_valid(cls, v: SecretStr | None) -> SecretStr | None:
+        if v is not None:
+            keys = parse_keys(v.get_secret_value())
+            KeyRing(keys, issuer="check", audience="check", ttl=timedelta(minutes=1))
         return v
 
     @field_validator("jobs_token")

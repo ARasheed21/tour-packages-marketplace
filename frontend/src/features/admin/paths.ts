@@ -9,6 +9,7 @@ export type AdminListName =
   | "notifications"
   | "media"
   | "settings"
+  | "api-keys"
   | "audit-log";
 
 export const ADMIN = "/admin";

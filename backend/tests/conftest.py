@@ -37,7 +37,7 @@ from app.modules.announcements.models import Announcement  # noqa: E402
 from app.modules.audit.models import AuditChain, AuditEvent  # noqa: E402
 from app.modules.bookings.models import Booking  # noqa: E402
 from app.modules.catalog.models import Category, Destination  # noqa: E402
-from app.modules.gateway_admin.models import GatewayBlock  # noqa: E402
+from app.modules.gateway_admin.models import ApiKey, GatewayBlock  # noqa: E402
 from app.modules.media.models import Media  # noqa: E402
 from app.modules.notifications.models import Notification, NotificationPreference  # noqa: E402
 from app.modules.reviews.models import Review  # noqa: E402
@@ -109,6 +109,7 @@ async def delete_everything(session: AsyncSession) -> None:
         PlatformSetting,
         Announcement,
         GatewayBlock,
+        ApiKey,
         User,
     ):
         await session.execute(delete(model))
@@ -151,9 +152,14 @@ def app(db_session: AsyncSession, media_root: Path) -> FastAPI:
 
     application.dependency_overrides[get_session] = _override_session
     # The worker sees the test's rows, and its writes roll back with them (Ruling 2).
-    application.state.worker.sessions = async_sessionmaker(
+    in_test = async_sessionmaker(
         bind=db_session.bind, join_transaction_mode="create_savepoint", expire_on_commit=False
     )
+    application.state.worker.sessions = in_test
+    # So do the gateway's lookups of callers and API keys.
+    authenticator = application.state.gateway.authenticator
+    authenticator.users.sessions = in_test
+    authenticator.keys.sessions = in_test
     return application
 
 

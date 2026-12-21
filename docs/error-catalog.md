@@ -78,11 +78,18 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 500 | `INTERNAL_ERROR` | Something broke. Report the `request_id`. |
 | 503 | `DB_UNAVAILABLE` | The database cannot be reached. |
 | 503 | `SERVER_BUSY` | Too many requests at once. Try again after `Retry-After`. |
+| 403 | `PASSWORD_SIGN_IN_REQUIRED` | Sign in with the password to connect Google. |
+| 409 | `ACCOUNT_EXISTS_LINK_REQUIRED` | The Google account's email has an account. Sign in with its password, then connect. |
+| 409 | `IDENTITY_ALREADY_LINKED` | That Google account is connected to an account. |
+| 409 | `LAST_SIGN_IN_METHOD` | Google is the only way in. Set a password first. |
 | 409 | `BLOCK_EXISTS` | This address or network is already blocked. |
 | 409 | `TOO_MANY_BLOCKS` | The block list is full (1000 entries). |
 | 422 | `BLOCK_OWN_ADDRESS` | The network holds your own address. |
 | 422 | `BLOCK_TOO_WIDE` | A /0 network would block everyone. |
 | 400 | `IDEMPOTENCY_KEY_REQUIRED` | This operation needs an `Idempotency-Key` header. |
+| 401 | `GOOGLE_TOKEN_INVALID` | Google's sign-in token was refused. Try again. |
+| 401 | `SESSION_ENDED` | This sign-in was ended (signed out elsewhere, or too old). |
+| 403 | `INSUFFICIENT_SCOPE` | The API key lacks a scope this operation needs. |
 | 403 | `BLOCKED` | Requests from this address are blocked for now. |
 | 403 | `EDGE_REQUIRED` | Call the API through the website's address. |
 | 409 | `IDEMPOTENCY_IN_PROGRESS` | A request with this key is still running. Retry soon. |

@@ -8,6 +8,13 @@ from app.gateway.config import DefaultLimits, GatewayConfig
 from app.gateway.context import RequestContext, new_request_id, route_template
 from app.gateway.errors import GatewayError, error_body, error_response
 from app.gateway.idempotency import IdempotencyStore, SqlIdempotencyStore, idempotent
+from app.gateway.identity import (
+    Authenticator,
+    KeyRing,
+    Principal,
+    authenticate,
+    require,
+)
 from app.gateway.install import GatewayPorts, install_gateway, middleware_order
 from app.gateway.metrics import GatewayMetrics
 from app.gateway.outbound import (
@@ -37,6 +44,11 @@ from app.gateway.versions import ApiVersion, deprecated, version_marker
 
 __all__ = [
     "ApiVersion",
+    "Authenticator",
+    "KeyRing",
+    "Principal",
+    "authenticate",
+    "require",
     "BlockListSource",
     "CircuitBreaker",
     "ClientAddress",

@@ -73,7 +73,7 @@ async def test_database_errors_are_logged_without_personal_data(
     values = {"email": "victim@example.com", "name": "Secret\nName"}
     stmt = text(
         "INSERT INTO users (id, email, name, password_hash, role, status)"
-        " VALUES (gen_random_uuid(), :email, :name, NULL, 'traveler', 'active')"
+        " VALUES (gen_random_uuid(), :email, :name, '!', NULL, 'active')"
     )
     async with app.state.engine.connect() as conn:
         try:

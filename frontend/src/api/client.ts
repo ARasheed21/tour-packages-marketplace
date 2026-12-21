@@ -24,7 +24,8 @@ async function isExpiredToken(response: Response): Promise<boolean> {
     .json()
     .catch(() => null);
   const code = (body as { error?: { code?: unknown } } | null)?.error?.code;
-  return code === "TOKEN_EXPIRED" || code === "UNAUTHENTICATED";
+  // SESSION_ENDED: the refresh fails too, and that signs this tab out.
+  return code === "TOKEN_EXPIRED" || code === "UNAUTHENTICATED" || code === "SESSION_ENDED";
 }
 
 /** Adds the access token, and on an expired one refreshes once and repeats the request. */

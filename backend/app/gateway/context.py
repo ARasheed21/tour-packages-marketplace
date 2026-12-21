@@ -23,6 +23,7 @@ log = structlog.get_logger("access")
 # Facts other steps leave in scope["state"] for the access log.
 LOG_FIELDS = (
     "principal_kind",
+    "api_key_id",
     "rate_limited",
     "shed",
     "timed_out",

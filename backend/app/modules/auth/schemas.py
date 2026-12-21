@@ -1,6 +1,8 @@
+import uuid
+from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, EmailStr, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
 from app.core.schemas import Name, Password, Phone, RequestModel
 from app.modules.users.schemas import UserOut
@@ -55,3 +57,45 @@ class ResetPasswordRequest(RequestModel):
 
 class AcceptedResponse(BaseModel):
     status: Literal["accepted"] = "accepted"
+
+
+class GoogleCredential(RequestModel):
+    # The ID token Google Identity Services handed the page.
+    credential: Annotated[str, Field(min_length=20, max_length=4096)]
+
+
+class NonceResponse(BaseModel):
+    nonce: str
+
+
+class SessionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    auth_method: Literal["password", "google"]
+    created_at: datetime
+    last_used_at: datetime
+    expires_at: datetime
+    user_agent_summary: str | None
+    ip_prefix: str | None
+    current: bool = False
+
+
+class SessionList(BaseModel):
+    items: list[SessionOut]
+
+
+class EndedResponse(BaseModel):
+    ended: int
+
+
+class GoogleIdentityOut(BaseModel):
+    email: str
+    linked_at: datetime
+    last_used_at: datetime | None
+
+
+class IdentitiesOut(BaseModel):
+    has_password: bool
+    google: GoogleIdentityOut | None
+    google_available: bool  # Google sign-in is switched on for this site
