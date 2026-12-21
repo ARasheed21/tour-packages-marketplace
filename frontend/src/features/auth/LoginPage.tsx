@@ -14,6 +14,7 @@ import { applyApiError } from "@/lib/form-errors";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
 import { AuthCard } from "./AuthCard";
+import { ContinueWithGoogle } from "./google/ContinueWithGoogle";
 import { loginSchema } from "./schemas";
 
 type Values = z.infer<typeof loginSchema>;
@@ -55,7 +56,8 @@ export function LoginPage() {
         </>
       }
     >
-      <form onSubmit={onSubmit} noValidate className="grid gap-4">
+      <ContinueWithGoogle context="signin" />
+      <form onSubmit={onSubmit} noValidate className="mt-4 grid gap-4">
         {formError ? <Alert tone="danger">{formError}</Alert> : null}
         <FormField label="Email" error={errors.email?.message}>
           <Input type="email" autoComplete="email" autoFocus {...form.register("email")} />

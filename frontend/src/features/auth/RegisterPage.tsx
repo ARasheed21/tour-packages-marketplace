@@ -16,6 +16,7 @@ import { applyApiError } from "@/lib/form-errors";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
 import { AuthCard } from "./AuthCard";
+import { ContinueWithGoogle } from "./google/ContinueWithGoogle";
 import { registerSchema } from "./schemas";
 
 type Input = z.input<typeof registerSchema>;
@@ -130,6 +131,9 @@ export function RegisterPage() {
             ))}
           </div>
         </fieldset>
+
+        {/* Google makes traveler accounts; providers tell us about their business here. */}
+        {accountType === "traveler" ? <ContinueWithGoogle context="signup" /> : null}
 
         <FormField label="Full name" error={errors.name?.message}>
           <Input autoComplete="name" {...form.register("name")} />

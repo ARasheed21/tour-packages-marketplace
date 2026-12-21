@@ -24,6 +24,7 @@ const COLUMNS: { title: string; links: { to: string; label: string }[] }[] = [
     links: [
       { to: "/forgot-password", label: "Forgot password" },
       { to: "/account/profile", label: "My profile" },
+      { to: "/privacy", label: "Privacy" },
     ],
   },
 ];

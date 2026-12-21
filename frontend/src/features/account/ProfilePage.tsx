@@ -17,6 +17,9 @@ import { applyApiError } from "@/lib/form-errors";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { DashboardShell } from "@/pages/DashboardShell";
 
+import { Sessions } from "./security/Sessions";
+import { SignInMethods } from "./security/SignInMethods";
+
 type Input = z.input<typeof profileSchema>;
 type Output = z.output<typeof profileSchema>;
 
@@ -116,6 +119,10 @@ export function ProfilePage() {
             <Detail label="Member since" value={memberSince.format(new Date(user.created_at))} />
           </dl>
         </Card>
+      </div>
+      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
+        <Sessions />
+        <SignInMethods />
       </div>
     </DashboardShell>
   );

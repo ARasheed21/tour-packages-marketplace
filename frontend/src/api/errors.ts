@@ -109,6 +109,16 @@ const MESSAGES: Record<string, string> = {
   INVALID_RESET_TOKEN: "This reset code is wrong, already used or expired. Ask for a new one.",
   REFRESH_TOKEN_REUSED: "For your safety you were signed out. Please log in again.",
   UNAUTHENTICATED: "Please log in to continue.",
+  SESSION_ENDED: "You were signed out on this device. Please log in again.",
+  GOOGLE_TOKEN_INVALID: "Signing in with Google didn't work. Please try again.",
+  ACCOUNT_EXISTS_LINK_REQUIRED:
+    "There is already an account with this email. Log in with your password, then connect Google under My profile.",
+  IDENTITY_ALREADY_LINKED: "This Google account is already connected to an account.",
+  LAST_SIGN_IN_METHOD:
+    'Google is the only way into your account. Set a password first with "Forgot password".',
+  PASSWORD_SIGN_IN_REQUIRED:
+    "To connect Google, log out and log in with your email and password first.",
+  INSUFFICIENT_SCOPE: "This key may not do that.",
   FORBIDDEN: "Your account can't open this page.",
   NOT_FOUND: "We couldn't find that.",
   SERVER_BUSY: "The service is busy right now. Try again in a few seconds.",

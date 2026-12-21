@@ -42,7 +42,10 @@ PATH=/app/.venv/bin:$PATH python scripts/create_admin.py --reset-password
 | `ENVIRONMENT` | `staging` |
 | `DATABASE_URL` | Secret. Neon's address as shown there. `sslmode` and `channel_binding` are translated |
 | `JWT_SECRET` | Secret, 32 characters or more: `openssl rand -hex 32`. Changing it ends every access token; people stay signed in through their refresh cookie |
-| `METRICS_TOKEN` | Secret, made the same way. Send it as a bearer token to read `/metrics` |
+| `GOOGLE_CLIENT_ID` | `861903529926-rsusvsf0s1jg8oatu7oamedb5c8e2f45.apps.googleusercontent.com` (public). Without it Google sign-in is off and the button is hidden. Google Cloud project "Tour Packages"; allowed origins are the website and `http://localhost:5173` |
+| `JWT_KEYS` | Optional. A JSON list `[{"kid":"k2","secret":"…"},{"kid":"k1","secret":"…"}]`, each secret 32 characters or more; the first signs. To change the key without signing anyone out: add the new one second, deploy, move it first, deploy, remove the old one 15 minutes later. Without it, `JWT_SECRET` is the only key |
+| `JWT_ISSUER`, `JWT_AUDIENCE`, `SESSION_ABSOLUTE_DAYS` | Optional, defaults `tpm-api`, `tpm-web`, `90` |
+| `METRICS_TOKEN` | Secret, made the same way. Send it as a bearer token to read `/metrics`. Or create an API key with `metrics:read` (admin → API keys) and send it as `X-API-Key` |
 | `CLIENT_IP_HEADER` | `x-real-ip`. Where the visitor's address is. Railway's edge overwrites it. Only safe while no other service runs in the same Railway project |
 | `PROXY_SECRET` | Secret, 32 characters or more. The same value as in Cloudflare. With it the API believes the visitor's address that the [website's server](website.md) sends |
 | `EDGE_SECRETS` | Optional. The edge secret ring: the current and the previous secret, comma separated, each 32 characters or more. `PROXY_SECRET` keeps working as one of them. To change the secret without downtime: put `new,old` here, then set the new one in Cloudflare, then remove the old one |
@@ -53,7 +56,7 @@ PATH=/app/.venv/bin:$PATH python scripts/create_admin.py --reset-password
 | `ALLOWED_HOSTS` | Optional, a JSON list. Leave it out: Railway already routes by host. With it, other `Host` headers get `400` (include Railway's health-check host) |
 | `FORWARDED_ALLOW_IPS` | `100.64.0.0/10`. The proxies whose `X-Forwarded-Proto` is believed |
 | `BOOKING_EXPIRY_INTERVAL_SECONDS` | `0`. Unanswered requests are closed by the [scheduled tick](#the-scheduled-tick) instead, which wakes the database far less often. Requests may close up to 2 hours after their 48 hours |
-| `JOBS_TOKEN` | Secret, 32 characters or more: `openssl rand -hex 32`. The same value as the GitHub secret of the [scheduled tick](#the-scheduled-tick). Without it the tick answers `404` |
+| `JOBS_TOKEN` | Secret, 32 characters or more: `openssl rand -hex 32`. The same value as the GitHub secret of the [scheduled tick](#the-scheduled-tick). Without it the tick answers `404`. An API key with `jobs:run` also works |
 | `SITE_URL` | `https://tour-packages.ara4eed21.workers.dev`. The website, for the links in emails |
 | `NOTIFICATIONS_WORKER` | `inline` (the default). The API relays events in the background, and touches the database only when something is due within 15 minutes. `off` only with a separate `python -m app.worker` process |
 | `S3_BUCKET`, `S3_REGION` | `tour-images`, `eu-central-1` |

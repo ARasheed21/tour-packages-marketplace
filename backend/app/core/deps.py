@@ -48,11 +48,12 @@ async def get_current_user(
     auth = authenticator_of(request)
     claims = auth.ring.verify(credentials.credentials)
     found = await load_caller(session, claims.sub, claims.session_id)
+    if found is not None:
+        request.state.user_id = found[0].id  # for the access log, even when refused below
     facts = user_facts(found[0], found[1], claims.session_id) if found else None
     request.state.principal = auth.check_user(claims, facts)
     request.state.principal_kind = "user"
     assert found is not None
-    request.state.user_id = found[0].id  # for the access log
     return found[0]
 
 

@@ -108,9 +108,10 @@ def tick_jobs(sessions: Sessions, worker: Worker, media: MediaContext) -> list[J
     async def gateway_cleanup(_: float) -> dict[str, int]:
         return await cleanup_gateway_tables(sessions)
 
-    async def session_details(_: float) -> int:
+    async def session_details(_: float) -> dict[str, int]:
         days = get_settings().audit_ip_retention_days
-        return await forget_session_details(sessions, utc_now(), days)
+        wiped = await forget_session_details(sessions, utc_now(), days)
+        return {"session_details_wiped": wiped} if wiped else {}
 
     return [
         Job("expire_bookings", expire_bookings),
@@ -125,7 +126,7 @@ def tick_jobs(sessions: Sessions, worker: Worker, media: MediaContext) -> list[J
         Job("media_reconcile", media_reconcile),
         Job("tour_times_refresh", tour_times_refresh),  # rare, and cheap when nothing changed
         Job("idempotency_cleanup", gateway_cleanup),
-        Job("session_details_wiped", session_details),
+        Job("session_details", session_details),
     ]
 
 

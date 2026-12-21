@@ -7,6 +7,7 @@ import asyncio
 import threading
 import time
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -29,9 +30,11 @@ from app.contracts.notifications import Category as NotificationCategory
 from app.contracts.notifications import Priority
 from app.core.config import get_settings
 from app.core.outbox import OutboxEvent, OutboxStatus
+from app.gateway.identity import api_keys
 from app.main import create_app
+from app.modules.auth.models import AuthSession
 from app.modules.bookings.models import BookingStatus
-from app.modules.gateway_admin.models import GatewayBlock
+from app.modules.gateway_admin.models import ApiKey, GatewayBlock
 from app.modules.notifications.models import Notification
 from app.modules.tours.models import TourStatus
 from app.modules.users.models import UserRole
@@ -96,6 +99,21 @@ async def _rows(session: AsyncSession) -> tuple[dict[Access, dict[str, str]], di
     # A documentation network: it never blocks the fuzzing client.
     block = GatewayBlock(network="192.0.2.0/24", reason="test")
     session.add(block)
+    signed_in = AuthSession(
+        id=uuid7(),
+        user_id=traveler.id,
+        auth_method="password",
+        expires_at=datetime.now(UTC) + timedelta(days=90),
+    )
+    raw = api_keys.generate_key("test")
+    key = ApiKey(
+        id=uuid7(),
+        name="fuzz",
+        prefix=raw.prefix,
+        key_hash=raw.key_hash,
+        scopes=["metrics:read"],
+    )
+    session.add_all([signed_in, key])
     await session.commit()
     assert spare.provider_profile is not None
     p = auth_headers(provider)
@@ -124,6 +142,8 @@ async def _rows(session: AsyncSession) -> tuple[dict[Access, dict[str, str]], di
         "notification_id": notice.id,
         "media_id": upload.id,
         "block_id": block.id,
+        "session_id": signed_in.id,
+        "key_id": key.id,
     }
     return accounts, {name: str(value) for name, value in ids.items()}
 

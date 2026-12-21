@@ -27,6 +27,13 @@ With the secret the API believes the visitor's address that the Worker sends. Wi
 
 To check it, log in on the website and look at `ip_address` of that login in the audit log. It must be your own address, as <https://www.cloudflare.com/cdn-cgi/trace> shows it.
 
+## Google sign-in
+
+The website carries the public Google client id. A build variable `VITE_GOOGLE_CLIENT_ID` replaces it
+(for another Google project); an empty value turns the button off. The button also hides itself
+when the API has no `GOOGLE_CLIENT_ID`. A new website address must be added in Google Cloud →
+Google Auth Platform → Clients → "Tour Packages website" → Authorized JavaScript origins.
+
 ## Rolling back
 
 Cloudflare → the Worker → **Deployments** → the last good version → **⋮** → **Rollback**. It takes effect at once. The next merge to `main` deploys again, so revert the bad change on GitHub too.

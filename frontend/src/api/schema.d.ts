@@ -25,6 +25,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/api-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Api Keys
+         * @description Keys for machines, newest first (at most 200), revoked ones included.
+         */
+        get: operations["list_api_keys_api_v1_admin_api_keys_get"];
+        put?: never;
+        /**
+         * Create Api Key
+         * @description A new key. The answer holds the whole key once: copy it now, only a hash is kept. Send it
+         *     as `Authorization: ApiKey <key>` or `X-API-Key: <key>`.
+         */
+        post: operations["create_api_key_api_v1_admin_api_keys_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/api-keys/{key_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Api Key
+         * @description Revoke a key: it stops working at once. The row stays, for the record.
+         */
+        delete: operations["delete_api_key_api_v1_admin_api_keys__key_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/audit-events": {
         parameters: {
             query?: never;
@@ -766,6 +811,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/users/{user_id}/end-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End User Sessions
+         * @description Sign the account out on every device at once, without suspending it (for example after
+         *     a lost phone). Their access tokens stop working at the next request.
+         */
+        post: operations["end_user_sessions_api_v1_admin_users__user_id__end_sessions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users/{user_id}/status": {
         parameters: {
             query?: never;
@@ -800,6 +866,93 @@ export interface paths {
         /** Forgot Password */
         post: operations["forgot_password_api_v1_auth_forgot_password_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Google Sign In
+         * @description Sign in with Google's ID token. A Google account seen for the first time becomes a new
+         *     traveler, unless its email already has an account: then `409 ACCOUNT_EXISTS_LINK_REQUIRED`
+         *     (sign in with the password and connect Google from the account).
+         */
+        post: operations["google_sign_in_api_v1_auth_google_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/google/nonce": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Google Nonce
+         * @description A one-time value for the Google button. Google puts it into the ID token; the API
+         *     compares it with the copy in an `HttpOnly` cookie, so a token can't be replayed elsewhere.
+         */
+        get: operations["google_nonce_api_v1_auth_google_nonce_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Identities
+         * @description The ways into this account: a password, Google.
+         */
+        get: operations["list_identities_api_v1_auth_identities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/identities/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link Google
+         * @description Connect a Google account, from a session that began with the password.
+         */
+        post: operations["link_google_api_v1_auth_identities_google_post"];
+        /**
+         * Unlink Google
+         * @description Disconnect Google. Refused while it is the only way in (no password yet).
+         */
+        delete: operations["unlink_google_api_v1_auth_identities_google_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -885,6 +1038,67 @@ export interface paths {
         /** Reset Password */
         post: operations["reset_password_api_v1_auth_reset_password_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Sessions
+         * @description Where this account is signed in, most recently used first. `current` is this one.
+         */
+        get: operations["list_sessions_api_v1_auth_sessions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sessions/end-others": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End Other Sessions
+         * @description Sign out everywhere but here.
+         */
+        post: operations["end_other_sessions_api_v1_auth_sessions_end_others_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * End Session
+         * @description Sign out one device. Its access token stops working at its next request. Ending the
+         *     current session also clears this browser's refresh cookie.
+         */
+        delete: operations["end_session_api_v1_auth_sessions__session_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2210,6 +2424,91 @@ export interface components {
              */
             id: string;
         };
+        /** ApiKeyCreate */
+        ApiKeyCreate: {
+            /**
+             * Expires In Days
+             * @description Days until the key stops working. None: until revoked.
+             */
+            expires_in_days?: number | null;
+            /** Name */
+            name: string;
+            /**
+             * Rate Per Minute
+             * @description Requests a minute this key may make, on top of the defaults.
+             */
+            rate_per_minute?: number | null;
+            /** Scopes */
+            scopes: ("jobs:run" | "metrics:read" | "edge:config")[];
+        };
+        /** ApiKeyCreated */
+        ApiKeyCreated: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string | null;
+            /** Expires At */
+            expires_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Key
+             * @description The whole key. Shown this once; only a hash is kept.
+             */
+            key: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Name */
+            name: string;
+            /** Prefix */
+            prefix: string;
+            /** Rate Per Minute */
+            rate_per_minute: number | null;
+            /** Revoked At */
+            revoked_at: string | null;
+            /** Scopes */
+            scopes: string[];
+        };
+        /** ApiKeyList */
+        ApiKeyList: {
+            /** Items */
+            items: components["schemas"]["ApiKeyOut"][];
+        };
+        /** ApiKeyOut */
+        ApiKeyOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string | null;
+            /** Expires At */
+            expires_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Name */
+            name: string;
+            /** Prefix */
+            prefix: string;
+            /** Rate Per Minute */
+            rate_per_minute: number | null;
+            /** Revoked At */
+            revoked_at: string | null;
+            /** Scopes */
+            scopes: string[];
+        };
         /**
          * ApprovalStatus
          * @enum {string}
@@ -2762,6 +3061,11 @@ export interface components {
              */
             id: string;
         };
+        /** EndedResponse */
+        EndedResponse: {
+            /** Ended */
+            ended: number;
+        };
         /** ErrorBody */
         ErrorBody: {
             /** Code */
@@ -2794,6 +3098,31 @@ export interface components {
              * Format: email
              */
             email: string;
+        };
+        /** GoogleCredential */
+        GoogleCredential: {
+            /** Credential */
+            credential: string;
+        };
+        /** GoogleIdentityOut */
+        GoogleIdentityOut: {
+            /** Email */
+            email: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /**
+             * Linked At
+             * Format: date-time
+             */
+            linked_at: string;
+        };
+        /** IdentitiesOut */
+        IdentitiesOut: {
+            google: components["schemas"]["GoogleIdentityOut"] | null;
+            /** Google Available */
+            google_available: boolean;
+            /** Has Password */
+            has_password: boolean;
         };
         /**
          * ImageOrder
@@ -2870,6 +3199,11 @@ export interface components {
             };
             /** Width */
             width: number | null;
+        };
+        /** NonceResponse */
+        NonceResponse: {
+            /** Nonce */
+            nonce: string;
         };
         /**
          * NotificationOut
@@ -3506,6 +3840,48 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** SessionList */
+        SessionList: {
+            /** Items */
+            items: components["schemas"]["SessionOut"][];
+        };
+        /** SessionOut */
+        SessionOut: {
+            /**
+             * Auth Method
+             * @enum {string}
+             */
+            auth_method: "password" | "google";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Current
+             * @default false
+             */
+            current: boolean;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Ip Prefix */
+            ip_prefix: string | null;
+            /**
+             * Last Used At
+             * Format: date-time
+             */
+            last_used_at: string;
+            /** User Agent Summary */
+            user_agent_summary: string | null;
+        };
         /** TokenResponse */
         TokenResponse: {
             /** Access Token */
@@ -4060,6 +4436,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -4140,6 +4517,226 @@ export interface operations {
             };
         };
     };
+    list_api_keys_api_v1_admin_api_keys_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeyList"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    create_api_key_api_v1_admin_api_keys_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApiKeyCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeyCreated"];
+                };
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    delete_api_key_api_v1_admin_api_keys__key_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     list_audit_events_api_v1_admin_audit_events_get: {
         parameters: {
             query?: {
@@ -4174,6 +4771,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -4251,6 +4849,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -4331,6 +4930,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -4397,6 +4997,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -4493,6 +5094,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -4577,6 +5179,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -4653,6 +5256,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -4739,6 +5343,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -4843,6 +5448,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -4927,6 +5533,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -5037,6 +5644,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -5140,6 +5748,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -5224,6 +5833,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -5331,6 +5941,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -5436,6 +6047,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -5512,6 +6124,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -5603,6 +6216,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -5677,6 +6291,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -5743,6 +6358,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -5855,6 +6471,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -5945,6 +6562,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -6049,6 +6667,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -6122,6 +6741,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -6208,6 +6828,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -6284,6 +6905,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -6357,6 +6979,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -6455,6 +7078,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -6555,6 +7179,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -6641,6 +7266,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -6717,6 +7343,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -6799,6 +7426,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -6879,6 +7507,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -6945,6 +7574,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -7030,6 +7660,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -7106,6 +7737,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -7192,6 +7824,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -7296,6 +7929,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -7378,6 +8012,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -7465,6 +8100,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -7569,6 +8205,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -7651,6 +8288,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -7746,6 +8384,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -7846,6 +8485,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -7928,6 +8568,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -8015,6 +8656,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -8091,6 +8733,79 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    end_user_sessions_api_v1_admin_users__user_id__end_sessions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -8177,6 +8892,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -8317,6 +9033,416 @@ export interface operations {
             };
             /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    google_sign_in_api_v1_auth_google_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoogleCredential"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenResponse"];
+                };
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `GOOGLE_TOKEN_INVALID`: Google's sign-in token was refused. Try again. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `ACCOUNT_SUSPENDED`: An admin suspended this account. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `ACCOUNT_EXISTS_LINK_REQUIRED`: The Google account's email has an account. Sign in with its password, then connect. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    google_nonce_api_v1_auth_google_nonce_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NonceResponse"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_identities_api_v1_auth_identities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentitiesOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    link_google_api_v1_auth_identities_google_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoogleCredential"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentitiesOut"];
+                };
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             *     - `GOOGLE_TOKEN_INVALID`: Google's sign-in token was refused. Try again.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             *     - `PASSWORD_SIGN_IN_REQUIRED`: Sign in with the password to connect Google.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `IDENTITY_ALREADY_LINKED`: That Google account is connected to an account. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    unlink_google_api_v1_auth_identities_google_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentitiesOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `LAST_SIGN_IN_METHOD`: Google is the only way in. Set a password first. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8488,6 +9614,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `REFRESH_TOKEN_REUSED`: An old refresh token came back. Log in again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -8710,6 +9837,186 @@ export interface operations {
             };
         };
     };
+    list_sessions_api_v1_auth_sessions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionList"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    end_other_sessions_api_v1_auth_sessions_end_others_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndedResponse"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    end_session_api_v1_auth_sessions__session_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     create_booking_api_v1_bookings_post: {
         parameters: {
             query?: never;
@@ -8747,6 +10054,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -8864,6 +10172,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -8950,6 +10259,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -9069,6 +10379,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -9202,6 +10513,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -9365,6 +10677,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -9428,6 +10741,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -9509,6 +10823,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -9583,6 +10898,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -9646,6 +10962,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -9742,6 +11059,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -9854,6 +11172,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -9925,6 +11244,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -10007,6 +11327,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -10105,6 +11426,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -10196,6 +11518,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -10265,6 +11588,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -10315,6 +11639,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -10365,6 +11690,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -10442,6 +11768,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -10518,6 +11845,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -10604,6 +11932,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -10709,6 +12038,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -10797,6 +12127,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -10897,6 +12228,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -10997,6 +12329,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -11063,6 +12396,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -11144,6 +12478,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -11221,6 +12556,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -11335,6 +12671,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -11422,6 +12759,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -11511,6 +12849,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -11582,6 +12921,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -11679,6 +13019,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -11790,6 +13131,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -11876,6 +13218,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -11999,6 +13342,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -12131,6 +13475,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -12235,6 +13580,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -12319,6 +13665,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
@@ -12408,6 +13755,7 @@ export interface operations {
             /**
              * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
              *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
              */
             401: {
                 headers: {
