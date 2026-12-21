@@ -23,8 +23,9 @@ from app.core.security import (
     new_opaque_token,
     verify_password_async,
 )
+from app.gateway.identity import ip_prefix, user_agent_summary
 from app.modules.audit.service import record
-from app.modules.auth.models import PasswordResetToken, RefreshToken
+from app.modules.auth.models import AuthSession, PasswordResetToken, RefreshToken
 from app.modules.auth.repository import AuthRepository
 from app.modules.auth.schemas import ProviderRegister, TravelerRegister
 from app.modules.users.models import ProviderProfile, User, UserRole, UserStatus
@@ -49,6 +50,10 @@ def _invalid_credentials() -> UnauthenticatedError:
 
 def _invalid_reset_token() -> UnprocessableError:
     return UnprocessableError("INVALID_RESET_TOKEN", "The reset code is invalid or has expired.")
+
+
+def _session_ended() -> UnauthenticatedError:
+    return UnauthenticatedError("SESSION_ENDED", "This sign-in was ended. Please sign in again.")
 
 
 def _suspended() -> ForbiddenError:
@@ -109,19 +114,40 @@ class AuthService:
     async def login(self, email: str, password: str, request: Request | None = None) -> TokenPair:
         found = await self.repo.get_user_by_email(email)
         await self.session.commit()  # give the connection back while hashing
-        checked = found.password_hash if found else _DUMMY_HASH
+        # Accounts made with Google have no password: same answer, same time, no hint.
+        has_password = found is not None and found.password_hash is not None
+        checked = found.password_hash if found and found.password_hash else _DUMMY_HASH
         matches = await verify_password_async(password, checked)
-        if found is None or not matches:
+        if found is None or not has_password or not matches:
             raise _invalid_credentials()
         user = await self.repo.lock_user(found.id)
         if user is None or user.password_hash != checked:  # changed while we were checking
             raise _invalid_credentials()
         if user.status is UserStatus.suspended:
             raise _suspended()
-        pair = await self._issue_tokens(user, family_id=None)
+        pair = await self.start_session(user, "password", request)
         await self._audit(user, "user.logged_in")
         await self.session.commit()
         return pair
+
+    async def start_session(self, user: User, method: str, request: Request | None) -> TokenPair:
+        """A new sign-in on a device: its session row and its first tokens. Caller commits."""
+        now = datetime.now(UTC)
+        auth_session = AuthSession(
+            id=uuid.uuid4(),
+            user_id=user.id,
+            auth_method=method,
+            created_at=now,
+            last_used_at=now,
+            expires_at=now + timedelta(days=self.settings.session_absolute_days),
+            user_agent_summary=user_agent_summary(
+                request.headers.get("user-agent") if request else None
+            ),
+            ip_prefix=ip_prefix(request.client.host if request and request.client else None),
+        )
+        self.repo.add(auth_session)
+        await self.session.flush()
+        return await self._issue_tokens(user, family_id=auth_session.id)
 
     async def _audit(self, user: User, action: str, **facts: JsonScalar) -> None:
         await record(
@@ -135,25 +161,28 @@ class AuthService:
             ),
         )
 
-    async def _issue_refresh(
-        self, user: User, family_id: uuid.UUID | None
-    ) -> tuple[str, RefreshToken]:
+    async def _issue_refresh(self, user: User, family_id: uuid.UUID) -> tuple[str, RefreshToken]:
         raw, digest = new_opaque_token()
         token = RefreshToken(
             user_id=user.id,
             token_hash=digest,
-            family_id=family_id or uuid.uuid4(),
+            family_id=family_id,
             expires_at=datetime.now(UTC) + timedelta(days=self.settings.refresh_token_ttl_days),
         )
         self.repo.add(token)
         await self.session.flush()
         return raw, token
 
-    async def _issue_tokens(self, user: User, family_id: uuid.UUID | None) -> TokenPair:
+    async def _issue_tokens(self, user: User, family_id: uuid.UUID) -> TokenPair:
+        """The session's id is the family's: access tokens carry it as `sid`."""
         raw, token = await self._issue_refresh(user, family_id)
         return TokenPair(
             access_token=create_access_token(
-                user.id, user.role, settings=self.settings, version=user.token_version
+                user.id,
+                user.role,
+                settings=self.settings,
+                version=user.token_version,
+                session_id=family_id,
             ),
             expires_in=self.settings.access_token_ttl_minutes * 60,
             refresh_raw=raw,
@@ -190,6 +219,12 @@ class AuthService:
             raise UnauthenticatedError()
         if user.status is UserStatus.suspended:
             raise _suspended()
+        auth_session = await self._session_of(token, now)
+        if auth_session.revoked_at is not None or auth_session.expires_at <= now:
+            await self.repo.revoke_family(token.family_id, now)
+            await self.session.commit()
+            raise _session_ended()
+        auth_session.last_used_at = now
 
         pair = await self._issue_tokens(user, family_id=token.family_id)
         if not in_grace:
@@ -197,6 +232,24 @@ class AuthService:
             token.replaced_by_id = pair.refresh_id
         await self.session.commit()
         return pair
+
+    async def _session_of(self, token: RefreshToken, now: datetime) -> AuthSession:
+        """The token's session. A family made by the previous version while this one was being
+        deployed has none yet: it gets one now, as the migration gave the others."""
+        found = await self.repo.get_session_for_update(token.family_id)
+        if found is not None:
+            return found
+        created = AuthSession(
+            id=token.family_id,
+            user_id=token.user_id,
+            auth_method="password",
+            created_at=token.created_at,
+            last_used_at=now,
+            expires_at=token.created_at + timedelta(days=self.settings.session_absolute_days),
+        )
+        self.repo.add(created)
+        await self.session.flush()
+        return created
 
     async def logout(self, raw: str | None) -> None:
         if not raw:

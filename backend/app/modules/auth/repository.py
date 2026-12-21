@@ -1,10 +1,11 @@
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 
 from sqlalchemy import exists, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.auth.models import PasswordResetToken, RefreshToken
+from app.modules.auth.models import AuthSession, PasswordResetToken, RefreshToken, UserIdentity
 from app.modules.users.models import User
 
 
@@ -53,6 +54,12 @@ class AuthRepository:
         return (await self.session.execute(stmt)).scalar_one()
 
     async def revoke_family(self, family_id: uuid.UUID, at: datetime) -> None:
+        """End one session: its refresh tokens, and its access tokens at their next request."""
+        await self.session.execute(
+            update(AuthSession)
+            .where(AuthSession.id == family_id, AuthSession.revoked_at.is_(None))
+            .values(revoked_at=at)
+        )
         await self.session.execute(
             update(RefreshToken)
             .where(RefreshToken.family_id == family_id, RefreshToken.revoked_at.is_(None))
@@ -69,6 +76,11 @@ class AuthRepository:
             .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
             .values(revoked_at=at)
         )
+        await self.session.execute(
+            update(AuthSession)
+            .where(AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None))
+            .values(revoked_at=at)
+        )
 
     async def use_reset_tokens(self, user_id: uuid.UUID, at: datetime) -> None:
         await self.session.execute(
@@ -76,3 +88,47 @@ class AuthRepository:
             .where(PasswordResetToken.user_id == user_id, PasswordResetToken.used_at.is_(None))
             .values(used_at=at)
         )
+
+    # --- sessions -------------------------------------------------------------------------
+
+    async def get_session_for_update(self, session_id: uuid.UUID) -> AuthSession | None:
+        stmt = (
+            select(AuthSession)
+            .where(AuthSession.id == session_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
+    async def active_sessions(self, user_id: uuid.UUID, now: datetime) -> Sequence[AuthSession]:
+        """Sessions that can still be used: not ended, within their absolute limit, and with a
+        refresh token that has not expired (so used within the idle limit)."""
+        usable = exists().where(
+            RefreshToken.family_id == AuthSession.id,
+            RefreshToken.revoked_at.is_(None),
+            RefreshToken.expires_at > now,
+        )
+        stmt = (
+            select(AuthSession)
+            .where(
+                AuthSession.user_id == user_id,
+                AuthSession.revoked_at.is_(None),
+                AuthSession.expires_at > now,
+                usable,
+            )
+            .order_by(AuthSession.last_used_at.desc())
+            .limit(100)
+        )
+        return (await self.session.scalars(stmt)).all()
+
+    # --- identities -----------------------------------------------------------------------
+
+    async def identity_by_subject(self, provider: str, subject: str) -> UserIdentity | None:
+        stmt = select(UserIdentity).where(
+            UserIdentity.provider == provider, UserIdentity.subject == subject
+        )
+        return (await self.session.scalars(stmt)).first()
+
+    async def identities_of(self, user_id: uuid.UUID) -> Sequence[UserIdentity]:
+        stmt = select(UserIdentity).where(UserIdentity.user_id == user_id)
+        return (await self.session.scalars(stmt)).all()

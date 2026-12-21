@@ -12,16 +12,18 @@ from fastapi import APIRouter, Request
 
 from app import rate_policies
 from app.core.clock import utc_now
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
 from app.core.errors import NotFoundError
 from app.core.jobs import Job, run_jobs
 from app.core.worker import Sessions, Worker
-from app.gateway import RateLimiter, budget
+from app.gateway import GatewayError, RateLimiter, budget
+from app.gateway.identity import authenticator_of, credentials_of
 from app.integrations.gateway import cleanup_gateway_tables
 from app.integrations.notifications import purge, scan_reminders
 from app.modules.audit.retention import purge as purge_audit
 from app.modules.audit.seal import head as audit_head
 from app.modules.audit.seal import seal as seal_audit
+from app.modules.auth.sessions import forget_session_details
 from app.modules.bookings.closing import close_unanswered, complete_due
 from app.modules.media.api import (
     MediaContext,
@@ -40,7 +42,20 @@ TICK_BUDGET = 25.0  # seconds; GitHub's curl waits 60
 REQUEST_BUDGET = 55.0  # the gateway stops the request after this
 
 
-def _authorised(request: Request, settings: Settings) -> bool:
+JOBS_SCOPE = "jobs:run"
+
+
+async def _authorised(request: Request, settings: Settings) -> bool:
+    """JOBS_TOKEN as a bearer token, or an API key with the jobs:run scope."""
+    found = credentials_of(request)
+    if found is not None and found.scheme == "api_key":
+        try:
+            facts = await authenticator_of(request).api_key_facts(found.value)
+        except GatewayError:
+            return False
+        request.state.api_key_id = str(facts.id)
+        request.state.principal_kind = "api_key"
+        return JOBS_SCOPE in facts.scopes
     if settings.jobs_token is None:
         return False
     expected = f"Bearer {settings.jobs_token.get_secret_value()}"
@@ -93,6 +108,10 @@ def tick_jobs(sessions: Sessions, worker: Worker, media: MediaContext) -> list[J
     async def gateway_cleanup(_: float) -> dict[str, int]:
         return await cleanup_gateway_tables(sessions)
 
+    async def session_details(_: float) -> int:
+        days = get_settings().audit_ip_retention_days
+        return await forget_session_details(sessions, utc_now(), days)
+
     return [
         Job("expire_bookings", expire_bookings),
         Job("complete_bookings", complete_bookings),
@@ -106,13 +125,14 @@ def tick_jobs(sessions: Sessions, worker: Worker, media: MediaContext) -> list[J
         Job("media_reconcile", media_reconcile),
         Job("tour_times_refresh", tour_times_refresh),  # rare, and cheap when nothing changed
         Job("idempotency_cleanup", gateway_cleanup),
+        Job("session_details_wiped", session_details),
     ]
 
 
 @router.post("/internal/tick", dependencies=[budget(REQUEST_BUDGET)])
 async def tick(request: Request) -> dict[str, Any]:
     settings: Settings = request.app.state.settings
-    if not _authorised(request, settings):
+    if not await _authorised(request, settings):
         raise NotFoundError()
     limiter: RateLimiter = request.app.state.rate_limiter
     await limiter.hit(rate_policies.TICK, request=request)

@@ -10,6 +10,8 @@ from app.core.config import Settings
 from app.core.error_catalog import documents
 from app.core.errors import AppError, NotFoundError, UnauthenticatedError
 from app.core.metrics import Metrics
+from app.gateway import GatewayError
+from app.gateway.identity import InsufficientScope, authenticator_of, credentials_of
 
 router = APIRouter(tags=["health"])
 
@@ -33,9 +35,19 @@ async def ready(request: Request) -> dict[str, str]:
 
 @router.get("/metrics", include_in_schema=False)
 async def get_metrics(request: Request) -> Response:
-    """Open on a developer's machine. When hosted, it needs METRICS_TOKEN as a bearer token."""
+    """Open on a developer's machine. When hosted, it needs METRICS_TOKEN as a bearer token, or
+    an API key with the metrics:read scope."""
     settings: Settings = request.app.state.settings
-    if settings.metrics_token is not None:
+    found = credentials_of(request)
+    if found is not None and found.scheme == "api_key":
+        # An API key with the metrics:read scope, wherever the API runs.
+        try:
+            facts = await authenticator_of(request).api_key_facts(found.value)
+        except GatewayError:
+            raise UnauthenticatedError() from None
+        if "metrics:read" not in facts.scopes:
+            raise InsufficientScope()
+    elif settings.metrics_token is not None:
         expected = f"Bearer {settings.metrics_token.get_secret_value()}"
         given = request.headers.get("Authorization", "")
         if not secrets.compare_digest(given.encode(), expected.encode()):

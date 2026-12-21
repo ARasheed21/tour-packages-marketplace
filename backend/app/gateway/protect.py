@@ -5,12 +5,13 @@ import asyncio
 import ipaddress
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import timedelta
 from typing import Any
 
 import structlog
 from starlette.datastructures import MutableHeaders
+from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.gateway.clock import Clock, utc_now
@@ -51,24 +52,33 @@ class OriginLock:
         metrics: GatewayMetrics,
         api_prefix: str = "/api/",
         exempt: Sequence[str] = (),
+        accept: Callable[[Request], Awaitable[bool]] | None = None,
     ) -> None:
         self.app = app
         self.mode = mode
+        # Direct calls this accepts anyway, in `enforce`: machines with a working API key.
+        self.accept = accept
         self.metrics = metrics
         self.api_prefix = api_prefix
         self.exempt = tuple(exempt)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http" and self.mode != "off" and self._direct(scope):
-            if self.mode == "enforce":
+            if self.mode == "enforce" and not await self._accepted(scope, receive):
                 self.metrics.rejected("origin")
                 await _refuse(
                     scope, receive, send, 403, "EDGE_REQUIRED", "Use the website's address."
                 )
                 return
-            self.metrics.rejected("origin_report")
-            log.warning("origin_direct_call", method=scope["method"], path=scope["path"])
+            if self.mode == "report":
+                self.metrics.rejected("origin_report")
+                log.warning("origin_direct_call", method=scope["method"], path=scope["path"])
         await self.app(scope, receive, send)
+
+    async def _accepted(self, scope: Scope, receive: Receive) -> bool:
+        if self.accept is None:
+            return False
+        return await self.accept(Request(scope, receive))
 
     def _direct(self, scope: Scope) -> bool:
         path: str = scope["path"]

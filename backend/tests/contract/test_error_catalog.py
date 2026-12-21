@@ -42,7 +42,7 @@ def test_every_documented_code_is_in_the_catalog() -> None:
 def test_common_errors_are_documented() -> None:
     paths = build_openapi()["paths"]
     booking = paths["/api/v1/provider/bookings/{booking_id}/accept"]["post"]["responses"]
-    assert booking["401"]["x-error-codes"] == ["UNAUTHENTICATED", "TOKEN_EXPIRED"]
+    assert booking["401"]["x-error-codes"] == ["UNAUTHENTICATED", "TOKEN_EXPIRED", "SESSION_ENDED"]
     assert set(booking["403"]["x-error-codes"]) == {
         "ACCOUNT_SUSPENDED",
         "FORBIDDEN",

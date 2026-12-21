@@ -22,6 +22,7 @@ from app.gateway.idempotency import (
     IdempotentReplay,
     replay_handler,
 )
+from app.gateway.identity.authenticate import Authenticator
 from app.gateway.metrics import GatewayMetrics
 from app.gateway.ports import BlockListSource, PrincipalKey
 from app.gateway.protect import (
@@ -59,6 +60,8 @@ class GatewayPorts:
     principal_key: PrincipalKey | None = None
     block_source: BlockListSource | None = None
     idempotency: IdempotencyStore | None = None
+    # Who is calling (G2). Also gives the limits their principal key when none is given.
+    authenticator: Authenticator | None = None
 
 
 async def _rate_limited(request: Request, exc: Exception) -> JSONResponse:
@@ -104,9 +107,12 @@ def install_gateway(
         blocks=blocks,
         auto_blocker=AutoBlocker(blocks, config.auto_block_threshold, config.auto_block_seconds),
         idempotency=ports.idempotency,
+        authenticator=ports.authenticator,
     )
     if ports.principal_key is not None:
         gateway.principal_key = ports.principal_key
+    elif ports.authenticator is not None:
+        gateway.principal_key = ports.authenticator.principal_key
     app.state.gateway = gateway
 
     app.add_exception_handler(GatewayError, gateway_error_handler)
@@ -143,6 +149,7 @@ def install_gateway(
         metrics=metrics,
         api_prefix=config.api_prefix,
         exempt=config.origin_exempt,
+        accept=ports.authenticator.accepts_direct if ports.authenticator else None,
     )
     app.add_middleware(
         CORSMiddleware,

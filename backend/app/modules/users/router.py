@@ -1,12 +1,13 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Query, Request, Response, status
 
 from app.core.deps import AdminUser, CurrentUser, SessionDep
 from app.core.error_catalog import documents
 from app.core.pagination import AdminPage, AdminPageInfo, PageParamsDep
 from app.core.schemas import SearchText
+from app.modules.auth.sessions import SessionService
 from app.modules.users.admin import UserAdminService, UserFilters
 from app.modules.users.models import UserRole, UserStatus
 from app.modules.users.schemas import UpdateMeRequest, UserOut, UserStatusUpdate
@@ -73,3 +74,11 @@ async def set_user_status(
         user_id, body.status, body.reason, admin, request
     )
     return UserOut.from_user(user)
+
+
+@admin_router.post("/{user_id}/end-sessions", status_code=status.HTTP_204_NO_CONTENT)
+async def end_user_sessions(user_id: uuid.UUID, admin: AdminUser, session: SessionDep) -> Response:
+    """Sign the account out on every device at once, without suspending it (for example after
+    a lost phone). Their access tokens stop working at the next request."""
+    await SessionService(session).end_all(user_id, admin)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -73,6 +73,9 @@ class ErrorCode(NamedTuple):
 # Merged into the app's error catalog (docs/error-catalog.md).
 GATEWAY_ERRORS = (
     ErrorCode(400, "IDEMPOTENCY_KEY_REQUIRED", "This operation needs an `Idempotency-Key` header."),
+    ErrorCode(401, "GOOGLE_TOKEN_INVALID", "Google's sign-in token was refused. Try again."),
+    ErrorCode(401, "SESSION_ENDED", "This sign-in was ended (signed out elsewhere, or too old)."),
+    ErrorCode(403, "INSUFFICIENT_SCOPE", "The API key lacks a scope this operation needs."),
     ErrorCode(403, "BLOCKED", "Requests from this address are blocked for now."),
     ErrorCode(403, "EDGE_REQUIRED", "Call the API through the website's address."),
     ErrorCode(

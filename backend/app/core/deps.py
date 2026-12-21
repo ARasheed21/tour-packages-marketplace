@@ -9,8 +9,9 @@ from app.core.config import Settings
 from app.core.db import get_session
 from app.core.email import EmailSender
 from app.core.errors import ForbiddenError, UnauthenticatedError
-from app.core.security import decode_access_token
-from app.modules.users.models import User, UserRole, UserStatus
+from app.gateway.identity import Principal, authenticator_of
+from app.integrations.gateway import load_caller, user_facts
+from app.modules.users.models import User, UserRole
 from app.modules.users.policies import require_approved
 
 _bearer = HTTPBearer(auto_error=False)
@@ -40,21 +41,31 @@ async def get_current_user(
     settings: SettingsDep,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> User:
+    """The signed-in person, as the ORM row routes work with. The gateway checks the token and
+    the live facts (suspension, a new password, an ended session) the same way for everyone."""
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise UnauthenticatedError()
-    claims = decode_access_token(credentials.credentials, settings)
-    user = await session.get(User, claims.sub)
-    if user is None:
-        raise UnauthenticatedError()
-    request.state.user_id = user.id  # for the access log
-    if user.status is UserStatus.suspended:
-        raise ForbiddenError("ACCOUNT_SUSPENDED", "This account is suspended.")
-    if claims.ver != user.token_version:  # a new password or a suspension ended this session
-        raise UnauthenticatedError()
-    return user
+    auth = authenticator_of(request)
+    claims = auth.ring.verify(credentials.credentials)
+    found = await load_caller(session, claims.sub, claims.session_id)
+    facts = user_facts(found[0], found[1], claims.session_id) if found else None
+    request.state.principal = auth.check_user(claims, facts)
+    request.state.principal_kind = "user"
+    assert found is not None
+    request.state.user_id = found[0].id  # for the access log
+    return found[0]
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+async def get_principal(request: Request, _: CurrentUser) -> Principal:
+    """The signed-in person as the gateway sees it: their session and how it began."""
+    principal: Principal = request.state.principal
+    return principal
+
+
+CurrentPrincipal = Annotated[Principal, Depends(get_principal)]
 
 
 def require_roles(*roles: UserRole) -> Callable[[User], Awaitable[User]]:

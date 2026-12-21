@@ -35,9 +35,10 @@ from app.integrations.gateway import (
     API_PREFIX,
     MEDIA_CONTENT_PATH,
     SqlBlockListSource,
+    authenticator,
     gateway_config,
+    google_verifier,
     idempotency_store,
-    principal_key,
 )
 from app.integrations.media import MarketplaceMediaAccess
 from app.integrations.notifications import AdminProblemFanout, AnnouncementFanout, UserDirectory
@@ -54,6 +55,7 @@ from app.modules.catalog.router import admin_router as catalog_admin_router
 from app.modules.catalog.router import public_router as catalog_public_router
 from app.modules.events_admin.router import admin_router as events_admin_router
 from app.modules.gateway_admin.router import admin_router as gateway_admin_router
+from app.modules.gateway_admin.router import keys_router as api_keys_router
 from app.modules.health.router import router as health_router
 from app.modules.jobs.router import router as jobs_router
 from app.modules.media.context import MediaContext
@@ -148,13 +150,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         removed_hooks={"tour": drop_removed_photo},
     )
     app.state.audit_actors = UserActorDirectory()
+    app.state.google = google_verifier(settings, app.state.metrics)  # None: Google is off
     _install_notifications(app, settings)
     register_exception_handlers(app)
     install_gateway(
         app,
         gateway_config(settings),
         GatewayPorts(
-            principal_key=principal_key(settings),
+            authenticator=authenticator(settings, app.state.sessionmaker),
             block_source=SqlBlockListSource(app.state.sessionmaker),
             idempotency=idempotency_store(app.state.sessionmaker),
         ),
@@ -187,6 +190,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(events_admin_router)
     api.include_router(announcements_admin_router)
     api.include_router(gateway_admin_router)
+    api.include_router(api_keys_router)
     api.include_router(notifications_router)
     api.include_router(preferences_router)
     api.include_router(notifications_admin_router)

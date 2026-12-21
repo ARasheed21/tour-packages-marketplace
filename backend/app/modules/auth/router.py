@@ -1,23 +1,45 @@
+import secrets
+import uuid
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Cookie, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Request, Response, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import rate_policies
 from app.core.config import Settings
-from app.core.deps import EmailSenderDep, SessionDep, SettingsDep
+from app.core.deps import (
+    CurrentPrincipal,
+    CurrentUser,
+    EmailSenderDep,
+    SessionDep,
+    SettingsDep,
+)
 from app.core.email import send_quietly
 from app.core.error_catalog import documents
+from app.core.errors import NotFoundError
 from app.gateway import RateLimitedError, RateLimiterDep, client_ip, rate_limit
+from app.gateway.identity import GoogleVerifier
+from app.modules.auth.google import GoogleSignIn
+from app.modules.auth.repository import AuthRepository
 from app.modules.auth.schemas import (
     AcceptedResponse,
+    EndedResponse,
     ForgotPasswordRequest,
+    GoogleCredential,
+    GoogleIdentityOut,
+    IdentitiesOut,
     LoginRequest,
+    NonceResponse,
     RegisterRequest,
     ResetPasswordRequest,
+    SessionList,
+    SessionOut,
     TokenResponse,
 )
 from app.modules.auth.service import AuthService, TokenPair
+from app.modules.auth.sessions import SessionService
+from app.modules.users.models import User
 from app.modules.users.schemas import UserOut
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -104,7 +126,11 @@ RefreshCookie = Annotated[str | None, Cookie(alias=REFRESH_COOKIE, include_in_sc
 @router.post(
     "/refresh",
     responses=documents(
-        "UNAUTHENTICATED", "REFRESH_TOKEN_REUSED", (403, "ACCOUNT_SUSPENDED"), "RATE_LIMITED"
+        "UNAUTHENTICATED",
+        "REFRESH_TOKEN_REUSED",
+        "SESSION_ENDED",
+        (403, "ACCOUNT_SUSPENDED"),
+        "RATE_LIMITED",
     ),
     response_model=TokenResponse,
     dependencies=[rate_limit(rate_policies.REFRESH)],
@@ -166,3 +192,204 @@ async def reset_password(
 ) -> Response:
     await AuthService(session, settings).reset_password(body.token, body.new_password, request)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# --- sessions (GW§7.3) ---------------------------------------------------------------------
+
+
+@router.get("/sessions", response_model=SessionList)
+async def list_sessions(
+    user: CurrentUser, principal: CurrentPrincipal, session: SessionDep
+) -> SessionList:
+    """Where this account is signed in, most recently used first. `current` is this one."""
+    found = await SessionService(session).list(user)
+    return SessionList(
+        items=[
+            SessionOut.model_validate(s).model_copy(
+                update={"current": s.id == principal.session_id}
+            )
+            for s in found
+        ]
+    )
+
+
+@router.delete(
+    "/sessions/{session_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=documents("NOT_FOUND"),
+)
+async def end_session(
+    session_id: uuid.UUID,
+    user: CurrentUser,
+    principal: CurrentPrincipal,
+    session: SessionDep,
+    settings: SettingsDep,
+) -> Response:
+    """Sign out one device. Its access token stops working at its next request. Ending the
+    current session also clears this browser's refresh cookie."""
+    await SessionService(session).end(user, session_id)
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    if session_id == principal.session_id:
+        clear_refresh_cookie(response, settings)
+    return response
+
+
+@router.post("/sessions/end-others", response_model=EndedResponse)
+async def end_other_sessions(
+    user: CurrentUser, principal: CurrentPrincipal, session: SessionDep
+) -> EndedResponse:
+    """Sign out everywhere but here."""
+    ended = await SessionService(session).end_others(user, principal.session_id)
+    return EndedResponse(ended=ended)
+
+
+# --- Google (GW§7.4) -----------------------------------------------------------------------
+
+GOOGLE_NONCE_COOKIE = "google_nonce"
+GOOGLE_NONCE_SECONDS = 600
+
+
+def get_google(request: Request) -> GoogleVerifier:
+    """404 while Google sign-in is off (GOOGLE_CLIENT_ID unset)."""
+    verifier: GoogleVerifier | None = request.app.state.google
+    if verifier is None:
+        raise NotFoundError()
+    return verifier
+
+
+GoogleDep = Annotated[GoogleVerifier, Depends(get_google)]
+NonceCookie = Annotated[str | None, Cookie(alias=GOOGLE_NONCE_COOKIE, include_in_schema=False)]
+
+
+def _clear_nonce(response: Response, settings: Settings) -> None:
+    response.delete_cookie(
+        GOOGLE_NONCE_COOKIE,
+        path=REFRESH_COOKIE_PATH,
+        httponly=True,
+        secure=settings.refresh_cookie_secure,
+        samesite=settings.refresh_cookie_samesite,
+    )
+
+
+@router.get(
+    "/google/nonce",
+    responses=documents("NOT_FOUND", "RATE_LIMITED"),
+    response_model=NonceResponse,
+    dependencies=[rate_limit(rate_policies.LOGIN_PER_IP)],
+)
+async def google_nonce(_: GoogleDep, response: Response, settings: SettingsDep) -> NonceResponse:
+    """A one-time value for the Google button. Google puts it into the ID token; the API
+    compares it with the copy in an `HttpOnly` cookie, so a token can't be replayed elsewhere."""
+    nonce = secrets.token_urlsafe(24)
+    response.set_cookie(
+        GOOGLE_NONCE_COOKIE,
+        nonce,
+        max_age=GOOGLE_NONCE_SECONDS,
+        path=REFRESH_COOKIE_PATH,
+        httponly=True,
+        secure=settings.refresh_cookie_secure,
+        samesite=settings.refresh_cookie_samesite,
+    )
+    return NonceResponse(nonce=nonce)
+
+
+@router.post(
+    "/google",
+    responses=documents(
+        "NOT_FOUND",
+        "GOOGLE_TOKEN_INVALID",
+        "ACCOUNT_EXISTS_LINK_REQUIRED",
+        (403, "ACCOUNT_SUSPENDED"),
+        "RATE_LIMITED",
+    ),
+    response_model=TokenResponse,
+    dependencies=[rate_limit(rate_policies.LOGIN_PER_IP)],
+)
+async def google_sign_in(
+    body: GoogleCredential,
+    verifier: GoogleDep,
+    request: Request,
+    response: Response,
+    session: SessionDep,
+    settings: SettingsDep,
+    google_nonce: NonceCookie = None,
+) -> TokenResponse:
+    """Sign in with Google's ID token. A Google account seen for the first time becomes a new
+    traveler, unless its email already has an account: then `409 ACCOUNT_EXISTS_LINK_REQUIRED`
+    (sign in with the password and connect Google from the account)."""
+    _clear_nonce(response, settings)
+    pair = await GoogleSignIn(session, settings, verifier).sign_in(
+        body.credential, google_nonce, request
+    )
+    return _token_response(pair, response, settings)
+
+
+async def _identities(user: User, session: AsyncSession, request: Request) -> IdentitiesOut:
+    google = next(
+        (i for i in await AuthRepository(session).identities_of(user.id) if i.provider == "google"),
+        None,
+    )
+    return IdentitiesOut(
+        has_password=user.password_hash is not None,
+        google=GoogleIdentityOut(
+            email=google.email_at_link,
+            linked_at=google.created_at,
+            last_used_at=google.last_used_at,
+        )
+        if google
+        else None,
+        google_available=request.app.state.google is not None,
+    )
+
+
+@router.get("/identities", response_model=IdentitiesOut)
+async def list_identities(
+    user: CurrentUser, session: SessionDep, request: Request
+) -> IdentitiesOut:
+    """The ways into this account: a password, Google."""
+    return await _identities(user, session, request)
+
+
+@router.post(
+    "/identities/google",
+    responses=documents(
+        "NOT_FOUND",
+        "GOOGLE_TOKEN_INVALID",
+        "IDENTITY_ALREADY_LINKED",
+        (403, "PASSWORD_SIGN_IN_REQUIRED"),
+        "RATE_LIMITED",
+    ),
+    response_model=IdentitiesOut,
+    dependencies=[rate_limit(rate_policies.LOGIN_PER_IP)],
+)
+async def link_google(
+    user: CurrentUser,
+    principal: CurrentPrincipal,
+    body: GoogleCredential,
+    verifier: GoogleDep,
+    request: Request,
+    response: Response,
+    session: SessionDep,
+    settings: SettingsDep,
+    google_nonce: NonceCookie = None,
+) -> IdentitiesOut:
+    """Connect a Google account, from a session that began with the password."""
+    _clear_nonce(response, settings)
+    await GoogleSignIn(session, settings, verifier).link(
+        user, principal, body.credential, google_nonce
+    )
+    return await _identities(user, session, request)
+
+
+@router.delete(
+    "/identities/google",
+    responses=documents("NOT_FOUND", "LAST_SIGN_IN_METHOD"),
+    response_model=IdentitiesOut,
+)
+async def unlink_google(
+    user: CurrentUser, session: SessionDep, request: Request, settings: SettingsDep
+) -> IdentitiesOut:
+    """Disconnect Google. Refused while it is the only way in (no password yet)."""
+    verifier = request.app.state.google
+    await GoogleSignIn(session, settings, verifier).unlink(user)
+    return await _identities(user, session, request)

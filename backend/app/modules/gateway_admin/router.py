@@ -2,10 +2,19 @@ import uuid
 
 from fastapi import APIRouter, Request, Response, status
 
-from app.core.deps import AdminUser, SessionDep
+from app.core.deps import AdminUser, SessionDep, SettingsDep
 from app.core.error_catalog import documents
 from app.gateway import gateway_of
-from app.modules.gateway_admin.schemas import BlockCreate, BlockList, BlockOut
+from app.modules.gateway_admin.api_keys import create_key, list_keys, revoke_key
+from app.modules.gateway_admin.schemas import (
+    ApiKeyCreate,
+    ApiKeyCreated,
+    ApiKeyList,
+    ApiKeyOut,
+    BlockCreate,
+    BlockList,
+    BlockOut,
+)
 from app.modules.gateway_admin.service import active_blocks, add_block, remove_block
 
 admin_router = APIRouter(prefix="/admin/blocks", tags=["admin: gateway"])
@@ -46,4 +55,30 @@ async def delete_block(
 ) -> Response:
     await remove_block(session, block_id, admin.id)
     _refresh(request)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+keys_router = APIRouter(prefix="/admin/api-keys", tags=["admin: gateway"])
+
+
+@keys_router.get("", response_model=ApiKeyList)
+async def list_api_keys(_: AdminUser, session: SessionDep) -> ApiKeyList:
+    """Keys for machines, newest first (at most 200), revoked ones included."""
+    return ApiKeyList(items=[ApiKeyOut.model_validate(k) for k in await list_keys(session)])
+
+
+@keys_router.post("", status_code=status.HTTP_201_CREATED, response_model=ApiKeyCreated)
+async def create_api_key(
+    body: ApiKeyCreate, admin: AdminUser, session: SessionDep, settings: SettingsDep
+) -> ApiKeyCreated:
+    """A new key. The answer holds the whole key once: copy it now, only a hash is kept. Send it
+    as `Authorization: ApiKey <key>` or `X-API-Key: <key>`."""
+    key, raw = await create_key(session, body, admin.id, live=settings.hosted)
+    return ApiKeyCreated(**ApiKeyOut.model_validate(key).model_dump(), key=raw)
+
+
+@keys_router.delete("/{key_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_api_key(key_id: uuid.UUID, admin: AdminUser, session: SessionDep) -> Response:
+    """Revoke a key: it stops working at once. The row stays, for the record."""
+    await revoke_key(session, key_id, admin.id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
