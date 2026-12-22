@@ -94,8 +94,10 @@ from app.modules.notifications.service import NotificationService
 from app.modules.notifications.subscriptions import Subscriptions
 from app.modules.notifications.templates import TemplateRegistry
 from app.modules.payments.fake_page import router as fake_payment_page
+from app.modules.payments.refund_step import RefundStep
 from app.modules.payments.router import admin_router as payments_admin_router
 from app.modules.payments.router import callback_router as payment_callback_router
+from app.modules.payments.router import refunds_router
 from app.modules.providers.router import admin_router as providers_admin_router
 from app.modules.providers.router import provider_router
 from app.modules.reviews.router import admin_router as reviews_admin_router
@@ -187,7 +189,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.google = google_verifier(settings, app.state.metrics)  # None: Google is off
     app.state.analytics = analytics_context(settings, app.state.metrics)
     app.state.payments = payments_context(
-        settings, app.state.metrics, lambda *alert: app.state.error_alerts.payments(*alert)
+        settings,
+        app.state.metrics,
+        lambda *alert: app.state.error_alerts.payments(*alert),
+        wake=app.state.notification_wakeup.set,
     )
     _install_notifications(app, settings)
     # After the notifications, though the order doesn't matter: it never fails an event.
@@ -230,6 +235,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(booking_payments_router)
     api.include_router(booking_payments_admin_router)
     api.include_router(payments_admin_router)
+    api.include_router(refunds_router)
     api.include_router(reviews_router)
     api.include_router(reviews_public_router)
     api.include_router(reviews_admin_router)
@@ -301,7 +307,12 @@ def _install_notifications(app: FastAPI, settings: Settings) -> None:
     app.state.media_process = MediaProcess(app.state.media, metrics=app.state.metrics)
     app.state.worker = Worker(
         app.state.sessionmaker,
-        [app.state.outbox_relay, app.state.delivery_step, app.state.media_process],
+        [
+            app.state.outbox_relay,
+            app.state.delivery_step,
+            app.state.media_process,
+            RefundStep(lambda: app.state.payments),
+        ],
         after_drain=gauges,
     )
 

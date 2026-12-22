@@ -32,11 +32,14 @@ from app.modules.bookings.states import (
     releases_places,
 )
 from app.modules.cancellation.terms import penalty_amount
+from app.modules.payments import api as payments_api
 from app.modules.reviews.models import Review
 from app.modules.settings.service import load_settings
 from app.modules.tours.models import TourDate
 
 S = BookingStatus
+
+PAYMENT_REFERENCE = "booking"  # what the payments module calls a booking
 
 _PROVIDER_UNAVAILABLE = "This provider is no longer available, so the request was closed."
 
@@ -189,6 +192,16 @@ async def apply_action(
             metadata=_audit_facts(booking),
         ),
     )
+    refund: Money | None = None
+    if target is S.cancelled and booking.payment_required:
+        # In this transaction, so a cancelled booking never keeps money it shouldn't.
+        refund = await payments_api.settle(
+            session,
+            PAYMENT_REFERENCE,
+            booking.id,
+            int((booking.penalty_amount or 0) * 100),
+            actor_id=actor_id,
+        )
     # After every check above, so a refused action leaves no event behind.
     await publish_booking_change(
         session,
@@ -199,6 +212,7 @@ async def apply_action(
         paid=paid,
         # It is only ever accepted once it is paid.
         paid_online=booking.payment_required and counts_as_booking(previous),
+        refund=refund,
     )
 
 

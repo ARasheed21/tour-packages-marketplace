@@ -19,7 +19,9 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
-      - run: uv audit --frozen --preview-features audit-command
+      # Pillow's ImageMath can crash on an integer division. We don't use ImageMath, and there is no
+      # fixed version yet. Accepted by Ahmed on 2026-12-22; this fails again once there is one.
+      - run: uv audit --frozen --preview-features audit-command --ignore-until-fixed GHSA-rr9w-vmjp-9cg9
 
   frontend-audit:
     runs-on: ubuntu-latest

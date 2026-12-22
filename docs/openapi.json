@@ -963,6 +963,26 @@
         "title": "AdminPage[AdminMediaOut]",
         "type": "object"
       },
+      "AdminPage_AdminPaymentRow_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminPaymentRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/AdminPageInfo"
+          }
+        },
+        "required": [
+          "items",
+          "page"
+        ],
+        "title": "AdminPage[AdminPaymentRow]",
+        "type": "object"
+      },
       "AdminPage_AdminProviderOut_": {
         "properties": {
           "items": {
@@ -1090,6 +1110,11 @@
             "title": "Id",
             "type": "string"
           },
+          "left": {
+            "description": "How much can still be refunded.",
+            "title": "Left",
+            "type": "string"
+          },
           "mode": {
             "$ref": "#/components/schemas/PaymentMode"
           },
@@ -1132,6 +1157,14 @@
             "title": "Rate Day",
             "type": "string"
           },
+          "refunds": {
+            "description": "Newest first.",
+            "items": {
+              "$ref": "#/components/schemas/AdminRefundOut"
+            },
+            "title": "Refunds",
+            "type": "array"
+          },
           "state": {
             "$ref": "#/components/schemas/PaymentState"
           }
@@ -1149,9 +1182,102 @@
           "commission_percent",
           "paid_at",
           "needs_attention",
-          "attempts"
+          "attempts",
+          "left"
         ],
         "title": "AdminPaymentOut",
+        "type": "object"
+      },
+      "AdminPaymentRow": {
+        "description": "A payment in the list.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/PaymentMode"
+          },
+          "name": {
+            "description": "What it is for.",
+            "title": "Name",
+            "type": "string"
+          },
+          "needs_attention": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Attention"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          },
+          "reference_id": {
+            "format": "uuid",
+            "title": "Reference Id",
+            "type": "string"
+          },
+          "reference_type": {
+            "title": "Reference Type",
+            "type": "string"
+          },
+          "refunded": {
+            "description": "What went back, a second payment included.",
+            "title": "Refunded",
+            "type": "string"
+          },
+          "refunding": {
+            "description": "What still has to go back.",
+            "title": "Refunding",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PaymentState"
+          }
+        },
+        "required": [
+          "id",
+          "reference_type",
+          "reference_id",
+          "name",
+          "state",
+          "mode",
+          "amount",
+          "currency",
+          "created_at",
+          "paid_at",
+          "needs_attention",
+          "refunded",
+          "refunding"
+        ],
+        "title": "AdminPaymentRow",
         "type": "object"
       },
       "AdminProviderOut": {
@@ -1292,6 +1418,114 @@
           "approval_status"
         ],
         "title": "AdminProviderRef",
+        "type": "object"
+      },
+      "AdminRefundOut": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "done_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Done At"
+          },
+          "gateway_refund_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gateway Refund Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "next_try_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Try At"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the last try ended, when it didn't work.",
+            "title": "Problem"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/RefundReason"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RefundStatus",
+            "description": "due (not sent yet, or refused and tried again), sending, done, needs_attention (an admin decides) or closed (returned another way)."
+          },
+          "transaction_id": {
+            "description": "The payment that is refunded.",
+            "title": "Transaction Id",
+            "type": "string"
+          },
+          "tries": {
+            "title": "Tries",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "amount",
+          "reason",
+          "status",
+          "note",
+          "tries",
+          "problem",
+          "next_try_at",
+          "transaction_id",
+          "gateway_refund_id",
+          "created_at",
+          "done_at"
+        ],
+        "title": "AdminRefundOut",
         "type": "object"
       },
       "AdminReviewOut": {
@@ -2057,7 +2291,8 @@
         "description": "Why a person has to look at a payment.",
         "enum": [
           "paid_late",
-          "paid_twice"
+          "paid_twice",
+          "refund_failed"
         ],
         "title": "Attention",
         "type": "string"
@@ -2929,17 +3164,6 @@
             "description": "What is charged. Null while there is no exchange rate: paying is paused.",
             "title": "Amount"
           },
-          "attention": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Attention"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "paid_late or paid_twice: the money came but wasn't needed, and our team returns it."
-          },
           "booking_id": {
             "format": "uuid",
             "title": "Booking Id",
@@ -3032,6 +3256,25 @@
             ],
             "title": "Rate Day"
           },
+          "refund_if_cancelled": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RefundIfCancelled"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What goes back when the traveler cancels now. Null when they can't, or when nothing is paid."
+          },
+          "refunds": {
+            "description": "Oldest first, in `currency`.",
+            "items": {
+              "$ref": "#/components/schemas/BookingRefundOut"
+            },
+            "title": "Refunds",
+            "type": "array"
+          },
           "state": {
             "$ref": "#/components/schemas/PaymentState"
           },
@@ -3057,8 +3300,7 @@
           "phone_needed",
           "waiting",
           "declined",
-          "paid_at",
-          "attention"
+          "paid_at"
         ],
         "title": "BookingPaymentOut",
         "type": "object"
@@ -3124,6 +3366,55 @@
           "business_name"
         ],
         "title": "BookingProviderRef",
+        "type": "object"
+      },
+      "BookingRefundOut": {
+        "description": "Money that goes back to the traveler's card or wallet.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "asked_at": {
+            "format": "date-time",
+            "title": "Asked At",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/RefundReason",
+            "description": "cancelled, paid_late (it came after the booking had closed), paid_twice, or admin (our team gives back more than the policy says)."
+          },
+          "returned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Returned At"
+          },
+          "state": {
+            "description": "returned: the payment company sent it, and the bank decides when it shows. returned_otherwise: our team returned it in another way.",
+            "enum": [
+              "on_its_way",
+              "returned",
+              "returned_otherwise"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "reason",
+          "state",
+          "asked_at",
+          "returned_at"
+        ],
+        "title": "BookingRefundOut",
         "type": "object"
       },
       "BookingReject": {
@@ -6536,6 +6827,93 @@
         ],
         "title": "ReasonCount",
         "type": "object"
+      },
+      "RefundIfCancelled": {
+        "properties": {
+          "amount": {
+            "description": "In the payment's `currency`.",
+            "title": "Amount",
+            "type": "string"
+          },
+          "penalty_amount": {
+            "description": "The same as in `cancellation_now`.",
+            "title": "Penalty Amount",
+            "type": "string"
+          }
+        },
+        "required": [
+          "penalty_amount",
+          "amount"
+        ],
+        "title": "RefundIfCancelled",
+        "type": "object"
+      },
+      "RefundReason": {
+        "enum": [
+          "cancelled",
+          "paid_late",
+          "paid_twice",
+          "admin"
+        ],
+        "title": "RefundReason",
+        "type": "string"
+      },
+      "RefundRequest": {
+        "additionalProperties": false,
+        "description": "Give back more than the policy says.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "In the payment's currency, at most what is `left`.",
+            "title": "Amount"
+          },
+          "left": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "What the page showed as `left`. After any other refund it is different, and the answer is 409 REFUND_LEFT_CHANGED: a double click can't refund twice.",
+            "title": "Left"
+          },
+          "reason": {
+            "description": "Only admins can read it.",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "left",
+          "reason"
+        ],
+        "title": "RefundRequest",
+        "type": "object"
+      },
+      "RefundStatus": {
+        "enum": [
+          "due",
+          "sending",
+          "done",
+          "needs_attention",
+          "closed"
+        ],
+        "title": "RefundStatus",
+        "type": "string"
       },
       "RejectRequest": {
         "additionalProperties": false,
@@ -13890,6 +14268,587 @@
         "summary": "Retry Notification",
         "tags": [
           "admin: notifications"
+        ]
+      }
+    },
+    "/api/v1/admin/payments": {
+      "get": {
+        "description": "Every payment somebody has started, newest first.",
+        "operationId": "list_all_payments_api_v1_admin_payments_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PaymentState"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "needs_attention",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Needs Attention"
+            }
+          },
+          {
+            "description": "Only payments with a refund that is like this.",
+            "in": "query",
+            "name": "refund",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "on_its_way",
+                    "done"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only payments with a refund that is like this.",
+              "title": "Refund"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPage_AdminPaymentRow_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `INVALID_CURSOR`: The cursor is damaged or belongs to another sort order.",
+            "x-error-codes": [
+              "VALIDATION_ERROR",
+              "INVALID_CURSOR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List All Payments",
+        "tags": [
+          "admin: payments"
+        ]
+      }
+    },
+    "/api/v1/admin/payments/refunds/{refund_id}/finish": {
+      "post": {
+        "description": "An admin dealt with a refund that needs attention. What the payment company says went back\nbecomes its amount. If nothing did, it is closed as returned another way.",
+        "operationId": "finish_stuck_refund_api_v1_admin_payments_refunds__refund_id__finish_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "refund_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Refund Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPaymentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `PAYMENT_UNAVAILABLE`: Paying online isn't possible right now: it is off, there is no exchange rate, or the payment company doesn't answer.\n- `REFUND_NOT_STUCK`: The refund doesn't need an admin's decision any more.",
+            "x-error-codes": [
+              "PAYMENT_UNAVAILABLE",
+              "REFUND_NOT_STUCK"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Finish Stuck Refund",
+        "tags": [
+          "admin: payments"
+        ]
+      }
+    },
+    "/api/v1/admin/payments/refunds/{refund_id}/retry": {
+      "post": {
+        "description": "Try a refund again that needs attention. The payment company is asked first, so what went\nback meanwhile isn't sent again.",
+        "operationId": "retry_stuck_refund_api_v1_admin_payments_refunds__refund_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "refund_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Refund Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPaymentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `REFUND_NOT_STUCK`: The refund doesn't need an admin's decision any more.",
+            "x-error-codes": [
+              "REFUND_NOT_STUCK"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Retry Stuck Refund",
+        "tags": [
+          "admin: payments"
+        ]
+      }
+    },
+    "/api/v1/admin/payments/{payment_id}/refunds": {
+      "post": {
+        "description": "Give money back that the cancellation policy doesn't. It is sent within moments, and the\ntraveler gets an email now and when it is done.",
+        "operationId": "refund_payment_api_v1_admin_payments__payment_id__refunds_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "payment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Payment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPaymentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `BAD_REQUEST`: The body could not be read, for example a broken file upload.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOTHING_TO_REFUND`: Nothing was paid, or all of it went back already.\n- `REFUND_LEFT_CHANGED`: Another refund was made after the admin opened the payment.",
+            "x-error-codes": [
+              "NOTHING_TO_REFUND",
+              "REFUND_LEFT_CHANGED"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `REFUND_TOO_LARGE`: The refund is more than what is left of the payment.",
+            "x-error-codes": [
+              "VALIDATION_ERROR",
+              "REFUND_TOO_LARGE"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Refund Payment",
+        "tags": [
+          "admin: payments"
         ]
       }
     },

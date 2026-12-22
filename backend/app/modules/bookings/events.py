@@ -19,12 +19,14 @@ from app.contracts.events import (
     BookingExpiredData,
     BookingNoShowData,
     BookingProblemReportedData,
+    BookingRefundedData,
+    BookingRefundStartedData,
     BookingRejectedData,
     BookingSummary,
     Recipient,
     TourTimeChangedData,
 )
-from app.contracts.payments import Money
+from app.contracts.payments import Money, RefundReason
 from app.core.outbox import publish
 from app.modules.bookings.models import Booking, BookingStatus, ExpiredReason
 from app.modules.bookings.states import OPEN_STATUSES
@@ -85,6 +87,29 @@ async def parties(session: AsyncSession, booking: Booking) -> tuple[Recipient, R
     return recipient_of(traveler), recipient_of(provider)
 
 
+def _decimal(money: Money | None) -> Decimal | None:
+    return money.amount_minor * Decimal("0.01") if money else None
+
+
+async def publish_refund(
+    session: AsyncSession, booking: Booking, amount: Money, reason: RefundReason, *, done: bool
+) -> None:
+    """Money is on its way back to the traveler, or it is there."""
+    tour, date, traveler, _ = await _load(session, booking)
+    kind = BookingRefundedData if done else BookingRefundStartedData
+    await publish(
+        session,
+        kind(
+            booking=summary_of(booking, tour, date),
+            refund_amount=amount.amount_minor * Decimal("0.01"),
+            refund_currency=amount.currency,
+            refund_reason=reason.value,
+            traveler=recipient_of(traveler),
+        ),
+        actor_id=None,  # an admin who gives money back isn't told about it, but the traveler is
+    )
+
+
 async def publish_booking_change(
     session: AsyncSession,
     booking: Booking,
@@ -96,6 +121,7 @@ async def publish_booking_change(
     seats_before: int | None = None,
     paid: Money | None = None,
     paid_online: bool = False,
+    refund: Money | None = None,
 ) -> None:
     """Queue the event for a booking that just reached `target`. Call it after every check
     that can fail and before the commit."""
@@ -129,7 +155,7 @@ async def publish_booking_change(
             booking=summary,
             note=booking.provider_note,
             paid_online=paid is not None,
-            paid_amount=paid.amount_minor * Decimal("0.01") if paid else None,
+            paid_amount=_decimal(paid),
             paid_currency=paid.currency if paid else None,
             traveler=traveler,
             provider=provider,
@@ -158,6 +184,8 @@ async def publish_booking_change(
             penalty_amount=booking.penalty_amount,
             destination=await _destination_slug(session, tour),
             paid_online=paid_online,
+            refund_amount=_decimal(refund),
+            refund_currency=refund.currency if refund else None,
             traveler=traveler,
             provider=provider,
         )

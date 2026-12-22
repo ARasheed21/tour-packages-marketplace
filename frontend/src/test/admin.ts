@@ -77,6 +77,59 @@ export function makeAdminReview(
   };
 }
 
+export function makeRefund(
+  overrides: Partial<Schemas["AdminRefundOut"]> = {},
+): Schemas["AdminRefundOut"] {
+  return {
+    id: "f1",
+    amount: "6305.50",
+    reason: "cancelled",
+    status: "due",
+    note: null,
+    tries: 0,
+    problem: null,
+    next_try_at: null,
+    transaction_id: "2556706",
+    gateway_refund_id: null,
+    created_at: "2026-12-22T11:00:00Z",
+    done_at: null,
+    ...overrides,
+  };
+}
+
+export function makeAdminPayment(
+  overrides: Partial<Schemas["AdminPaymentOut"]> = {},
+): Schemas["AdminPaymentOut"] {
+  return {
+    id: "p1",
+    state: "paid",
+    mode: "test",
+    price: "130.00",
+    price_currency: "USD",
+    amount: "6305.50",
+    currency: "EGP",
+    rate: "48.50000000",
+    rate_day: "2026-12-22",
+    commission_percent: 10,
+    paid_at: "2026-12-22T10:05:00Z",
+    needs_attention: null,
+    attempts: [
+      {
+        id: "a1",
+        gateway: "paymob",
+        status: "paid",
+        gateway_order_id: "4778239",
+        gateway_transaction_id: "2556706",
+        created_at: "2026-12-22T10:00:00Z",
+        finished_at: "2026-12-22T10:05:00Z",
+      },
+    ],
+    refunds: [],
+    left: "6305.50",
+    ...overrides,
+  };
+}
+
 export function makeEvent(
   overrides: Partial<Schemas["AuditEventOut"]> = {},
 ): Schemas["AuditEventOut"] {

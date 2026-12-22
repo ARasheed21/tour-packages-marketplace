@@ -5,8 +5,10 @@ import {
   adminPage,
   asAdmin,
   makeAdminBooking,
+  makeAdminPayment,
   makeAdminProvider,
   makeAdminTour,
+  makeRefund,
   PROVIDER_ID,
   serveList,
   TRAVELER_ID,
@@ -16,6 +18,7 @@ import { OWN_BOOKING_ID, TOUR_ID } from "@/test/provider";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/server";
 
+type AdminPayment = ReturnType<typeof makeAdminPayment>;
 type Booking = ReturnType<typeof makeAdminBooking>;
 const PATH = `/admin/bookings/${OWN_BOOKING_ID}`;
 
@@ -48,46 +51,114 @@ function serveBooking(overrides: Partial<Booking>) {
 describe("Bookings for admins", () => {
   beforeEach(() => server.use(...asAdmin));
 
-  it("shows the payment of an online booking and what has to be done", async () => {
-    const attempt = {
-      id: "a1",
-      gateway: "paymob",
-      status: "paid",
-      gateway_order_id: "4778239",
-      gateway_transaction_id: "2556706",
-      created_at: "2026-12-22T10:00:00Z",
-      finished_at: "2026-12-22T10:05:00Z",
-    };
-    serveBooking({ status: "cancelled", payment_required: true });
-    let answer = () => apiError(404, "NOT_FOUND");
+  describe("The payment of a booking that is paid online", () => {
     const url = `${API}/admin/bookings/${OWN_BOOKING_ID}/payment`;
-    server.use(http.get(url, () => answer()));
-    const { unmount } = renderApp(PATH);
-    expect(await screen.findByText("Nobody has tried to pay yet.")).toBeInTheDocument();
-    unmount();
 
-    answer = () =>
-      HttpResponse.json({
-        id: "p1",
-        state: "paid",
-        mode: "test",
-        price: "130.00",
-        price_currency: "USD",
-        amount: "6305.50",
-        currency: "EGP",
-        rate: "48.50000000",
-        rate_day: "2026-12-22",
-        commission_percent: 10,
-        paid_at: "2026-12-22T10:05:00Z",
-        needs_attention: "paid_late",
-        attempts: [attempt],
+    /** The payment, and what the API is asked to do with its refunds. */
+    function servePayment(overrides: Partial<AdminPayment> = {}) {
+      const state = { payment: makeAdminPayment(overrides), sent: [] as unknown[] };
+      serveBooking({ status: "cancelled", payment_required: true });
+      server.use(
+        http.get(url, () => HttpResponse.json(state.payment)),
+        http.post(`${API}/admin/payments/p1/refunds`, async ({ request }) => {
+          state.sent.push(await request.json());
+          state.payment = makeAdminPayment({
+            left: "5305.50",
+            refunds: [makeRefund({ amount: "1000.00", reason: "admin", note: "They were ill" })],
+          });
+          return HttpResponse.json(state.payment);
+        }),
+        http.post(`${API}/admin/payments/refunds/:id/:what`, ({ params }) => {
+          state.sent.push(params.what);
+          const status = params.what === "retry" ? "due" : "closed";
+          state.payment = makeAdminPayment({ refunds: [makeRefund({ status })] });
+          return HttpResponse.json(state.payment);
+        }),
+      );
+      return state;
+    }
+
+    it("shows the numbers that find it at the payment company", async () => {
+      serveBooking({ status: "cancelled", payment_required: true });
+      server.use(http.get(url, () => apiError(404, "NOT_FOUND")));
+      const { unmount } = renderApp(PATH);
+      expect(await screen.findByText("Nobody has tried to pay yet.")).toBeInTheDocument();
+      unmount();
+
+      servePayment();
+      renderApp(PATH);
+      expect(await screen.findByText("Nothing went back.")).toBeInTheDocument();
+      const main = screen.getByRole("main");
+      for (const text of ["Test, no real money", "EGP 6,305.50", "1 USD = 48.5 EGP", "10%"])
+        expect(main).toHaveTextContent(text);
+      expect(main).toHaveTextContent("Paid. Order 4778239, transaction 2556706");
+    });
+
+    it("refunds an amount, once, with a reason", async () => {
+      const state = servePayment();
+      const { user } = renderApp(PATH);
+      await user.click(await screen.findByRole("button", { name: "Refund" }));
+      const dialog = within(screen.getByRole("dialog"));
+      const amount = dialog.getByLabelText("Amount in EGP");
+      const send = dialog.getByRole("button", { name: "Send refund" });
+      await user.type(amount, "7000");
+      await user.click(send);
+      expect(await dialog.findByText("That is more than what is left.")).toBeInTheDocument();
+      expect(dialog.getByText("Write why it is refunded.")).toBeInTheDocument();
+      await user.clear(amount);
+      await user.type(amount, "1,000");
+      expect(await dialog.findByText(/Enter an amount/)).toBeInTheDocument();
+      expect(state.sent).toEqual([]);
+
+      await user.clear(amount);
+      await user.type(amount, "1000");
+      await user.type(dialog.getByLabelText("Reason"), "They were ill");
+      await user.click(send);
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(state.sent).toEqual([{ amount: "1000", left: "6305.50", reason: "They were ill" }]);
+      const payment = screen.getByRole("region", { name: "Online payment" });
+      expect(payment).toHaveTextContent("EGP 1,000. On its way");
+      expect(payment).toHaveTextContent("Reason: They were ill");
+      expect(payment).toHaveTextContent("Left to refundEGP 5,305.50");
+    });
+
+    it("shows what is left when somebody else has refunded meanwhile", async () => {
+      const state = servePayment();
+      const { user } = renderApp(PATH);
+      await user.click(await screen.findByRole("button", { name: "Refund" }));
+      const dialog = within(screen.getByRole("dialog"));
+      state.payment = makeAdminPayment({ left: "300.00" });
+      server.use(
+        http.post(`${API}/admin/payments/p1/refunds`, () => apiError(409, "REFUND_LEFT_CHANGED")),
+      );
+      await user.type(dialog.getByLabelText("Amount in EGP"), "1000");
+      await user.type(dialog.getByLabelText("Reason"), "Again");
+      await user.click(dialog.getByRole("button", { name: "Send refund" }));
+      expect(await dialog.findByRole("alert")).toHaveTextContent("Another refund was made");
+      expect(await dialog.findByText(/At most EGP\s300\./)).toBeInTheDocument();
+    });
+
+    it.each([
+      ["Try again", "Try again", "retry", "On its way"],
+      ["I solved it myself", "Close refund", "finish", "Returned another way"],
+    ])("lets an admin decide on one that is stuck: %s", async (open, confirm, what, after) => {
+      const stuck = makeRefund({
+        status: "needs_attention",
+        problem: "refused_422",
+        tries: 5,
       });
-    renderApp(PATH);
-    expect(await screen.findByRole("alert")).toHaveTextContent("it has to go back");
-    const main = screen.getByRole("main");
-    for (const text of ["Test, no real money", "EGP 6,305.50", "1 USD = 48.5 EGP", "10%"])
-      expect(main).toHaveTextContent(text);
-    expect(main).toHaveTextContent("Paid. Order 4778239, transaction 2556706");
+      const state = servePayment({ needs_attention: "refund_failed", refunds: [stuck] });
+      const { user } = renderApp(PATH);
+      expect(await screen.findByRole("alert")).toHaveTextContent("needs your decision");
+      expect(screen.getByText("The payment company refused it (refused 422).")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: open }));
+      await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: confirm }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(state.sent).toEqual([what]);
+      const payment = screen.getByRole("region", { name: "Online payment" });
+      expect(payment).toHaveTextContent(after);
+      expect(screen.queryByRole("button", { name: open })).not.toBeInTheDocument();
+    });
   });
 
   it("narrows the list down by tour, provider, date and state", async () => {

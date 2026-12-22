@@ -56,6 +56,7 @@ CATALOG = (
         409, "MEDIA_QUOTA_EXCEEDED", "The owner has no storage left for this kind of upload."
     ),
     ErrorInfo(409, "NAME_TAKEN", "Another category or cancellation policy has this name."),
+    ErrorInfo(409, "NOTHING_TO_REFUND", "Nothing was paid, or all of it went back already."),
     ErrorInfo(409, "NOTHING_TO_RETRY", "The notification has no failed email to send again."),
     ErrorInfo(409, "PAYMENT_DEADLINE_PASSED", "The time to pay this booking is over."),
     ErrorInfo(
@@ -71,6 +72,10 @@ CATALOG = (
         "payment company doesn't answer.",
     ),
     ErrorInfo(409, "PROVIDER_NOT_APPROVED", "The provider of this tour is not approved."),
+    ErrorInfo(
+        409, "REFUND_LEFT_CHANGED", "Another refund was made after the admin opened the payment."
+    ),
+    ErrorInfo(409, "REFUND_NOT_STUCK", "The refund doesn't need an admin's decision any more."),
     ErrorInfo(409, "REVIEW_ALREADY_EXISTS", "This booking already has a review."),
     ErrorInfo(409, "REVIEW_NOT_ALLOWED", "Only completed bookings can be reviewed."),
     ErrorInfo(409, "SLUG_TAKEN", "Another item has this slug."),
@@ -126,6 +131,7 @@ CATALOG = (
     ErrorInfo(
         422, "TIME_NOT_IN_ZONE", "That start time doesn't exist that day (clocks go forward)."
     ),
+    ErrorInfo(422, "REFUND_TOO_LARGE", "The refund is more than what is left of the payment."),
     ErrorInfo(422, "TOUR_INCOMPLETE", "Required fields are missing. `details.missing` lists them."),
     ErrorInfo(422, "UNKNOWN_TEMPLATE", "There is no notification type with this name."),
     ErrorInfo(422, "VALIDATION_ERROR", "Fields are missing or wrong. `details` lists them."),

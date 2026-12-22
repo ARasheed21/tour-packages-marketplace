@@ -102,6 +102,17 @@ recipient = "traveler"
 unless = { cancelled_by = ["provider", "admin", "system"] }
 to_actor = true
 
+# A cancellation's own email says what goes back. This is for money that goes back otherwise.
+[[rule]]
+event = "BookingRefundStarted"
+template = "booking_refund_started"
+recipient = "traveler"
+
+[[rule]]
+event = "BookingRefunded"
+template = "booking_refunded"
+recipient = "traveler"
+
 [[rule]]
 event = "BookingCompleted"
 template = "booking_completed"

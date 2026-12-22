@@ -25,6 +25,22 @@ class Attention(StrEnum):
 
     paid_late = "paid_late"  # the money came after the booking had closed
     paid_twice = "paid_twice"  # a second attempt succeeded as well
+    refund_failed = "refund_failed"  # money that has to go back doesn't
+
+
+class RefundReason(StrEnum):
+    cancelled = "cancelled"  # what was paid for doesn't take place
+    paid_late = "paid_late"  # the money came after it had closed
+    paid_twice = "paid_twice"  # a second payment for the same thing
+    admin = "admin"  # our team gives back more than the rules say
+
+
+class RefundStatus(StrEnum):
+    due = "due"  # not sent yet, or refused and tried again later
+    sending = "sending"  # sent, and the gateway hasn't confirmed it yet
+    done = "done"
+    needs_attention = "needs_attention"  # the system gave up: a person decides
+    closed = "closed"  # not through the gateway: our team returned it another way
 
 
 class Money(BaseModel):
@@ -63,6 +79,18 @@ class Payable(BaseModel):
     open: bool  # it still waits for its payment
 
 
+class RefundView(BaseModel):
+    """Money on its way back to the payer, or there already."""
+
+    model_config = ConfigDict(frozen=True)
+
+    amount: Money
+    reason: RefundReason
+    status: RefundStatus
+    asked_at: datetime
+    done_at: datetime | None
+
+
 class PaymentView(BaseModel):
     """A payment as the payer sees it. Before the first attempt, amount and rate are today's."""
 
@@ -73,6 +101,6 @@ class PaymentView(BaseModel):
     rate: str | None
     rate_day: str | None
     paid_at: datetime | None
-    attention: Attention | None
+    refunds: list[RefundView]  # oldest first
     waiting: bool  # an attempt is open, so its result may still come
     declined: bool  # the latest attempt failed

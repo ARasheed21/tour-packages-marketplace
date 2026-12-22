@@ -9,6 +9,7 @@ export type BookingStatus = Schemas["BookingStatus"];
 export type BookingInput = Schemas["BookingCreate"];
 export type ReviewInput = Schemas["ReviewCreate"];
 export type BookingPayment = Schemas["BookingPaymentOut"];
+export type BookingRefund = Schemas["BookingRefundOut"];
 
 export const BOOKINGS_PER_PAGE = 10;
 
@@ -76,7 +77,7 @@ function paymentKey(id: string) {
   return ["bookings", "payment", id] as const;
 }
 
-/** What an online booking costs and whether it is paid. */
+/** What an online booking costs, whether it is paid, and what goes back. */
 export function paymentQuery(id: string) {
   return queryOptions({
     queryKey: paymentKey(id),

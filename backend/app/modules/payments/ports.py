@@ -1,7 +1,7 @@
 """What the payments module needs from the host and from a payment gateway."""
 
 import datetime as dt
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Protocol
@@ -10,7 +10,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.audit import AuditEntry
-from app.contracts.payments import Money, Payable, Payer
+from app.contracts.payments import Money, Payable, Payer, RefundReason
 
 
 class BadSignature(Exception):
@@ -58,6 +58,8 @@ class GatewayTransaction:
     child: bool = False  # a refund or a void of another transaction, not a payment
     reversed: bool = False  # it was paid, and then refunded or voided
     live: bool | None = None  # none: the message doesn't say
+    # How much of it went back in all. Not signed: only the gateway's answer to us counts.
+    refunded_minor: int = 0
 
 
 @dataclass(frozen=True)
@@ -96,6 +98,26 @@ class PayableSource(Protocol):
 
     async def confirm(self, session: AsyncSession, payable: Payable, paid: Money) -> None:
         """It is paid: move it on, in this transaction. The caller commits."""
+        ...
+
+    async def refund_changed(
+        self,
+        session: AsyncSession,
+        reference_type: str,
+        reference_id: UUID,
+        amount: Money,
+        reason: RefundReason,
+        *,
+        done: bool,
+    ) -> None:
+        """Money is on its way back to the payer (not told for a cancellation, which says so
+        itself), or it is there. In this transaction."""
+        ...
+
+    async def names(
+        self, session: AsyncSession, reference_type: str, reference_ids: Sequence[UUID]
+    ) -> Mapping[UUID, str]:
+        """What an admin calls each of them."""
         ...
 
 

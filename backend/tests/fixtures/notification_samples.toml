@@ -144,3 +144,15 @@ cancelled_by = "traveler"
 penalty_percent = 50
 penalty_amount = "150.00"
 recipient_role = "traveler"
+
+[booking_refund_started]
+refund_amount = "6500.00"
+refund_currency = "EGP"
+refund_reason = "paid_late"
+recipient_role = "traveler"
+
+[booking_refunded]
+refund_amount = "3250.00"
+refund_currency = "EGP"
+refund_reason = "cancelled"
+recipient_role = "traveler"

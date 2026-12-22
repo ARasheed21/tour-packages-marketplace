@@ -229,3 +229,52 @@ async def test_an_order_is_looked_up_with_a_token_that_is_kept() -> None:
     answers[:] = [httpx.Response(401, json={})] * 2
     with pytest.raises(GatewayRefused):
         await gateway.find_by_order("4778239")
+
+
+# --- refunds -------------------------------------------------------------------------------
+
+
+def test_what_went_back_of_a_transaction() -> None:
+    def total(**changes: Any) -> int:
+        return read_transaction(OBJ | changes, refunds=True).refunded_minor
+
+    assert total() == total(refunded_amount_cents=None) == 0
+    assert total(refunded_amount_cents=100, is_refunded=True) == 100
+    assert total(refunded_amount_cents="100") == 100
+    assert total(is_voided=True) == 750050
+    with pytest.raises(ValueError):  # refunded, but not how much: nothing may be sent then
+        total(is_refunded=True)
+    with pytest.raises(ValueError):
+        total(refunded_amount_cents="1.5")
+    # A message isn't believed about it: the amount isn't signed.
+    assert read_transaction(OBJ | {"refunded_amount_cents": 100}).refunded_minor == 0
+    assert read_transaction(OBJ | {"is_refunded": True}).reversed
+
+
+async def test_a_refund_is_asked_for_once() -> None:
+    seen: list[httpx.Request] = []
+    answers = [
+        httpx.Response(
+            201, json=OBJ | {"id": 7, "amount_cents": 100, "has_parent_transaction": True}
+        ),
+        httpx.Response(400, json={"message": "Insufficient balance"}),
+        httpx.Response(502),
+        httpx.Response(200, json={"detail": "?"}),
+    ]
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return answers.pop(0)
+
+    gateway = _gateway(answer)
+    refund = await gateway.refund("2556706", 100)
+    assert (refund.id, refund.amount_minor, refund.child, refund.success) == ("7", 100, True, True)
+    with pytest.raises(GatewayRefused):
+        await gateway.refund("2556706", 100)
+    for _ in range(2):  # it may have happened
+        with pytest.raises(GatewayUnavailable):
+            await gateway.refund("2556706", 100)
+    assert len(seen) == 4
+    assert seen[0].url == "https://accept.paymob.com/api/acceptance/void_refund/refund"
+    assert seen[0].headers["Authorization"] == "Token sk_test_1"
+    assert json.loads(seen[0].content) == {"transaction_id": 2556706, "amount_cents": 100}

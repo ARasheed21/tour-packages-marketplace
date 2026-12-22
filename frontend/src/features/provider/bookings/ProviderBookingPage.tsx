@@ -260,7 +260,7 @@ function Answers({
         danger
         offered={canSell && canCancelTrip(booking, now)}
         title="Cancel this booking?"
-        description={`${what} It costs the traveler nothing. The places become free again, and this can't be undone.`}
+        description={`${what} It costs the traveler nothing${booking.payment_required ? ", and what they paid online goes back to them" : ""}. The places become free again, and this can't be undone.`}
         keepLabel="Keep booking"
         field={{ name: "reason", ...REASON_FIELD }}
         run={async (reason) => keep(await cancelProviderBooking(booking.id, reason))}

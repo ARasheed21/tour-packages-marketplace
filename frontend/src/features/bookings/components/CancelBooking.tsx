@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { ActionDialog } from "@/components/ui/action-dialog";
@@ -6,7 +6,8 @@ import { Textarea } from "@/components/ui/input";
 import { type Penalty, penaltyText } from "@/features/cancellation/terms";
 import { formatTourStart } from "@/lib/format";
 
-import { type Booking, cancelBooking, keepBooking } from "../api";
+import { type Booking, cancelBooking, keepBooking, paymentQuery } from "../api";
+import { refundIfCancelled } from "../payment";
 import { cancelReason } from "../schemas";
 
 export function CancelBooking({
@@ -23,6 +24,9 @@ export function CancelBooking({
   // The amount the API named when it refused. It counts until the booking is loaded again.
   const [newer, setNewer] = useState<{ than: typeof loaded; penalty: Penalty } | null>(null);
   const penalty = newer && newer.than === loaded ? newer.penalty : loaded;
+  const paid = booking.payment_required && booking.status === "accepted";
+  const { data: payment } = useQuery({ ...paymentQuery(booking.id), enabled: paid });
+  const refund = penalty && refundIfCancelled(payment, penalty.penalty_amount);
   return (
     <ActionDialog
       label="Cancel booking"
@@ -33,13 +37,16 @@ export function CancelBooking({
       backLabel="Back to the booking"
       notice={
         penalty ? (
-          <p className="font-semibold">
-            {penalty.penalty_percent > 0
-              ? penaltyText(penalty, booking.currency, booking.payment_required)
-              : booking.payment_required && booking.status === "accepted"
-                ? "Cancelling is free now. Our team returns your payment to you."
-                : "Cancelling is free now."}
-          </p>
+          <div className="grid gap-1 font-semibold">
+            <p>
+              {penalty.penalty_percent > 0
+                ? penaltyText(penalty, booking.currency, booking.payment_required)
+                : paid && !refund
+                  ? "Cancelling is free now, and your payment goes back to you."
+                  : "Cancelling is free now."}
+            </p>
+            {refund ? <p>{refund}</p> : null}
+          </div>
         ) : null
       }
       field={{

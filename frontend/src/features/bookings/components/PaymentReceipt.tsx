@@ -4,8 +4,8 @@ import { Alert } from "@/components/ui/alert";
 import { Section } from "@/components/ui/section";
 import { formatMoment, formatPrice } from "@/lib/format";
 
-import { type Booking, paymentQuery } from "../api";
-import { amountText, attentionText, rateText } from "../payment";
+import { type Booking, type BookingPayment, paymentQuery } from "../api";
+import { amountText, askAgainSoon, rateText, refundText } from "../payment";
 import { Details } from "./Details";
 
 export function TestMode() {
@@ -19,24 +19,36 @@ export function TestMode() {
   );
 }
 
+/** What goes back, and how far it is. */
+export function Refunds({ payment }: { payment: BookingPayment }) {
+  const { refunds = [], currency } = payment;
+  if (!refunds.length || !currency) return null;
+  return (
+    <Alert>
+      <ul className="grid gap-2">
+        {refunds.map((refund) => (
+          <li key={refund.asked_at + refund.reason}>{refundText(refund, currency)}</li>
+        ))}
+      </ul>
+    </Alert>
+  );
+}
+
 /** What was paid online for a booking. Nothing at all when nobody paid. */
 export function PaymentReceipt({ booking }: { booking: Booking }) {
-  const { data: payment } = useQuery(paymentQuery(booking.id));
+  const { data: payment } = useQuery({
+    ...paymentQuery(booking.id),
+    refetchInterval: ({ state }) =>
+      askAgainSoon(
+        (state.data?.refunds ?? []).filter((r) => r.state === "on_its_way").map((r) => r.asked_at),
+      ),
+  });
   if (payment?.state !== "paid") return null;
-  const attention = attentionText(payment);
-  const returned =
-    booking.status === "cancelled" && booking.penalty_percent !== 100 && !attention
-      ? "Our team returns the money to you, minus the penalty if there is one."
-      : null;
   return (
     <Section title="Payment">
       <div className="grid gap-4">
         {payment.mode === "test" ? <TestMode /> : null}
-        {(attention ?? returned) ? (
-          <Alert>
-            <p>{attention ?? returned}</p>
-          </Alert>
-        ) : null}
+        <Refunds payment={payment} />
         <Details
           rows={[
             ["Paid", amountText(payment)],

@@ -16,12 +16,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from uuid6 import uuid7
 
 from app.contracts.payments import (
-    Attention,
     Money,
     Payable,
     PaymentMode,
     PaymentState,
     PaymentView,
+    RefundReason,
+    RefundStatus,
+    RefundView,
 )
 from app.core.errors import ConflictError, UnauthenticatedError, UnprocessableError
 from app.modules.payments.context import CREATING_FOR, LINK_REUSE, PaymentsContext
@@ -40,6 +42,7 @@ from app.modules.payments.ports import (
     GatewayUnavailable,
 )
 from app.modules.payments.rates import convert, current, rate_for, unavailable
+from app.modules.payments.refunds import money_of, refunds_of, return_unneeded
 
 log = structlog.get_logger()
 
@@ -331,32 +334,25 @@ async def _apply_locked(
     if attempt.status == A.paid and attempt.gateway_transaction_id == found.id:
         return Applied("known", payment.id)
     again = attempt.status == A.paid  # the same order was paid by a second transaction
+    if again and found.reversed:  # that one went back already
+        return Applied("ignored", payment.id)
     if not again:
         _finish(attempt, A.paid, now)
         attempt.gateway_transaction_id = found.id
     if again or payment.state == PaymentState.paid:
-        payment.needs_attention = Attention.paid_twice.value
-        return Applied("paid_twice", payment.id, _look(payment, "was paid twice"))
+        new = await return_unneeded(session, ctx, payment, found, RefundReason.paid_twice)
+        return Applied("paid_twice" if new else "known", payment.id)
     payment.state = PaymentState.paid.value
     payment.paid_at = now
     await _close_others(session, payment, attempt, now)
     await session.flush()
     if payable is None or not payable.open:
-        payment.needs_attention = Attention.paid_late.value
-        return Applied("paid_late", payment.id, _look(payment, "was paid after it had closed"))
+        await return_unneeded(session, ctx, payment, found, RefundReason.paid_late)
+        return Applied("paid_late", payment.id)
     await ctx.payables.confirm(
         session, payable, Money(amount_minor=payment.amount_minor, currency=payment.currency)
     )
     return Applied("paid", payment.id)
-
-
-def _look(payment: Payment, what: str) -> tuple[str, str, str]:
-    return (
-        f"payment_attention_{payment.id}",  # one mail each: none hides behind another
-        "A payment needs your attention",
-        f"The {payment.reference_type} {payment.reference_id} {what}. The money has to go back: "
-        "refund it in the payment company's dashboard.",
-    )
 
 
 async def _close_others(
@@ -505,7 +501,16 @@ async def view(session: AsyncSession, ctx: PaymentsContext, payable: Payable) ->
         rate=f"{payment.rate.normalize():f}",
         rate_day=payment.rate_day.isoformat(),
         paid_at=payment.paid_at,
-        attention=Attention(payment.needs_attention) if payment.needs_attention else None,
+        refunds=[
+            RefundView(
+                amount=money_of(payment, r.amount_minor),
+                reason=RefundReason(r.reason),
+                status=RefundStatus(r.status),
+                asked_at=r.created_at,
+                done_at=r.done_at,
+            )
+            for r in await refunds_of(session, payment.id)
+        ],
         waiting=last == A.open,
         declined=last == A.failed,
     )
@@ -531,7 +536,7 @@ async def _estimate(
         rate=f"{good.rate.normalize():f}" if good else None,
         rate_day=good.day.isoformat() if good else None,
         paid_at=None,
-        attention=None,
+        refunds=[],
         waiting=False,
         declined=False,
     )

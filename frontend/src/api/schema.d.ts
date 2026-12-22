@@ -649,6 +649,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List All Payments
+         * @description Every payment somebody has started, newest first.
+         */
+        get: operations["list_all_payments_api_v1_admin_payments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/payments/refunds/{refund_id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish Stuck Refund
+         * @description An admin dealt with a refund that needs attention. What the payment company says went back
+         *     becomes its amount. If nothing did, it is closed as returned another way.
+         */
+        post: operations["finish_stuck_refund_api_v1_admin_payments_refunds__refund_id__finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/payments/refunds/{refund_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Stuck Refund
+         * @description Try a refund again that needs attention. The payment company is asked first, so what went
+         *     back meanwhile isn't sent again.
+         */
+        post: operations["retry_stuck_refund_api_v1_admin_payments_refunds__refund_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/payments/{payment_id}/refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refund Payment
+         * @description Give money back that the cancellation policy doesn't. It is sent within moments, and the
+         *     traveler gets an email now and when it is done.
+         */
+        post: operations["refund_payment_api_v1_admin_payments__payment_id__refunds_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/providers": {
         parameters: {
             query?: never;
@@ -2700,6 +2783,12 @@ export interface components {
             items: components["schemas"]["AdminMediaOut"][];
             page: components["schemas"]["AdminPageInfo"];
         };
+        /** AdminPage[AdminPaymentRow] */
+        AdminPage_AdminPaymentRow_: {
+            /** Items */
+            items: components["schemas"]["AdminPaymentRow"][];
+            page: components["schemas"]["AdminPageInfo"];
+        };
         /** AdminPage[AdminProviderOut] */
         AdminPage_AdminProviderOut_: {
             /** Items */
@@ -2748,6 +2837,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Left
+             * @description How much can still be refunded.
+             */
+            left: string;
             mode: components["schemas"]["PaymentMode"];
             needs_attention: components["schemas"]["Attention"] | null;
             /** Paid At */
@@ -2763,6 +2857,58 @@ export interface components {
              * Format: date
              */
             rate_day: string;
+            /**
+             * Refunds
+             * @description Newest first.
+             */
+            refunds?: components["schemas"]["AdminRefundOut"][];
+            state: components["schemas"]["PaymentState"];
+        };
+        /**
+         * AdminPaymentRow
+         * @description A payment in the list.
+         */
+        AdminPaymentRow: {
+            /** Amount */
+            amount: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            mode: components["schemas"]["PaymentMode"];
+            /**
+             * Name
+             * @description What it is for.
+             */
+            name: string;
+            needs_attention: components["schemas"]["Attention"] | null;
+            /** Paid At */
+            paid_at: string | null;
+            /**
+             * Reference Id
+             * Format: uuid
+             */
+            reference_id: string;
+            /** Reference Type */
+            reference_type: string;
+            /**
+             * Refunded
+             * @description What went back, a second payment included.
+             */
+            refunded: string;
+            /**
+             * Refunding
+             * @description What still has to go back.
+             */
+            refunding: string;
             state: components["schemas"]["PaymentState"];
         };
         /** AdminProviderOut */
@@ -2815,6 +2961,44 @@ export interface components {
              * Format: uuid
              */
             id: string;
+        };
+        /** AdminRefundOut */
+        AdminRefundOut: {
+            /** Amount */
+            amount: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Done At */
+            done_at: string | null;
+            /** Gateway Refund Id */
+            gateway_refund_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Next Try At */
+            next_try_at: string | null;
+            /** Note */
+            note: string | null;
+            /**
+             * Problem
+             * @description How the last try ended, when it didn't work.
+             */
+            problem: string | null;
+            reason: components["schemas"]["RefundReason"];
+            /** @description due (not sent yet, or refused and tried again), sending, done, needs_attention (an admin decides) or closed (returned another way). */
+            status: components["schemas"]["RefundStatus"];
+            /**
+             * Transaction Id
+             * @description The payment that is refunded.
+             */
+            transaction_id: string;
+            /** Tries */
+            tries: number;
         };
         /** AdminReviewOut */
         AdminReviewOut: {
@@ -3082,7 +3266,7 @@ export interface components {
          * @description Why a person has to look at a payment.
          * @enum {string}
          */
-        Attention: "paid_late" | "paid_twice";
+        Attention: "paid_late" | "paid_twice" | "refund_failed";
         /** AuditActorOut */
         AuditActorOut: {
             /** Email */
@@ -3434,8 +3618,6 @@ export interface components {
              * @description What is charged. Null while there is no exchange rate: paying is paused.
              */
             amount: string | null;
-            /** @description paid_late or paid_twice: the money came but wasn't needed, and our team returns it. */
-            attention: components["schemas"]["Attention"] | null;
             /**
              * Booking Id
              * Format: uuid
@@ -3470,6 +3652,13 @@ export interface components {
             rate: string | null;
             /** Rate Day */
             rate_day: string | null;
+            /** @description What goes back when the traveler cancels now. Null when they can't, or when nothing is paid. */
+            refund_if_cancelled?: components["schemas"]["RefundIfCancelled"] | null;
+            /**
+             * Refunds
+             * @description Oldest first, in `currency`.
+             */
+            refunds?: components["schemas"]["BookingRefundOut"][];
             state: components["schemas"]["PaymentState"];
             /**
              * Waiting
@@ -3508,6 +3697,29 @@ export interface components {
              * Format: uuid
              */
             id: string;
+        };
+        /**
+         * BookingRefundOut
+         * @description Money that goes back to the traveler's card or wallet.
+         */
+        BookingRefundOut: {
+            /** Amount */
+            amount: string;
+            /**
+             * Asked At
+             * Format: date-time
+             */
+            asked_at: string;
+            /** @description cancelled, paid_late (it came after the booking had closed), paid_twice, or admin (our team gives back more than the policy says). */
+            reason: components["schemas"]["RefundReason"];
+            /** Returned At */
+            returned_at: string | null;
+            /**
+             * State
+             * @description returned: the payment company sent it, and the bank decides when it shows. returned_otherwise: our team returned it in another way.
+             * @enum {string}
+             */
+            state: "on_its_way" | "returned" | "returned_otherwise";
         };
         /** BookingReject */
         BookingReject: {
@@ -4957,6 +5169,50 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** RefundIfCancelled */
+        RefundIfCancelled: {
+            /**
+             * Amount
+             * @description In the payment's `currency`.
+             */
+            amount: string;
+            /**
+             * Penalty Amount
+             * @description The same as in `cancellation_now`.
+             */
+            penalty_amount: string;
+        };
+        /**
+         * RefundReason
+         * @enum {string}
+         */
+        RefundReason: "cancelled" | "paid_late" | "paid_twice" | "admin";
+        /**
+         * RefundRequest
+         * @description Give back more than the policy says.
+         */
+        RefundRequest: {
+            /**
+             * Amount
+             * @description In the payment's currency, at most what is `left`.
+             */
+            amount: number | string;
+            /**
+             * Left
+             * @description What the page showed as `left`. After any other refund it is different, and the answer is 409 REFUND_LEFT_CHANGED: a double click can't refund twice.
+             */
+            left: number | string;
+            /**
+             * Reason
+             * @description Only admins can read it.
+             */
+            reason: string;
+        };
+        /**
+         * RefundStatus
+         * @enum {string}
+         */
+        RefundStatus: "due" | "sending" | "done" | "needs_attention" | "closed";
         /** RejectRequest */
         RejectRequest: {
             /** Reason */
@@ -9136,6 +9392,377 @@ export interface operations {
                 };
             };
             /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_all_payments_api_v1_admin_payments_get: {
+        parameters: {
+            query?: {
+                state?: components["schemas"]["PaymentState"] | null;
+                needs_attention?: boolean | null;
+                /** @description Only payments with a refund that is like this. */
+                refund?: ("on_its_way" | "done") | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPage_AdminPaymentRow_"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters. */
+            414: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
+             *     - `INVALID_CURSOR`: The cursor is damaged or belongs to another sort order.
+             */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    finish_stuck_refund_api_v1_admin_payments_refunds__refund_id__finish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                refund_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPaymentOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `PAYMENT_UNAVAILABLE`: Paying online isn't possible right now: it is off, there is no exchange rate, or the payment company doesn't answer.
+             *     - `REFUND_NOT_STUCK`: The refund doesn't need an admin's decision any more.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    retry_stuck_refund_api_v1_admin_payments_refunds__refund_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                refund_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPaymentOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `REFUND_NOT_STUCK`: The refund doesn't need an admin's decision any more. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    refund_payment_api_v1_admin_payments__payment_id__refunds_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPaymentOut"];
+                };
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `NOTHING_TO_REFUND`: Nothing was paid, or all of it went back already.
+             *     - `REFUND_LEFT_CHANGED`: Another refund was made after the admin opened the payment.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
+             *     - `REFUND_TOO_LARGE`: The refund is more than what is left of the payment.
+             */
             422: {
                 headers: {
                     [name: string]: unknown;

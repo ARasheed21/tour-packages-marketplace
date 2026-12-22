@@ -30,7 +30,13 @@ Penalty under the cancellation policy: {% if penalty_percent %}{{ penalty_amount
 {% endif %}
 {% if paid_online | default(false) and recipient_role == 'traveler' %}
 
-You paid online. Our team returns {{ 'the rest of your payment' if penalty_percent else 'your payment' }} to you.
+{% if refund_amount | default(none) %}
+We return {{ refund_amount | money(refund_currency) }} to the card or wallet you paid with. You get another email once it is sent.
+{% elif penalty_percent == 100 %}
+The penalty takes all of your payment, so nothing goes back.
+{% else %}
+You paid online. What is left of your payment goes back to you.
+{% endif %}
 {% endif %}
 {% if recipient_role != 'traveler' %}
 

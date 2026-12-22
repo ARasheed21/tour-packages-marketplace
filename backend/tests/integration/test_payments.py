@@ -153,7 +153,7 @@ async def test_book_accept_pay_and_it_is_confirmed(
     await world.session.refresh(world.tour)
     assert world.tour.booking_count == 1
     r = await world.call(booking, "GET")
-    assert (r.json()["state"], r.json()["can_pay"], r.json()["attention"]) == ("paid", False, None)
+    assert (r.json()["state"], r.json()["can_pay"], r.json()["refunds"]) == ("paid", False, [])
     assert _code(await world.call(booking)) == (409, "PAYMENT_NOT_DUE")
     r = await world.client.get(url, headers=provider)
     assert r.json()["contact_phone"] == "+201000000000"
@@ -462,22 +462,35 @@ async def test_messages_that_mean_nothing_yet(world: World) -> None:
     assert (await world.reload(booking)).status is S.awaiting_payment
 
 
-async def test_paid_twice_needs_a_person(world: World) -> None:
+async def test_a_second_payment_goes_back(world: World, drain: Any) -> None:
     booking = await world.waiting()
     await world.call(booking)
     first = world.pay.last_order
     await world.call(booking, fresh=True)
     assert await world.tell(world.pay.pay()) == "paid"
-    assert await world.tell(world.pay.pay(first)) == "paid_twice"
-    assert (await world.payment(booking)).needs_attention == "paid_twice"
-    [(_, _, text)] = world.pay.alerts
-    assert str(booking.id) in text and "mona" not in text.lower()
+    second = world.pay.pay(first)
+    assert await world.tell(second) == "paid_twice"
     assert (await world.reload(booking)).status is S.accepted
-    # The same order paid by a second transaction is the same problem.
-    assert await world.tell(world.pay.pay(first)) == "paid_twice"
+    # The same order paid by yet another transaction is the same problem, but told about once.
+    third = world.pay.pay(first)
+    assert await world.tell(third) == "paid_twice"
+    assert await world.tell(third, live=False) == "known"
+    await drain()
+    for extra in (second, third):
+        assert (await world.pay.gateway.get_transaction(extra.id)).refunded_minor == 500_000
+    r = await world.call(booking, "GET")
+    assert [(x["amount"], x["reason"], x["state"]) for x in r.json()["refunds"]] == [
+        ("5000.00", "paid_twice", "returned")
+    ] * 2
+    # The payment itself is untouched: cancelling still gives all of it back.
+    assert r.json()["refund_if_cancelled"] == {"penalty_amount": "0.00", "amount": "5000.00"}
+    assert await world.tell(third, reversed=True, currency="EGP") in ("ignored", "known")
+    assert world.pay.alerts == [] and (await world.payment(booking)).needs_attention is None
 
 
-async def test_paid_after_a_cancellation_needs_a_person(world: World) -> None:
+async def test_paid_after_a_cancellation_goes_back(
+    world: World, drain: Any, outbox: list[tuple[str, str, str]]
+) -> None:
     booking = await world.waiting()
     await world.call(booking)
     r = await world.client.post(
@@ -487,7 +500,15 @@ async def test_paid_after_a_cancellation_needs_a_person(world: World) -> None:
     assert await world.tell(world.pay.pay()) == "paid_late"
     assert (await world.reload(booking)).status is S.cancelled
     r = await world.call(booking, "GET")
-    assert (r.json()["state"], r.json()["attention"]) == ("paid", "paid_late")
+    [refund] = r.json()["refunds"]
+    assert (refund["amount"], refund["reason"], refund["state"]) == (
+        "5000.00", "paid_late", "on_its_way",
+    )  # fmt: skip
+    await drain()
+    r = await world.call(booking, "GET")
+    assert r.json()["refunds"][0]["state"] == "returned"
+    subjects = [s for to, s, _ in outbox if to == "mona@example.com"]
+    assert subjects[-2:] == ["Money is on its way back to you", "Your refund was sent"]
 
 
 async def test_the_returning_traveler_asks_for_the_result(world: World) -> None:
@@ -514,7 +535,7 @@ async def test_the_cancellation_email_of_a_paid_booking_speaks_of_the_money(
     assert r.status_code == 200, r.text
     await drain()
     [text] = [t for to, subject, t in outbox if subject == "Your booking was cancelled"]
-    assert "You paid online. Our team returns your payment to you." in text
+    assert "We return EGP 5,000.00 to the card or wallet you paid with." in text
 
 
 # --- the callback route ------------------------------------------------------------------------

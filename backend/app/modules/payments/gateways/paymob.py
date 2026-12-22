@@ -87,8 +87,24 @@ def _names(full: str) -> tuple[str, str]:
     return first[:50] or "Guest", last.strip()[:50] or first[:50] or "Guest"
 
 
-def read_transaction(obj: Any) -> GatewayTransaction:
-    """Raises ValueError for anything that isn't a transaction."""
+def _refunded(obj: Mapping[str, Any], amount: int) -> int:
+    """How much went back. A voided payment went back as a whole, which isn't counted there."""
+    if obj.get("is_voided") is True:
+        return amount
+    total = obj.get("refunded_amount_cents")
+    try:
+        minor = 0 if total is None else int(str(total))
+    except ValueError:
+        raise ValueError("no refunded amount") from None
+    if minor == 0 and obj.get("is_refunded") is True:
+        raise ValueError("refunded, but not how much")  # better no answer than a wrong one
+    return minor
+
+
+def read_transaction(obj: Any, *, refunds: bool = False) -> GatewayTransaction:
+    """Raises ValueError for anything that isn't a transaction.
+
+    refunds: also how much of it went back. Only for an answer to us: it isn't signed."""
     if not isinstance(obj, Mapping):
         raise ValueError("not a transaction")
     order = obj.get("order")
@@ -112,6 +128,7 @@ def read_transaction(obj: Any) -> GatewayTransaction:
         child=obj.get("has_parent_transaction") is True,
         reversed=obj.get("is_refunded") is True or obj.get("is_voided") is True,
         live=live if isinstance(live, bool) else None,
+        refunded_minor=_refunded(obj, minor) if refunds else 0,
     )
 
 
@@ -210,11 +227,13 @@ class PaymobGateway:
 
     async def get_transaction(self, transaction_id: str) -> GatewayTransaction:
         return self._transaction(
-            await self._ask("GET", f"/api/acceptance/transactions/{int(transaction_id)}")
+            await self._ask("GET", f"/api/acceptance/transactions/{int(transaction_id)}"),
+            refunds=True,
         )
 
     async def refund(self, transaction_id: str, amount_minor: int) -> GatewayTransaction:
-        body = {"transaction_id": transaction_id, "amount_cents": amount_minor}
+        """Never sent twice here: without an answer it may have happened (refund_step.py)."""
+        body = {"transaction_id": int(transaction_id), "amount_cents": amount_minor}
         return self._transaction(
             await self._call(
                 "POST", "/api/acceptance/void_refund/refund", self._secret_header(), json=body
@@ -227,9 +246,9 @@ class PaymobGateway:
         return {"Authorization": f"Token {self._secret_key}"}
 
     @staticmethod
-    def _transaction(data: Mapping[str, Any]) -> GatewayTransaction:
+    def _transaction(data: Mapping[str, Any], *, refunds: bool = False) -> GatewayTransaction:
         try:
-            return read_transaction(data)
+            return read_transaction(data, refunds=refunds)
         except ValueError as exc:
             raise GatewayUnavailable("no transaction in the answer") from exc
 

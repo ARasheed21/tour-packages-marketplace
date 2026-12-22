@@ -36,6 +36,7 @@ class PaymentsContext:
     alert: Alert
     audit: AuditRecorder
     metrics: PaymentMetrics | None = None
+    wake: Callable[[], None] = lambda: None  # there is a refund to send
     charge_currency: str = "EGP"
     clock: Callable[[], datetime] = utc_now
 

@@ -37,6 +37,7 @@ class FakeGateway:
     def __init__(self, page_url: str, secret: str = "only-for-tests") -> None:
         self.page_url = page_url  # with {order_id}
         self.orders: dict[str, FakeOrder] = {}
+        self.refunds: dict[str, GatewayTransaction] = {}
         self._secret = secret.encode()
         self._numbers = itertools.count(1)
         # Order numbers stay unique in a database that outlives this process.
@@ -78,6 +79,8 @@ class FakeGateway:
         return order.transactions[-1] if order and order.transactions else None
 
     async def get_transaction(self, transaction_id: str) -> GatewayTransaction:
+        if transaction_id in self.refunds:
+            return self.refunds[transaction_id]
         for order in self.orders.values():
             for transaction in order.transactions:
                 if transaction.id == transaction_id:
@@ -86,9 +89,21 @@ class FakeGateway:
 
     async def refund(self, transaction_id: str, amount_minor: int) -> GatewayTransaction:
         paid = await self.get_transaction(transaction_id)
-        return replace(
-            paid, id=f"{self._run}-t{next(self._numbers)}", amount_minor=amount_minor, child=True
+        if amount_minor > paid.amount_minor - paid.refunded_minor:
+            raise GatewayRefused(400)
+        order = self.orders[paid.order_id]
+        order.transactions[order.transactions.index(paid)] = replace(
+            paid, refunded_minor=paid.refunded_minor + amount_minor
         )
+        refund = replace(
+            paid,
+            id=f"{self._run}-t{next(self._numbers)}",
+            amount_minor=amount_minor,
+            child=True,
+            refunded_minor=0,
+        )
+        self.refunds[refund.id] = refund
+        return refund
 
 
 class FixedRate:

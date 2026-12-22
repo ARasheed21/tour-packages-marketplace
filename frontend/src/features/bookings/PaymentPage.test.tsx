@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 
 import { formatDate } from "@/lib/format";
@@ -8,7 +8,7 @@ import { API, apiError, makeUser, signedInAs } from "@/test/handlers";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/server";
 
-import type { Booking, BookingPayment } from "./api";
+import type { Booking, BookingPayment, BookingRefund } from "./api";
 
 vi.mock("@/lib/leave", () => ({ leaveTo: vi.fn() }));
 
@@ -36,7 +36,19 @@ function makePayment(overrides: Partial<BookingPayment> = {}): BookingPayment {
     waiting: false,
     declined: false,
     paid_at: null,
-    attention: null,
+    refunds: [],
+    refund_if_cancelled: null,
+    ...overrides,
+  };
+}
+
+function refund(overrides: Partial<BookingRefund> = {}): BookingRefund {
+  return {
+    amount: "6305.50",
+    reason: "cancelled",
+    state: "on_its_way",
+    asked_at: "2026-12-22T11:00:00Z",
+    returned_at: null,
     ...overrides,
   };
 }
@@ -150,12 +162,14 @@ describe("Paying for a booking", () => {
 
   it("tells a payment that came too late apart", async () => {
     serve(
-      { ...PAID, booking_status: "expired", attention: "paid_late" },
+      { ...PAID, booking_status: "expired", refunds: [refund({ reason: "paid_late" })] },
       { status: "expired", expired_reason: "payment_timeout" },
     );
     renderApp(PATH);
     expect(await screen.findByText("Your payment came too late.")).toBeInTheDocument();
-    expect(screen.getByRole("main")).toHaveTextContent("Our team returns the money to you.");
+    expect(screen.getByRole("main")).toHaveTextContent(
+      /all of it goes back\. EGP\s6,305\.50 is on its way back to the card or wallet/,
+    );
   });
 
   it("leads bookings that aren't paid online to their own page", async () => {
@@ -213,9 +227,22 @@ describe("A booking that is paid online", () => {
     expect(screen.getByRole("button", { name: "Cancel booking" })).toBeInTheDocument();
   });
 
-  it("shows what was paid, and that a cancelled one is returned", async () => {
+  it("shows what was paid, and how far each refund is", async () => {
     serve(
-      { ...PAID, booking_status: "cancelled" },
+      {
+        ...PAID,
+        booking_status: "cancelled",
+        refunds: [
+          refund({
+            amount: "100",
+            reason: "paid_twice",
+            state: "returned",
+            returned_at: "2026-12-22T11:01:00Z",
+          }),
+          refund({ amount: "200", reason: "admin", state: "returned_otherwise" }),
+          refund({ amount: "3152.75" }),
+        ],
+      },
       {
         status: "cancelled",
         cancelled_by: "traveler",
@@ -226,8 +253,50 @@ describe("A booking that is paid online", () => {
     renderApp(`/account/bookings/${BOOKING_ID}`);
     expect(await screen.findByRole("heading", { name: "Payment" })).toBeInTheDocument();
     const main = screen.getByRole("main");
-    expect(main).toHaveTextContent("Our team returns the money to you, minus the penalty");
+    await waitFor(() => expect(main).toHaveTextContent(/EGP\s3,152\.75 is on its way back/));
+    expect(main).toHaveTextContent(
+      /paid twice, so the second payment goes back\. EGP\s100 went back to .* on .*2026/,
+    );
+    expect(main).toHaveTextContent(/Our team returned EGP\s200 to you/);
     expect(main).toHaveTextContent("It is kept from your payment");
     expect(main).not.toHaveTextContent("Nothing is charged on this website");
+  });
+
+  it("says before cancelling what goes back, next to the penalty", async () => {
+    const start = "2099-12-20T06:00:00Z";
+    const now = { penalty_percent: 50, penalty_amount: "65.00", applies_until: null };
+    const state = serve(
+      { ...PAID, refund_if_cancelled: { penalty_amount: "65.00", amount: "3152.75" } },
+      { status: "accepted", starts_at: start, cancellation_now: now },
+    );
+    const { user } = renderApp(`/account/bookings/${BOOKING_ID}`);
+    await user.click(await screen.findByRole("button", { name: "Cancel booking" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("$65 (50%)");
+    await waitFor(() =>
+      expect(dialog).toHaveTextContent(/EGP\s3,152\.75 goes back to the card or wallet/),
+    );
+
+    // The penalty went up meanwhile. The old amount must not stand next to the new one.
+    state.payment = makePayment({
+      ...PAID,
+      refund_if_cancelled: { penalty_amount: "130.00", amount: "0.00" },
+    });
+    server.use(
+      http.post(`${API}/bookings/${BOOKING_ID}/cancel`, () =>
+        apiError(409, "CANCELLATION_PENALTY_CHANGED", {
+          penalty_percent: 100,
+          penalty_amount: "130.00",
+        }),
+      ),
+    );
+    state.booking = {
+      ...state.booking,
+      cancellation_now: { ...now, penalty_percent: 100, penalty_amount: "130.00" },
+    };
+    await user.click(within(dialog).getByRole("button", { name: "Cancel booking" }));
+    await waitFor(() => expect(dialog).toHaveTextContent("$130 (100%)"));
+    await waitFor(() => expect(dialog).toHaveTextContent("Nothing goes back to you."));
+    expect(dialog).not.toHaveTextContent("3,152.75");
   });
 });

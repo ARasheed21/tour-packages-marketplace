@@ -19,6 +19,7 @@ function serveNumbers(waiting: boolean) {
         : adminPage([makeAdminTour({ status: "published" })], 1234),
     ).handler,
     serveList("/admin/bookings", () => adminPage([], 3)).handler,
+    serveList("/admin/payments", () => adminPage([], 2)).handler,
     serveList("/admin/users", () => adminPage([], 42)).handler,
   );
 }

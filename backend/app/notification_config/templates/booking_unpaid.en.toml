@@ -16,7 +16,7 @@ Tour: {{ tour_title }}
 Starts: {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}
 Travelers: {{ travelers }}
 
-If you did pay, you don't have to do anything: our team sees the payment and returns it.
+If you did pay, you don't have to do anything: the money goes back to you by itself.
 
 You can book another date or another tour. See this booking: {{ site_url }}{{ link }}
 """

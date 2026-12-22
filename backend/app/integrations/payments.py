@@ -2,12 +2,15 @@
 traveler, and who is owed the provider's profile. And the routes to pay one."""
 
 import uuid
+from collections.abc import Callable, Sequence
 
 from fastapi import APIRouter, Depends, Request
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app import rate_policies
-from app.contracts.payments import Money, Payable, Payer, PaymentMode
+from app.contracts.payments import Money, Payable, Payer, PaymentMode, RefundReason
+from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.deps import AdminUser, SessionDep, TravelerUser
 from app.core.error_catalog import documents
@@ -17,7 +20,9 @@ from app.gateway import RateLimiterDep, ResilientClient, RetryPolicy
 from app.integrations.gateway import API_PREFIX, PAYMENT_CALLBACK_PATH
 from app.modules.audit.service import record
 from app.modules.bookings.closing import close_unpaid
+from app.modules.bookings.events import publish_refund
 from app.modules.bookings.models import Booking, BookingStatus
+from app.modules.bookings.penalty import cancellation_now
 from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.schemas import (
     BookingPaymentLink,
@@ -26,7 +31,7 @@ from app.modules.bookings.schemas import (
 )
 from app.modules.bookings.service import BookingService
 from app.modules.bookings.states import BookingAction
-from app.modules.bookings.workflow import apply_action
+from app.modules.bookings.workflow import PAYMENT_REFERENCE, apply_action
 from app.modules.payments import api as payments_api
 from app.modules.payments.api import AdminPaymentOut, PaymentsContext, PaymentsDep, Settled
 from app.modules.payments.gateways.fake import FakeGateway, FixedRate
@@ -35,7 +40,7 @@ from app.modules.payments.ports import Alert, PaymentGateway, RateSource
 from app.modules.payments.rates import OpenExchangeRates
 from app.modules.tours.models import Tour
 
-BOOKING = "booking"
+BOOKING = PAYMENT_REFERENCE
 
 Sessions = async_sessionmaker[AsyncSession]
 
@@ -92,6 +97,33 @@ class BookingPayables:
             paid=paid,
         )
 
+    async def refund_changed(
+        self,
+        session: AsyncSession,
+        reference_type: str,
+        reference_id: uuid.UUID,
+        amount: Money,
+        reason: RefundReason,
+        *,
+        done: bool,
+    ) -> None:
+        booking = await session.get(Booking, reference_id)
+        if reference_type == BOOKING and booking is not None:
+            await publish_refund(session, booking, amount, reason, done=done)
+
+    async def names(
+        self, session: AsyncSession, reference_type: str, reference_ids: Sequence[uuid.UUID]
+    ) -> dict[uuid.UUID, str]:
+        if reference_type != BOOKING:
+            return {}
+        stmt = (
+            select(Booking.id, Booking.contact_name, Tour.title)
+            .join(Tour, Tour.id == Booking.tour_id)
+            .where(Booking.id.in_(reference_ids))
+        )
+        rows = (await session.execute(stmt)).all()
+        return {booking_id: f"{contact}, {title}" for booking_id, contact, title in rows}
+
 
 # --- the context -----------------------------------------------------------------------------
 
@@ -127,7 +159,12 @@ def _rates(settings: Settings, metrics: Metrics | None) -> RateSource:
     )
 
 
-def payments_context(settings: Settings, metrics: Metrics | None, alert: Alert) -> PaymentsContext:
+def payments_context(
+    settings: Settings,
+    metrics: Metrics | None,
+    alert: Alert,
+    wake: Callable[[], None] = lambda: None,
+) -> PaymentsContext:
     def return_url(payable: Payable) -> str:
         return f"{settings.site_url}/account/bookings/{payable.reference_id}/payment?returned=1"
 
@@ -142,6 +179,7 @@ def payments_context(settings: Settings, metrics: Metrics | None, alert: Alert) 
         alert=alert,
         audit=record,
         metrics=metrics,
+        wake=wake,
     )
 
 
@@ -185,7 +223,11 @@ async def _out(
     view = await payments_api.view(session, payments, payable_of(booking, booking.tour))
     if view is None:
         raise payments_api.unavailable()
-    return BookingPaymentOut.build(booking, view)
+    now = cancellation_now(booking, utc_now())
+    refund = payments_api.refund_if_cancelled(view, int(now.penalty_amount * 100)) if now else None
+    return BookingPaymentOut.build(
+        booking, view, (now.penalty_amount, refund) if now and refund else None
+    )
 
 
 async def _limit_start(user: TravelerUser, limiter: RateLimiterDep, request: Request) -> None:

@@ -179,6 +179,30 @@
       ],
       "title": "Reason"
     },
+    "refund_amount": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Refund Amount"
+    },
+    "refund_currency": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Refund Currency"
+    },
     "traveler": {
       "$ref": "#/$defs/Recipient"
     }

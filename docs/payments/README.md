@@ -4,7 +4,7 @@ Travelers pay for a booking on [Paymob](https://paymob.com)'s page after the pro
 design is in the [spec](../superpowers/specs/2026-12-22-payments-design.md), and the decisions are in
 [ADR 13](../adr/0013-payments.md).
 
-Built in phases: PY1 (paying, **built**), PY2 (refunds), PY3 (what each provider is owed), PY4 (payouts
+Built in phases: PY1 (paying, **built**), PY2 (refunds, **built**), PY3 (what each provider is owed), PY4 (payouts
 and receipts), PY5 (real money). Until PY5 only test mode is meant to be used.
 
 ## How it goes
@@ -18,12 +18,32 @@ request ──> pending ──accept──> awaiting_payment ──paid──> a
 | --- | --- |
 | `app/contracts/payments.py` | What can be paid for (`Payable`) and what others read (`PaymentView`) |
 | `app/modules/payments/service.py` | Starting a payment, and applying a result. Read its first lines about locks |
+| `app/modules/payments/split.py` | How a paid amount is divided: what goes back, the provider's share, the commission |
+| `app/modules/payments/refunds.py` | Deciding on refunds, and what admins can do with them |
+| `app/modules/payments/refund_step.py` | Sending them, once |
 | `app/modules/payments/rates.py` | The daily exchange rate |
 | `app/modules/payments/gateways/` | Paymob, and the fake one |
 | `app/integrations/payments.py` | Bookings as something to pay for, their routes, and the job for unpaid ones |
 
-Tables: `payments` (one per booking), `payment_attempts` (one per page we asked for), `payment_callbacks`
+Tables: `payments` (one per booking), `payment_attempts` (one per page we asked for), `payment_refunds`, `payment_callbacks`
 (every signed message once, without personal data) and `exchange_rates`.
+
+## Refunds
+
+| Cause | What goes back | Who starts it |
+| --- | --- | --- |
+| The traveler cancels | What was paid, minus the penalty of the booking's policy | By itself |
+| The provider, an admin or the platform cancels | Everything | By itself |
+| A payment came after the booking had closed, or twice | All of that payment | By itself |
+| Our team wants to give more | Any amount up to what is left | Admin → **Payments** → the booking → **Refund** |
+
+They are sent within seconds, to the card or wallet that paid. The traveler reads on the booking how far
+each one is, and gets an email when it starts and when it is sent. How it is kept from being sent twice is
+in [ADR 13](../adr/0013-payments.md#refunds-py2), and what to do when one fails is in
+[the runbook](../runbooks/incidents.md#a-payment-needs-a-person).
+
+**To test it** (test mode): pay for two bookings. Cancel one while that is free, and one when the policy
+takes a penalty. Compare both with the transaction in Paymob's dashboard. Then refund a part of a third.
 
 ## Try it without Paymob
 
@@ -80,5 +100,7 @@ From [PaymobAccept](https://github.com/PaymobAccept) on GitHub, read on 2026-12-
 - Messages are signed with HMAC-SHA512 over 20 fields in a fixed order. Our own reference and the amount
   refunded are **not** among them, so neither is believed.
 - Asking about an order needs a token made from the API key.
+- A refund is `POST /api/acceptance/void_refund/refund` with the transaction's number and an amount. It has
+  no key against sending it twice. `refunded_amount_cents` of the transaction says how much went back.
 - Not documented: how an empty value is written in the signature, how often a message is sent again, and
   whether a page can be closed early. The code depends on none of the three.
