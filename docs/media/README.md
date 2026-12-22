@@ -122,7 +122,7 @@ and CORS from the website.
 
 ## Lifecycle
 
-The `media_cleanup` job runs in the 2-hourly tick, 200 items at a time:
+The `media_cleanup` job runs in the half-hourly tick, 200 items at a time:
 
 1. Items stuck in `processing` for 10 minutes go back to `uploaded`.
 2. Due items (expired `pending`, unattached `ready` past 24 hours, `failed` older than 24 hours,

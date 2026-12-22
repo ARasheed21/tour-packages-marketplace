@@ -279,8 +279,8 @@ _VARIANT_KEYS = text(
 
 
 def reconcile_due(now: datetime) -> bool:
-    """Weekly: the first tick of Monday (UTC). Ticks come every 2 hours."""
-    return now.weekday() == 0 and now.hour < 2
+    """Weekly: the first tick of Monday (UTC). Ticks come every 30 minutes."""
+    return now.weekday() == 0 and now.hour == 0 and now.minute < 30
 
 
 async def reconcile(

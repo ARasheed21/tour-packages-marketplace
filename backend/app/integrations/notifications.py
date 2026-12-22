@@ -180,7 +180,7 @@ def _review_due(
 async def scan_reminders(sessions: Sessions, now: datetime, limit: int = REMINDER_LIMIT) -> int:
     """Publish the reminders that are due and return how many. Running it again, or twice at
     once, reminds nobody twice: each booking's event has a dedupe key."""
-    # Within a day of the start. With ticks 4 to 7 hours apart it arrives 17 to 24 hours ahead.
+    # Within a day of the start. With a tick every 30 minutes it arrives 23 to 24 hours ahead.
     approaching = await _scan(
         sessions,
         "TourDateApproaching",

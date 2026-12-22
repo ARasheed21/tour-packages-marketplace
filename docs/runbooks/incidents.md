@@ -16,9 +16,9 @@ Every answer has an `X-Request-ID` header, and errors repeat it as `request_id`.
 | Many `429` for everybody | All visitors share one address | Check that the edge secret is the same in Railway and [Cloudflare](website.md), then `CLIENT_IP_HEADER`, and `ip_address` in the audit log |
 | The website opens, but says it can't reach the server | The API is down | Open `/ready` of the API |
 | The website opens, but everything says "Something went wrong on our side" without a reference | The website's 100,000 requests of the day are used up | Cloudflare → the Worker → Metrics. It works again at midnight UTC |
-| Requests are not closed after 48 hours | The tick did not run, or `booking_close_failed` in the logs | GitHub → **Actions → Jobs**: is it enabled, did the last run pass? Then read the traceback |
-| The tick step of **Jobs** fails with `404` | The API key in the GitHub secret `JOBS_API_KEY` was revoked or expired, or may not run jobs | Make a new one ([how](deploy.md#the-scheduled-tick)) |
-| Accepted trips don't complete by themselves | The tick did not run, or a traveler reported a problem (the booking is held) | **Jobs** as above. Held bookings: Admin → Bookings → **Needs attention**: read the note, then complete it, mark a no-show, cancel it or release the hold |
+| Requests are not closed after 48 hours | The tick did not run, or `booking_close_failed` in the logs | Cloudflare → the Worker → Settings → **Trigger Events** → View events: did the last run succeed? Its error is in **Observability** ([setup](deploy.md#the-scheduled-tick)). Then read the traceback in Railway |
+| The scheduled jobs fail with `404` | The API key in `JOBS_API_KEY` (one in Cloudflare, another in GitHub) was revoked or expired, or may not run jobs | Make a new one ([how](deploy.md#the-scheduled-tick)) |
+| Accepted trips don't complete by themselves | The tick did not run, or a traveler reported a problem (the booking is held) | As above. Held bookings: Admin → Bookings → **Needs attention**: read the note, then complete it, mark a no-show, cancel it or release the hold |
 | Data is gone or wrong | A bug or a mistake | Under 6 hours ago: [Neon's own restore](rollback.md#the-data-is-broken). Longer: [the daily copy](backups.md#restoring) |
 | GitHub emails that **Backup** failed | The step that failed says why | [When it fails](backups.md#when-it-fails) |
 | Notifications stopped arriving | An event or email is `dead` | See [dead events and emails](#dead-events-and-emails) |
@@ -49,7 +49,7 @@ Every change publishes an event; the worker turns it into notifications, and eac
 
 `/metrics` has request counts and timings for Prometheus, and the state of the notifications: `notifications_queue_depth` by status, `outbox_oldest_pending_seconds` and `outbox_events_total` by type and outcome. The two gauges are from the last time the worker ran. Three things report problems by themselves:
 
-- **The API or its database is down:** the [Jobs](../../.github/workflows/jobs.yml) workflow asks `/ready` every 2 hours, and GitHub emails the person who last changed its schedule when that fails. It is not more often because each check wakes the free server and uses Neon's hours. GitHub turns the schedule off after 60 days without activity in the repository: turn it on again under **Actions → Jobs**.
+- **The API or its database is down:** the [Jobs](../../.github/workflows/jobs.yml) workflow asks `/ready` a few times a day, and GitHub emails the person who last changed its schedule when that fails. It is not more often because each check wakes the free server and uses Neon's hours. GitHub turns the schedule off after 60 days without activity in the repository: turn it on again under **Actions → Jobs**.
 - **A request ended in an unexpected error:** the API emails `ALERT_EMAIL` with the request id, at most once an hour. This needs [emails](deploy.md#turning-on-emails) to be on. The hour starts again when the server restarts.
 - **Notification emails could not be delivered:** the API emails `ALERT_EMAIL` how many, also at most once an hour, and separately from the errors above. See [dead events and emails](#dead-events-and-emails). When every email provider is down, this email cannot arrive either: the log and `/metrics` still say it.
 

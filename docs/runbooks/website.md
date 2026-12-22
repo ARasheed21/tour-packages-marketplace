@@ -42,6 +42,8 @@ In this order ([frontend/worker/edge](../../frontend/worker/edge)); the API chec
 
 Each request leaves one line in Cloudflare → the Worker → **Observability** with its `request_id`, which is the same id as in Railway's log. An answer from the cache or a refusal has no line in Railway.
 
+The Worker also starts the API's scheduled jobs every 30 minutes, for which it needs the secret `JOBS_API_KEY`: [the scheduled tick](deploy.md#the-scheduled-tick).
+
 ## Turning on the bot check
 
 [Turnstile](https://developers.cloudflare.com/turnstile/) is free and needs no card. It guards registering and "Forgot password", and signing in after three wrong passwords from one address. It is off until both keys are set. **Set them in this order**, or nobody can register in between:
