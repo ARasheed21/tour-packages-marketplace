@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (or superpowers:subagent-driven-development) to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Ahmed approved the design on 2026-12-22 and asked for this plan and phase CP1 in one go. CP1 is built (differences: `docs/adr/0012-cancellation-policies.md`). CP2 and CP3 wait for Ahmed's test and go.
+**Status:** Ahmed approved the design on 2026-12-22 and asked for this plan and phase CP1 in one go. CP1 is built (differences: `docs/adr/0012-cancellation-policies.md`). Ahmed gave the go for CP2 on 2026-12-22, and it is built (differences: the same ADR). CP3 waits for Ahmed's test and go.
 
 **Goal:** Every tour has one cancellation policy, every booking keeps its own copy, and every cancellation and no-show records the penalty that follows from it. Nothing is charged until payments exist.
 
@@ -152,36 +152,36 @@ def free_until(terms, starts_at: datetime) -> datetime | None                   
 
 ### Task CP2.1: migration 0023
 
-- [ ] Add Moderate (168/0%, 24/50%, 0/100%) and Strict (336/0%, 168/50%, 0/100%), skipping a name that exists.
-- [ ] Give Flexible to tours that still have no policy and a copy to open bookings that still have no terms (rows of the CP1 deploy). Then add `cancellation_policy_id` to `REQUIRED_FOR_REVIEW` and its database check: the CP1 version always sets it.
-- [ ] Test both directions, including a tour the old version left without a policy.
+- [x] Add Moderate (168/0%, 24/50%, 0/100%) and Strict (336/0%, 168/50%, 0/100%), skipping a name that exists.
+- [x] Give Flexible to tours that still have no policy and a copy to open bookings that still have no terms (rows of the CP1 deploy). Then add `cancellation_policy_id` to `REQUIRED_FOR_REVIEW` and its database check: the CP1 version always sets it.
+- [x] Test both directions, including a tour the old version left without a policy.
 
 ### Task CP2.2: admin routes
 
-- [ ] `GET`, `POST /admin/cancellation-policies` and `PATCH …/{id}` (`name`, `description`, `is_active`, `is_default`). Sending `rules` in a `PATCH` answers 422.
-- [ ] Setting a default takes the flag from the old one in the same transaction, under one advisory lock. The default can't be deactivated, and an inactive policy can't become it: `409 CANCELLATION_POLICY_INACTIVE`. A taken name gives 409.
-- [ ] Audit: `cancellation_policy.created` and `.updated`. Tests: two admins set a default at once and exactly one stays; the access matrix.
+- [x] `GET`, `POST /admin/cancellation-policies` and `PATCH …/{id}` (`name`, `description`, `is_active`, `is_default`). Sending `rules` in a `PATCH` answers 422.
+- [x] Setting a default takes the flag from the old one in the same transaction, under one advisory lock. The default can't be deactivated, and an inactive policy can't become it: `409 CANCELLATION_POLICY_INACTIVE`. A taken name gives 409.
+- [x] Audit: `cancellation_policy.created` and `.updated`. Tests: two admins set a default at once and exactly one stays; the access matrix.
 
 ### Task CP2.3: the provider's choice
 
-- [ ] `GET /cancellation-policies` (active ones, with their rules) and `PUT /provider/tours/{id}/cancellation-policy {policy_id}`.
-- [ ] Allowed while the tour is draft, rejected, unpublished or published; `409 TOUR_NOT_EDITABLE` while it waits for approval, is hidden or archived. An inactive policy gives `409 CANCELLATION_POLICY_INACTIVE`, unless the tour already has it. No new approval. Audited as `tour.policy_changed`.
-- [ ] It takes the tour's row lock, which waits for bookings being made (they hold a shared lock on the tour).
+- [x] `GET /cancellation-policies` (active ones, with their rules) and `PUT /provider/tours/{id}/cancellation-policy {policy_id}`.
+- [x] Allowed while the tour is draft, rejected, unpublished or published; `409 TOUR_NOT_EDITABLE` while it waits for approval, is hidden or archived. An inactive policy gives `409 CANCELLATION_POLICY_INACTIVE`, unless the tour already has it. No new approval. Audited as `tour.policy_changed`.
+- [x] It takes the tour's row lock, which waits for bookings being made (they hold a shared lock on the tour).
 
 ### Task CP2.4: the check at booking
 
-- [ ] `BookingCreate.cancellation_policy_id: UUID | None`. A different current policy gives `409 CANCELLATION_POLICY_CHANGED` with the new terms in `details`. Left out, it isn't checked (old tabs).
-- [ ] It is not a column: `create` leaves it out of `Booking(**…)`, and `_replay` compares it with the copy's `policy_id`, so a repeated request still returns the first booking after the provider changed the policy.
-- [ ] Race test: a provider changes the policy while a traveler books; the booking's copy is the one the traveler saw, or the request is refused.
+- [x] `BookingCreate.cancellation_policy_id: UUID | None`. A different current policy gives `409 CANCELLATION_POLICY_CHANGED` with the new terms in `details`. Left out, it isn't checked (old tabs).
+- [x] It is not a column: `create` leaves it out of `Booking(**…)`, and `_replay` compares it with the copy's `policy_id`, so a repeated request still returns the first booking after the provider changed the policy.
+- [x] Race test: a provider changes the policy while a traveler books; the booking's copy is the one the traveler saw, or the request is refused.
 
 ### Task CP2.5: analytics
 
-- [ ] `booking_cancelled` gains `cancelled_by` and `penalty_percent`; the offer history's values gain the policy's id and its free hours. Unknown in old rows, never 0. Regenerate the catalog.
+- [x] `booking_cancelled` gains `cancelled_by` and `penalty_percent`; the offer history's values gain the policy's id and its free hours. Unknown in old rows, never 0. Regenerate the catalog.
 
 ### Task CP2.6: website and check
 
-- [ ] Admin page "Cancellation policies": list, create with one to five rules and a live preview, correct the text, activate, set the default. Provider: a choice on the tour with a preview, outside the form that needs approval. Booking form: sends the policy it showed, and on a change shows the new one before asking again.
-- [ ] Journey, docs, review, PR, stop.
+- [x] Admin page "Cancellation policies": list, create with one to five rules and a live preview, correct the text, activate, set the default. Provider: a choice on the tour with a preview, outside the form that needs approval. Booking form: sends the policy it showed, and on a change shows the new one before asking again.
+- [x] Journey, docs, review, PR, stop.
 
 **Ahmed's test:** create a policy, choose it for a tour, and check that an older booking keeps its terms.
 

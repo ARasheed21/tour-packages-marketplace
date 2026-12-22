@@ -224,7 +224,10 @@ tested with simultaneous requests (`integration/test_booking_races.py`,
 
 The terms are copied onto the booking when it is made, so changing a policy or a tour later changes
 nothing for it. To cancel, the traveler sends the amount they were shown, and any other amount than the
-present one is refused (`integration/test_cancellation_penalty.py`). Only the server computes it, from
+present one is refused (`integration/test_cancellation_penalty.py`). A provider can change the policy
+of a live tour, so the website sends the policy it showed with the booking request, and the API refuses
+when the tour has another one by now (`integration/test_cancellation_choice.py`). Only an admin makes
+policies, and nobody can change their rules afterwards. Only the server computes it, from
 its own clock. Percentage and amount are saved, and are in the audit log with who cancelled. The
 website charges nothing yet.
 
