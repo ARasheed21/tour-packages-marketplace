@@ -1,7 +1,8 @@
-# The scheduled work: every 2 hours this checks that the hosted API and its database work, then
-# runs the jobs that have no other trigger (closing unanswered booking requests, sending what
-# is due). When it fails, GitHub emails the person who last changed the schedule below. Not
-# more often: every call wakes the free server and database, and their hours are limited.
+# The backup of the scheduled work. Cloudflare starts the jobs every 30 minutes
+# (frontend/worker/jobs.ts); GitHub often starts this 4 to 11 hours after the last time, whatever
+# the schedule says. It checks that the hosted API and its database work, and emails the person who
+# last changed the schedule below when they don't. It runs the same jobs, in case Cloudflare
+# stopped, and prints the audit log's head.
 name: Jobs
 
 on:

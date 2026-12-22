@@ -88,7 +88,7 @@ hold a file name. Files are served with `nosniff`.
   `too_many_pixels`).
 - **Quota exhaustion**: each owner has a quota per purpose (500 MB of tour photos), and starting
   an upload is limited to 30 a minute per user. Uploads that never complete are removed after an
-  hour, unused ones after 24 hours, by the 2-hourly cleanup.
+  hour, unused ones after 24 hours, by the scheduled cleanup.
 - **Presign replay**: a form is for one key, `raw/{media_id}`, of the caller's own item, for 10
   minutes. Replaying it only overwrites the caller's own raw file, which complete checks again.
 - **Private files** (PDF documents, checked by signature) stay in the private bucket and are only
