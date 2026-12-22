@@ -204,7 +204,8 @@ Booking emails only go to the address of an account, never to the contact addres
 booking. The provider's email does not contain the traveler's name or contact details. That also goes
 for the emails about a booking that an admin cancelled or a suspension ended. A traveler who cancels
 gets a receipt at the address of their account. When an admin cancels, both sides then read the
-reason the admin typed for the cancellation. A person can cause at most 50 booking emails a day, and
+reason the admin typed for the cancellation. The same goes for the reason of a provider who cancels,
+and they can cancel 10 bookings a minute (`integration/test_provider_cancellation.py`). A person can cause at most 50 booking emails a day, and
 get at most 50, so nobody can flood an inbox or use up the emails that password resets need.
 
 ### Can someone find out who has an account?

@@ -252,22 +252,6 @@ describe("Booking form", () => {
     expect(sent[1]).toEqual(sent[0]);
   });
 
-  it("still books with an API from before policies could be chosen", async () => {
-    const sent = answer(
-      () =>
-        apiError(422, "VALIDATION_ERROR", [
-          { field: "cancellation_policy_id", reason: "Extra inputs are not permitted" },
-        ]),
-      booked,
-    );
-    const { user } = renderApp(`${PATH}?date=b`);
-    await screen.findByLabelText("Date");
-    await user.click(send());
-    await screen.findByRole("heading", { name: "Your request is sent" });
-    expect(sent[1]?.body).not.toHaveProperty("cancellation_policy_id");
-    expect(sent[1]?.key).toBe(sent[0]?.key);
-  });
-
   it("moves to a field that only the API refuses", async () => {
     answer(() =>
       apiError(422, "VALIDATION_ERROR", [

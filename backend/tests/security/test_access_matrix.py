@@ -112,6 +112,8 @@ def _body(operation: str, bodies: dict[str, Any]) -> dict[str, Any]:
         return {"json": {"rating": 5}}
     if operation.endswith("/report-problem"):
         return {"json": {"note": "Nobody came."}}
+    if "/provider/" in operation and operation.endswith("/cancel"):
+        return {"json": {"reason": "The boat broke down."}}
     if operation.endswith("/reject"):
         return {"json": {"note": "Fully booked"}}
     return {} if operation.startswith(("GET", "DELETE")) else {"json": {}}

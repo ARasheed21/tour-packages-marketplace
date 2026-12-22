@@ -24,6 +24,7 @@ from app.contracts.events import (
 )
 from app.core.outbox import publish
 from app.modules.bookings.models import Booking, BookingStatus, ExpiredReason
+from app.modules.catalog.models import Destination
 from app.modules.providers.events import recipient_of
 from app.modules.tours.models import Tour, TourDate
 from app.modules.users.models import ProviderProfile, User
@@ -48,6 +49,11 @@ async def _load(session: AsyncSession, booking: Booking) -> tuple[Tour, TourDate
     )
     row = (await session.execute(stmt)).one()
     return row[0], row[1], row[2], row[3]
+
+
+async def _destination_slug(session: AsyncSession, tour: Tour) -> str | None:
+    stmt = select(Destination.slug).where(Destination.id == tour.destination_id)
+    return (await session.execute(stmt)).scalar_one_or_none()
 
 
 def summary_of(booking: Booking, tour: Tour, date: TourDate) -> BookingSummary:
@@ -128,6 +134,7 @@ async def publish_booking_change(
             cancelled_by=booking.cancelled_by,  # checked by the database
             penalty_percent=booking.penalty_percent,
             penalty_amount=booking.penalty_amount,
+            destination=await _destination_slug(session, tour),
             traveler=traveler,
             provider=provider,
         )

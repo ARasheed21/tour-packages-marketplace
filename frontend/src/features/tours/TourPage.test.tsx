@@ -63,14 +63,13 @@ describe("Tour page", () => {
     expect(reviews).toHaveTextContent("Mona H.");
   });
 
-  it("shows the cancellation policy, and never the provider's old text", async () => {
-    serveTour({ tour: makeTour({ cancellation_policy: "No refunds ever." }) });
+  it("shows the cancellation policy", async () => {
+    serveTour();
     renderApp(PATH);
     const policy = await screen.findByRole("region", { name: "Cancellation" });
     expect(policy).toHaveTextContent("Flexible. Free cancellation until 24 hours");
     expect(policy).toHaveTextContent("Up to 24 hours before the startFree");
     expect(policy).toHaveTextContent("After that, until the start100%");
-    expect(screen.queryByText("No refunds ever.")).not.toBeInTheDocument();
   });
 
   it("marks full dates and folds a long list", async () => {

@@ -156,6 +156,20 @@ describe("Bookings for admins", () => {
     );
   });
 
+  it("narrows the list down to who cancelled", async () => {
+    const { asked, handler } = serveList("/admin/bookings", () => adminPage([makeAdminBooking()]));
+    server.use(handler);
+    const { user, router } = renderApp("/admin/bookings?status=accepted");
+    const select = await screen.findByLabelText("Cancelled by");
+    await user.selectOptions(select, "The provider");
+    // Only cancelled bookings have somebody who cancelled, so another status would find nothing.
+    await waitFor(() => expect(asked.at(-1)).toBe("status=cancelled&cancelled_by=provider"));
+    expect(router.state.location.search).toBe("?status=cancelled&by=provider");
+    await user.click(screen.getByRole("link", { name: "Completed" }));
+    await waitFor(() => expect(asked.at(-1)).toBe("status=completed"));
+    expect(screen.getByLabelText("Cancelled by")).toHaveValue("");
+  });
+
   it("lists the bookings that need attention", async () => {
     const { asked, handler } = serveList("/admin/bookings", () => adminPage([makeAdminBooking()]));
     server.use(handler);

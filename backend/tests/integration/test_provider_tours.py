@@ -51,7 +51,6 @@ async def test_create_full_tour(
             "meeting_point": "Aswan dock",
             "included_items": ["Meals", "Guide"],
             "excluded_items": ["Flights"],
-            "cancellation_policy": "Free up to 24h before.",
         },
     )
     assert r.status_code == 201, r.text

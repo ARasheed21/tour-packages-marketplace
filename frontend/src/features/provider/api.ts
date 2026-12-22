@@ -298,6 +298,15 @@ export function rejectBooking(id: string, note: string) {
   );
 }
 
+export function cancelProviderBooking(id: string, reason: string) {
+  return unwrap(
+    api.POST("/api/v1/provider/bookings/{booking_id}/cancel", {
+      params: { path: { booking_id: id } },
+      body: { reason },
+    }),
+  );
+}
+
 export function completeBooking(id: string) {
   return unwrap(
     api.POST("/api/v1/provider/bookings/{booking_id}/complete", {

@@ -71,7 +71,7 @@ def _penalty_for_cancelling(
     now: datetime,
 ) -> int:
     """The percentage that is due. Only a traveler ever owes one, and only the one they saw."""
-    if cancelled_by is not CancelledBy.traveler:
+    if cancelled_by not in (CancelledBy.traveler, CancelledBy.provider):
         return 0
     if booking.status is S.accepted and now >= date.starts_at:
         raise ConflictError(
@@ -79,6 +79,8 @@ def _penalty_for_cancelling(
             "The tour has started, so this booking can't be cancelled any more.",
             {"deadline": date.starts_at.strftime("%Y-%m-%dT%H:%M:%SZ")},
         )
+    if cancelled_by is CancelledBy.provider:
+        return 0
     percent = percent_for_traveler(booking, date.starts_at, now)
     amount = penalty_amount(booking.total_price, percent)
     if amount != confirmed_penalty:
@@ -110,8 +112,8 @@ async def apply_action(
     """Move a booking to its next status, with everything that follows from it.
 
     Takes the tour, date and booking locks itself, so the booking passed in may be stale.
-    cancelled_by says who cancels, and is needed for cancel. A traveler can cancel until the
-    start, and only with confirmed_penalty, the amount they were shown.
+    cancelled_by says who cancels, and is needed for cancel. A traveler and a provider can cancel
+    until the start, a traveler only with confirmed_penalty, the amount they were shown.
     expired_reason says why the system expired a request (default: no_answer).
     by says who closes a booking after its tour (completed, no-show, corrections).
     after_days is the auto-complete setting, needed for auto_complete.

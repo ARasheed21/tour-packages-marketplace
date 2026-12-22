@@ -15,7 +15,7 @@ from app.modules.bookings.models import (
     CompletedBy,
     ExpiredReason,
 )
-from app.modules.bookings.penalty import cancellation_now, last_free_moment
+from app.modules.bookings.penalty import cancellation_now
 from app.modules.bookings.states import auto_complete_at
 from app.modules.cancellation.schemas import CancellationNow, CancellationTermsOut
 from app.modules.reviews.schemas import ReviewOut
@@ -148,11 +148,6 @@ class BookingOut(_BookingBase):
     contact_email: str
     contact_phone: str | None
     review: ReviewOut | None
-    cancellation_deadline: datetime | None = Field(
-        default=None,
-        description="The last moment the traveler can cancel for free once the booking is "
-        "accepted. Use `cancellation_now` and `cancellation_terms`. Null when there is none.",
-    )
     cancellation_now: CancellationNow | None = Field(
         default=None,
         description="What cancelling costs at this moment. Null when it can't be cancelled.",
@@ -169,8 +164,6 @@ class BookingOut(_BookingBase):
     @classmethod
     def build(cls, booking: Booking, settings: PlatformSettings) -> Self:
         out = cls.model_validate(booking)._with_auto_complete(booking, settings)
-        if booking.status in (BookingStatus.pending, BookingStatus.accepted):
-            out.cancellation_deadline = last_free_moment(booking)
         out.cancellation_now = cancellation_now(booking, utc_now())
         out.answer_due_at = _answer_due_at(booking, settings)
         allowed = settings.show_provider_contact_to_travelers
@@ -207,6 +200,12 @@ class BookingAccept(RequestModel):
 
 class BookingReject(RequestModel):
     note: Note
+
+
+class ProviderBookingCancel(RequestModel):
+    """The traveler reads the reason."""
+
+    reason: Note
 
 
 class BookingCancel(RequestModel):

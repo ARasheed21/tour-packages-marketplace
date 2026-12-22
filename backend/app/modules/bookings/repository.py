@@ -8,7 +8,7 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.interfaces import ORMOption
 
 from app.core.db import count_rows
-from app.modules.bookings.models import Booking, BookingStatus, ExpiredReason
+from app.modules.bookings.models import Booking, BookingStatus, CancelledBy, ExpiredReason
 from app.modules.tours.models import Tour, TourDate, TourStatus
 from app.modules.users.models import ApprovalStatus, ProviderProfile, User, UserStatus
 
@@ -28,6 +28,7 @@ class BookingFilters:
     tour_id: uuid.UUID | None = None
     date_from: dt.date | None = None
     date_to: dt.date | None = None
+    cancelled_by: CancelledBy | None = None
     held: bool | None = None  # a traveler reported a problem that an admin hasn't resolved
 
 
@@ -39,6 +40,8 @@ def _filtered(filters: BookingFilters) -> Select[Booking]:
         stmt = stmt.where(Booking.traveler_id == filters.traveler_id)
     if filters.tour_id is not None:
         stmt = stmt.where(Booking.tour_id == filters.tour_id)
+    if filters.cancelled_by is not None:
+        stmt = stmt.where(Booking.cancelled_by == filters.cancelled_by.value)
     if filters.held is not None:
         held = Booking.completion_held_at.is_not(None)
         stmt = stmt.where(held if filters.held else ~held)

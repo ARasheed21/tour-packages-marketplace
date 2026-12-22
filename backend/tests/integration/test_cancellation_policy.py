@@ -1,6 +1,5 @@
 """Every tour has a policy, and every booking keeps its own copy of it."""
 
-from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -67,7 +66,7 @@ async def test_a_tour_needs_a_policy_before_review(
     assert r.status_code == 200, r.text
 
 
-async def test_travelers_see_the_policy_and_not_the_old_text(
+async def test_everybody_reads_the_same_policy(
     client: AsyncClient, db_session: AsyncSession, provider: User
 ) -> None:
     policy = await make_policy(db_session, "Weekly", (168, 0), (24, 50), (0, 100))
@@ -75,24 +74,13 @@ async def test_travelers_see_the_policy_and_not_the_old_text(
         db_session,
         provider,
         status=TourStatus.published,
-        cancellation_policy="No refunds, ever.",
         cancellation_policy_id=policy.id,
     )
-    date = await make_tour_date(db_session, tour, days_from_now=30)
     r = await client.get(f"/api/v1/tours/{tour.id}")
-    assert "No refunds" not in r.text
-    assert r.json()["cancellation_policy"] is None
     assert r.json()["cancellation_terms"]["name"] == "Weekly"
-    # The old field now is the last free moment, for a website from before the policies.
-    (listed,) = (await client.get(f"/api/v1/tours/{tour.id}/dates")).json()
-    assert datetime.fromisoformat(listed["cancellation_deadline"]) == date.starts_at - timedelta(
-        days=7
-    )
-    # The provider still sees what they wrote, and so does an admin.
     admin = await make_user(db_session, role=UserRole.admin)
     for url, user in ((TOURS, provider), ("/api/v1/admin/tours", admin)):
         r = await client.get(f"{url}/{tour.id}", headers=auth_headers(user))
-        assert r.json()["cancellation_policy"] == "No refunds, ever."
         assert r.json()["cancellation_terms"]["name"] == "Weekly"
 
 

@@ -206,7 +206,6 @@ async def test_a_moved_start_makes_it_free_until_the_new_start(
         "penalty_amount": "0.00",
         "applies_until": None,
     }
-    assert datetime.fromisoformat(shown["cancellation_deadline"]) == starts
     r = await _cancel(client, traveler, booking)
     assert (r.status_code, *_recorded(r.json())) == (200, "traveler", 0, "0.00")
 

@@ -3,15 +3,25 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { FilterLinks } from "@/components/ui/filter-links";
 import { BookingRow } from "@/features/bookings/components/BookingCard";
 import { STATUSES } from "@/features/bookings/status";
+import { CANCELLED_BY } from "@/features/cancellation/terms";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { DashboardShell } from "@/pages/DashboardShell";
 
-import { type BookingFilter, bookingsQuery, providerQuery, tourQuery, userQuery } from "../api";
+import {
+  type BookingFilter,
+  bookingsQuery,
+  type Canceller,
+  providerQuery,
+  tourQuery,
+  userQuery,
+} from "../api";
 import { AdminList } from "../components/AdminList";
-import { DayRange, FilterBar, NarrowedTo } from "../components/Filters";
+import { DayRange, FilterBar, NarrowedTo, SelectFilter } from "../components/Filters";
 import { listPath, onePath } from "../paths";
 import { ADMIN_STATUS_LABEL } from "./status";
 import { useFilters } from "../use-filters";
+
+const CANCELLERS: readonly Canceller[] = ["traveler", "provider", "admin", "system"];
 
 export function AdminBookingsPage() {
   useDocumentTitle("Bookings");
@@ -23,6 +33,7 @@ export function AdminBookingsPage() {
     tour: id("tour"),
     from: day("from"),
     to: day("to"),
+    cancelledBy: oneOf("by", CANCELLERS),
     held: oneOf("held", ["1"]) !== null,
   };
   return (
@@ -34,17 +45,29 @@ export function AdminBookingsPage() {
           from={filter.from}
           to={filter.to}
         />
+        <SelectFilter
+          name="by"
+          label="Cancelled by"
+          value={filter.cancelledBy ?? null}
+          options={CANCELLERS.map((who) => [who, CANCELLED_BY[who] ?? who])}
+          all="Anyone"
+          also={{ status: "cancelled", held: null }}
+        />
       </FilterBar>
       <FilterLinks
         label="Filter bookings"
         links={[
           ...[null, ...STATUSES].map((status) => ({
-            to: pathWith({ status, held: null }),
+            to: pathWith({
+              status,
+              held: null,
+              by: status === "cancelled" ? (filter.cancelledBy ?? null) : null,
+            }),
             text: status ? ADMIN_STATUS_LABEL[status] : "All",
             current: status === filter.status && !filter.held,
           })),
           {
-            to: pathWith({ status: null, held: "1" }),
+            to: pathWith({ status: null, held: "1", by: null }),
             text: "Needs attention",
             current: filter.held === true,
           },

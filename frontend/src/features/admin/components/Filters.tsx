@@ -51,6 +51,7 @@ export function SelectFilter({
   value,
   options,
   all = "All",
+  also = {},
 }: {
   /** The name in the address. */
   name: string;
@@ -59,6 +60,8 @@ export function SelectFilter({
   options: readonly (readonly [value: string, text: string])[];
   /** What no choice is called. */
   all?: string;
+  /** Other filters that a choice changes. */
+  also?: Record<string, string | null>;
 }) {
   const { change } = useFilters();
   const id = `filter-${name}`;
@@ -68,7 +71,9 @@ export function SelectFilter({
       <Select
         id={id}
         value={value ?? ""}
-        onChange={(event) => change({ [name]: event.target.value })}
+        onChange={(event) =>
+          change({ ...(event.target.value ? also : {}), [name]: event.target.value })
+        }
       >
         <option value="">{all}</option>
         {options.map(([option, text]) => (

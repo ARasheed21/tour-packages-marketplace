@@ -18,6 +18,7 @@ ALLOWED = {
     (S.pending, A.reject): S.rejected,
     (S.pending, A.cancel): S.cancelled,
     (S.accepted, A.cancel): S.cancelled,
+    (S.accepted, A.provider_cancel): S.cancelled,
     (S.accepted, A.complete): S.completed,
     (S.pending, A.expire): S.expired,
     (S.accepted, A.auto_complete): S.completed,

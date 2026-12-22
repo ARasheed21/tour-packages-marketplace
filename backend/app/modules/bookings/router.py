@@ -16,7 +16,7 @@ from app.core.deps import (
 from app.core.error_catalog import UNAPPROVED, documents
 from app.core.pagination import AdminPage, AdminPageInfo, Page, PageInfo, PageParamsDep
 from app.gateway import RateLimiterDep, idempotent
-from app.modules.bookings.models import BookingStatus
+from app.modules.bookings.models import BookingStatus, CancelledBy
 from app.modules.bookings.repository import BookingFilters
 from app.modules.bookings.schemas import (
     AdminBookingOut,
@@ -27,6 +27,7 @@ from app.modules.bookings.schemas import (
     BookingOut,
     BookingProblemReport,
     BookingReject,
+    ProviderBookingCancel,
     ProviderBookingOut,
 )
 from app.modules.bookings.service import BookingService
@@ -228,6 +229,35 @@ async def reject_booking(
     return ProviderBookingOut.build(booking, await load_settings(session))
 
 
+async def _limit_cancellations(
+    user: ApprovedProvider, limiter: RateLimiterDep, request: Request
+) -> None:
+    await limiter.hit(rate_policies.PROVIDER_CANCEL, str(user.id), request=request)
+
+
+@provider_router.post(
+    "/{booking_id}/cancel",
+    responses=documents(
+        *UNAPPROVED, "CANCELLATION_WINDOW_CLOSED", "INVALID_STATE_TRANSITION", "RATE_LIMITED"
+    ),
+    response_model=ProviderBookingOut,
+    dependencies=[Depends(_limit_cancellations)],
+)
+async def cancel_booking_as_provider(
+    booking_id: uuid.UUID,
+    body: ProviderBookingCancel,
+    user: ApprovedProvider,
+    session: SessionDep,
+    request: Request,
+) -> ProviderBookingOut:
+    """Cancel an accepted booking before its tour starts. It costs the traveler nothing, whatever
+    the policy says. A pending request can't be cancelled: reject it."""
+    booking = await BookingService(session).cancel_as_provider(
+        user, booking_id, body.reason, request
+    )
+    return ProviderBookingOut.build(booking, await load_settings(session))
+
+
 @provider_router.post(
     "/{booking_id}/complete",
     responses=documents(
@@ -269,6 +299,7 @@ async def list_bookings_for_admin(
     tour_id: uuid.UUID | None = None,
     date_from: DateFrom = None,
     date_to: DateTo = None,
+    cancelled_by: CancelledBy | None = None,
     held: Annotated[
         bool | None,
         Query(description="true: only bookings a traveler reported a problem with."),
@@ -281,6 +312,7 @@ async def list_bookings_for_admin(
         tour_id=tour_id,
         date_from=date_from,
         date_to=date_to,
+        cancelled_by=cancelled_by,
         held=held,
     )
     service = BookingService(session)

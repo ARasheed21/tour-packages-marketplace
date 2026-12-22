@@ -71,7 +71,6 @@ export function makeTour(
     meeting_point: "Luxor main square",
     included_items: ["Local guide"],
     excluded_items: ["Tips"],
-    cancellation_policy: null,
     cancellation_terms: FLEXIBLE,
     ...overrides,
   };

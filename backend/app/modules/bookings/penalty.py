@@ -5,7 +5,7 @@ from datetime import datetime
 
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.cancellation.schemas import CancellationNow
-from app.modules.cancellation.terms import applies_until, free_until, penalty_amount, percent_at
+from app.modules.cancellation.terms import applies_until, penalty_amount, percent_at
 
 NO_SHOW_PERCENT = 100
 
@@ -42,10 +42,3 @@ def cancellation_now(booking: Booking, now: datetime) -> CancellationNow | None:
         if _is_free(booking)
         else applies_until(booking.terms, booking.starts_at, now),
     )
-
-
-def last_free_moment(booking: Booking) -> datetime | None:
-    """For an accepted booking, or a pending one once it is accepted."""
-    if booking.free_cancellation:
-        return booking.starts_at
-    return free_until(booking.terms, booking.starts_at)

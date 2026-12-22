@@ -304,6 +304,20 @@ class BookingService:
             booking, BookingAction.no_show, user, request, by=CompletedBy.provider
         )
 
+    async def cancel_as_provider(
+        self, user: User, booking_id: uuid.UUID, reason: str, request: Request | None
+    ) -> Booking:
+        """The provider can't run the trip after all. It costs the traveler nothing."""
+        booking = await self._lock_for_answer(user, booking_id)
+        return await self._act(
+            booking,
+            BookingAction.provider_cancel,
+            user,
+            request,
+            reason=reason,
+            cancelled_by=CancelledBy.provider,
+        )
+
     # --- admin -----------------------------------------------------------------------
 
     async def get_for_admin(self, booking_id: uuid.UUID) -> Booking:

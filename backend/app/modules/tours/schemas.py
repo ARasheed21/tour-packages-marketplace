@@ -24,14 +24,6 @@ Title = Annotated[str, _text(160)]
 ShortDescription = Annotated[str, _text(300)]
 LongText = Annotated[str, _text(20_000)]
 MeetingPoint = Annotated[str, _text(500)]
-PolicyText = Annotated[
-    str,
-    _text(2000),
-    Field(
-        description="The provider's own words. Travelers don't see them any more: the tour's "
-        "cancellation policy counts.",
-    ),
-]
 Items = Annotated[list[Annotated[str, _text(200)]], Field(max_length=50)]
 Days = Annotated[int, Field(ge=1, le=365)]
 CENTS = Decimal("0.01")
@@ -69,7 +61,6 @@ class TourCreate(RequestModel):
     meeting_point: MeetingPoint | None = None
     included_items: Items = []
     excluded_items: Items = []
-    cancellation_policy: PolicyText | None = Field(default=None, deprecated=True)
     time_zone: TimeZone | None = None
     default_start_time: LocalTime | None = Field(
         default=None,
@@ -88,7 +79,6 @@ class TourUpdate(PatchModel):
             "price_per_person",
             "max_group_size",
             "meeting_point",
-            "cancellation_policy",
             "default_start_time",
         }
     )
@@ -104,7 +94,6 @@ class TourUpdate(PatchModel):
     meeting_point: MeetingPoint | None = None
     included_items: Items | None = None
     excluded_items: Items | None = None
-    cancellation_policy: PolicyText | None = Field(default=None, deprecated=True)
     time_zone: TimeZone | None = Field(
         default=None,
         description="Changing it moves every date that hasn't started, so it is refused with "
@@ -191,9 +180,6 @@ class TourOut(ResponseModel):
     meeting_point: str | None
     included_items: list[str]
     excluded_items: list[str]
-    cancellation_policy: str | None = Field(
-        description="What the provider wrote before there were policies. Travelers don't see it.",
-    )
     cancellation_terms: CancellationTermsOut | None = Field(
         default=None, description="The cancellation policy that new bookings get."
     )
@@ -391,7 +377,6 @@ class PublicTourOut(ResponseModel):
     meeting_point: str
     included_items: list[str]
     excluded_items: list[str]
-    cancellation_policy: str | None = Field(description="Always null. See `cancellation_terms`.")
     cancellation_terms: CancellationTermsOut | None = Field(
         default=None, description="The cancellation policy that a booking made now gets."
     )
@@ -405,7 +390,7 @@ class PublicTourOut(ResponseModel):
     def build(cls, tour: Tour, photos: Photos) -> Self:
         values = {n: getattr(tour, n) for n in cls.model_fields if n != "images"}
         images = [TourImageOut.build(i, photos) for i in tour.images]
-        return cls.model_validate({**values, "images": images, "cancellation_policy": None})
+        return cls.model_validate({**values, "images": images})
 
 
 class PublicTourDateOut(ResponseModel):
@@ -416,9 +401,3 @@ class PublicTourDateOut(ResponseModel):
     ends_at: datetime
     time_zone: str
     available_capacity: int
-    cancellation_deadline: dt.datetime | None = Field(
-        default=None,
-        description="The last moment a traveler can cancel an accepted booking for this date for "
-        "free, null if there is none. The tour's `cancellation_terms` say what follows. "
-        "It can be in the past for a date that is close.",
-    )

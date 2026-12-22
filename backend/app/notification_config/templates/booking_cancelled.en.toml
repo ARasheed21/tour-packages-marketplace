@@ -31,6 +31,9 @@ Penalty under the cancellation policy: {% if penalty_percent %}{{ penalty_amount
 {% if recipient_role != 'traveler' %}
 
 The places are free again.
+{% elif cancelled_by == 'provider' %}
+
+Similar tours: {{ site_url }}/tours{% if destination %}?destination={{ destination }}{% endif %}
 {% endif %}
 
 {{ 'See your booking' if recipient_role == 'traveler' else 'See the booking' }}: {{ site_url }}{{ link }}

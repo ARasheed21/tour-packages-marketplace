@@ -51,6 +51,10 @@ Consumers accept the versions they know and dead-letter the rest
   on the date just before the request. Analytics counts the seven booking events
   ([docs/analytics](../analytics/README.md)); nothing else about them changed.
 
+- **2026-12-22, cancellation policies CP3:** providers can cancel accepted bookings, so
+  `BookingCancelled` now also comes with `cancelled_by: provider`. It gains an optional
+  `destination`, the slug of the tour's destination.
+
 ## Audit entries
 
 `AuditEntry.schema.json` (from `backend/app/contracts/audit.py`) is not an event. It is what

@@ -1769,6 +1769,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/provider/bookings/{booking_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Booking As Provider
+         * @description Cancel an accepted booking before its tour starts. It costs the traveler nothing, whatever
+         *     the policy says. A pending request can't be cancelled: reject it.
+         */
+        post: operations["cancel_booking_as_provider_api_v1_provider_bookings__booking_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/provider/bookings/{booking_id}/complete": {
         parameters: {
             query?: never;
@@ -2649,11 +2670,6 @@ export interface components {
             average_rating: string;
             /** Booking Count */
             booking_count: number;
-            /**
-             * Cancellation Policy
-             * @description What the provider wrote before there were policies. Travelers don't see it.
-             */
-            cancellation_policy: string | null;
             /** @description The cancellation policy that new bookings get. */
             cancellation_terms?: components["schemas"]["CancellationTermsOut"] | null;
             category: components["schemas"]["CategoryRef"] | null;
@@ -3068,11 +3084,6 @@ export interface components {
              * @description When an accepted booking completes by itself, unless the provider marks a no-show or the traveler reports a problem first. Null otherwise. The scheduled job runs every few hours, so it happens on or soon after this moment.
              */
             auto_complete_at?: string | null;
-            /**
-             * Cancellation Deadline
-             * @description The last moment the traveler can cancel for free once the booking is accepted. Use `cancellation_now` and `cancellation_terms`. Null when there is none.
-             */
-            cancellation_deadline?: string | null;
             /** @description What cancelling costs at this moment. Null when it can't be cancelled. */
             cancellation_now?: components["schemas"]["CancellationNow"] | null;
             /** Cancellation Reason */
@@ -4153,6 +4164,14 @@ export interface components {
             items: components["schemas"]["PreferenceIn"][];
         };
         /**
+         * ProviderBookingCancel
+         * @description The traveler reads the reason.
+         */
+        ProviderBookingCancel: {
+            /** Reason */
+            reason: string;
+        };
+        /**
          * ProviderBookingOut
          * @description A booking as the tour's provider sees it.
          *
@@ -4427,11 +4446,6 @@ export interface components {
             /** Available Capacity */
             available_capacity: number;
             /**
-             * Cancellation Deadline
-             * @description The last moment a traveler can cancel an accepted booking for this date for free, null if there is none. The tour's `cancellation_terms` say what follows. It can be in the past for a date that is close.
-             */
-            cancellation_deadline?: string | null;
-            /**
              * Date
              * Format: date
              */
@@ -4467,11 +4481,6 @@ export interface components {
         PublicTourOut: {
             /** Average Rating */
             average_rating: string;
-            /**
-             * Cancellation Policy
-             * @description Always null. See `cancellation_terms`.
-             */
-            cancellation_policy: string | null;
             /** @description The cancellation policy that a booking made now gets. */
             cancellation_terms?: components["schemas"]["CancellationTermsOut"] | null;
             category: components["schemas"]["CategoryRef"];
@@ -4831,11 +4840,6 @@ export interface components {
          * @description Only `title` is needed for a draft. Everything else can be filled in before submitting.
          */
         TourCreate: {
-            /**
-             * Cancellation Policy
-             * @deprecated
-             */
-            cancellation_policy?: string | null;
             /** Category Id */
             category_id?: string | null;
             /**
@@ -5010,11 +5014,6 @@ export interface components {
             average_rating: string;
             /** Booking Count */
             booking_count: number;
-            /**
-             * Cancellation Policy
-             * @description What the provider wrote before there were policies. Travelers don't see it.
-             */
-            cancellation_policy: string | null;
             /** @description The cancellation policy that new bookings get. */
             cancellation_terms?: components["schemas"]["CancellationTermsOut"] | null;
             category: components["schemas"]["CategoryRef"] | null;
@@ -5105,11 +5104,6 @@ export interface components {
         TourStatus: "draft" | "pending_review" | "published" | "rejected" | "unpublished" | "hidden" | "archived";
         /** TourUpdate */
         TourUpdate: {
-            /**
-             * Cancellation Policy
-             * @deprecated
-             */
-            cancellation_policy?: string | null;
             /** Category Id */
             category_id?: string | null;
             /** Default Start Time */
@@ -6641,6 +6635,7 @@ export interface operations {
                 date_from?: string | null;
                 /** @description Tour date, last day included. */
                 date_to?: string | null;
+                cancelled_by?: components["schemas"]["CancelledBy"] | null;
                 /** @description true: only bookings a traveler reported a problem with. */
                 held?: boolean | null;
                 limit?: number;
@@ -14188,6 +14183,134 @@ export interface operations {
             };
             /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    cancel_booking_as_provider_api_v1_provider_bookings__booking_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderBookingCancel"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderBookingOut"];
+                };
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             *     - `PROVIDER_NOT_APPROVED`: The provider profile is pending or rejected.
+             *     - `PROVIDER_SUSPENDED`: An admin suspended this provider.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `CANCELLATION_WINDOW_CLOSED`: The tour has started, so it is too late.
+             *     - `INVALID_STATE_TRANSITION`: The current status does not allow this action.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -5,7 +5,7 @@ import { ApiError, errorMessage } from "@/api/errors";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
-import { Quote, Section } from "@/components/ui/section";
+import { Section } from "@/components/ui/section";
 import { Select } from "@/components/ui/select";
 import { CancellationTerms } from "@/features/cancellation/CancellationTerms";
 import type { CancellationTerms as Terms } from "@/features/cancellation/terms";
@@ -14,23 +14,14 @@ import { choosePolicy, keepTour, type OwnTour, policiesQuery } from "../api";
 import { useCanSell } from "../use-profile";
 import { canChoosePolicy } from "./status";
 
-export const OLD_TEXT_NOTE =
-  "Travelers don't see this text any more. The policy counts for every new booking.";
-
-/** The policy of a tour, and what the provider wrote before there were policies. */
+/** The policy of a tour, and the choice of another one. */
 export function TourCancellation({ tour }: { tour: OwnTour }) {
-  const { cancellation_terms: terms, cancellation_policy: old } = tour;
+  const { cancellation_terms: terms } = tour;
   const canChoose = useCanSell() && canChoosePolicy(tour);
   if (!terms) return null;
   return (
     <Section title="Cancellation">
       {canChoose ? <PolicyChoice tour={tour} terms={terms} /> : <CancellationTerms terms={terms} />}
-      {old ? (
-        <>
-          <p className="mt-4 text-sm text-muted-foreground">{OLD_TEXT_NOTE}</p>
-          <Quote title="Your old cancellation text">{old}</Quote>
-        </>
-      ) : null}
     </Section>
   );
 }
