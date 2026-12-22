@@ -19,6 +19,8 @@ Every answer has an `X-Request-ID` header, and errors repeat it as `request_id`.
 | Requests are not closed after 48 hours | The tick did not run, or `booking_close_failed` in the logs | GitHub → **Actions → Jobs**: is it enabled, did the last run pass? Then read the traceback |
 | The tick step of **Jobs** fails with `404` | The API key in the GitHub secret `JOBS_API_KEY` was revoked or expired, or may not run jobs | Make a new one ([how](deploy.md#the-scheduled-tick)) |
 | Accepted trips don't complete by themselves | The tick did not run, or a traveler reported a problem (the booking is held) | **Jobs** as above. Held bookings: Admin → Bookings → **Needs attention**: read the note, then complete it, mark a no-show, cancel it or release the hold |
+| Data is gone or wrong | A bug or a mistake | Under 6 hours ago: [Neon's own restore](rollback.md#the-data-is-broken). Longer: [the daily copy](backups.md#restoring) |
+| GitHub emails that **Backup** failed | The step that failed says why | [When it fails](backups.md#when-it-fails) |
 | Notifications stopped arriving | An event or email is `dead` | See [dead events and emails](#dead-events-and-emails) |
 
 ## Dead events and emails
@@ -32,6 +34,8 @@ Every change publishes an event; the worker turns it into notifications, and eac
 ## A secret leaked
 
 - **Database password:** Neon → Roles → reset it, then update `DATABASE_URL` in Railway.
+- **The backup's password (`backup_reader`):** Neon → SQL Editor: `ALTER ROLE backup_reader PASSWORD '…';`, then update `BACKUP_DATABASE_PASSWORD` in the backups repository.
+- **`BACKUP_PASSPHRASE`:** set a new one in the backups repository. Copies made before still need the old one: delete those runs, or keep the old one until they expire.
 - **`JWT_SECRET`:** replace it in Railway. All access tokens end at once.
 - **Image bucket key:** Neon → Connect → Storage → rotate, then update Railway.
 - **The edge secret (`EDGE_SECRET`, `PROXY_SECRET`):** make a new one. In Railway, set `EDGE_SECRETS` to `new,old` and wait for the deploy; set the new one as `EDGE_SECRET` in Cloudflare; then set `EDGE_SECRETS` to the new one alone and remove `PROXY_SECRET`. In another order the website is down in between, because the API refuses calls without a secret it knows.

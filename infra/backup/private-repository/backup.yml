@@ -1,0 +1,61 @@
+# Lives in the PRIVATE repository tour-packages-backups as .github/workflows/backup.yml.
+# Once a day: copy the database, encrypt it, test the copy by restoring it, keep it 30 days.
+# When it fails, GitHub emails the person who last changed the schedule below.
+name: Backup
+
+on:
+  schedule:
+    - cron: "43 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+
+concurrency: backup
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      scratch:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: scratch
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ARasheed21/tour-packages-marketplace
+      - run: infra/backup/install-client.sh
+      - name: Copy, encrypt and test
+        env:
+          # Neon's address with connection pooling off, without a password.
+          SOURCE_URL: postgresql://backup_reader@HOST/neondb?sslmode=require
+          PGPASSWORD: ${{ secrets.BACKUP_DATABASE_PASSWORD }}
+          SCRATCH_URL: postgresql://postgres:scratch@localhost:5432/postgres
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: infra/backup/backup.sh copies
+      - uses: actions/upload-artifact@v4
+        with:
+          name: database
+          path: copies/*.tar.gpg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+      - name: Is there room for more?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          used=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.expired | not) | .size_in_bytes' | awk '{s += $1} END {print int(s / 1048576)}')
+          echo "The copies use $used MB of the free 500 MB"
+          if ((used > 400)); then
+            echo "::error::Today's copy is saved, but the free storage is nearly full. Lower retention-days."
+            exit 1
+          fi

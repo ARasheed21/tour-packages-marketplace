@@ -70,6 +70,50 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # The backup scripts against a migrated database with sample data, on Neon's Postgres version.
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: tpm
+          POSTGRES_PASSWORD: tpm
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tpm"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      ENVIRONMENT: test
+      JWT_SECRET: test-secret-that-is-at-least-32-bytes-long!
+      DATABASE_URL: postgresql+asyncpg://tpm:tpm@localhost:5432/tpm
+      SCRATCH_URL: postgresql://tpm:tpm@localhost:5432/scratch
+      BACKUP_PASSPHRASE: only-for-this-test-run
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: infra/backup/install-client.sh
+      - run: shellcheck infra/backup/*.sh
+      - name: A database with sample data
+        working-directory: backend
+        run: |
+          uv sync --frozen
+          uv run alembic upgrade head
+          uv run python scripts/seed.py
+      - name: Copy it with the read-only account, and restore the copy
+        run: |
+          owner=postgresql://tpm:tpm@localhost:5432/tpm
+          psql -q -v ON_ERROR_STOP=1 -d "$owner" -f infra/backup/reader-role.sql
+          psql -q -d "$owner" -c 'CREATE DATABASE scratch'
+          SOURCE_URL='postgresql://backup_reader:CHANGE-ME@localhost:5432/tpm' infra/backup/backup.sh copies
+      - name: A database that has tables is refused
+        run: "! TARGET_URL=$SCRATCH_URL infra/backup/restore.sh copies/*.tar.gpg"
+
   # The built website, the Worker, the API and a database together, in a real browser.
   journeys:
     runs-on: ubuntu-latest

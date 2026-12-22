@@ -1,0 +1,40 @@
+# Lives in the PRIVATE repository tour-packages-backups as .github/workflows/restore.yml.
+# Started by hand: puts one copy into the new, empty database in the secret RESTORE_DATABASE_URL.
+# It refuses a database that already has tables, so it cannot damage the live one.
+name: Restore
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Which copy: the number at the end of its Backup run's address. Empty = the newest"
+        required: false
+
+permissions:
+  actions: read
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ARasheed21/tour-packages-marketplace
+      - run: infra/backup/install-client.sh
+      - name: Download the copy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          if [ -z "$RUN_ID" ]; then
+            RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=database&per_page=100" \
+              --jq '[.artifacts[] | select(.expired | not)] | max_by(.created_at) | .workflow_run.id')
+          fi
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name database --dir copy
+          ls -l copy
+      - name: Restore and compare
+        env:
+          TARGET_URL: ${{ secrets.RESTORE_DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: infra/backup/restore.sh copy/*.tar.gpg
