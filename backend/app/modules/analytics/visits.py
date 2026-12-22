@@ -85,6 +85,8 @@ _SEARCH = re.compile(
     r"(^|\.)(google|bing|yahoo|yandex|baidu|ecosia|qwant|startpage)\.[a-z.]{2,6}$|"
     r"(^|\.)(duckduckgo\.com|search\.brave\.com)$"
 )
+# Mail and sign-in pages of the companies that also have a search engine.
+_NOT_SEARCH = re.compile(r"^(accounts|mail|login|docs)\.")
 _SOCIAL = re.compile(
     r"(^|\.)(facebook|instagram|twitter|x|tiktok|linkedin|pinterest|reddit|youtube|whatsapp|"
     r"threads|snapchat|telegram)\.(com|net|org)$|(^|\.)(t\.co|t\.me|lnkd\.in|youtu\.be|fb\.com)$"
@@ -111,7 +113,7 @@ def channel_of(referrer: str | None, own_hosts: frozenset[str] = frozenset()) ->
     host = (referrer or "").strip().lower().rstrip(".")
     if not host or host in own_hosts:
         return "direct"
-    if _SEARCH.search(host):
+    if _SEARCH.search(host) and not _NOT_SEARCH.search(host):
         return "search"
     if _SOCIAL.search(host):
         return "social"

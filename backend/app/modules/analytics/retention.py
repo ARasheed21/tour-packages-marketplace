@@ -56,7 +56,10 @@ async def clean_up(
             session, "analytics_history", "valid_to < :cutoff", limit, cutoff=since
         )
 
-    for step in (totals, history):
+    async def drops(session: AsyncSession, limit: int) -> int:
+        return await _delete(session, "analytics_drops", "day < :cutoff", limit, cutoff=cutoff)
+
+    for step in (totals, history, drops):
         done += await _in_batches(sessions, step, batch, deadline)
     return done
 

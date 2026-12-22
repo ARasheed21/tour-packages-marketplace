@@ -36,6 +36,7 @@ from app.main import create_app  # noqa: E402
 from app.modules.analytics.models import (  # noqa: E402
     AnalyticsCursor,
     AnalyticsDay,
+    AnalyticsDrop,
     AnalyticsEvent,
     AnalyticsHistory,
     AnalyticsRollup,
@@ -124,6 +125,7 @@ async def delete_everything(session: AsyncSession) -> None:
         AnalyticsDay,
         AnalyticsSalt,
         AnalyticsCursor,
+        AnalyticsDrop,
         User,
     ):
         await session.execute(delete(model))

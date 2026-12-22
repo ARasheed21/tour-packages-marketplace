@@ -19,11 +19,16 @@ from app.gateway import RateLimiter
 from app.integrations.analytics import BOOKING_EVENTS
 from app.modules.analytics.history import compare_offers
 from app.modules.analytics.ingest import Ingest
-from app.modules.analytics.models import AnalyticsEvent, AnalyticsHistory, AnalyticsRollup
+from app.modules.analytics.models import (
+    AnalyticsDrop,
+    AnalyticsEvent,
+    AnalyticsHistory,
+    AnalyticsRollup,
+)
 from app.modules.bookings.events import publish_booking_change
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourStatus
-from app.modules.users.models import ApprovalStatus, User
+from app.modules.users.models import ApprovalStatus, User, UserRole
 from tests.conftest import Drain
 from tests.factories import make_booking, make_provider, make_tour, make_tour_date, make_user
 from tests.helpers import auth_headers
@@ -31,7 +36,7 @@ from tests.helpers import auth_headers
 URL = "/api/v1/analytics/events"
 AGENT = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) Mobile/15E Safari/604"
 MONA = "mona@example.com"
-TABLES = ("events", "rollups", "history", "days", "salts", "cursors")
+TABLES = ("events", "rollups", "history", "days", "salts", "cursors", "drops")
 
 
 @pytest.fixture
@@ -250,6 +255,8 @@ async def test_the_booking_email_goes_out_when_analytics_is_broken(
     assert (row.status, row.attempts) == (OutboxStatus.processed, 0)
     if broken != "database":
         assert await stored(db_session, "server") == []
+    [drop] = list(await db_session.scalars(select(AnalyticsDrop)))
+    assert (drop.source, drop.reason, drop.events) == ("server", "failed", 1)
     failed = 'analytics_events_total{outcome="failed",source="server"} 1.0'
     assert failed in (await client.get("/metrics")).text
 
@@ -445,3 +452,42 @@ async def test_a_failing_analytics_job_does_not_stop_the_others(
     jobs = r.json()["jobs"]
     assert list(jobs)[-3:] == ["analytics_rollup", "analytics_history", "analytics_cleanup"]
     assert (jobs["analytics_rollup"], jobs["analytics_history"]) == (-1, 0)
+
+
+# --- the health report --------------------------------------------------------------------
+
+
+async def test_the_health_report_for_admins(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    drain: Drain,
+    traveler: User,
+    tour: Tour,
+    date: TourDate,
+) -> None:
+    admin = await make_user(db_session, email="admin@example.com", role=UserRole.admin)
+    choice = {"item_id": str(date.id), "group": 3, "price": "50.00"}
+    await post(client, event("tour_viewed", tour, price="50.00"), event("made_up"))
+    await post(client, event("booking_sent", tour, **choice))
+    await _book(client, traveler, tour, date)
+    await _book(client, traveler, tour, date)
+    await drain()
+
+    url = "/api/v1/admin/analytics/health"
+    r = await client.get(url, params={"days": 1}, headers=auth_headers(admin))
+    assert r.status_code == 200
+    body = r.json()
+    counts = {e["name"]: (e["events"], e["visits"]) for e in body["events"]}
+    assert (counts["tour_viewed"], counts["quote_seen"]) == ((1, 1), (0, 0))
+    assert body["drops"] == [{"source": "web", "reason": "unknown", "events": 1}]
+    assert body["cross_checks"] == [
+        {
+            "web_event": "booking_sent",
+            "server_event": "booking_requested",
+            "web": 1,
+            "server": 2,
+        }
+    ]
+    for days in (0, 91):
+        r = await client.get(url, params={"days": days}, headers=auth_headers(admin))
+        assert r.status_code == 422

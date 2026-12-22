@@ -18,7 +18,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.contracts.analytics import ServerEvent, VisitContext
-from app.core.db import get_session
+from app.core.db import Base, get_session
 from app.gateway import RateLimiter
 from app.modules.analytics import rollup as rollup_module
 from app.modules.analytics.context import AnalyticsContext
@@ -27,11 +27,13 @@ from app.modules.analytics.ingest import Ingest
 from app.modules.analytics.models import (
     AnalyticsCursor,
     AnalyticsDay,
+    AnalyticsDrop,
     AnalyticsEvent,
     AnalyticsHistory,
     AnalyticsRollup,
     AnalyticsSalt,
 )
+from app.modules.analytics.reports import TABLES, health
 from app.modules.analytics.retention import clean_up, months_before
 from app.modules.analytics.rollup import open_days, roll_up_day, roll_up_days
 from app.modules.analytics.router import router
@@ -179,7 +181,7 @@ async def test_switched_off_nothing_is_stored(maker: Sessions) -> None:
     await send(maker, ctx, seen(), seen())
     assert outcomes(ctx) == {("web", "off"): 2}
     assert await compare_offers(maker, ctx, NOW) == 0
-    for model in (AnalyticsEvent, AnalyticsSalt, AnalyticsHistory):
+    for model in (AnalyticsEvent, AnalyticsSalt, AnalyticsHistory, AnalyticsDrop):
         assert await rows(maker, model) == []
 
 
@@ -502,6 +504,7 @@ async def test_detailed_totals_and_history_go_after_months(maker: Sessions) -> N
     assert cutoff == date(2024, 11, 22)
     async with maker() as session, session.begin():
         for day in (cutoff - timedelta(days=1), cutoff):
+            session.add(AnalyticsDrop(day=day, source="web", reason="late", events=1))
             for name in ("shops", "prices"):
                 session.add(
                     AnalyticsRollup(
@@ -527,7 +530,8 @@ async def test_detailed_totals_and_history_go_after_months(maker: Sessions) -> N
                         valid_to=valid_to,
                     )
                 )
-    assert await clean_up(maker, ctx, NOW) == 2
+    assert await clean_up(maker, ctx, NOW) == 3
+    assert [d.day for d in await rows(maker, AnalyticsDrop)] == [cutoff]
     kept = {(r.rollup, r.day) for r in await rows(maker, AnalyticsRollup)}
     assert kept == {
         ("shops", cutoff - timedelta(days=1)),  # without a limit
@@ -562,6 +566,74 @@ async def test_secrets_go_once_no_event_can_need_them(maker: Sessions) -> None:
 # --- the kit --------------------------------------------------------------------------
 
 
+# --- the health report ----------------------------------------------------------------
+
+
+async def test_the_health_report(maker: Sessions) -> None:
+    yesterday = shop_context(NOW - timedelta(days=1))
+    await send(maker, yesterday, seen(), seen(name="made_up"), seen(name="order_sent"))
+    ctx = shop_context(NOW)
+    order_sent = seen(None, name="order_sent", props={})
+    await send(maker, ctx, seen(), seen(), order_sent, order_sent)
+    await send(maker, ctx, seen(), address="203.0.113.8")
+    await send(maker, ctx, seen(name="made_up"), seen(age_ms=3_600_001))
+    await send(maker, ctx, seen(), agent="Googlebot/2.1")
+    await order(maker, ctx, "50.00")
+    await order(maker, ctx, "60.00")
+    await order(maker, shop_context(NOW - timedelta(days=9)), "9.00", NOW - timedelta(days=9))
+    await roll_up_days(maker, ctx, NOW)
+
+    async with maker() as session:
+        report = await health(session, ctx, 3)
+    assert report.collecting is True
+    assert (report.first_day, report.last_day) == (TODAY - timedelta(days=2), TODAY)
+    assert [(e.name, e.source, e.events, e.visits) for e in report.events] == [
+        ("product_seen", "web", 4, 3),
+        ("order_sent", "web", 1, 1),
+        ("order_placed", "server", 2, 0),
+    ]
+    assert [(d.web, d.server, d.dropped) for d in report.days] == [(0, 0, 0), (1, 0, 2), (4, 2, 3)]
+    assert {(d.source, d.reason): d.events for d in report.drops} == {
+        ("web", "unknown"): 2,
+        ("web", "invalid"): 1,
+        ("web", "late"): 1,
+        ("web", "bot"): 1,
+    }
+    assert report.drops[0].reason == "unknown"  # the most first
+    [check] = report.cross_checks
+    assert (check.web_event, check.server_event, check.web, check.server) == (
+        "order_sent",
+        "order_placed",
+        1,
+        2,
+    )
+    assert (report.web_events_with_country, report.stored_events) == (5, 8)
+    assert (report.max_stored_events, report.totals_updated_at) == (600_000, NOW)
+    assert report.storage_bytes > 0
+
+
+async def test_the_health_report_of_an_empty_service(maker: Sessions) -> None:
+    async with maker() as session:
+        report = await health(session, shop_context(NOW, enabled=False), 1)
+    assert (report.collecting, report.totals_updated_at, report.drops) == (False, None, [])
+    assert [(d.day, d.web, d.server, d.dropped) for d in report.days] == [(TODAY, 0, 0, 0)]
+
+
+async def test_two_calls_at_once_count_every_drop(sessions: Sessions) -> None:
+    ctx = shop_context(NOW)
+    calls = [send(sessions, ctx, seen(name="made_up"), seen(age_ms=3_600_001)) for _ in range(5)]
+    await asyncio.gather(*calls)
+    assert {d.reason: d.events for d in await rows(sessions, AnalyticsDrop)} == {
+        "unknown": 5,
+        "late": 5,
+    }
+
+
+def test_the_storage_counts_every_table() -> None:
+    ours = {name for name in Base.metadata.tables if name.startswith("analytics_")}
+    assert {model.__tablename__ for model in TABLES} == ours
+
+
 async def test_the_schema_file_makes_the_same_tables(db_session: AsyncSession) -> None:
     """docs/analytics/schema.sql, for projects without our migrations."""
     columns = text("""
@@ -585,5 +657,5 @@ async def test_the_schema_file_makes_the_same_tables(db_session: AsyncSession) -
     sql = re.sub(r"--.*", "", SCHEMA.read_text(encoding="utf-8"))
     for statement in filter(None, (part.strip() for part in sql.split(";"))):
         await db_session.execute(text(statement))
-    assert len(ours[0]) == 39
+    assert len(ours[0]) == 43
     assert await described("kit") == ours

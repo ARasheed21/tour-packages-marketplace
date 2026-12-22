@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.contracts.analytics import (
     AnalyticsConfig,
     Buckets,
+    CrossCheck,
     EventProps,
     EventSpec,
     HistoryItem,
@@ -47,8 +48,10 @@ class Ordered(EventProps):
 SHOP_CONFIG = AnalyticsConfig(
     events=(
         EventSpec("product_seen", "web", ProductSeen, subject=True, shown=("price",)),
+        EventSpec("order_sent", "web"),
         EventSpec("order_placed", "server", Ordered, subject=True),
     ),
+    cross_checks=(CrossCheck(web="order_sent", server="order_placed"),),
     facts=ProductFacts,
     buckets={"supply": Buckets("stock", (1, 5, 20))},
     rollups=(

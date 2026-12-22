@@ -173,6 +173,15 @@ class RollupSpec:
 
 
 @dataclass(frozen=True)
+class CrossCheck:
+    """The same moment, reported by both: the browser's `web` event and the `server`'s own. The
+    server misses none, so the difference is what browsers didn't report."""
+
+    web: str
+    server: str
+
+
+@dataclass(frozen=True)
 class AnalyticsConfig:
     """Everything the service knows about the project. Mistakes stop the start."""
 
@@ -180,6 +189,7 @@ class AnalyticsConfig:
     rollups: tuple[RollupSpec, ...]
     facts: type[EventProps] = EventProps  # what the project knows about a subject
     buckets: Mapping[str, Buckets] = field(default_factory=dict)
+    cross_checks: tuple[CrossCheck, ...] = ()  # for the health report
     by_name: Mapping[str, EventSpec] = field(init=False)
 
     def __post_init__(self) -> None:
@@ -198,6 +208,10 @@ class AnalyticsConfig:
                 raise ValueError(f"{name!r} is not a valid dimension name")
         for rollup in self.rollups:
             self._check(rollup)
+        for check in self.cross_checks:
+            for name, source in ((check.web, "web"), (check.server, "server")):
+                if name not in by_name or by_name[name].source != source:
+                    raise ValueError(f"{name!r} is not a {source} event")
 
     def _check(self, rollup: RollupSpec) -> None:
         if unknown := [name for name in rollup.events if name not in self.by_name]:

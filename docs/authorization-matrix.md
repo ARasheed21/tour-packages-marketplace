@@ -99,6 +99,7 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `GET /api/v1/admin/api-keys` | Admin |  |
 | `POST /api/v1/admin/api-keys` | Admin |  |
 | `DELETE /api/v1/admin/api-keys/{key_id}` | Admin |  |
+| `GET /api/v1/admin/analytics/health` | Admin |  |
 | `GET /api/v1/admin/audit-events` | Admin |  |
 | `GET /api/v1/admin/audit-events/verify` | Admin |  |
 | `GET /api/v1/admin/bookings` | Admin |  |
