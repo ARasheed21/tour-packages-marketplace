@@ -3251,6 +3251,90 @@
         "title": "ErrorEnvelope",
         "type": "object"
       },
+      "EventBatch": {
+        "additionalProperties": false,
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/EventIn"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Events",
+            "type": "array"
+          },
+          "referrer": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The host of the site the visitor came from. Only its kind is stored.",
+            "title": "Referrer"
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "title": "EventBatch",
+        "type": "object"
+      },
+      "EventIn": {
+        "additionalProperties": false,
+        "properties": {
+          "age_ms": {
+            "description": "How long ago it happened, in milliseconds.",
+            "maximum": 9007199254740992.0,
+            "minimum": 0.0,
+            "title": "Age Ms",
+            "type": "integer"
+          },
+          "id": {
+            "description": "Random. The same id is stored once, so a call may be repeated.",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "tour_viewed"
+            ],
+            "maxLength": 40,
+            "title": "Name",
+            "type": "string"
+          },
+          "props": {
+            "additionalProperties": true,
+            "description": "As docs/analytics/catalog.json says for this event.",
+            "title": "Props",
+            "type": "object"
+          },
+          "subject_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the event is about, such as the tour.",
+            "title": "Subject Id"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "age_ms"
+        ],
+        "title": "EventIn",
+        "type": "object"
+      },
       "ExpiredReason": {
         "enum": [
           "no_answer",
@@ -13656,6 +13740,106 @@
         "summary": "Set User Status",
         "tags": [
           "admin: users"
+        ]
+      }
+    },
+    "/api/v1/analytics/events": {
+      "post": {
+        "description": "Report what happened on the website, up to 20 events a call. Anonymous: an access token\nis not needed and changes nothing.\n\nAlways `204` for a well-formed call, also when events are dropped: unknown names, wrong\nproperties, tours that are not public, events older than an hour, robots.",
+        "operationId": "collect_events_api_v1_analytics_events_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `BAD_REQUEST`: The body could not be read, for example a broken file upload.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds.",
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Collect Events",
+        "tags": [
+          "analytics"
         ]
       }
     },

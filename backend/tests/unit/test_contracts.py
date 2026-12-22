@@ -54,6 +54,8 @@ def _sample(model: type[BaseModel]) -> dict[str, Any]:
             out[name] = "2027-01-02T07:00:00Z"
         elif name == "starts_on":
             out[name] = "2027-01-02"
+        elif name == "seats_before":
+            out[name] = 8
         elif name == "rating":
             out[name] = 5
         elif name.endswith("_id"):

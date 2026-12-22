@@ -1,0 +1,196 @@
+"""The marketplace side of the analytics service: a subject is a tour, its owner the provider's
+profile, an item one of its dates. And what the booking events mean to it."""
+
+from collections.abc import Sequence
+from datetime import datetime
+from typing import Annotated, Literal
+from urllib.parse import urlsplit
+from uuid import UUID
+
+from fastapi import Request
+from pydantic import Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.analytics_config import ANALYTICS, BookingFacts, TourFacts
+from app.contracts.analytics import (
+    EventProps,
+    HistoryItem,
+    Price,
+    ServerEvent,
+    Subject,
+    SubjectRef,
+    VisitContext,
+)
+from app.contracts.events import BookingCreatedData, BookingSummary, Envelope, parse_data
+from app.core.clock import utc_now
+from app.core.config import Settings
+from app.modules.analytics.context import AnalyticsContext
+from app.modules.analytics.ports import AnalyticsMetrics
+from app.modules.tours.browse import visible
+from app.modules.tours.models import Tour, TourDate, TourDateStatus
+
+COUNTRY_HEADER = "X-Edge-Country"
+
+
+def analytics_context(settings: Settings, metrics: AnalyticsMetrics | None) -> AnalyticsContext:
+    own = urlsplit(settings.site_url).hostname
+    return AnalyticsContext(
+        config=ANALYTICS,
+        subjects=TourSubjects(),
+        request_context=visit_context,
+        history=(OfferSource(),),
+        enabled=settings.analytics == "on",
+        raw_days=settings.analytics_raw_days,
+        detail_months=settings.analytics_detail_months,
+        max_rows=settings.analytics_max_rows,
+        own_hosts=frozenset({own} if own else ()),
+        metrics=metrics,
+    )
+
+
+def visit_context(request: Request) -> VisitContext:
+    """The address as the gateway found it. The country only from the edge: anyone else could
+    make it up."""
+    edge = bool(getattr(request.state, "edge", False))
+    country = request.headers.get(COUNTRY_HEADER, "").upper() if edge else ""
+    known = len(country) == 2 and country.isascii() and country.isalpha() and country != "XX"
+    return VisitContext(
+        address=request.client.host if request.client else "",
+        user_agent=request.headers.get("User-Agent", ""),
+        country=country if known else None,
+    )
+
+
+def days_ahead(starts_at: datetime, at: datetime) -> int:
+    """Whole days until the start, rounded down: 0 is within 24 hours, below 0 is after it."""
+    return (starts_at - at).days
+
+
+class TourSubjects:
+    async def resolve(
+        self, session: AsyncSession, refs: Sequence[SubjectRef], *, public_only: bool
+    ) -> dict[SubjectRef, Subject]:
+        stmt = select(Tour.id, Tour.provider_id, Tour.price_per_person, Tour.currency).where(
+            Tour.id.in_({ref.subject_id for ref in refs})
+        )
+        tours = {
+            row.id: row for row in await session.execute(visible(stmt) if public_only else stmt)
+        }
+        dates = {}
+        if items := {ref.item_id for ref in refs if ref.item_id is not None}:
+            date_stmt = select(
+                TourDate.id,
+                TourDate.tour_id,
+                TourDate.starts_at,
+                (TourDate.capacity - TourDate.reserved_capacity).label("left"),
+            ).where(TourDate.id.in_(items))
+            dates = {row.id: row for row in await session.execute(date_stmt)}
+        now = utc_now()
+        found = {}
+        for ref in refs:
+            tour = tours.get(ref.subject_id)
+            date = dates.get(ref.item_id) if ref.item_id is not None else None
+            if tour is None or (
+                ref.item_id is not None and (date is None or date.tour_id != tour.id)
+            ):
+                continue
+            facts = TourFacts(
+                price=tour.price_per_person,
+                currency=tour.currency,
+                days_ahead=days_ahead(date.starts_at, now) if date else None,
+                places_left=date.left if date else None,
+            )
+            found[ref] = Subject(id=tour.id, owner_id=tour.provider_id, facts=facts)
+        return found
+
+
+class OfferValues(EventProps):
+    price: Price | None
+    currency: Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
+    capacity: int
+    reserved: int
+    starts_at: datetime
+    status: Literal["open"]
+
+
+class OfferSource:
+    """Every open date that hasn't started, of the tours anyone can see. A date that is closed,
+    or whose tour goes offline, is no longer on offer: its history row ends."""
+
+    kind = "tour_date"
+
+    async def current(
+        self, session: AsyncSession, *, after: UUID | None, limit: int
+    ) -> Sequence[HistoryItem]:
+        stmt = (
+            visible(
+                select(
+                    TourDate.id,
+                    TourDate.tour_id,
+                    Tour.provider_id,
+                    Tour.price_per_person,
+                    Tour.currency,
+                    TourDate.capacity,
+                    TourDate.reserved_capacity,
+                    TourDate.starts_at,
+                ).join(Tour, Tour.id == TourDate.tour_id)
+            )
+            .where(TourDate.status == TourDateStatus.open, TourDate.starts_at > utc_now())
+            .order_by(TourDate.id)
+            .limit(limit)
+        )
+        if after is not None:
+            stmt = stmt.where(TourDate.id > after)
+        return [
+            HistoryItem(
+                item_id=row.id,
+                subject_id=row.tour_id,
+                owner_id=row.provider_id,
+                values=OfferValues(
+                    price=row.price_per_person,
+                    currency=row.currency,
+                    capacity=row.capacity,
+                    reserved=row.reserved_capacity,
+                    starts_at=row.starts_at,
+                    status="open",
+                ),
+            )
+            for row in await session.execute(stmt)
+        ]
+
+
+# --- booking events ----------------------------------------------------------------------
+
+BOOKING_EVENTS = {
+    "BookingCreated": "booking_requested",
+    "BookingAccepted": "booking_accepted",
+    "BookingRejected": "booking_rejected",
+    "BookingExpired": "booking_expired",
+    "BookingCancelled": "booking_cancelled",
+    "BookingCompleted": "booking_completed",
+    "BookingNoShow": "booking_no_show",
+}
+
+
+async def booking_event(session: AsyncSession, envelope: Envelope) -> ServerEvent | None:
+    """Only the tour and the numbers. Never the booking's id, the people, or a note."""
+    name = BOOKING_EVENTS.get(envelope.type)
+    if name is None:
+        return None
+    data = parse_data(envelope)
+    summary = getattr(data, "booking", None)
+    assert isinstance(summary, BookingSummary)  # every booking event has one
+    starts_at = summary.starts_at  # none in events queued before tours had times
+    return ServerEvent(
+        name=name,
+        occurred_at=envelope.occurred_at,
+        subject_id=summary.tour_id,
+        props=BookingFacts(
+            group=summary.travelers,
+            price=summary.total_price / summary.travelers,
+            value=summary.total_price,
+            days_ahead=days_ahead(starts_at, envelope.occurred_at) if starts_at else None,
+            places_left=data.seats_before if isinstance(data, BookingCreatedData) else None,
+        ),
+    )

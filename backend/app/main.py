@@ -31,6 +31,7 @@ from app.gateway import (
     default_limits,
     install_gateway,
 )
+from app.integrations.analytics import BOOKING_EVENTS, analytics_context, booking_event
 from app.integrations.audit import UserActorDirectory
 from app.integrations.gateway import (
     API_PREFIX,
@@ -45,6 +46,8 @@ from app.integrations.gateway import (
 from app.integrations.media import MarketplaceMediaAccess
 from app.integrations.notifications import AdminProblemFanout, AnnouncementFanout, UserDirectory
 from app.media_config import PURPOSES, STORAGE_BUDGET_BYTES
+from app.modules.analytics.router import router as analytics_router
+from app.modules.analytics.subscriber import AnalyticsSubscriber
 from app.modules.announcements.router import admin_router as announcements_admin_router
 from app.modules.audit.router import admin_router as audit_admin_router
 from app.modules.audit.service import record
@@ -156,7 +159,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.audit_actors = UserActorDirectory()
     app.state.google = google_verifier(settings, app.state.metrics)  # None: Google is off
+    app.state.analytics = analytics_context(settings, app.state.metrics)
     _install_notifications(app, settings)
+    # After the notifications, though the order doesn't matter: it never fails an event.
+    count_booking = AnalyticsSubscriber(app.state.analytics, booking_event)
+    for event_type in BOOKING_EVENTS:
+        app.state.outbox_relay.subscribe(event_type, count_booking)
     register_exception_handlers(app)
     install_gateway(
         app,
@@ -202,6 +210,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(notifications_admin_router)
     api.include_router(media_router)
     api.include_router(media_admin_router)
+    api.include_router(analytics_router)
     app.include_router(api)
     app.include_router(jobs_router)
     app.include_router(edge_router)

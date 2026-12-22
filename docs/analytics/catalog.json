@@ -1,0 +1,818 @@
+{
+  "events": {
+    "booking_accepted": {
+      "props": {
+        "additionalProperties": false,
+        "description": "A booking when something happened to it. Not which booking, nor whose.",
+        "properties": {
+          "days_ahead": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Days Ahead"
+          },
+          "group": {
+            "minimum": 1,
+            "title": "Group",
+            "type": "integer"
+          },
+          "places_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Places Left"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Price"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "group",
+          "price",
+          "value"
+        ],
+        "title": "BookingFacts",
+        "type": "object"
+      },
+      "source": "server",
+      "subject": true
+    },
+    "booking_cancelled": {
+      "props": {
+        "additionalProperties": false,
+        "description": "A booking when something happened to it. Not which booking, nor whose.",
+        "properties": {
+          "days_ahead": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Days Ahead"
+          },
+          "group": {
+            "minimum": 1,
+            "title": "Group",
+            "type": "integer"
+          },
+          "places_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Places Left"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Price"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "group",
+          "price",
+          "value"
+        ],
+        "title": "BookingFacts",
+        "type": "object"
+      },
+      "source": "server",
+      "subject": true
+    },
+    "booking_completed": {
+      "props": {
+        "additionalProperties": false,
+        "description": "A booking when something happened to it. Not which booking, nor whose.",
+        "properties": {
+          "days_ahead": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Days Ahead"
+          },
+          "group": {
+            "minimum": 1,
+            "title": "Group",
+            "type": "integer"
+          },
+          "places_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Places Left"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Price"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "group",
+          "price",
+          "value"
+        ],
+        "title": "BookingFacts",
+        "type": "object"
+      },
+      "source": "server",
+      "subject": true
+    },
+    "booking_expired": {
+      "props": {
+        "additionalProperties": false,
+        "description": "A booking when something happened to it. Not which booking, nor whose.",
+        "properties": {
+          "days_ahead": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Days Ahead"
+          },
+          "group": {
+            "minimum": 1,
+            "title": "Group",
+            "type": "integer"
+          },
+          "places_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Places Left"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Price"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "group",
+          "price",
+          "value"
+        ],
+        "title": "BookingFacts",
+        "type": "object"
+      },
+      "source": "server",
+      "subject": true
+    },
+    "booking_form_opened": {
+      "props": {
+        "additionalProperties": false,
+        "properties": {
+          "price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Price"
+          }
+        },
+        "required": [
+          "price"
+        ],
+        "title": "PriceShown",
+        "type": "object"
+      },
+      "source": "web",
+      "subject": true
+    },
+    "booking_no_show": {
+      "props": {
+        "additionalProperties": false,
+        "description": "A booking when something happened to it. Not which booking, nor whose.",
+        "properties": {
+          "days_ahead": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Days Ahead"
+          },
+          "group": {
+            "minimum": 1,
+            "title": "Group",
+            "type": "integer"
+          },
+          "places_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Places Left"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Price"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "group",
+          "price",
+          "value"
+        ],
+        "title": "BookingFacts",
+        "type": "object"
+      },
+      "source": "server",
+      "subject": true
+    },
+    "booking_refused": {
+      "props": {
+        "additionalProperties": false,
+        "properties": {
+          "group": {
+            "maximum": 500,
+            "minimum": 1,
+            "title": "Group",
+            "type": "integer"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "sold_out",
+              "group_too_large",
+              "date_closed",
+              "too_many_requests",
+              "other"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "group",
+          "reason"
+        ],
+        "title": "BookingRefused",
+        "type": "object"
+      },
+      "source": "web",
+      "subject": true
+    },
+    "booking_rejected": {
+      "props": {
+        "additionalProperties": false,
+        "description": "A booking when something happened to it. Not which booking, nor whose.",
+        "properties": {
+          "days_ahead": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Days Ahead"
+          },
+          "group": {
+            "minimum": 1,
+            "title": "Group",
+            "type": "integer"
+          },
+          "places_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Places Left"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Price"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "group",
+          "price",
+          "value"
+        ],
+        "title": "BookingFacts",
+        "type": "object"
+      },
+      "source": "server",
+      "subject": true
+    },
+    "booking_requested": {
+      "props": {
+        "additionalProperties": false,
+        "description": "A booking when something happened to it. Not which booking, nor whose.",
+        "properties": {
+          "days_ahead": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Days Ahead"
+          },
+          "group": {
+            "minimum": 1,
+            "title": "Group",
+            "type": "integer"
+          },
+          "places_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Places Left"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Price"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "group",
+          "price",
+          "value"
+        ],
+        "title": "BookingFacts",
+        "type": "object"
+      },
+      "source": "server",
+      "subject": true
+    },
+    "booking_sent": {
+      "props": {
+        "additionalProperties": false,
+        "properties": {
+          "group": {
+            "maximum": 500,
+            "minimum": 1,
+            "title": "Group",
+            "type": "integer"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Price"
+          }
+        },
+        "required": [
+          "price",
+          "item_id",
+          "group"
+        ],
+        "title": "DateChosen",
+        "type": "object"
+      },
+      "source": "web",
+      "subject": true
+    },
+    "page_opened": {
+      "props": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "enum": [
+              "home",
+              "tours",
+              "tour",
+              "book",
+              "login",
+              "register",
+              "forgot_password",
+              "reset_password",
+              "account",
+              "bookings",
+              "notifications",
+              "privacy",
+              "other"
+            ],
+            "title": "Page",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page"
+        ],
+        "title": "PageOpened",
+        "type": "object"
+      },
+      "source": "web",
+      "subject": false
+    },
+    "quote_seen": {
+      "props": {
+        "additionalProperties": false,
+        "properties": {
+          "group": {
+            "maximum": 500,
+            "minimum": 1,
+            "title": "Group",
+            "type": "integer"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Price"
+          }
+        },
+        "required": [
+          "price",
+          "item_id",
+          "group"
+        ],
+        "title": "DateChosen",
+        "type": "object"
+      },
+      "source": "web",
+      "subject": true
+    },
+    "sign_in_asked": {
+      "props": {
+        "additionalProperties": false,
+        "description": "What an event carries. Only numbers, booleans, dates, ids, fixed choices and text with a\nstrict pattern: nothing a person typed can get in (`check_props`).",
+        "properties": {},
+        "title": "EventProps",
+        "type": "object"
+      },
+      "source": "web",
+      "subject": true
+    },
+    "tour_viewed": {
+      "props": {
+        "additionalProperties": false,
+        "properties": {
+          "price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Price"
+          }
+        },
+        "required": [
+          "price"
+        ],
+        "title": "PriceShown",
+        "type": "object"
+      },
+      "source": "web",
+      "subject": true
+    },
+    "tours_searched": {
+      "props": {
+        "$defs": {
+          "TourSort": {
+            "enum": [
+              "newest",
+              "price_asc",
+              "price_desc",
+              "rating",
+              "popularity"
+            ],
+            "title": "TourSort",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Category"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Destination"
+          },
+          "has_words": {
+            "default": false,
+            "title": "Has Words",
+            "type": "boolean"
+          },
+          "max_price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Max Price"
+          },
+          "min_price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Min Price"
+          },
+          "results": {
+            "enum": [
+              "0",
+              "1-5",
+              "6+"
+            ],
+            "title": "Results",
+            "type": "string"
+          },
+          "sort": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TourSort"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "title": "ToursSearched",
+        "type": "object"
+      },
+      "source": "web",
+      "subject": false
+    }
+  }
+}

@@ -1,0 +1,37 @@
+# 11. Our own analytics: anonymous events and daily totals in Postgres
+
+**Decision.** Visits and bookings are counted by a module of our own, `backend/app/modules/analytics/`,
+in the same database. It imports nothing from the marketplace: events, totals and buckets are declared
+in `app/analytics_config.py`, and `app/integrations/analytics.py` says what a subject (a tour) is, what
+is on offer, and what a booking event means. Raw events are kept for 90 days. The tick turns them into
+daily totals, and writes each change of an offer (price, capacity, places) into a history.
+
+**Why.** Providers must see only their own numbers, and the planned pricing engine needs the price,
+the days ahead and the places left at the moment someone looked. A hosted tool holds the data elsewhere
+and needs a consent banner; the self-hosted ones need a second server, and there is no free host for
+it. The outbox, the tick, the rate limits and the roles were already here.
+
+**Consequences.**
+
+- Nobody can be recognised, so there are no "unique visitors this month": a visit is one browser on
+  one UTC day.
+- Website events can be faked or blocked, and server events can't. A rate never divides one by the other.
+- Totals are always computed from the start of the day under a lock, so running twice is harmless. A day
+  is final 48 hours after it ended, and only then may its raw events go.
+- An analytics error never fails an event of the outbox. The cost is a possible gap in the numbers.
+- History is as exact as the tick, a few hours.
+
+**Where AN1 differs from [the plan](../superpowers/plans/2026-12-22-analytics-service-plan.md):**
+
+- The history closes a missing offer also in a run that hit its limit, but only inside the part of
+  the list it read. With the plan's rule, a list that is always longer than the limit would never
+  have closed the offers in its first part. Where to go on is kept in a sixth, normally empty table,
+  `analytics_cursors`, because the server restarts between ticks.
+- Cleaning up deletes 5,000 rows per statement, and repeats that for up to 5 seconds. With 5,000 a run,
+  a flood of events would come in faster than it goes.
+- The rate policies are in the module's router, as in media and audit, so they move with it.
+- Money has a total of its own (`bookings`), always split by currency. In the other totals a visit
+  with two currencies would have counted twice.
+- A total can also leave out events by any shown value (`current=("price",)`), not only the price.
+
+([spec](../superpowers/specs/2026-12-22-analytics-service-design.md))

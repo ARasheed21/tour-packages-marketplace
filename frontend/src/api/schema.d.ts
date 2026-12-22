@@ -854,6 +854,30 @@ export interface paths {
         patch: operations["set_user_status_api_v1_admin_users__user_id__status_patch"];
         trace?: never;
     };
+    "/api/v1/analytics/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Collect Events
+         * @description Report what happened on the website, up to 20 events a call. Anonymous: an access token
+         *     is not needed and changes nothing.
+         *
+         *     Always `204` for a well-formed call, also when events are dropped: unknown names, wrong
+         *     properties, tours that are not public, events older than an hour, robots.
+         */
+        post: operations["collect_events_api_v1_analytics_events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/forgot-password": {
         parameters: {
             query?: never;
@@ -3085,6 +3109,47 @@ export interface components {
          */
         ErrorEnvelope: {
             error: components["schemas"]["ErrorBody"];
+        };
+        /** EventBatch */
+        EventBatch: {
+            /** Events */
+            events: components["schemas"]["EventIn"][];
+            /**
+             * Referrer
+             * @description The host of the site the visitor came from. Only its kind is stored.
+             */
+            referrer?: string | null;
+        };
+        /** EventIn */
+        EventIn: {
+            /**
+             * Age Ms
+             * @description How long ago it happened, in milliseconds.
+             */
+            age_ms: number;
+            /**
+             * Id
+             * Format: uuid
+             * @description Random. The same id is stored once, so a call may be repeated.
+             */
+            id: string;
+            /**
+             * Name
+             * @example tour_viewed
+             */
+            name: string;
+            /**
+             * Props
+             * @description As docs/analytics/catalog.json says for this event.
+             */
+            props?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Subject Id
+             * @description What the event is about, such as the tour.
+             */
+            subject_id?: string | null;
         };
         /**
          * ExpiredReason
@@ -8955,6 +9020,82 @@ export interface operations {
             };
             /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    collect_events_api_v1_analytics_events_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventBatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

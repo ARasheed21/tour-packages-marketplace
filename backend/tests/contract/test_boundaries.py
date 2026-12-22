@@ -162,6 +162,51 @@ def test_the_media_checks_see_the_difference() -> None:
     assert "app.modules.media" in _targets("from app.modules import media", "app.modules.tours")
 
 
+# --- analytics service (N§5) --------------------------------------------------------
+
+
+def _outside_analytics(target: str) -> bool:
+    """What the analytics module may not import, so that another project can copy it."""
+    own = ("app.core", "app.contracts", "app.gateway", "app.modules.analytics")
+    return _is(target, "app") and not any(_is(target, prefix) for prefix in own)
+
+
+def _into_analytics_internals(target: str) -> bool:
+    return _is(target, "app.modules.analytics") and not _is(target, "app.modules.analytics.api")
+
+
+def test_analytics_imports_only_core_and_contracts() -> None:
+    root = APP / "modules" / "analytics"
+    assert root.is_dir()
+    bad = [(p.name, t) for p, t in _imports(root) if _outside_analytics(t)]
+    assert not bad, bad
+
+
+def test_other_modules_use_only_the_analytics_facade() -> None:
+    analytics = APP / "modules" / "analytics"
+    # The host wires the module together: it builds the context, the subscriber and the route.
+    host = {APP / "main.py", APP / "models_registry.py", APP / "integrations" / "analytics.py"}
+    bad = [
+        (str(p.relative_to(APP)), t)
+        for p, t in _imports(APP)
+        if not p.is_relative_to(analytics) and p not in host and _into_analytics_internals(t)
+    ]
+    assert not bad, bad
+
+
+def test_the_analytics_checks_see_the_difference() -> None:
+    package = "app.modules.analytics"
+    for source in (
+        "from app import analytics_config",
+        "from app.modules.tours.models import Tour",
+        "from app.integrations.analytics import TourSubjects",
+    ):
+        assert any(_outside_analytics(t) for t in _targets(source, package)), source
+    assert not any(_outside_analytics(t) for t in _targets("from .models import X", package))
+    assert _into_analytics_internals("app.modules.analytics.models")
+    assert not _into_analytics_internals("app.modules.analytics.api")
+
+
 # --- API gateway (GW§5) -------------------------------------------------------------
 
 GATEWAY_ALLOWED = {

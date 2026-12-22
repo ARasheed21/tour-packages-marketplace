@@ -253,6 +253,34 @@ a `note`, which only admins can read; the contract refuses a note on any other a
 resets are deleted after 90 days, and everything else after 2 years
 ([retention](audit/README.md#retention)).
 
+### Can the analytics data say who someone is?
+
+It is made so that it can't. Events hold numbers, fixed choices, ids of tours and dates, and
+text only if it fits a strict pattern, such as a place's short name; the code refuses to start with
+any other property (`unit/test_analytics_contract.py`). There is no address, browser, account, email
+or booking id in any analytics table (`integration/test_analytics.py` searches them all). Visits are
+counted with a code made from the address, the browser and a secret of that day. The secret is
+deleted by the first scheduled run more than an hour after the day ends. Until then, someone with
+the whole database could test guesses against the codes, and Neon's restore window can hold the
+secret for 6 hours more. A booking's event has the time it happened, so someone who can read the
+bookings as well could match the two; they would learn nothing the booking doesn't say.
+
+### Can someone fake visits, or use them to fill the database?
+
+`POST /analytics/events` is open to everyone, so faked visits are possible and its numbers never
+decide about money by themselves. An address may send 60 calls a minute and everyone together 6,000 a
+day, each at most 20 events and 16 KB. Unknown events, tours that are not public and obvious robots
+are dropped, the server's own price and places replace what the browser says, and a visit with more
+than 300 events in a day is left out of the totals. Over 600,000 raw events the oldest go early; the
+totals stay. Someone who uses up the daily limit stops the counting of visits for that day, and
+nothing else: bookings are counted on the server.
+
+### Can analytics break a booking or its emails?
+
+No. The subscriber writes in a savepoint of its own and every error ends there, so the emails about
+the same event still go out (`integration/test_analytics.py` breaks it in three ways). Its scheduled
+jobs run last. `ANALYTICS=off` stops all collecting.
+
 ## Known gaps
 
 | Gap | What it means | Plan |

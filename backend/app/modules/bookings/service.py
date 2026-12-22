@@ -99,6 +99,7 @@ class BookingService:
         _check_bookable(tour, date, data.number_of_travelers)
         await self._check_open_requests(traveler_id)
         assert tour.price_per_person is not None
+        seats_before = date.available_capacity
         date.reserved_capacity += data.number_of_travelers
         booking = Booking(
             **data.model_dump(),
@@ -129,7 +130,11 @@ class BookingService:
             ),
         )
         await publish_booking_change(
-            self.session, booking, BookingStatus.pending, actor_id=traveler_id
+            self.session,
+            booking,
+            BookingStatus.pending,
+            actor_id=traveler_id,
+            seats_before=seats_before,
         )
         await self.session.commit()
         return await self._get(booking.id)
