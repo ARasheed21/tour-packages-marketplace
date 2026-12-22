@@ -54,6 +54,7 @@ async def _limit_bookings(user: TravelerUser, limiter: RateLimiterDep, request: 
     "/bookings",
     responses=documents(
         "NOT_FOUND",
+        "CANCELLATION_POLICY_CHANGED",
         "IDEMPOTENCY_CONFLICT",
         "INSUFFICIENT_CAPACITY",
         "TOO_MANY_OPEN_REQUESTS",

@@ -6,6 +6,7 @@ export type AdminListName =
   | "users"
   | "categories"
   | "destinations"
+  | "cancellation-policies"
   | "notifications"
   | "media"
   | "analytics"

@@ -27,6 +27,7 @@ from app.modules.analytics.models import (
 )
 from app.modules.bookings.events import publish_booking_change
 from app.modules.bookings.models import Booking, BookingStatus
+from app.modules.cancellation.models import CancellationPolicy, CancellationPolicyRule
 from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourStatus
 from app.modules.users.models import ApprovalStatus, User, UserRole
 from tests.conftest import Drain
@@ -391,6 +392,60 @@ async def test_the_history_of_a_date(
     assert {(r.item_id, r.subject_id, r.owner_id) for r in rows} == {
         (date.id, tour.id, tour.provider_id)
     }
+
+
+async def test_the_history_has_the_policy(
+    app: FastAPI, db_session: AsyncSession, tour: Tour, date: TourDate
+) -> None:
+    """The policy, and until how many hours before the start cancelling is free (None: never)."""
+    sessions, ctx, now = app.state.worker.sessions, app.state.analytics, utc_now()
+    strict = await db_session.scalar(
+        select(CancellationPolicy).where(CancellationPolicy.name == "Strict")
+    )
+    assert strict is not None
+    never = CancellationPolicy(
+        name="Never",
+        description="x",
+        rules=[CancellationPolicyRule(min_hours_before=0, penalty_percent=100)],
+    )
+    db_session.add(never)
+    await db_session.flush()
+    first = tour.cancellation_policy_id
+    assert await compare_offers(sessions, ctx, now) == 1
+    for hours, policy in enumerate((strict, never), start=1):
+        tour.cancellation_policy_id = policy.id
+        await db_session.commit()
+        assert await compare_offers(sessions, ctx, now + timedelta(hours=hours)) == 1
+    H = AnalyticsHistory
+    rows = await db_session.scalars(select(H).order_by(H.valid_from))
+    assert [(r.values["policy_id"], r.values["free_hours"]) for r in rows] == [
+        (str(first), 24),
+        (str(strict.id), 336),
+        (str(never.id), None),
+    ]
+
+
+async def test_a_cancellation_says_who_and_what_it_costs(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    drain: Drain,
+    traveler: User,
+    tour: Tour,
+) -> None:
+    tomorrow = await make_tour_date(db_session, tour, days_from_now=1)
+    booking = await make_booking(
+        db_session, traveler, tour, tomorrow, status=BookingStatus.accepted, travelers=2
+    )
+    r = await client.post(
+        f"/api/v1/bookings/{booking.id}/cancel",
+        headers=auth_headers(traveler),
+        json={"confirmed_penalty": "100.00"},
+    )
+    assert r.status_code == 200, r.text
+    await drain()
+    [row] = await stored(db_session, "server")
+    assert row.name == "booking_cancelled"
+    assert (row.props["cancelled_by"], row.props["penalty_percent"]) == ("traveler", 100)
 
 
 async def test_only_dates_on_offer_are_in_the_history(

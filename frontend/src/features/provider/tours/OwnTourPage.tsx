@@ -22,6 +22,7 @@ import { ownToursPath } from "../paths";
 import { useCanSell } from "../use-profile";
 import { OwnTourFrame } from "./OwnTour";
 import { isEditable, tourStatusText } from "./status";
+import { TourCancellation } from "./TourCancellation";
 import { TourEditor } from "./TourEditor";
 import { TourFacts } from "./TourFacts";
 import { TourPhotos } from "./TourPhotos";
@@ -115,7 +116,8 @@ function StatusCard({
 function LockedTour({ tour }: { tour: OwnTour }) {
   return (
     <>
-      <TourFacts tour={tour} />
+      <TourFacts tour={tour} withPolicy={false} />
+      <TourCancellation tour={tour} />
       {tour.images.length ? <TourPhotos tour={tour} editable={false} /> : null}
     </>
   );

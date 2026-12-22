@@ -73,8 +73,26 @@
     "booking_cancelled": {
       "props": {
         "additionalProperties": false,
-        "description": "A booking when something happened to it. Not which booking, nor whose.",
+        "description": "None when it isn't known, which is not the same as free.",
         "properties": {
+          "cancelled_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "traveler",
+                  "provider",
+                  "admin",
+                  "system"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cancelled By"
+          },
           "days_ahead": {
             "anyOf": [
               {
@@ -91,6 +109,20 @@
             "minimum": 1,
             "title": "Group",
             "type": "integer"
+          },
+          "penalty_percent": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Penalty Percent"
           },
           "places_left": {
             "anyOf": [
@@ -134,7 +166,7 @@
           "price",
           "value"
         ],
-        "title": "BookingFacts",
+        "title": "CancellationFacts",
         "type": "object"
       },
       "source": "server",

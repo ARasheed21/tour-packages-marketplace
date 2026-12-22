@@ -70,6 +70,7 @@ CI runs all of these on every pull request against a fresh Postgres 16, then bui
 - Allowed status changes live in `app/modules/bookings/states.py`. `workflow.py` applies them.
 - Locks are always taken in this order: provider, tour, tour date, booking, review.
 - A traveler can cancel until the tour starts. What it costs comes from the tour's cancellation policy as it was when they booked ([ADR 12](../docs/adr/0012-cancellation-policies.md)): `cancellation_now` has the amount, and `POST /bookings/{booking_id}/cancel` wants it back as `confirmed_penalty`. It is recorded, not charged. The rules live in `app/modules/cancellation/terms.py`, and what they mean for a booking in `app/modules/bookings/penalty.py`.
+- Admins make the policies (`/admin/cancellation-policies`), with rules that never change afterwards. A provider chooses one for each tour, also while it is live. `POST /bookings` takes the `cancellation_policy_id` the traveler saw, and refuses when the tour has another one by now.
 - Send an `Idempotency-Key` header with `POST /bookings`, so a double click or a retry can't book twice.
 - Suspending a provider rejects their pending bookings. Accepted ones stay for an admin to resolve.
 - A request nobody answers is closed after 48 hours, and its places are free again. `closing.py` checks every 5 minutes while the API runs (`BOOKING_EXPIRY_INTERVAL_SECONDS`, 0 turns it off); when hosted, the 2-hourly `POST /internal/tick` does it instead.

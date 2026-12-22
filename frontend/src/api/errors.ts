@@ -143,6 +143,9 @@ const MESSAGES: Record<string, string> = {
   CANCELLATION_WINDOW_CLOSED: "The tour has started, so this can't be cancelled any more.",
   CANCELLATION_PENALTY_CHANGED:
     "The penalty has changed since you opened this. Check the new amount before you cancel.",
+  CANCELLATION_POLICY_CHANGED:
+    "The cancellation policy has changed since you opened this. Read the new one before you book.",
+  CANCELLATION_POLICY_INACTIVE: "This policy can't be chosen any more. Choose another one.",
   REVIEW_NOT_ALLOWED: "You can review a tour once the provider marks it as completed.",
   REVIEW_ALREADY_EXISTS: "You have already reviewed this booking.",
   PROVIDER_NOT_APPROVED: "Your business has to be approved before you can do this.",

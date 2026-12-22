@@ -2,7 +2,7 @@ import { http, HttpResponse } from "msw";
 
 import type { components } from "@/api/schema";
 
-import { FLEXIBLE } from "./cancellation";
+import { FLEXIBLE, FLEXIBLE_POLICY, MODERATE_POLICY } from "./cancellation";
 import { API, makeUser, page, signedInAs } from "./handlers";
 
 type Schemas = components["schemas"];
@@ -154,6 +154,9 @@ export const nothingSold = [
 ];
 
 export const catalog = [
+  http.get(`${API}/cancellation-policies`, () =>
+    HttpResponse.json([FLEXIBLE_POLICY, MODERATE_POLICY]),
+  ),
   http.get(`${API}/categories`, () =>
     HttpResponse.json([
       { id: "c1", name: "Culture", slug: "culture", description: null, status: "active" },

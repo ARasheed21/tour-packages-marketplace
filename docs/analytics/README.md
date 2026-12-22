@@ -116,7 +116,9 @@ await forget_owner(session, owner_id)  # a provider who left; the caller commits
 In `offers`, `lead` is whole days until the start, `seats` the places left and `group` the travelers (the
 buckets are [below](#daily-totals)). They are None where the event doesn't say: `tour_viewed` has no
 date yet. `visits` is 0 for booking events. `read_history` gives the price and the places taken of every
-date over time, as exact as the scheduled job, a few hours.
+date over time, as exact as the scheduled job, a few hours. Since phase CP2 of the
+[cancellation policies](../adr/0012-cancellation-policies.md) it also has `policy_id` and `free_hours`,
+until when cancelling is free: `None` means never, and a missing field means not known.
 
 ## The health report
 

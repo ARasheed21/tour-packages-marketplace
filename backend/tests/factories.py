@@ -217,6 +217,7 @@ async def make_booking(
         values["completed_at"] = datetime.now(UTC)
         values["completed_by"] = "provider"
     if status in (BookingStatus.pending, BookingStatus.accepted):
+        assert tour.cancellation_policy_id is not None
         terms = await policy_terms(session, tour.cancellation_policy_id)
         values["cancellation_terms"] = terms.model_dump(mode="json")
     values.update(fields)

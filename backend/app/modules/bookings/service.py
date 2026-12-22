@@ -100,13 +100,21 @@ class BookingService:
         if date is None:
             raise NotFoundError("Tour date not found.")
         _check_bookable(tour, date, data.number_of_travelers)
+        # The tour's lock keeps its policy as it is until this booking is saved.
+        assert tour.cancellation_policy_id is not None  # a published tour is complete
+        terms = await policy_terms(self.session, tour.cancellation_policy_id)
+        if data.cancellation_policy_id not in (None, terms.policy_id):
+            raise ConflictError(
+                "CANCELLATION_POLICY_CHANGED",
+                "This tour has another cancellation policy now. Read it before you book.",
+                {"cancellation_terms": terms.model_dump(mode="json")},
+            )
         await self._check_open_requests(traveler_id)
         assert tour.price_per_person is not None
-        terms = await policy_terms(self.session, tour.cancellation_policy_id)
         seats_before = date.available_capacity
         date.reserved_capacity += data.number_of_travelers
         booking = Booking(
-            **data.model_dump(),
+            **data.model_dump(exclude={"cancellation_policy_id"}),
             traveler_id=traveler_id,
             idempotency_key=idempotency_key,
             unit_price=tour.price_per_person,
@@ -159,7 +167,12 @@ class BookingService:
         self, traveler_id: uuid.UUID, key: str | None, data: BookingCreate
     ) -> Booking | None:
         booking = await self.repo.get_by_key(traveler_id, key) if key else None
-        if booking and any(getattr(booking, k) != v for k, v in data.model_dump().items()):
+        if booking is None:
+            return None
+        # Compared with the booking's own copy: the tour may have another policy by now.
+        sent = data.model_dump(exclude={"cancellation_policy_id"})
+        other_policy = data.cancellation_policy_id not in (None, booking.terms.policy_id)
+        if other_policy or any(getattr(booking, k) != v for k, v in sent.items()):
             raise ConflictError(
                 "IDEMPOTENCY_CONFLICT",
                 "This Idempotency-Key was already used for a different booking request.",

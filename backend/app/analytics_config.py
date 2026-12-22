@@ -98,6 +98,13 @@ class BookingFacts(EventProps):
     places_left: int | None = None  # just before the request
 
 
+class CancellationFacts(BookingFacts):
+    """None when it isn't known, which is not the same as free."""
+
+    cancelled_by: Literal["traveler", "provider", "admin", "system"] | None = None
+    penalty_percent: Annotated[int, Field(ge=0, le=100)] | None = None
+
+
 BOOKING_EVENT_NAMES = (
     "booking_requested",
     "booking_accepted",
@@ -119,7 +126,15 @@ EVENTS = (
         for name in ("quote_seen", "booking_sent")
     ),
     EventSpec("booking_refused", "web", BookingRefused, subject=True, item="item_id"),
-    *(EventSpec(name, "server", BookingFacts, subject=True) for name in BOOKING_EVENT_NAMES),
+    *(
+        EventSpec(
+            name,
+            "server",
+            CancellationFacts if name == "booking_cancelled" else BookingFacts,
+            subject=True,
+        )
+        for name in BOOKING_EVENT_NAMES
+    ),
 )
 
 _TOUR_EVENTS = tuple(spec.name for spec in EVENTS if spec.subject)

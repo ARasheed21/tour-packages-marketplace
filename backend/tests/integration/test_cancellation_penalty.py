@@ -52,7 +52,7 @@ async def _booking(
     session: AsyncSession, traveler: User, provider: User, status: S = S.accepted, **fields: Any
 ) -> tuple[Booking, datetime]:
     """Two places at $33.33 under Moderate: free for 7 days, then 50%, on the last day all."""
-    policy = await make_policy(session, "Moderate", (168, 0), (24, 50), (0, 100))
+    policy = await make_policy(session, "Tiered", (168, 0), (24, 50), (0, 100))
     tour = await make_tour(
         session,
         provider,

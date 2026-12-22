@@ -6,7 +6,14 @@ import type { OwnTour } from "../api";
 import { OLD_TEXT_NOTE } from "./TourCancellation";
 
 /** Everything a provider wrote about a tour, without a form. */
-export function TourFacts({ tour }: { tour: OwnTour }) {
+export function TourFacts({
+  tour,
+  withPolicy = true,
+}: {
+  tour: OwnTour;
+  /** Off where the policy has a section of its own. */
+  withPolicy?: boolean;
+}) {
   return (
     <Section title="Details">
       <Details
@@ -30,13 +37,15 @@ export function TourFacts({ tour }: { tour: OwnTour }) {
           ["Not included", tour.excluded_items.join("\n")],
           [
             "Cancellation policy",
-            tour.cancellation_terms
+            withPolicy && tour.cancellation_terms
               ? `${tour.cancellation_terms.name}. ${tour.cancellation_terms.description}`
               : null,
           ],
           [
             "Old cancellation text",
-            tour.cancellation_policy ? `${tour.cancellation_policy}\n\n${OLD_TEXT_NOTE}` : null,
+            withPolicy && tour.cancellation_policy
+              ? `${tour.cancellation_policy}\n\n${OLD_TEXT_NOTE}`
+              : null,
           ],
         ]}
       />

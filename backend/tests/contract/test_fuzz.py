@@ -34,6 +34,7 @@ from app.gateway.identity import api_keys
 from app.main import create_app
 from app.modules.auth.models import AuthSession
 from app.modules.bookings.models import BookingStatus
+from app.modules.cancellation.models import CancellationPolicy, CancellationPolicyRule
 from app.modules.gateway_admin.models import ApiKey, GatewayBlock
 from app.modules.notifications.models import Notification
 from app.modules.tours.models import TourStatus
@@ -113,7 +114,12 @@ async def _rows(session: AsyncSession) -> tuple[dict[Access, dict[str, str]], di
         key_hash=raw.key_hash,
         scopes=["metrics:read"],
     )
-    session.add_all([signed_in, key])
+    policy = CancellationPolicy(
+        name="Fuzzed",
+        description="x",
+        rules=[CancellationPolicyRule(min_hours_before=0, penalty_percent=100)],
+    )
+    session.add_all([signed_in, key, policy])
     await session.commit()
     assert spare.provider_profile is not None
     p = auth_headers(provider)
@@ -144,6 +150,7 @@ async def _rows(session: AsyncSession) -> tuple[dict[Access, dict[str, str]], di
         "block_id": block.id,
         "session_id": signed_in.id,
         "key_id": key.id,
+        "policy_id": policy.id,
     }
     return accounts, {name: str(value) for name, value in ids.items()}
 

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from uuid6 import uuid7
 
 from app.modules.bookings.models import BookingStatus
+from app.modules.cancellation.service import default_policy
 from app.modules.tours.models import TourStatus
 from app.modules.users.models import ApprovalStatus, User, UserRole, UserStatus
 from scripts.access_matrix import ACCESS, REFUSED, Access, Caller, is_owned
@@ -88,16 +89,21 @@ async def _objects(session: AsyncSession) -> tuple[dict[Access, User], dict[str,
         "tour_date_id": str(date.id),
         "booking_id": str(booking.id),
     }
-    return owners, ids, {"image_ids": [ids["image_id"]]}
+    bodies = {
+        "/images/order": {"image_ids": [ids["image_id"]]},
+        "/cancellation-policy": {"policy_id": str((await default_policy(session)).id)},
+    }
+    return owners, ids, bodies
 
 
 OWNED = [operation for operation in ACCESS if is_owned(operation)]
 
 
-def _body(operation: str, order: Any) -> dict[str, Any]:
+def _body(operation: str, bodies: dict[str, Any]) -> dict[str, Any]:
     """A valid request, so that nothing but the owner can be wrong with it."""
-    if operation.endswith("/images/order"):
-        return {"json": order}
+    for end, body in bodies.items():
+        if operation.endswith(end):
+            return {"json": body}
     if operation.endswith("/images"):
         return {"json": {"media_id": str(uuid7())}}
     if operation.endswith("/dates") and operation.startswith("POST"):
@@ -119,13 +125,13 @@ def test_owned_operations_were_found() -> None:
 async def test_objects_of_others_do_not_exist(
     client: AsyncClient, db_session: AsyncSession, operation: str
 ) -> None:
-    owners, ids, order = await _objects(db_session)
+    owners, ids, bodies = await _objects(db_session)
     others, _, _ = await _objects(db_session)
     method, path = operation.format(**ids).split()
 
     async def call(user: User) -> Any:
         return await client.request(
-            method, path, headers=auth_headers(user), **_body(operation, order)
+            method, path, headers=auth_headers(user), **_body(operation, bodies)
         )
 
     access = ACCESS[operation]

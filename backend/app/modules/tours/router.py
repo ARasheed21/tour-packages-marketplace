@@ -30,6 +30,7 @@ from app.modules.tours.schemas import (
     TourImageAttach,
     TourImageOut,
     TourOut,
+    TourPolicyChoice,
     TourRejectRequest,
     TourSearch,
     TourUpdate,
@@ -159,6 +160,24 @@ async def delete_tour(
     tour_id: uuid.UUID, user: ApprovedProvider, session: SessionDep, media: MediaDep
 ) -> None:
     await TourService(session).delete(user, tour_id, media)
+
+
+@provider_router.put(
+    "/tours/{tour_id}/cancellation-policy",
+    responses=documents(*UNAPPROVED, "TOUR_NOT_EDITABLE", "CANCELLATION_POLICY_INACTIVE"),
+    response_model=TourOut,
+)
+async def choose_cancellation_policy(
+    tour_id: uuid.UUID,
+    body: TourPolicyChoice,
+    user: ApprovedProvider,
+    session: SessionDep,
+    media: MediaDep,
+) -> TourOut:
+    """Choose the cancellation policy that new bookings get. Allowed while the tour is live, and
+    without a new approval. Bookings that exist keep their own terms."""
+    tour = await TourService(session).choose_policy(user, tour_id, body.policy_id)
+    return await build_one(TourOut, session, media, tour)
 
 
 @provider_router.get("/tours/{tour_id}/dates", response_model=list[TourDateOut])

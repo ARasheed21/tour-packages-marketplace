@@ -56,6 +56,7 @@ REQUIRED_FOR_REVIEW = (
     "max_group_size",
     "meeting_point",
     "time_zone",
+    "cancellation_policy_id",
 )
 
 
@@ -84,8 +85,7 @@ class Tour(UUIDPkMixin, TimestampMixin, Base):
     )
     # What providers wrote before policies existed. Travelers don't see it; it goes in phase CP3.
     cancellation_policy: Mapped[str | None] = mapped_column(Text)
-    # Always set by this version. Nullable until phase CP2, for tours that the version before
-    # policies made while this one was starting.
+    # Every new tour starts with the default. Needed for review, like the other facts above.
     cancellation_policy_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("cancellation_policies.id"), index=True
     )

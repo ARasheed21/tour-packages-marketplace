@@ -6,19 +6,21 @@ from fastapi import Request
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.audit import AuditEntry
 from app.core.clock import utc_now
 from app.core.db import violated_constraint
 from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.core.slugs import MAX_SLUG_LENGTH, slugify
-from app.modules.cancellation.service import default_policy
+from app.modules.audit.service import record
+from app.modules.cancellation.service import default_policy, get_policy
 from app.modules.catalog.service import CatalogService
 from app.modules.media import api as media_api
 from app.modules.media.api import MediaContext
 from app.modules.tours.models import REQUIRED_FOR_REVIEW, Tour, TourDate, TourStatus
 from app.modules.tours.repository import TourRepository
 from app.modules.tours.schemas import TourCreate, TourDateCreate, TourDateUpdate, TourUpdate
-from app.modules.tours.states import DATES_LOCKED, EDITABLE, TourAction, next_status
+from app.modules.tours.states import DATES_LOCKED, EDITABLE, POLICY_CHOICE, TourAction, next_status
 from app.modules.tours.times import place, start_of, validate_zone
 from app.modules.tours.workflow import apply_action
 from app.modules.users.models import User
@@ -45,6 +47,14 @@ def _has_bookings() -> ConflictError:
         "DATE_HAS_BOOKINGS",
         "Travelers have booked a date that hasn't started, so its time can't change now. "
         "Ask our team if it has to.",
+    )
+
+
+def _not_editable(status: TourStatus) -> ConflictError:
+    return ConflictError(
+        "TOUR_NOT_EDITABLE",
+        f"A tour that is {status.value} cannot be edited.",
+        {"status": status.value},
     )
 
 
@@ -132,6 +142,36 @@ class TourService:
         await media_api.detach(self.session, media, media_ids)
         await self.session.commit()
 
+    async def choose_policy(self, user: User, tour_id: uuid.UUID, policy_id: uuid.UUID) -> Tour:
+        """The policy that new bookings get, also while the tour is live. The tour's lock waits
+        for bookings being made, so each of them has either the old or the new one."""
+        tour = await self.get_own(user, tour_id, for_update=True)
+        if tour.status not in POLICY_CHOICE:
+            raise _not_editable(tour.status)
+        policy = await get_policy(self.session, policy_id)
+        if policy.id == tour.cancellation_policy_id:
+            await self.session.commit()  # nothing to save, but this releases the lock
+            return await self._reload(tour)
+        if not policy.is_active:
+            raise ConflictError(
+                "CANCELLATION_POLICY_INACTIVE", "This cancellation policy can't be chosen any more."
+            )
+        before = tour.policy.name if tour.policy else None
+        tour.cancellation_policy_id = policy.id
+        await record(
+            self.session,
+            AuditEntry(
+                actor_id=user.id,
+                action="tour.policy_changed",
+                entity_type="tour",
+                entity_id=tour.id,
+                changes={"cancellation_policy": [before, policy.name]},
+                metadata={"policy_id": str(policy.id)},
+            ),
+        )
+        await self.session.commit()
+        return await self._reload(tour)
+
     # --- review workflow ---------------------------------------------------------
 
     async def submit(self, user: User, tour_id: uuid.UUID, request: Request) -> Tour:
@@ -149,8 +189,6 @@ class TourService:
         await self._check_catalog(
             {"category_id": tour.category_id, "destination_id": tour.destination_id}
         )
-        if tour.cancellation_policy_id is None:  # made by the version before policies existed
-            tour.cancellation_policy_id = (await default_policy(self.session)).id
         return await self._act(tour, TourAction.submit, user, request)
 
     async def unpublish(self, user: User, tour_id: uuid.UUID, request: Request) -> Tour:
@@ -242,11 +280,7 @@ class TourService:
     ) -> Tour:
         tour = await self.get_own(user, tour_id, for_update=for_update)
         if tour.status not in EDITABLE:
-            raise ConflictError(
-                "TOUR_NOT_EDITABLE",
-                f"A tour that is {tour.status.value} cannot be edited.",
-                {"status": tour.status.value},
-            )
+            raise _not_editable(tour.status)
         return tour
 
     async def _free_slug(self, title: str) -> str:

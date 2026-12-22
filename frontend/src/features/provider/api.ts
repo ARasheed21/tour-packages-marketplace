@@ -122,6 +122,23 @@ export function forgetTourLists(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: ["tours"] });
 }
 
+/** The policies our team offers, the default first. */
+export const policiesQuery = queryOptions({
+  queryKey: ["provider", "cancellation-policies"],
+  queryFn: ({ signal }) => unwrap(api.GET("/api/v1/cancellation-policies", { signal })),
+  ...FRESH,
+});
+
+/** For new bookings only. Works while the tour is live, without a new approval. */
+export function choosePolicy(tourId: string, policyId: string) {
+  return unwrap(
+    api.PUT("/api/v1/provider/tours/{tour_id}/cancellation-policy", {
+      params: { path: { tour_id: tourId } },
+      body: { policy_id: policyId },
+    }),
+  );
+}
+
 // --- photos -------------------------------------------------------------------------
 
 /** Adds a photo that was uploaded and processed (features/media) to the tour. */

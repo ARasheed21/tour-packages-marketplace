@@ -1,6 +1,7 @@
 import { infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
 
 import { api, unwrap } from "@/api/client";
+import { ApiError } from "@/api/errors";
 import type { components } from "@/api/schema";
 
 type Schemas = components["schemas"];
@@ -52,13 +53,29 @@ export function bookingQuery(id: string) {
 }
 
 /** Sending the same booking again with the same key returns the first one, not a second. */
-export function createBooking(body: BookingInput, idempotencyKey: string) {
-  return unwrap(
-    api.POST("/api/v1/bookings", {
-      params: { header: { "idempotency-key": idempotencyKey } },
-      body,
-    }),
-  );
+export async function createBooking(
+  { cancellation_policy_id: seen, ...rest }: BookingInput,
+  idempotencyKey: string,
+): Promise<Booking> {
+  const send = (body: BookingInput) =>
+    unwrap(
+      api.POST("/api/v1/bookings", {
+        params: { header: { "idempotency-key": idempotencyKey } },
+        body,
+      }),
+    );
+  if (!seen) return send(rest);
+  try {
+    return await send({ ...rest, cancellation_policy_id: seen });
+  } catch (error) {
+    // For the minutes of a deploy: the API from before policies could be chosen refuses a field
+    // it doesn't know. There the policy can't have changed either. Goes in phase CP3.
+    const unknown =
+      error instanceof ApiError &&
+      error.fieldProblems.some(({ field }) => field === "cancellation_policy_id");
+    if (!unknown) throw error;
+    return send(rest);
+  }
 }
 
 type CancelInput = Schemas["BookingCancel"];

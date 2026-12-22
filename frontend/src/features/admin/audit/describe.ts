@@ -15,6 +15,7 @@ export const ENTITIES = [
   ["review", "Reviews"],
   ["category", "Categories"],
   ["destination", "Destinations"],
+  ["cancellation_policy", "Cancellation policies"],
   ["settings", "Settings"],
   ["media", "Uploads"],
 ] as const;
@@ -40,6 +41,7 @@ const ACTIONS: Record<string, string> = {
   "tour.archived": "archived a tour",
   "tour.featured": "featured a tour",
   "tour.unfeatured": "stopped featuring a tour",
+  "tour.policy_changed": "chose another cancellation policy for a tour",
   "booking.created": "asked for places on a tour",
   "booking.accepted": "accepted a booking request",
   "booking.rejected": "declined a booking request",
@@ -56,6 +58,8 @@ const ACTIONS: Record<string, string> = {
   "category.updated": "changed a category",
   "destination.created": "added a destination",
   "destination.updated": "changed a destination",
+  "cancellation_policy.created": "added a cancellation policy",
+  "cancellation_policy.updated": "changed a cancellation policy",
   "settings.updated": "changed the platform settings",
   "announcement.published": "sent an announcement",
   "notification.sent": "sent somebody a notification",
@@ -82,6 +86,8 @@ const FIELDS: Record<string, string> = {
   country_code: "Country",
   logo_url: "Logo address",
   slug: "Web address",
+  is_active: "In use",
+  is_default: "New tours start with it",
 };
 
 /** "max_group_size" becomes "Max group size", for a field without a name of its own. */
@@ -143,11 +149,12 @@ export function eventLines(event: AuditEvent): string[] {
   const { action, reason, note } = event;
   const { name, role, travelers, unpublished_tour_ids, rejected_booking_ids } =
     event.metadata ?? {};
-  const { cancelled_by, penalty_percent, penalty_amount } = event.metadata ?? {};
+  const { cancelled_by, rules, penalty_percent, penalty_amount } = event.metadata ?? {};
   const lines = describeChanges(event.entity_type, event.changes);
   if (reason) lines.push(REASONS[reason] ?? `Reason: ${reason}`);
   if (note) lines.push(`Reason (admins only): ${note}`);
   if (typeof name === "string") lines.push(`Name: ${name}`);
+  if (Array.isArray(rules)) lines.push(`Penalty from hours before the start: ${rules.join(", ")}`);
   if (action === "user.registered" && typeof role === "string") lines.push(`As a ${role}`);
   if (action === "booking.created" && typeof travelers === "number")
     lines.push(formatTravelers(travelers));
@@ -173,6 +180,8 @@ export function eventLink({
   if (type === "settings") return [listPath("settings"), "Open the settings"];
   if (type === "category") return [listPath("categories"), "Open the categories"];
   if (type === "destination") return [listPath("destinations"), "Open the destinations"];
+  if (type === "cancellation_policy")
+    return [listPath("cancellation-policies"), "Open the cancellation policies"];
   if (!id) return null;
   if (type === "user") return [onePath("users", id), "Open the account"];
   if (type === "provider") return [onePath("providers", id), "Open the provider"];

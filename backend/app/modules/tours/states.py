@@ -8,6 +8,8 @@ from app.modules.tours.models import TourStatus
 S = TourStatus
 
 EDITABLE = frozenset({S.draft, S.rejected, S.unpublished})
+# A policy is already checked by an admin, so choosing another needs no new approval.
+POLICY_CHOICE = EDITABLE | {S.published}
 DATES_LOCKED = frozenset({S.hidden, S.archived})
 
 

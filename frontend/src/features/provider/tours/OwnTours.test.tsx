@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { delay, http, HttpResponse } from "msw";
 
+import { FLEXIBLE, MODERATE } from "@/test/cancellation";
 import { API, apiError, page } from "@/test/handlers";
 import { asProvider, catalog, makeOwnTour, makePhoto, nothingSold, TOUR_ID } from "@/test/provider";
 import { serveMedia } from "@/test/media";
@@ -239,11 +240,86 @@ describe("Tour editor", () => {
 
     serveTour({ status: "published", cancellation_policy: "No refunds ever." });
     renderApp(PATH);
-    const details = await screen.findByRole("region", { name: "Details" });
-    expect(details).toHaveTextContent("Cancellation policyFlexible. Free cancellation");
-    expect(details).toHaveTextContent("Old cancellation textNo refunds ever.");
-    expect(details).toHaveTextContent("Travelers don't see this text any more.");
+    const live = await screen.findByRole("region", { name: "Cancellation" });
+    expect(live).toHaveTextContent("Flexible. Free cancellation");
+    expect(live).toHaveTextContent(/Travelers don't see this text any more.*No refunds ever\./);
+    expect(screen.getByRole("region", { name: "Details" })).not.toHaveTextContent("Flexible");
   });
+
+  it("changes the policy of a live tour, after showing what it says", async () => {
+    const state = serveTour({ status: "published" });
+    const chosen: unknown[] = [];
+    server.use(
+      http.put(`${TOUR_API}/cancellation-policy`, async ({ request }) => {
+        chosen.push(await request.json());
+        state.tour = { ...state.tour, cancellation_terms: MODERATE };
+        return HttpResponse.json(state.tour);
+      }),
+    );
+    const { user } = renderApp(PATH);
+    const section = await screen.findByRole("region", { name: "Cancellation" });
+    const select = within(section).getByLabelText("Cancellation policy");
+    const use = within(section).getByRole("button", { name: "Use this policy" });
+    expect(select).toHaveDisplayValue("Flexible");
+    expect(use).toBeDisabled();
+    await within(section).findByRole("option", { name: "Moderate" });
+    await user.selectOptions(select, "Moderate");
+    expect(section).toHaveTextContent("After that, up to 24 hours before the start50%");
+    expect(section).toHaveTextContent('Not saved yet. The tour still has "Flexible".');
+    await user.click(use);
+    expect(await within(section).findByRole("status")).toHaveTextContent(
+      'New bookings get "Moderate" from now on.',
+    );
+    expect(chosen).toEqual([{ policy_id: MODERATE.policy_id }]);
+    expect(select).toHaveDisplayValue("Moderate");
+    expect(use).toBeDisabled();
+  });
+
+  it("keeps what is typed in the form when the policy is changed", async () => {
+    const state = serveTour();
+    server.use(
+      http.put(`${TOUR_API}/cancellation-policy`, () => {
+        state.tour = { ...state.tour, cancellation_terms: MODERATE };
+        return HttpResponse.json(state.tour);
+      }),
+    );
+    const { user } = renderApp(PATH);
+    await user.type(await screen.findByLabelText("Name of the tour"), "!");
+    await screen.findByRole("option", { name: "Moderate" });
+    await user.selectOptions(screen.getByLabelText("Cancellation policy"), "Moderate");
+    await user.click(screen.getByRole("button", { name: "Use this policy" }));
+    await screen.findByText(/New bookings get "Moderate"/);
+    expect(screen.getByLabelText("Name of the tour")).toHaveValue("Valley of the Kings!");
+    expect(screen.getByText("You have unsaved changes.")).toBeInTheDocument();
+  });
+
+  it("explains a policy that isn't offered any more, and keeps one the tour already has", async () => {
+    serveTour({ cancellation_terms: { ...FLEXIBLE, policy_id: "old", name: "Old rules" } });
+    server.use(
+      http.put(`${TOUR_API}/cancellation-policy`, () =>
+        apiError(409, "CANCELLATION_POLICY_INACTIVE"),
+      ),
+    );
+    const { user } = renderApp(PATH);
+    const select = await screen.findByLabelText("Cancellation policy");
+    expect(select).toHaveDisplayValue("Old rules");
+    await within(select).findByRole("option", { name: "Moderate" });
+    expect(select).toHaveDisplayValue("Old rules");
+    await user.selectOptions(select, "Moderate");
+    await user.click(screen.getByRole("button", { name: "Use this policy" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("can't be chosen any more");
+  });
+
+  it.each(["pending_review", "hidden", "archived"] as const)(
+    "only shows the policy of a tour that is %s",
+    async (status) => {
+      serveTour({ status });
+      renderApp(PATH);
+      const section = await screen.findByRole("region", { name: "Cancellation" });
+      expect(section).toHaveTextContent("Flexible. Free cancellation");
+      expect(within(section).queryByRole("combobox")).not.toBeInTheDocument();
+    },
+  );
 
   it("shows why a tour was sent back", async () => {
     serveTour({ status: "rejected", rejection_reason: "The photos are too dark." });

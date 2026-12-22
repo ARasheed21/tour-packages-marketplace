@@ -13,6 +13,7 @@ const LINKS = [
   { to: listPath("users"), label: "Users" },
   { to: listPath("categories"), label: "Categories" },
   { to: listPath("destinations"), label: "Destinations" },
+  { to: listPath("cancellation-policies"), label: "Cancellation policies" },
   { to: listPath("notifications"), label: "Notifications" },
   { to: listPath("media"), label: "Media" },
   { to: listPath("analytics"), label: "Analytics" },
