@@ -75,7 +75,7 @@ CI runs all of these on every pull request against a fresh Postgres 16, then bui
 - A provider can cancel a booking they accepted until the tour starts, with a reason: `POST /provider/bookings/{booking_id}/cancel`. It costs the traveler nothing. Admins filter by who cancelled with `GET /admin/bookings?cancelled_by=provider`.
 - Send an `Idempotency-Key` header with `POST /bookings`, so a double click or a retry can't book twice.
 - Suspending a provider rejects their pending bookings. Accepted ones stay for an admin to resolve.
-- A request nobody answers is closed after 48 hours, and its places are free again. `closing.py` checks every 5 minutes while the API runs (`BOOKING_EXPIRY_INTERVAL_SECONDS`, 0 turns it off); when hosted, the 2-hourly `POST /internal/tick` does it instead.
+- A request nobody answers is closed after 48 hours, and its places are free again. `closing.py` checks every 5 minutes while the API runs (`BOOKING_EXPIRY_INTERVAL_SECONDS`, 0 turns it off); when hosted, the half-hourly `POST /internal/tick` does it instead.
 
 ## Reviews in short
 

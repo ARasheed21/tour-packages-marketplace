@@ -203,5 +203,7 @@ async def test_reconcile_respects_its_key_limit(
 def test_reconcile_runs_on_the_first_tick_of_monday() -> None:
     monday = datetime(2026, 12, 21, 0, 17, tzinfo=UTC)
     assert reconcile_due(monday)
+    assert reconcile_due(monday + timedelta(minutes=5))
+    assert not reconcile_due(monday + timedelta(minutes=35))  # the next tick
     assert not reconcile_due(monday + timedelta(hours=2))
     assert not reconcile_due(monday - timedelta(hours=1))  # Sunday night

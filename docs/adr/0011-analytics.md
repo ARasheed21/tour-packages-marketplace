@@ -19,7 +19,7 @@ it. The outbox, the tick, the rate limits and the roles were already here.
 - Totals are always computed from the start of the day under a lock, so running twice is harmless. A day
   is final 48 hours after it ended, and only then may its raw events go.
 - An analytics error never fails an event of the outbox. The cost is a possible gap in the numbers.
-- History is as exact as the tick, a few hours.
+- History is as exact as the tick, half an hour.
 
 **Where AN1 differs from [the plan](../superpowers/plans/2026-12-22-analytics-service-plan.md):**
 

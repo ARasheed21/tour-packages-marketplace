@@ -1,4 +1,5 @@
-"""POST /internal/tick: the scheduled work, called every 2 hours by .github/workflows/jobs.yml.
+"""POST /internal/tick: the scheduled work, called every 30 minutes by the website's Worker
+(frontend/worker/jobs.ts) and, as a backup, by .github/workflows/jobs.yml.
 
 Not in the API documentation. Without the right JOBS_TOKEN it answers 404, like a route that
 does not exist. Safe to call twice at once: every job skips rows another one holds.

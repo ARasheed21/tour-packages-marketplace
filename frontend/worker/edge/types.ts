@@ -12,6 +12,8 @@ export interface Env {
   EDGE_SECRET?: string;
   /** The older name of EDGE_SECRET. */
   PROXY_SECRET?: string;
+  /** An API key that may run the scheduled jobs. A secret as well; see ../jobs.ts. */
+  JOBS_API_KEY?: string;
   EDGE_GENERAL?: RateLimit;
   EDGE_AUTH?: RateLimit;
   /** "off" for tests in a browser, which all come from one address. */
