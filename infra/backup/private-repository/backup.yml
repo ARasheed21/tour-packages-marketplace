@@ -35,7 +35,9 @@ jobs:
       - run: infra/backup/install-client.sh
       - name: Copy, encrypt and test
         env:
-          SOURCE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          # Neon's address with connection pooling off, without a password.
+          SOURCE_URL: postgresql://backup_reader@HOST/neondb?sslmode=require
+          PGPASSWORD: ${{ secrets.BACKUP_DATABASE_PASSWORD }}
           SCRATCH_URL: postgresql://postgres:scratch@localhost:5432/postgres
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: infra/backup/backup.sh copies

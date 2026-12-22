@@ -11,10 +11,10 @@ The scripts are in [infra/backup](../../infra/backup) and tested in CI. The priv
 ## The first setup
 
 1. **A passphrase:** 20 characters or more, from your password manager. Keep it there. Without it no copy can ever be opened.
-2. **A read-only account:** Neon → **SQL Editor** → paste [reader-role.sql](../../infra/backup/reader-role.sql) with a password of your own (letters and digits only, so it fits in an address; 12 or more) → Run.
-3. **Its address:** Neon → **Connect**, *connection pooling off*, the role `backup_reader`. If the role is not offered there, copy the owner's address and replace the user name and the password.
-4. **The private repository** `tour-packages-backups`, with the two files of [private-repository](../../infra/backup/private-repository) in `.github/workflows/`. A later change to them here has to be copied there.
-5. There: **Settings → Secrets and variables → Actions → New repository secret**: `BACKUP_DATABASE_URL` = the address, and `BACKUP_PASSPHRASE`.
+2. **A read-only account:** Neon → **SQL Editor** → paste [reader-role.sql](../../infra/backup/reader-role.sql) with a password of your own (12 characters or more) → Run.
+3. **The private repository** `tour-packages-backups`, with the two files of [private-repository](../../infra/backup/private-repository) in `.github/workflows/`. A later change to them here has to be copied there.
+4. In its `backup.yml`, replace `HOST` with the host from Neon → **Connect** with *connection pooling off* (`ep-….neon.tech`).
+5. There: **Settings → Secrets and variables → Actions → New repository secret**: `BACKUP_DATABASE_PASSWORD` = the password from step 2, and `BACKUP_PASSPHRASE`.
 6. **Actions → Backup → Run workflow**. The step "Copy, encrypt and test" must end with "Restored and compared: … all the same".
 
 ## Restoring
@@ -27,7 +27,7 @@ Always into a new, empty database. The live one is not touched until you switch 
 4. **Actions → Restore → Run workflow**. Leave the field empty for the newest copy. For an older one, open that day's Backup run and copy the number at the end of its address.
 5. It must end with "all the same". Then Railway → Variables: `DATABASE_URL` = the same address, and redeploy. Newer migrations are applied at the start.
 6. Check `/ready`, sign in, and look at a booking. Sessions started after the copy have ended.
-7. Run [reader-role.sql](../../infra/backup/reader-role.sql) again, in the new database, and update `BACKUP_DATABASE_URL`. In the same Neon project the role exists already: leave out its first statement. Then run **Backup** once.
+7. Run [reader-role.sql](../../infra/backup/reader-role.sql) again, in the new database, and put its host and name in `backup.yml`. In the same Neon project the role exists already: leave out the first statement. Then run **Backup** once.
 8. Delete the secret `RESTORE_DATABASE_URL`.
 
 To get back only a few rows, do steps 2 to 4, and copy them from `restored` to the live database.
@@ -44,7 +44,7 @@ GitHub emails the person who last changed the schedule. The older copies stay.
 
 | The step says | Reason |
 | --- | --- |
-| `Could not read the source database` | The address or password in `BACKUP_DATABASE_URL` is wrong, or Neon's free hours are used up |
+| `Could not read the source database` | The address in `backup.yml` or the secret `BACKUP_DATABASE_PASSWORD` is wrong, or Neon's free hours are used up |
 | `permission denied for table …` | A table made by another account than the usual one. Run the two `GRANT SELECT` lines of `reader-role.sql` again |
 | `The restored database differs` | The copy cannot be trusted, so it was not kept. Run it again; if it repeats, it is a bug in the scripts |
 | `the free storage is nearly full` | The copy was saved. Lower `retention-days` in `backup.yml` |

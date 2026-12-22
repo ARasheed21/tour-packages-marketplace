@@ -34,7 +34,7 @@ Every change publishes an event; the worker turns it into notifications, and eac
 ## A secret leaked
 
 - **Database password:** Neon → Roles → reset it, then update `DATABASE_URL` in Railway.
-- **The backup's password (`backup_reader`):** Neon → SQL Editor: `ALTER ROLE backup_reader PASSWORD '…';`, then update `BACKUP_DATABASE_URL` in the backups repository.
+- **The backup's password (`backup_reader`):** Neon → SQL Editor: `ALTER ROLE backup_reader PASSWORD '…';`, then update `BACKUP_DATABASE_PASSWORD` in the backups repository.
 - **`BACKUP_PASSPHRASE`:** set a new one in the backups repository. Copies made before still need the old one: delete those runs, or keep the old one until they expire.
 - **`JWT_SECRET`:** replace it in Railway. All access tokens end at once.
 - **Image bucket key:** Neon → Connect → Storage → rotate, then update Railway.
