@@ -168,6 +168,29 @@ export function setOnlinePayments(id: string, enabled: boolean) {
   );
 }
 
+/** What the provider earned online, and the end of their bank account. */
+export function providerBalanceQuery(id: string) {
+  return queryOptions({
+    queryKey: ["admin", "providers", "balance", id],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET("/api/v1/admin/providers/{provider_id}/balance", {
+          params: { path: { provider_id: id } },
+          signal,
+        }),
+      ),
+  });
+}
+
+/** The whole account. The API records who looked, so only ask when somebody wants to see it. */
+export function revealBankAccount(id: string) {
+  return unwrap(
+    api.POST("/api/v1/admin/providers/{provider_id}/payout-details/reveal", {
+      params: { path: { provider_id: id } },
+    }),
+  );
+}
+
 // --- users --------------------------------------------------------------------------
 
 export interface UserFilter {

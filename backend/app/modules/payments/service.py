@@ -27,6 +27,7 @@ from app.contracts.payments import (
 )
 from app.core.errors import ConflictError, UnauthenticatedError, UnprocessableError
 from app.modules.payments.context import CREATING_FOR, LINK_REUSE, PaymentsContext
+from app.modules.payments.ledger import refunds_of, update_ledger
 from app.modules.payments.models import (
     AttemptStatus,
     ExchangeRate,
@@ -42,7 +43,7 @@ from app.modules.payments.ports import (
     GatewayUnavailable,
 )
 from app.modules.payments.rates import convert, current, rate_for, unavailable
-from app.modules.payments.refunds import money_of, refunds_of, return_unneeded
+from app.modules.payments.refunds import money_of, return_unneeded
 
 log = structlog.get_logger()
 
@@ -346,6 +347,7 @@ async def _apply_locked(
     payment.paid_at = now
     await _close_others(session, payment, attempt, now)
     await session.flush()
+    await update_ledger(session, payment)
     if payable is None or not payable.open:
         await return_unneeded(session, ctx, payment, found, RefundReason.paid_late)
         return Applied("paid_late", payment.id)

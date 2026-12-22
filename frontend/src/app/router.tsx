@@ -244,6 +244,14 @@ export const routes: RouteObject[] = [
                     },
                   },
                   {
+                    path: "earnings",
+                    lazy: async () => {
+                      const { EarningsPage } =
+                        await import("@/features/provider/earnings/EarningsPage");
+                      return { element: <EarningsPage /> };
+                    },
+                  },
+                  {
                     path: "insights",
                     lazy: async () => {
                       const { InsightsPage } =

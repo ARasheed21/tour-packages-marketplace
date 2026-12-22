@@ -42,6 +42,7 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 409 | `PAYMENT_NOT_DUE` | The booking isn't waiting for a payment, or is paid already. |
 | 409 | `PAYMENT_STARTING` | Another tab is preparing the payment page. Try again shortly. |
 | 409 | `PAYMENT_UNAVAILABLE` | Paying online isn't possible right now: it is off, there is no exchange rate, or the payment company doesn't answer. |
+| 409 | `PAYOUT_DETAILS_UNAVAILABLE` | Bank details can't be saved or read: PAYOUT_DETAILS_KEY is missing or another one. |
 | 409 | `PROVIDER_NOT_APPROVED` | The provider of this tour is not approved. |
 | 409 | `REFUND_LEFT_CHANGED` | Another refund was made after the admin opened the payment. |
 | 409 | `REFUND_NOT_STUCK` | The refund doesn't need an admin's decision any more. |
@@ -79,6 +80,7 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 422 | `INVALID_TIME_ZONE` | Not a time zone we know. Use an IANA name. |
 | 422 | `MEDIA_SIZE_MISMATCH` | The file that arrived is not the announced size. |
 | 422 | `MEDIA_WRONG_PURPOSE` | No such upload purpose, or the file is for another. |
+| 422 | `PAYOUT_WAIT_TOO_SHORT` | With real payments, payouts wait at least 14 days. |
 | 422 | `PHONE_REQUIRED` | A phone number is needed to pay online. |
 | 422 | `PREFERENCE_LOCKED` | Emails of this category cannot be turned on or off. |
 | 422 | `TEMPLATE_DATA_INVALID` | `data` does not fit the notification type. `details.missing` lists absent variables, or `details.part` names the text that could not be written. |

@@ -20,5 +20,11 @@ def split(paid: int, price: int, penalty: int, commission_percent: int) -> Split
     """Paid is in the charged currency, price and penalty are both in the price's. So the penalty
     counts as a part of the price, and the exchange rate of the day doesn't matter any more."""
     kept = _share(paid, min(price, penalty), price)
+    commission, payee = divide(kept, commission_percent)
+    return Split(kept=kept, refund=paid - kept, commission=commission, payee=payee)
+
+
+def divide(kept: int, commission_percent: int) -> tuple[int, int]:
+    """(commission, the payee's share) of what is kept."""
     commission = _share(kept, commission_percent, 100)
-    return Split(kept=kept, refund=paid - kept, commission=commission, payee=kept - commission)
+    return commission, kept - commission

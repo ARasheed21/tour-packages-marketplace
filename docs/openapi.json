@@ -2544,6 +2544,122 @@
         "title": "AuditVerifyOut",
         "type": "object"
       },
+      "BalanceOut": {
+        "description": "What a provider earned with bookings that were paid online, after the commission.",
+        "properties": {
+          "can_save_details": {
+            "description": "False while the platform can't encrypt them.",
+            "title": "Can Save Details",
+            "type": "boolean"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`test`: no real money. Null when there never was an online payment."
+          },
+          "next_ready_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the next waiting one is ready.",
+            "title": "Next Ready At"
+          },
+          "on_hold": {
+            "description": "Our team has to look at something first.",
+            "title": "On Hold",
+            "type": "string"
+          },
+          "paid_out": {
+            "title": "Paid Out",
+            "type": "string"
+          },
+          "payout_details": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PayoutDetailsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ready": {
+            "description": "Can be paid out.",
+            "title": "Ready",
+            "type": "string"
+          },
+          "upcoming": {
+            "description": "Paid bookings that aren't over yet.",
+            "title": "Upcoming",
+            "type": "string"
+          },
+          "wait_days": {
+            "description": "From the closing of a booking until it is ready.",
+            "title": "Wait Days",
+            "type": "integer"
+          },
+          "waiting": {
+            "description": "Over, inside the wait before a payout.",
+            "title": "Waiting",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "currency",
+          "upcoming",
+          "waiting",
+          "on_hold",
+          "ready",
+          "paid_out",
+          "next_ready_at",
+          "wait_days",
+          "payout_details",
+          "can_save_details"
+        ],
+        "title": "BalanceOut",
+        "type": "object"
+      },
+      "BankAccountOut": {
+        "description": "The whole account, for the admin who sends the money.",
+        "properties": {
+          "account_holder": {
+            "title": "Account Holder",
+            "type": "string"
+          },
+          "bank_name": {
+            "title": "Bank Name",
+            "type": "string"
+          },
+          "iban": {
+            "title": "Iban",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_holder",
+          "bank_name",
+          "iban"
+        ],
+        "title": "BankAccountOut",
+        "type": "object"
+      },
       "BlockCreate": {
         "additionalProperties": false,
         "properties": {
@@ -4387,6 +4503,15 @@
         "title": "DropCount",
         "type": "object"
       },
+      "EarningState": {
+        "enum": [
+          "waiting",
+          "on_hold",
+          "ready"
+        ],
+        "title": "EarningState",
+        "type": "string"
+      },
       "EndedResponse": {
         "properties": {
           "ended": {
@@ -5480,6 +5605,26 @@
         "title": "Page[ProviderBookingOut]",
         "type": "object"
       },
+      "Page_ProviderEarningOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderEarningOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          }
+        },
+        "required": [
+          "items",
+          "page"
+        ],
+        "title": "Page[ProviderEarningOut]",
+        "type": "object"
+      },
       "Page_PublicReviewOut_": {
         "properties": {
           "items": {
@@ -5624,6 +5769,74 @@
         "title": "PaymentState",
         "type": "string"
       },
+      "PayoutDetailsIn": {
+        "additionalProperties": false,
+        "properties": {
+          "account_holder": {
+            "description": "As the bank knows it.",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Account Holder",
+            "type": "string"
+          },
+          "bank_name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Bank Name",
+            "type": "string"
+          },
+          "iban": {
+            "description": "Spaces don't matter.",
+            "examples": [
+              "EG380019000500000000263180002"
+            ],
+            "maxLength": 60,
+            "title": "Iban",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_holder",
+          "bank_name",
+          "iban"
+        ],
+        "title": "PayoutDetailsIn",
+        "type": "object"
+      },
+      "PayoutDetailsOut": {
+        "properties": {
+          "changed_at": {
+            "format": "date-time",
+            "title": "Changed At",
+            "type": "string"
+          },
+          "last4": {
+            "description": "Of the IBAN. The rest is never shown again.",
+            "title": "Last4",
+            "type": "string"
+          },
+          "paused_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nothing is paid out before this, because the account changed. Null: over.",
+            "title": "Paused Until"
+          }
+        },
+        "required": [
+          "last4",
+          "changed_at",
+          "paused_until"
+        ],
+        "title": "PayoutDetailsOut",
+        "type": "object"
+      },
       "PlatformSettings": {
         "description": "Every platform setting with its default.",
         "properties": {
@@ -5666,6 +5879,14 @@
             "title": "Payment Window Hours",
             "type": "integer"
           },
+          "payout_wait_days": {
+            "default": 14,
+            "description": "A provider's share of a booking can be paid out this many days after the booking closed. With real payments at least 14. A change is for bookings that close afterwards.",
+            "maximum": 60.0,
+            "minimum": 0.0,
+            "title": "Payout Wait Days",
+            "type": "integer"
+          },
           "pending_booking_expiry_hours": {
             "default": 48,
             "description": "A booking request nobody answers is closed after this many hours.",
@@ -5688,7 +5909,8 @@
           "max_images_per_tour",
           "show_provider_contact_to_travelers",
           "commission_percent",
-          "payment_window_hours"
+          "payment_window_hours",
+          "payout_wait_days"
         ],
         "title": "PlatformSettings",
         "type": "object"
@@ -5729,6 +5951,13 @@
             "maximum": 168.0,
             "minimum": 1.0,
             "title": "Payment Window Hours",
+            "type": "integer"
+          },
+          "payout_wait_days": {
+            "description": "A provider's share of a booking can be paid out this many days after the booking closed. With real payments at least 14. A change is for bookings that close afterwards.",
+            "maximum": 60.0,
+            "minimum": 0.0,
+            "title": "Payout Wait Days",
             "type": "integer"
           },
           "pending_booking_expiry_hours": {
@@ -6155,6 +6384,85 @@
           "contact_phone"
         ],
         "title": "ProviderBookingOut",
+        "type": "object"
+      },
+      "ProviderEarningOut": {
+        "properties": {
+          "booking_id": {
+            "format": "uuid",
+            "title": "Booking Id",
+            "type": "string"
+          },
+          "closed_at": {
+            "format": "date-time",
+            "title": "Closed At",
+            "type": "string"
+          },
+          "commission": {
+            "title": "Commission",
+            "type": "string"
+          },
+          "contact_name": {
+            "title": "Contact Name",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kept": {
+            "description": "What of it didn't go back.",
+            "title": "Kept",
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/BookingStatus",
+            "description": "completed, no_show or cancelled."
+          },
+          "paid": {
+            "description": "What the traveler paid.",
+            "title": "Paid",
+            "type": "string"
+          },
+          "ready_at": {
+            "format": "date-time",
+            "title": "Ready At",
+            "type": "string"
+          },
+          "share": {
+            "description": "The provider's part of what was kept.",
+            "title": "Share",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/EarningState"
+          },
+          "tour_title": {
+            "title": "Tour Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "paid",
+          "kept",
+          "commission",
+          "share",
+          "currency",
+          "closed_at",
+          "ready_at",
+          "booking_id",
+          "outcome",
+          "contact_name",
+          "tour_title"
+        ],
+        "title": "ProviderEarningOut",
         "type": "object"
       },
       "ProviderProfileOut": {
@@ -15230,6 +15538,109 @@
         ]
       }
     },
+    "/api/v1/admin/providers/{provider_id}/balance": {
+      "get": {
+        "operationId": "get_balance_of_provider_api_v1_admin_providers__provider_id__balance_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BalanceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Balance Of Provider",
+        "tags": [
+          "admin: payments"
+        ]
+      }
+    },
     "/api/v1/admin/providers/{provider_id}/online-payments": {
       "put": {
         "description": "Whether travelers pay this provider's new bookings online. Bookings that were made before\nkeep the way they were made.",
@@ -15380,6 +15791,123 @@
         "summary": "Set Online Payments",
         "tags": [
           "admin: providers"
+        ]
+      }
+    },
+    "/api/v1/admin/providers/{provider_id}/payout-details/reveal": {
+      "post": {
+        "description": "The whole bank account, to send a payout. Every look is in the audit log.",
+        "operationId": "reveal_payout_details_api_v1_admin_providers__provider_id__payout_details_reveal_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankAccountOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `PAYOUT_DETAILS_UNAVAILABLE`: Bank details can't be saved or read: PAYOUT_DETAILS_KEY is missing or another one.",
+            "x-error-codes": [
+              "PAYOUT_DETAILS_UNAVAILABLE"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reveal Payout Details",
+        "tags": [
+          "admin: payments"
         ]
       }
     },
@@ -16234,9 +16762,10 @@
                 }
               }
             },
-            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `PAYOUT_WAIT_TOO_SHORT`: With real payments, payouts wait at least 14 days.",
             "x-error-codes": [
-              "VALIDATION_ERROR"
+              "VALIDATION_ERROR",
+              "PAYOUT_WAIT_TOO_SHORT"
             ]
           },
           "default": {
@@ -23351,6 +23880,72 @@
         ]
       }
     },
+    "/api/v1/provider/balance": {
+      "get": {
+        "description": "What the provider earned with bookings that were paid online, and where it stands.",
+        "operationId": "get_balance_api_v1_provider_balance_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BalanceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Balance",
+        "tags": [
+          "provider: earnings"
+        ]
+      }
+    },
     "/api/v1/provider/bookings": {
       "get": {
         "operationId": "list_provider_bookings_api_v1_provider_bookings_get",
@@ -24409,6 +25004,288 @@
         "summary": "Reject Booking",
         "tags": [
           "provider: bookings"
+        ]
+      }
+    },
+    "/api/v1/provider/earnings": {
+      "get": {
+        "description": "Closed bookings that brought money, the latest first. One that was cancelled for free\nisn't here.",
+        "operationId": "list_provider_earnings_api_v1_provider_earnings_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/EarningState"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ProviderEarningOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `INVALID_CURSOR`: The cursor is damaged or belongs to another sort order.",
+            "x-error-codes": [
+              "VALIDATION_ERROR",
+              "INVALID_CURSOR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Provider Earnings",
+        "tags": [
+          "provider: earnings"
+        ]
+      }
+    },
+    "/api/v1/provider/payout-details": {
+      "put": {
+        "description": "The bank account for payouts. After a change nothing is paid out for 3 days, and the\nprovider gets an email. Only the last 4 characters can be read again.",
+        "operationId": "save_payout_details_api_v1_provider_payout_details_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayoutDetailsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BalanceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `BAD_REQUEST`: The body could not be read, for example a broken file upload.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.\n- `PROVIDER_SUSPENDED`: An admin suspended this provider.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN",
+              "PROVIDER_SUSPENDED"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `PAYOUT_DETAILS_UNAVAILABLE`: Bank details can't be saved or read: PAYOUT_DETAILS_KEY is missing or another one.",
+            "x-error-codes": [
+              "PAYOUT_DETAILS_UNAVAILABLE"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Save Payout Details",
+        "tags": [
+          "provider: earnings"
         ]
       }
     },

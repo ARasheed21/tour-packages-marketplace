@@ -129,6 +129,8 @@ test("pages for providers", async ({ page, context }) => {
     ),
     `/provider/tours/${first(tours, "published")}/dates`,
     "/provider/bookings",
+    "/provider/earnings",
+    "/provider/earnings?state=ready",
     "/provider/insights",
     "/provider/insights?days=90",
     ...["pending", "accepted", "completed"].map(

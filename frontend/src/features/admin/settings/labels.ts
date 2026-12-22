@@ -6,6 +6,7 @@ export const SETTING_LABEL: Record<keyof Settings, string> = {
   auto_complete_after_days: "Days after a trip before it completes by itself",
   payment_window_hours: "Hours a traveler has to pay online",
   commission_percent: "Commission on online payments, in percent",
+  payout_wait_days: "Days before a provider can be paid out",
   max_images_per_tour: "Photos per tour",
   show_provider_contact_to_travelers: "Show travelers how to contact the provider",
 };

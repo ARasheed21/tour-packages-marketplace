@@ -79,6 +79,10 @@ export function PrivacyPage() {
           amount. We never see or keep your card number. We keep what was paid, when, and
           Paymob&apos;s number for the payment.
         </p>
+        <p>
+          Providers give us a bank account for their payouts. We keep it encrypted. Only our team
+          can read it, to send the money, and every look is recorded.
+        </p>
       </Part>
       <Part title="Security records">
         <p>

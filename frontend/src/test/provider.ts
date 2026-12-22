@@ -177,3 +177,42 @@ export const catalog = [
     ]),
   ),
 ];
+
+type Balance = Schemas["BalanceOut"];
+type Earning = Schemas["ProviderEarningOut"];
+
+export function makeBalance(overrides: Partial<Balance> = {}): Balance {
+  return {
+    mode: "live",
+    currency: "EGP",
+    upcoming: "0.00",
+    waiting: "0.00",
+    on_hold: "0.00",
+    ready: "0.00",
+    paid_out: "0.00",
+    next_ready_at: null,
+    wait_days: 14,
+    payout_details: null,
+    can_save_details: true,
+    ...overrides,
+  };
+}
+
+export function makeEarning(overrides: Partial<Earning> = {}): Earning {
+  return {
+    id: "e1",
+    state: "waiting",
+    paid: "5000.00",
+    kept: "5000.00",
+    commission: "500.00",
+    share: "4500.00",
+    currency: "EGP",
+    closed_at: "2026-12-20T10:00:00Z",
+    ready_at: "2027-01-03T10:00:00Z",
+    booking_id: OWN_BOOKING_ID,
+    outcome: "completed",
+    contact_name: "Mona Hassan",
+    tour_title: "Valley of the Kings",
+    ...overrides,
+  };
+}

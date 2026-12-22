@@ -71,6 +71,11 @@ CATALOG = (
         "Paying online isn't possible right now: it is off, there is no exchange rate, or the "
         "payment company doesn't answer.",
     ),
+    ErrorInfo(
+        409,
+        "PAYOUT_DETAILS_UNAVAILABLE",
+        "Bank details can't be saved or read: PAYOUT_DETAILS_KEY is missing or another one.",
+    ),
     ErrorInfo(409, "PROVIDER_NOT_APPROVED", "The provider of this tour is not approved."),
     ErrorInfo(
         409, "REFUND_LEFT_CHANGED", "Another refund was made after the admin opened the payment."
@@ -120,6 +125,7 @@ CATALOG = (
     ErrorInfo(422, "INVALID_TIME_ZONE", "Not a time zone we know. Use an IANA name."),
     ErrorInfo(422, "MEDIA_SIZE_MISMATCH", "The file that arrived is not the announced size."),
     ErrorInfo(422, "MEDIA_WRONG_PURPOSE", "No such upload purpose, or the file is for another."),
+    ErrorInfo(422, "PAYOUT_WAIT_TOO_SHORT", "With real payments, payouts wait at least 14 days."),
     ErrorInfo(422, "PHONE_REQUIRED", "A phone number is needed to pay online."),
     ErrorInfo(422, "PREFERENCE_LOCKED", "Emails of this category cannot be turned on or off."),
     ErrorInfo(

@@ -22,6 +22,7 @@ from app.contracts.payments import (
 from app.core.clock import utc_now
 from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.modules.payments.context import PaymentsContext
+from app.modules.payments.ledger import given_back, refunds_of, update_ledger
 from app.modules.payments.models import AttemptStatus, Payment, PaymentAttempt, PaymentRefund
 from app.modules.payments.ports import GatewayRefused, GatewayTransaction, GatewayUnavailable
 from app.modules.payments.rates import unavailable
@@ -29,22 +30,6 @@ from app.modules.payments.split import split
 
 R = RefundStatus
 OPEN = (R.due, R.sending, R.needs_attention)
-
-
-async def refunds_of(session: AsyncSession, payment_id: uuid.UUID) -> list[PaymentRefund]:
-    stmt = (
-        select(PaymentRefund)
-        .where(PaymentRefund.payment_id == payment_id)
-        .order_by(PaymentRefund.id)
-        .execution_options(populate_existing=True)
-    )
-    return list((await session.execute(stmt)).scalars())
-
-
-def given_back(refunds: Sequence[PaymentRefund]) -> int:
-    """What went back of the payment itself, or is about to, also when our team returned it
-    another way. A second payment isn't part of it."""
-    return sum(r.amount_minor for r in refunds if r.reason != RefundReason.paid_twice)
 
 
 def left_of(payment: Payment, refunds: Sequence[PaymentRefund]) -> int:
@@ -252,6 +237,7 @@ async def refund_by_admin(
         note=note,
     )
     await session.flush()
+    await update_ledger(session, payment)  # it takes from the provider's share, if there is one
     await audit(session, ctx, payment, refund, "refund_requested", admin_id)
     await ctx.payables.refund_changed(
         session,
@@ -346,6 +332,7 @@ async def finish_by_hand(
     else:
         refund.status = R.closed.value
         await clear_attention(session, payment)
+        await update_ledger(session, payment)
         await audit(session, ctx, payment, refund, "refund_closed", admin_id)
     await session.commit()
     ctx.wake()  # another refund of the same payment may have waited for this one
@@ -363,6 +350,7 @@ async def complete(
     """The money went back. The caller holds both locks, and commits."""
     refund.status, refund.done_at, refund.problem = R.done.value, ctx.clock(), None
     await clear_attention(session, payment)
+    await update_ledger(session, payment)
     await audit(session, ctx, payment, refund, "refunded", actor_id)
     await ctx.payables.refund_changed(
         session,

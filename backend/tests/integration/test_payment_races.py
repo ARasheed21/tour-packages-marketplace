@@ -15,15 +15,24 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.clock import utc_now
 from app.core.errors import AppError
 from app.integrations.payments import BOOKING, expire_unpaid, payable_of
-from app.modules.bookings.models import Booking, BookingStatus, CancelledBy
+from app.modules.bookings.models import Booking, BookingStatus, CancelledBy, CompletedBy
 from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.states import BookingAction
 from app.modules.bookings.workflow import apply_action
 from app.modules.payments import service
-from app.modules.payments.models import ExchangeRate, Payment, PaymentAttempt, PaymentRefund
+from app.modules.payments.ledger import catch_up, check_ledger
+from app.modules.payments.models import (
+    ExchangeRate,
+    Payment,
+    PaymentAttempt,
+    PaymentEarning,
+    PaymentRefund,
+)
 from app.modules.payments.ports import GatewayUnavailable, RateQuote
 from app.modules.payments.rates import refresh_rate
+from app.modules.payments.refunds import refund_by_admin
 from app.modules.tours.models import Tour, TourDate, TourStatus
+from app.modules.users.models import UserRole
 from tests.factories import make_booking, make_provider, make_tour, make_tour_date, make_user
 from tests.payments import Payments, Slow
 
@@ -161,6 +170,44 @@ async def test_a_payment_and_a_cancellation_at_once(world: World) -> None:
         [refund] = (await s.execute(select(PaymentRefund))).scalars()
     assert (told, refund.reason) in (("paid_late", "paid_late"), ("paid", "cancelled"))
     assert refund.amount_minor == payment.amount_minor
+
+
+async def test_a_refund_and_the_closing_at_once(world: World) -> None:
+    """Whichever is first, the provider gets their part of what stays, once."""
+    await world.start()
+    await world.tell(world.pay.pay())
+    payment = await world.payment()
+    async with world.sessions() as s:
+        admin = await make_user(s, role=UserRole.admin)
+        booking = await s.get_one(Booking, world.booking_id)
+        tour = await s.get_one(Tour, booking.tour_id)
+        booking.tour_date_id = (await make_tour_date(s, tour, days_from_now=-3)).id
+        await s.commit()
+
+    async def give() -> None:
+        async with world.sessions() as s:
+            await refund_by_admin(
+                s, world.pay.context, payment.id, 100_000, 500_000, "Sorry", admin.id
+            )
+
+    async def complete() -> None:
+        async with world.sessions() as s:
+            booking = await s.get_one(Booking, world.booking_id)
+            await apply_action(
+                s, booking, BookingAction.complete, actor_id=None, request=None,
+                by=CompletedBy.provider,
+            )  # fmt: skip
+            await s.commit()
+
+    async def look() -> int:
+        return await catch_up(world.sessions, world.pay.context)
+
+    await asyncio.gather(give(), complete(), look(), look())
+    async with world.sessions() as s:
+        earning = (await s.execute(select(PaymentEarning))).scalar_one()
+    assert (earning.kept_minor, earning.share_minor) == (400_000, 360_000)
+    assert await catch_up(world.sessions, world.pay.context) == 0
+    assert await check_ledger(world.sessions, world.pay.context) == 0
 
 
 # --- the job -----------------------------------------------------------------------------------

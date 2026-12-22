@@ -50,7 +50,7 @@ def _sample(model: type[BaseModel]) -> dict[str, Any]:
             out[name] = "no_answer"
         elif name in {"note", "reason"}:
             out[name] = None
-        elif name.endswith("_at") or name == "pay_until":
+        elif name.endswith("_at") or name in {"pay_until", "paused_until"}:
             out[name] = "2027-01-02T07:00:00Z"
         elif name == "starts_on":
             out[name] = "2027-01-02"
@@ -72,8 +72,8 @@ def _sample(model: type[BaseModel]) -> dict[str, Any]:
     return out
 
 
-def test_catalogue_has_twenty_one_events() -> None:
-    assert len(EVENT_TYPES) == 21
+def test_catalogue_has_twenty_two_events() -> None:
+    assert len(EVENT_TYPES) == 22
 
 
 @pytest.mark.parametrize("name", sorted(EVENT_TYPES))

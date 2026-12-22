@@ -329,6 +329,7 @@ export function keepProviderBooking(queryClient: QueryClient, booking: ProviderB
   queryClient.setQueryData(providerBookingQuery(booking.id).queryKey, booking);
   void queryClient.invalidateQueries({ queryKey: ["provider", "bookings", "list"] });
   void queryClient.invalidateQueries({ queryKey: ["provider", "bookings", "agenda"] });
+  void queryClient.invalidateQueries({ queryKey: ["provider", "earnings"] });
   void queryClient.invalidateQueries({ queryKey: ["provider", "tours", "dates"] });
   void queryClient.invalidateQueries({ queryKey: ["tours"] });
 }

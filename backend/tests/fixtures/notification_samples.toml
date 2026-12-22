@@ -156,3 +156,8 @@ refund_amount = "3250.00"
 refund_currency = "EGP"
 refund_reason = "cancelled"
 recipient_role = "traveler"
+
+[payout_details_changed]
+last4 = "0002"
+paused_until = "2026-12-26T09:00:00Z"
+recipient_role = "provider"

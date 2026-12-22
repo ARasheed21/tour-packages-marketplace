@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.audit import AuditEntry
-from app.contracts.payments import Money
+from app.contracts.payments import Closing, Money
 from app.core.clock import utc_now
 from app.core.errors import ConflictError
 from app.modules.audit.service import record
@@ -34,6 +34,7 @@ from app.modules.bookings.states import (
 from app.modules.cancellation.terms import penalty_amount
 from app.modules.payments import api as payments_api
 from app.modules.reviews.models import Review
+from app.modules.settings.schemas import PlatformSettings
 from app.modules.settings.service import load_settings
 from app.modules.tours.models import TourDate
 
@@ -202,6 +203,9 @@ async def apply_action(
             int((booking.penalty_amount or 0) * 100),
             actor_id=actor_id,
         )
+    if booking.payment_required and (closing := closing_of(booking, await load_settings(session))):
+        # And from here on, what stays belongs to the provider and the platform.
+        await payments_api.close(session, PAYMENT_REFERENCE, booking.id, closing)
     # After every check above, so a refused action leaves no event behind.
     await publish_booking_change(
         session,
@@ -214,6 +218,19 @@ async def apply_action(
         paid_online=booking.payment_required and counts_as_booking(previous),
         refund=refund,
     )
+
+
+def closing_of(booking: Booking, settings: PlatformSettings) -> Closing | None:
+    """How a booking ended, for the money of it. None while it is open, or if it never was."""
+    days = settings.payout_wait_days
+    if booking.status is S.cancelled:
+        assert booking.cancelled_at is not None  # the database checks it
+        penalty = int((booking.penalty_amount or 0) * 100)
+        return Closing(at=booking.cancelled_at, penalty_minor=penalty, wait_days=days)
+    if booking.status in (S.completed, S.no_show):
+        assert booking.completed_at is not None
+        return Closing(at=booking.completed_at, penalty_minor=None, wait_days=days)
+    return None
 
 
 def _audit_facts(booking: Booking) -> dict[str, Any] | None:

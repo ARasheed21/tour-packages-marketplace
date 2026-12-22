@@ -67,6 +67,8 @@ const ACTIONS: Record<string, string> = {
   "payment.refunded": "returned a payment",
   "payment.refund_retried": "had a refund tried again",
   "payment.refund_closed": "marked a refund as returned another way",
+  "payout_details.changed": "changed the bank account for payouts",
+  "payout_details.viewed": "looked at a provider's bank account",
   "exchange_rate.confirmed": "allowed an exchange rate",
   "settings.updated": "changed the platform settings",
   "announcement.published": "sent an announcement",

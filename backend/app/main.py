@@ -55,7 +55,9 @@ from app.integrations.notifications import AdminProblemFanout, AnnouncementFanou
 from app.integrations.payments import (
     booking_payments_admin_router,
     booking_payments_router,
-    expire_unpaid,
+    earnings_admin_router,
+    earnings_router,
+    look_after_payments,
     payments_context,
 )
 from app.media_config import PURPOSES, STORAGE_BUDGET_BYTES
@@ -123,7 +125,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             run_expiry_loop(
                 app.state.sessionmaker,
                 interval,
-                lambda: expire_unpaid(app.state.sessionmaker, app.state.payments),
+                lambda: look_after_payments(app.state.sessionmaker, app.state.payments),
             )
         )
         if interval > 0
@@ -234,6 +236,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(bookings_admin_router)
     api.include_router(booking_payments_router)
     api.include_router(booking_payments_admin_router)
+    api.include_router(earnings_router)
+    api.include_router(earnings_admin_router)
     api.include_router(payments_admin_router)
     api.include_router(refunds_router)
     api.include_router(reviews_router)

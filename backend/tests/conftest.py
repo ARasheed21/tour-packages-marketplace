@@ -52,8 +52,10 @@ from app.modules.media.models import Media  # noqa: E402
 from app.modules.notifications.models import Notification, NotificationPreference  # noqa: E402
 from app.modules.payments.models import (  # noqa: E402
     ExchangeRate,
+    LedgerTransfer,
     Payment,
     PaymentCallback,
+    PayoutDetails,
 )
 from app.modules.reviews.models import Review  # noqa: E402
 from app.modules.settings.models import PlatformSetting  # noqa: E402
@@ -108,6 +110,10 @@ async def allow_audit_changes(session: AsyncSession) -> None:
     await session.execute(text("SET LOCAL audit.maintenance = 'on'"))
 
 
+async def allow_ledger_changes(session: AsyncSession) -> None:
+    await session.execute(text("SET LOCAL ledger.maintenance = 'on'"))
+
+
 STARTING_POLICIES = ("Flexible", "Moderate", "Strict")
 
 
@@ -121,9 +127,12 @@ async def _starting_policies_again(session: AsyncSession) -> None:
 
 async def delete_everything(session: AsyncSession) -> None:
     await allow_audit_changes(session)
+    await allow_ledger_changes(session)
     for model in (
         PaymentCallback,
-        Payment,  # its attempts go with it
+        LedgerTransfer,
+        PayoutDetails,
+        Payment,  # its attempts, refunds and earnings go with it
         ExchangeRate,
         Review,
         Booking,

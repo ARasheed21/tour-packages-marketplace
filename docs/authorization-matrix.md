@@ -82,10 +82,13 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `GET /api/v1/provider/tours/{tour_id}/dates` | Any provider | yes |
 | `GET /api/v1/provider/bookings` | Any provider |  |
 | `GET /api/v1/provider/bookings/{booking_id}` | Any provider | yes |
+| `GET /api/v1/provider/balance` | Any provider |  |
+| `GET /api/v1/provider/earnings` | Any provider |  |
 | `GET /api/v1/provider/analytics/overview` | Any provider |  |
 | `GET /api/v1/provider/analytics/tours` | Any provider |  |
 | `GET /api/v1/provider/analytics/funnel` | Any provider |  |
 | `PATCH /api/v1/provider/profile` | Provider, not suspended |  |
+| `PUT /api/v1/provider/payout-details` | Provider, not suspended |  |
 | `POST /api/v1/provider/tours` | Approved provider |  |
 | `PATCH /api/v1/provider/tours/{tour_id}` | Approved provider | yes |
 | `DELETE /api/v1/provider/tours/{tour_id}` | Approved provider | yes |
@@ -151,6 +154,8 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `POST /api/v1/admin/providers/{provider_id}/reject` | Admin |  |
 | `POST /api/v1/admin/providers/{provider_id}/suspend` | Admin |  |
 | `PUT /api/v1/admin/providers/{provider_id}/online-payments` | Admin |  |
+| `GET /api/v1/admin/providers/{provider_id}/balance` | Admin |  |
+| `POST /api/v1/admin/providers/{provider_id}/payout-details/reveal` | Admin |  |
 | `GET /api/v1/admin/reviews` | Admin |  |
 | `POST /api/v1/admin/reviews/{review_id}/hide` | Admin |  |
 | `POST /api/v1/admin/reviews/{review_id}/restore` | Admin |  |

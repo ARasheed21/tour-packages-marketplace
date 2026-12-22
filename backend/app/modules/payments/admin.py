@@ -10,8 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.contracts.payments import Attention, PaymentMode, PaymentState, RefundStatus
 from app.core.db import count_rows
 from app.modules.payments.context import PaymentsContext
+from app.modules.payments.ledger import refunds_of
 from app.modules.payments.models import Payment, PaymentAttempt, PaymentRefund
-from app.modules.payments.refunds import OPEN, refunds_of
+from app.modules.payments.refunds import OPEN
 from app.modules.payments.schemas import CENTS, AdminPaymentOut, AdminPaymentRow
 
 

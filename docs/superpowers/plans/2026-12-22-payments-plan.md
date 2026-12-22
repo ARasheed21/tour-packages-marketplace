@@ -141,6 +141,8 @@ class PaymentGateway(Protocol):
 
 ### PY4.1 Preparing and issuing
 
+- [ ] From PY3: a refund after a payout adds a negative earning (`ledger._adjust` lowers the share today, which is only right before a payout). `check_ledger`, `balance_of` and the state `ready` have to know about payouts. Nothing is paid out while `payout_details` is missing or paused (`payout_details.paused_until`).
+
 - [ ] `payouts`: provider, mode, currency, status (`draft`, `issued`, `confirmed`, `problem`, `cancelled`), total, number, transfer date, bank reference, business names and last 4 characters as they were, who prepared, issued and cancelled it, the provider's answer.
 - [ ] `payout_lines`: payout, earning, and the amounts and tour title copied at that moment. A partial unique index lets an earning be in only one payout that isn't cancelled.
 - [ ] `GET /admin/payouts/ready`, `POST /admin/payouts` (all ready earnings of a provider, or a chosen list), under the provider's lock. Negative earnings are always included. A total of 0 or less is refused.

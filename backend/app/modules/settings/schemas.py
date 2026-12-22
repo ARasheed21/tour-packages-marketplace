@@ -53,6 +53,17 @@ PaymentWindowHours = Annotated[
         "accepted, and never longer than until the tour starts.",
     ),
 ]
+PayoutWaitDays = Annotated[
+    int,
+    Field(
+        strict=True,
+        ge=0,
+        le=60,
+        description="A provider's share of a booking can be paid out this many days after the "
+        "booking closed. With real payments at least 14. A change is for bookings that close "
+        "afterwards.",
+    ),
+]
 ShowContact = Annotated[
     bool,
     Field(
@@ -75,6 +86,7 @@ class PlatformSettings(BaseModel):
     show_provider_contact_to_travelers: ShowContact = False
     commission_percent: CommissionPercent = 10
     payment_window_hours: PaymentWindowHours = 24
+    payout_wait_days: PayoutWaitDays = 14
 
 
 class PlatformSettingsUpdate(PatchModel):
@@ -87,3 +99,4 @@ class PlatformSettingsUpdate(PatchModel):
     show_provider_contact_to_travelers: ShowContact | None = None
     commission_percent: CommissionPercent | None = None
     payment_window_hours: PaymentWindowHours | None = None
+    payout_wait_days: PayoutWaitDays | None = None

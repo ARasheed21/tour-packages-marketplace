@@ -783,6 +783,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/providers/{provider_id}/balance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Balance Of Provider */
+        get: operations["get_balance_of_provider_api_v1_admin_providers__provider_id__balance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/providers/{provider_id}/online-payments": {
         parameters: {
             query?: never;
@@ -798,6 +815,26 @@ export interface paths {
          */
         put: operations["set_online_payments_api_v1_admin_providers__provider_id__online_payments_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/providers/{provider_id}/payout-details/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reveal Payout Details
+         * @description The whole bank account, to send a payout. Every look is in the audit log.
+         */
+        post: operations["reveal_payout_details_api_v1_admin_providers__provider_id__payout_details_reveal_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1948,6 +1985,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/provider/balance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Balance
+         * @description What the provider earned with bookings that were paid online, and where it stands.
+         */
+        get: operations["get_balance_api_v1_provider_balance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/provider/bookings": {
         parameters: {
             query?: never;
@@ -2069,6 +2126,48 @@ export interface paths {
         put?: never;
         /** Reject Booking */
         post: operations["reject_booking_api_v1_provider_bookings__booking_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/provider/earnings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Provider Earnings
+         * @description Closed bookings that brought money, the latest first. One that was cancelled for free
+         *     isn't here.
+         */
+        get: operations["list_provider_earnings_api_v1_provider_earnings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/provider/payout-details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Payout Details
+         * @description The bank account for payouts. After a change nothing is paid out for 3 days, and the
+         *     provider gets an email. Only the last 4 characters can be read again.
+         */
+        put: operations["save_payout_details_api_v1_provider_payout_details_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3368,6 +3467,66 @@ export interface components {
              */
             ok: boolean;
         };
+        /**
+         * BalanceOut
+         * @description What a provider earned with bookings that were paid online, after the commission.
+         */
+        BalanceOut: {
+            /**
+             * Can Save Details
+             * @description False while the platform can't encrypt them.
+             */
+            can_save_details: boolean;
+            /** Currency */
+            currency: string;
+            /** @description `test`: no real money. Null when there never was an online payment. */
+            mode: components["schemas"]["PaymentMode"] | null;
+            /**
+             * Next Ready At
+             * @description When the next waiting one is ready.
+             */
+            next_ready_at: string | null;
+            /**
+             * On Hold
+             * @description Our team has to look at something first.
+             */
+            on_hold: string;
+            /** Paid Out */
+            paid_out: string;
+            payout_details: components["schemas"]["PayoutDetailsOut"] | null;
+            /**
+             * Ready
+             * @description Can be paid out.
+             */
+            ready: string;
+            /**
+             * Upcoming
+             * @description Paid bookings that aren't over yet.
+             */
+            upcoming: string;
+            /**
+             * Wait Days
+             * @description From the closing of a booking until it is ready.
+             */
+            wait_days: number;
+            /**
+             * Waiting
+             * @description Over, inside the wait before a payout.
+             */
+            waiting: string;
+        };
+        /**
+         * BankAccountOut
+         * @description The whole account, for the admin who sends the money.
+         */
+        BankAccountOut: {
+            /** Account Holder */
+            account_holder: string;
+            /** Bank Name */
+            bank_name: string;
+            /** Iban */
+            iban: string;
+        };
         /** BlockCreate */
         BlockCreate: {
             /**
@@ -4135,6 +4294,11 @@ export interface components {
              */
             source: "web" | "server";
         };
+        /**
+         * EarningState
+         * @enum {string}
+         */
+        EarningState: "waiting" | "on_hold" | "ready";
         /** EndedResponse */
         EndedResponse: {
             /** Ended */
@@ -4590,6 +4754,12 @@ export interface components {
             items: components["schemas"]["ProviderBookingOut"][];
             page: components["schemas"]["PageInfo"];
         };
+        /** Page[ProviderEarningOut] */
+        Page_ProviderEarningOut_: {
+            /** Items */
+            items: components["schemas"]["ProviderEarningOut"][];
+            page: components["schemas"]["PageInfo"];
+        };
         /** Page[PublicReviewOut] */
         Page_PublicReviewOut_: {
             /** Items */
@@ -4644,6 +4814,40 @@ export interface components {
          * @enum {string}
          */
         PaymentState: "unpaid" | "paid";
+        /** PayoutDetailsIn */
+        PayoutDetailsIn: {
+            /**
+             * Account Holder
+             * @description As the bank knows it.
+             */
+            account_holder: string;
+            /** Bank Name */
+            bank_name: string;
+            /**
+             * Iban
+             * @description Spaces don't matter.
+             * @example EG380019000500000000263180002
+             */
+            iban: string;
+        };
+        /** PayoutDetailsOut */
+        PayoutDetailsOut: {
+            /**
+             * Changed At
+             * Format: date-time
+             */
+            changed_at: string;
+            /**
+             * Last4
+             * @description Of the IBAN. The rest is never shown again.
+             */
+            last4: string;
+            /**
+             * Paused Until
+             * @description Nothing is paid out before this, because the account changed. Null: over.
+             */
+            paused_until: string | null;
+        };
         /**
          * PlatformSettings
          * @description Every platform setting with its default.
@@ -4678,6 +4882,12 @@ export interface components {
              * @default 24
              */
             payment_window_hours: number;
+            /**
+             * Payout Wait Days
+             * @description A provider's share of a booking can be paid out this many days after the booking closed. With real payments at least 14. A change is for bookings that close afterwards.
+             * @default 14
+             */
+            payout_wait_days: number;
             /**
              * Pending Booking Expiry Hours
              * @description A booking request nobody answers is closed after this many hours.
@@ -4718,6 +4928,11 @@ export interface components {
              * @description A traveler has this many hours to pay online once the provider has accepted, and never longer than until the tour starts.
              */
             payment_window_hours?: number;
+            /**
+             * Payout Wait Days
+             * @description A provider's share of a booking can be paid out this many days after the booking closed. With real payments at least 14. A change is for bookings that close afterwards.
+             */
+            payout_wait_days?: number;
             /**
              * Pending Booking Expiry Hours
              * @description A booking request nobody answers is closed after this many hours.
@@ -4902,6 +5117,55 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** ProviderEarningOut */
+        ProviderEarningOut: {
+            /**
+             * Booking Id
+             * Format: uuid
+             */
+            booking_id: string;
+            /**
+             * Closed At
+             * Format: date-time
+             */
+            closed_at: string;
+            /** Commission */
+            commission: string;
+            /** Contact Name */
+            contact_name: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kept
+             * @description What of it didn't go back.
+             */
+            kept: string;
+            /** @description completed, no_show or cancelled. */
+            outcome: components["schemas"]["BookingStatus"];
+            /**
+             * Paid
+             * @description What the traveler paid.
+             */
+            paid: string;
+            /**
+             * Ready At
+             * Format: date-time
+             */
+            ready_at: string;
+            /**
+             * Share
+             * @description The provider's part of what was kept.
+             */
+            share: string;
+            state: components["schemas"]["EarningState"];
+            /** Tour Title */
+            tour_title: string;
         };
         /** ProviderProfileOut */
         ProviderProfileOut: {
@@ -10023,6 +10287,80 @@ export interface operations {
             };
         };
     };
+    get_balance_of_provider_api_v1_admin_providers__provider_id__balance_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BalanceOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     set_online_payments_api_v1_admin_providers__provider_id__online_payments_put: {
         parameters: {
             query?: never;
@@ -10101,6 +10439,89 @@ export interface operations {
             };
             /** @description - `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file. */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    reveal_payout_details_api_v1_admin_providers__provider_id__payout_details_reveal_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankAccountOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYOUT_DETAILS_UNAVAILABLE`: Bank details can't be saved or read: PAYOUT_DETAILS_KEY is missing or another one. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10700,7 +11121,10 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            /**
+             * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
+             *     - `PAYOUT_WAIT_TOO_SHORT`: With real payments, payouts wait at least 14 days.
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -15620,6 +16044,60 @@ export interface operations {
             };
         };
     };
+    get_balance_api_v1_provider_balance_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BalanceOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     list_provider_bookings_api_v1_provider_bookings_get: {
         parameters: {
             query?: {
@@ -16272,6 +16750,189 @@ export interface operations {
                 };
             };
             /** @description - `INVALID_STATE_TRANSITION`: The current status does not allow this action. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_provider_earnings_api_v1_provider_earnings_get: {
+        parameters: {
+            query?: {
+                state?: components["schemas"]["EarningState"] | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ProviderEarningOut_"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters. */
+            414: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
+             *     - `INVALID_CURSOR`: The cursor is damaged or belongs to another sort order.
+             */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    save_payout_details_api_v1_provider_payout_details_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayoutDetailsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BalanceOut"];
+                };
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             *     - `PROVIDER_SUSPENDED`: An admin suspended this provider.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYOUT_DETAILS_UNAVAILABLE`: Bank details can't be saved or read: PAYOUT_DETAILS_KEY is missing or another one. */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -1,0 +1,62 @@
+{
+  "$defs": {
+    "Recipient": {
+      "properties": {
+        "email": {
+          "format": "email",
+          "title": "Email",
+          "type": "string"
+        },
+        "locale": {
+          "default": "en",
+          "title": "Locale",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "user_id": {
+          "format": "uuid",
+          "title": "User Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "user_id",
+        "email",
+        "name"
+      ],
+      "title": "Recipient",
+      "type": "object"
+    }
+  },
+  "description": "The bank account a provider is paid to is another one now. Never more of it than this.",
+  "properties": {
+    "last4": {
+      "title": "Last4",
+      "type": "string"
+    },
+    "paused_until": {
+      "format": "date-time",
+      "title": "Paused Until",
+      "type": "string"
+    },
+    "provider": {
+      "$ref": "#/$defs/Recipient"
+    },
+    "provider_id": {
+      "format": "uuid",
+      "title": "Provider Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "provider_id",
+    "last4",
+    "paused_until",
+    "provider"
+  ],
+  "title": "PayoutDetailsChangedData",
+  "type": "object"
+}

@@ -143,6 +143,27 @@ test("a traveler pays for a booking, and only then it is confirmed", async ({
     await looksRight(traveler);
   });
 
+  await test.step("the provider sees their share, and says where it should go", async () => {
+    await provider.getByRole("link", { name: "Earnings" }).first().click();
+    // $130 is 6,500 pounds. 500 went back, and 10% of the rest is ours.
+    await expect(provider.getByRole("region", { name: "Balance" })).toContainText(
+      /UpcomingEGP\s5,400/,
+    );
+    await provider.getByLabel("Account holder").fill(`Paid Trails ${size}`);
+    await provider.getByLabel("Bank", { exact: true }).fill("Banque Misr");
+    await provider.getByLabel("IBAN").fill("EG38 0019 0005 0000 0000 2631 8000 2");
+    await looksRight(provider);
+    await provider.getByRole("button", { name: "Save bank account" }).click();
+    await expect(provider.getByText("Account ending in 0002")).toBeVisible();
+    await looksRight(provider);
+
+    await admin.goto("/admin/providers");
+    await admin.getByRole("link", { name: `Paid Trails ${size}` }).click();
+    await admin.getByRole("button", { name: "Show the whole account" }).click();
+    await expect(admin.getByText("EG380019000500000000263180002")).toBeVisible();
+    await looksRight(admin);
+  });
+
   await test.step("the traveler cancels, and the rest goes back as they were told", async () => {
     await traveler.getByRole("button", { name: "Cancel booking" }).click();
     const dialog = traveler.getByRole("dialog");
@@ -152,6 +173,8 @@ test("a traveler pays for a booking, and only then it is confirmed", async ({
     await dialog.getByRole("button", { name: "Cancel booking" }).click();
     await expect(receipt).toContainText(/EGP\s6,000 went back/, { timeout: 20_000 });
     await looksRight(traveler);
+    await provider.reload();
+    await expect(provider.getByRole("region", { name: "Balance" })).toContainText(/UpcomingEGP\s0/);
   });
 
   await test.step("the admin finds it under the refunded payments", async () => {

@@ -4,7 +4,7 @@ Travelers pay for a booking on [Paymob](https://paymob.com)'s page after the pro
 design is in the [spec](../superpowers/specs/2026-12-22-payments-design.md), and the decisions are in
 [ADR 13](../adr/0013-payments.md).
 
-Built in phases: PY1 (paying, **built**), PY2 (refunds, **built**), PY3 (what each provider is owed), PY4 (payouts
+Built in phases: PY1 (paying, **built**), PY2 (refunds, **built**), PY3 (what each provider is owed, **built**), PY4 (payouts
 and receipts), PY5 (real money). Until PY5 only test mode is meant to be used.
 
 ## How it goes
@@ -21,12 +21,16 @@ request ──> pending ──accept──> awaiting_payment ──paid──> a
 | `app/modules/payments/split.py` | How a paid amount is divided: what goes back, the provider's share, the commission |
 | `app/modules/payments/refunds.py` | Deciding on refunds, and what admins can do with them |
 | `app/modules/payments/refund_step.py` | Sending them, once |
+| `app/modules/payments/ledger.py` | Whose money it is: every movement is a row. Closing a booking, and the daily check |
+| `app/modules/payments/balance.py` | What a provider has earned, and what of it is ready |
+| `app/modules/payments/vault.py`, `payout_details.py` | Bank accounts: encrypted, changed, looked at |
 | `app/modules/payments/rates.py` | The daily exchange rate |
 | `app/modules/payments/gateways/` | Paymob, and the fake one |
 | `app/integrations/payments.py` | Bookings as something to pay for, their routes, and the job for unpaid ones |
 
 Tables: `payments` (one per booking), `payment_attempts` (one per page we asked for), `payment_refunds`, `payment_callbacks`
-(every signed message once, without personal data) and `exchange_rates`.
+(every signed message once, without personal data), `exchange_rates`, `ledger_transfers` (never changed),
+`payment_earnings` (one per closed booking) and `payout_details` (encrypted).
 
 ## Refunds
 
@@ -44,6 +48,35 @@ in [ADR 13](../adr/0013-payments.md#refunds-py2), and what to do when one fails 
 
 **To test it** (test mode): pay for two bookings. Cancel one while that is free, and one when the policy
 takes a penalty. Compare both with the transaction in Paymob's dashboard. Then refund a part of a third.
+
+## What a provider earns
+
+When a paid booking ends (completed, no-show, or cancelled with a penalty), what stays is divided: the
+commission of the booking is ours, the rest is the provider's. Their share then waits
+`payout_wait_days` (14, under Admin → **Settings**), because Paymob needs that time to send us the money.
+
+| On the page **Earnings** | It means |
+| --- | --- |
+| Upcoming | Paid, and the booking isn't over |
+| Waiting | Over, inside the wait. Each booking shows its date |
+| On hold | The traveler reported a problem that nobody has decided yet, or the provider is suspended |
+| Ready for payout | The wait is over |
+| Paid out | Always 0 until PY4 |
+
+- The date is fixed when the booking ends. Another number of days is only for bookings that end later.
+- A refund from our team after the end lowers the share and our commission.
+- With real payments the wait is never under 14 days.
+- Test and real money are never added together.
+- Admins see the same numbers on the provider's page.
+
+**Bank accounts** need the variable `PAYOUT_DETAILS_KEY` ([how](../runbooks/deploy.md)). Without it everything else works,
+and providers read that an account can't be saved right now. The provider only ever sees the last four
+characters again. After a change they get an email, and nothing is paid out for 3 days. An admin can open
+the whole account, and every look is in the audit log.
+
+**To test it** (test mode): under Admin → **Settings** set the days before a payout to 0. Pay for two
+bookings on a date that starts soon, and once it has started, complete one and mark the other as a no-show:
+both are ready. Set it back to 14 and end a third: it waits, with its date.
 
 ## Try it without Paymob
 

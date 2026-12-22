@@ -52,6 +52,12 @@ const NUMBERS = [
     hint: "What the platform keeps of a booking that is paid online. Each booking keeps the percentage it was made with.",
   },
   {
+    name: "payout_wait_days",
+    min: 0,
+    max: 60,
+    hint: "From the end of a booking that was paid online until the provider can be paid. With real payments at least 14, because Paymob needs that time to send us the money. Bookings that have ended already keep their date.",
+  },
+  {
     name: "max_images_per_tour",
     min: 1,
     max: 30,
@@ -87,6 +93,7 @@ function toForm(settings: Settings): FormInput {
     auto_complete_after_days: String(settings.auto_complete_after_days),
     payment_window_hours: String(settings.payment_window_hours),
     commission_percent: String(settings.commission_percent),
+    payout_wait_days: String(settings.payout_wait_days),
     max_images_per_tour: String(settings.max_images_per_tour),
     show_provider_contact_to_travelers: settings.show_provider_contact_to_travelers,
   };

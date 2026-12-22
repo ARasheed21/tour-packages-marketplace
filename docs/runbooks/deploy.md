@@ -77,6 +77,7 @@ PATH=/app/.venv/bin:$PATH python scripts/create_admin.py --reset-password
 | `PAYMENTS` | Optional, default `off`. `test` or `live` turns on [online payments](../payments/README.md#switch-on-paymobs-test-mode), for providers an admin switched on. The API doesn't start without Paymob's five values, or with keys of the other mode. `live` is for after PY5. Refunds wait while it is `off`: check Admin → **Payments** → Refund on its way first |
 | `PAYMOB_SECRET_KEY`, `PAYMOB_PUBLIC_KEY`, `PAYMOB_API_KEY`, `PAYMOB_HMAC_SECRET` | Secret, from Paymob's dashboard, all of the same mode |
 | `PAYMOB_INTEGRATION_IDS` | The numbers of the payment integrations (card, wallet), comma separated |
+| `PAYOUT_DETAILS_KEY` | Secret, optional. Encrypts the bank accounts of providers: at least 32 random characters, for example from a password manager. Without it nobody can save one. **Keep a copy in your password manager:** without the key the saved accounts can't be read, and the providers have to enter them again. To replace it, set `new,old` |
 | `ALERT_EMAIL` | Optional, needs one of the two above. Who gets an email about unexpected errors about notification emails that could not be delivered, and about payments that need a person, each at most once an hour |
 | `CORS_ORIGINS` | Leave it out. Our website reaches the API through its own address. This is a JSON list of other websites that may call the API with a visitor's cookie |
 

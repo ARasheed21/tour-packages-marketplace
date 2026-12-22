@@ -165,3 +165,12 @@ def test_the_fake_gateway_is_never_hosted_and_never_live() -> None:
         _settings(environment="staging", **fake)
     with pytest.raises(ValidationError, match="PAYMENTS_GATEWAY"):
         _settings(environment="local", **(fake | {"payments": "live"}))
+
+
+def test_the_key_for_bank_details_is_long_and_can_be_replaced() -> None:
+    new, old = "n" * 32, "o" * 40
+    assert _settings().payout_details_keys == []
+    assert _settings(payout_details_key="").payout_details_keys == []
+    assert _settings(payout_details_key=f" {new}, {old},").payout_details_keys == [new, old]
+    with pytest.raises(ValidationError, match="PAYOUT_DETAILS_KEY"):
+        _settings(payout_details_key=f"{new},short")

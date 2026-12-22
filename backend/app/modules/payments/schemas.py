@@ -3,18 +3,27 @@ import uuid
 from decimal import Decimal
 from typing import Annotated, Self
 
-from pydantic import Field, StringConstraints
+from pydantic import AfterValidator, Field, StringConstraints
 
 from app.contracts.payments import (
     Attention,
+    EarningState,
     PaymentMode,
     PaymentState,
     RefundReason,
     RefundStatus,
 )
 from app.core.schemas import RequestModel, ResponseModel
-from app.modules.payments.models import ExchangeRate, Payment, PaymentAttempt, PaymentRefund
+from app.modules.payments.balance import Balance, Earning
+from app.modules.payments.models import (
+    ExchangeRate,
+    Payment,
+    PaymentAttempt,
+    PaymentRefund,
+    PayoutDetails,
+)
 from app.modules.payments.refunds import left_of
+from app.modules.payments.vault import BankAccount
 
 CENTS = Decimal("0.01")
 Amount = Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=2)]
@@ -164,3 +173,123 @@ class AdminPaymentOut(ResponseModel):
             refunds=[AdminRefundOut.build(r) for r in reversed(refunds)],
             left=left_of(payment, refunds) * CENTS,
         )
+
+
+# --- what a payee has earned ---------------------------------------------------------------
+
+
+def _iban(value: str) -> str:
+    """Without spaces, in capitals, and with the right check digits (ISO 13616): that finds
+    every single wrong digit."""
+    iban = "".join(value.split()).upper()
+    shaped = 15 <= len(iban) <= 34 and iban.isascii() and iban.isalnum()
+    if not shaped or not iban[:2].isalpha() or not iban[2:4].isdigit():
+        raise ValueError("not an IBAN")
+    if iban.startswith("EG") and len(iban) != 29:
+        raise ValueError("an Egyptian IBAN has 29 characters")
+    if int("".join(str(int(char, 36)) for char in iban[4:] + iban[:4])) % 97 != 1:
+        raise ValueError("a character of the IBAN is wrong")
+    return iban
+
+
+BankText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+
+class PayoutDetailsIn(RequestModel):
+    account_holder: BankText = Field(description="As the bank knows it.")
+    bank_name: BankText
+    iban: Annotated[str, StringConstraints(max_length=60), AfterValidator(_iban)] = Field(
+        description="Spaces don't matter.", examples=["EG380019000500000000263180002"]
+    )
+
+    def account(self) -> BankAccount:
+        return BankAccount(self.account_holder, self.bank_name, self.iban)
+
+
+class BankAccountOut(ResponseModel):
+    """The whole account, for the admin who sends the money."""
+
+    account_holder: str
+    bank_name: str
+    iban: str
+
+
+class PayoutDetailsOut(ResponseModel):
+    last4: str = Field(description="Of the IBAN. The rest is never shown again.")
+    changed_at: dt.datetime
+    paused_until: dt.datetime | None = Field(
+        description="Nothing is paid out before this, because the account changed. Null: over."
+    )
+
+
+class BalanceOut(ResponseModel):
+    """What a provider earned with bookings that were paid online, after the commission."""
+
+    mode: PaymentMode | None = Field(
+        description="`test`: no real money. Null when there never was an online payment."
+    )
+    currency: str
+    upcoming: Decimal = Field(description="Paid bookings that aren't over yet.")
+    waiting: Decimal = Field(description="Over, inside the wait before a payout.")
+    on_hold: Decimal = Field(description="Our team has to look at something first.")
+    ready: Decimal = Field(description="Can be paid out.")
+    paid_out: Decimal
+    next_ready_at: dt.datetime | None = Field(description="When the next waiting one is ready.")
+    wait_days: int = Field(description="From the closing of a booking until it is ready.")
+    payout_details: PayoutDetailsOut | None
+    can_save_details: bool = Field(description="False while the platform can't encrypt them.")
+
+    @classmethod
+    def build(
+        cls,
+        balance: Balance,
+        wait_days: int,
+        details: PayoutDetails | None,
+        paused_until: dt.datetime | None,
+        can_save: bool,
+    ) -> Self:
+        return cls(
+            mode=balance.mode,
+            currency=balance.currency,
+            upcoming=balance.upcoming_minor * CENTS,
+            waiting=balance.waiting_minor * CENTS,
+            on_hold=balance.on_hold_minor * CENTS,
+            ready=balance.ready_minor * CENTS,
+            paid_out=balance.paid_out_minor * CENTS,
+            next_ready_at=balance.next_ready_at,
+            wait_days=wait_days,
+            payout_details=PayoutDetailsOut(
+                last4=details.last4, changed_at=details.changed_at, paused_until=paused_until
+            )
+            if details
+            else None,
+            can_save_details=can_save,
+        )
+
+
+class EarningOut(ResponseModel):
+    """What one closed booking brought."""
+
+    id: uuid.UUID
+    state: EarningState
+    paid: Decimal = Field(description="What the traveler paid.")
+    kept: Decimal = Field(description="What of it didn't go back.")
+    commission: Decimal
+    share: Decimal = Field(description="The provider's part of what was kept.")
+    currency: str
+    closed_at: dt.datetime
+    ready_at: dt.datetime
+
+    @staticmethod
+    def values(earning: Earning) -> dict[str, object]:
+        return {
+            "id": earning.id,
+            "state": earning.state,
+            "paid": earning.paid_minor * CENTS,
+            "kept": earning.kept_minor * CENTS,
+            "commission": earning.commission_minor * CENTS,
+            "share": earning.share_minor * CENTS,
+            "currency": earning.currency,
+            "closed_at": earning.closed_at,
+            "ready_at": earning.ready_at,
+        }

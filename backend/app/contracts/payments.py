@@ -43,6 +43,12 @@ class RefundStatus(StrEnum):
     closed = "closed"  # not through the gateway: our team returned it another way
 
 
+class EarningState(StrEnum):
+    waiting = "waiting"  # the days between the closing and the payout aren't over
+    on_hold = "on_hold"  # somebody has to look first
+    ready = "ready"  # it can be paid out
+
+
 class Money(BaseModel):
     """An amount in the currency's smallest unit (cents, piastres). Never a float."""
 
@@ -77,6 +83,16 @@ class Payable(BaseModel):
     commission_percent: Annotated[int, Field(ge=0, le=100)]
     payer: Payer
     open: bool  # it still waits for its payment
+
+
+class Closing(BaseModel):
+    """What was paid for is over, whichever way: from now on the money belongs to somebody."""
+
+    model_config = ConfigDict(frozen=True)
+
+    at: datetime
+    penalty_minor: Annotated[int, Field(ge=0)] | None  # in the price's currency; none: all is kept
+    wait_days: Annotated[int, Field(ge=0)]  # until the payee's share can be paid out
 
 
 class RefundView(BaseModel):

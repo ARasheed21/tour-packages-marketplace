@@ -1,0 +1,20 @@
+# To the provider: a warning, in case it wasn't them.
+category = "account"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "Your bank account for payouts was changed"
+body = "Payouts now go to the account that ends in {{ last4 }}, from {{ paused_until | local_time('UTC') }} on. Wasn't it you? Change your password and tell our team."
+link = "/provider/earnings"
+
+[email]
+subject = "Your bank account for payouts was changed"
+body = """
+Payouts for your business now go to the account that ends in {{ last4 }}.
+
+To keep your money safe, nothing is paid out before {{ paused_until | local_time('UTC') }}.
+
+If you didn't change it, somebody else may be using your account. Change your password now and tell our team before that time.
+
+See your earnings: {{ site_url }}{{ link }}
+"""

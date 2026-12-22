@@ -43,13 +43,17 @@ The email names the booking. Admin → **Bookings** → the booking shows the pa
 - **A refund needs a decision** (Admin → **Payments** → Needs attention): it was refused five times, Paymob never said how it ended, or another amount went back than we know of, such as a refund somebody made in Paymob's dashboard. Look the transaction up there first. Then, on the booking: **Try again** asks Paymob again and sends it only if nothing went back. **I solved it myself** saves the amount Paymob says went back, or that you returned it another way. Later refunds of the same payment wait until you decide.
 - **Paid after it had closed, or paid twice:** nothing to do. All of it goes back by itself, and the traveler gets an email.
 - **A payment message doesn't fit its payment:** its amount, currency, integration or mode is another one than we asked for. Nothing was applied. Look at the order in Paymob's dashboard. If the money is there and right, the numbers in `PAYMOB_INTEGRATION_IDS` are probably incomplete: add the missing one, and let the traveler open the payment page again. Otherwise refund it.
+- **The money of some payments doesn't add up** (`ledger_mismatch`): the daily check found payments whose rows in `ledger_transfers` don't fit the payment, its refunds and its shares. Don't pay those providers out. It is a bug, or somebody changed a row by hand: compare the rows of the payment named in the email with its booking. Never change a row. `ledger_catch_up_failed` in the logs is a payment whose rows couldn't be added, with the reason.
 - **An exchange rate needs your confirmation:** compare it with another source, then confirm it under Admin → **Settings**.
 
 Kinds of email that are about everybody, such as the exchange rate, come at most once an hour. Those about one payment come once each.
 
+**"Bank accounts can't be saved or read right now"** (`409 PAYOUT_DETAILS_UNAVAILABLE`): `PAYOUT_DETAILS_KEY` is missing in Railway, or `payout_details_unreadable` in the logs says that an account was saved with a key that isn't in it any more. Put that key back after a comma. If it is lost, ask the provider to save the account again.
+
 ## A secret leaked
 
 - **A Paymob key or the HMAC secret:** make a new one in Paymob's dashboard, then update Railway. With the HMAC secret alone, somebody who also knows an order's number could make a booking look paid: compare Paymob's list of transactions with the paid bookings since then. With the secret key they could refund payments, so do that one first.
+- **`PAYOUT_DETAILS_KEY`:** it only helps somebody who also has the database or a backup. In Railway, set it to `new,old`. Accounts saved from then on use the new one. Older ones keep the old one until the provider saves the account again, so keep it in the list.
 - **Database password:** Neon → Roles → reset it, then update `DATABASE_URL` in Railway.
 - **The backup's password (`backup_reader`):** Neon → SQL Editor: `ALTER ROLE backup_reader PASSWORD '…';`, then update `BACKUP_DATABASE_PASSWORD` in the backups repository.
 - **`BACKUP_PASSPHRASE`:** set a new one in the backups repository. Copies made before still need the old one: delete those runs, or keep the old one until they expire.
