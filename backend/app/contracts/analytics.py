@@ -1,5 +1,5 @@
-"""What a project tells the analytics service about itself (N§5, N§6.1, N§8): its events, its
-daily totals and the facts it knows about a subject. Stdlib and pydantic only.
+"""What a project tells the analytics service about itself (N§5, N§6.1, N§8, N§9): its events,
+its daily totals, its reports and the facts it knows about a subject. Stdlib and pydantic only.
 
 A *subject* is what the events are about (a tour, a product, a room type) and its *owner* is the
 business behind it. The service knows neither word's meaning."""
@@ -7,7 +7,7 @@ business behind it. The service knows neither word's meaning."""
 import re
 import types
 import typing
-from collections.abc import Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
@@ -182,6 +182,52 @@ class CrossCheck:
 
 
 @dataclass(frozen=True)
+class Figure:
+    """One number of a report: how often `event` happened, or in how many visits."""
+
+    name: str
+    event: str
+    count: Literal["events", "visits"] = "events"
+
+
+@dataclass(frozen=True)
+class FunnelStep:
+    """`optional`: not everybody passes here, so fewer than in the next step is normal."""
+
+    event: str
+    optional: bool = False
+
+
+@dataclass(frozen=True)
+class DemandSpec:
+    """What people look for. `total` counts the searches, `by` are the dimensions to list, and
+    `empty` is the dimension and value of a search that found nothing."""
+
+    total: str
+    by: tuple[str, ...]
+    empty: tuple[str, str]
+
+
+@dataclass(frozen=True)
+class ReportSpec:
+    """What the reports are made of. `site`, `owner` and `subject` name the totals of those
+    three levels, `value` the one that adds up the money of `value_event`. All steps of the
+    funnel come from the browser: counts of both sides never go into one rate (N§6.4)."""
+
+    site: str
+    owner: str
+    subject: str
+    site_figures: tuple[Figure, ...]
+    owner_figures: tuple[Figure, ...]  # for one owner, and for each subject
+    funnel: tuple[FunnelStep, ...]
+    value: str
+    value_event: str
+    traffic: str | None = None  # a `separate` total
+    demand: DemandSpec | None = None
+    refusals: str | None = None  # a total with the one dimension that says why
+
+
+@dataclass(frozen=True)
 class AnalyticsConfig:
     """Everything the service knows about the project. Mistakes stop the start."""
 
@@ -190,6 +236,7 @@ class AnalyticsConfig:
     facts: type[EventProps] = EventProps  # what the project knows about a subject
     buckets: Mapping[str, Buckets] = field(default_factory=dict)
     cross_checks: tuple[CrossCheck, ...] = ()  # for the health report
+    reports: ReportSpec | None = None  # needed for the report routes
     by_name: Mapping[str, EventSpec] = field(init=False)
 
     def __post_init__(self) -> None:
@@ -212,6 +259,41 @@ class AnalyticsConfig:
             for name, source in ((check.web, "web"), (check.server, "server")):
                 if name not in by_name or by_name[name].source != source:
                     raise ValueError(f"{name!r} is not a {source} event")
+        if self.reports:
+            self._check_reports(self.reports)
+
+    def _check_reports(self, spec: ReportSpec) -> None:
+        totals = {rollup.name: rollup for rollup in self.rollups}
+
+        def need(name: str, events: Collection[str], ok: Callable[[RollupSpec], bool]) -> None:
+            total = totals.get(name)
+            if total is None or not ok(total):
+                raise ValueError(f"reports: {name!r} is not a total of the right kind")
+            if missing := [event for event in events if event not in total.events]:
+                raise ValueError(f"reports: {name} doesn't count {', '.join(missing)}")
+
+        steps = [step.event for step in spec.funnel]
+        if not steps or any(self.by_name[s].source != "web" for s in steps if s in self.by_name):
+            raise ValueError("reports: the funnel needs steps, all of them from the browser")
+        if any(
+            figure.count == "visits" and self.by_name[figure.event].source == "server"
+            for figure in (*spec.site_figures, *spec.owner_figures)
+            if figure.event in self.by_name
+        ):
+            raise ValueError("reports: the server's events belong to no visit")
+        site = [figure.event for figure in spec.site_figures] + steps
+        own = [figure.event for figure in spec.owner_figures] + steps
+        need(spec.site, site, lambda t: t.by is None and not t.dims)
+        need(spec.owner, own, lambda t: t.by == "owner" and not t.dims)
+        need(spec.subject, own, lambda t: t.by == "subject" and not t.dims)
+        need(spec.value, [spec.value_event], lambda t: t.by == "subject" and t.value is not None)
+        if spec.traffic:
+            need(spec.traffic, (), lambda t: t.separate)
+        if demand := spec.demand:
+            listed = {*demand.by, demand.empty[0]}
+            need(demand.total, (), lambda t: not t.separate and listed <= set(t.dims))
+        if spec.refusals:
+            need(spec.refusals, (), lambda t: len(t.dims) == 1)
 
     def _check(self, rollup: RollupSpec) -> None:
         if unknown := [name for name in rollup.events if name not in self.by_name]:

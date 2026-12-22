@@ -22,6 +22,7 @@ from app.core.db import Base, get_session
 from app.gateway import RateLimiter
 from app.modules.analytics import rollup as rollup_module
 from app.modules.analytics.context import AnalyticsContext
+from app.modules.analytics.health import TABLES, health
 from app.modules.analytics.history import compare_offers
 from app.modules.analytics.ingest import Ingest
 from app.modules.analytics.models import (
@@ -33,7 +34,6 @@ from app.modules.analytics.models import (
     AnalyticsRollup,
     AnalyticsSalt,
 )
-from app.modules.analytics.reports import TABLES, health
 from app.modules.analytics.retention import clean_up, months_before
 from app.modules.analytics.rollup import open_days, roll_up_day, roll_up_days
 from app.modules.analytics.router import router
@@ -279,6 +279,7 @@ async def test_the_totals_of_a_day(maker: Sessions) -> None:
         ("product_seen", SHOP, LAMP, ()): (3, 2, None),
         ("product_seen", SHOP, CHAIR, ()): (1, 1, None),
         ("product_seen", OTHER_SHOP, FOREIGN, ()): (1, 1, None),
+        ("order_placed", SHOP, LAMP, ()): (2, 0, None),
     }
     # The old price is left out.
     dims = (("price", "50.00"), ("supply", "1-4"))
@@ -358,7 +359,7 @@ async def test_two_runs_at_once_give_one_set_of_totals(sessions: Sessions) -> No
     await _busy_day(sessions, ctx)
     await asyncio.gather(*(roll_up_days(sessions, ctx, NOW) for _ in range(4)))
     assert (await _totals(sessions, "shops"))["product_seen", SHOP, None, ()] == (4, 2, None)
-    assert len(await rows(sessions, AnalyticsRollup)) == 13
+    assert len(await rows(sessions, AnalyticsRollup)) == 17
 
 
 async def _seen_on(maker: Sessions, day: date, count: int = 1) -> None:
@@ -591,6 +592,9 @@ async def test_the_health_report(maker: Sessions) -> None:
         ("product_seen", "web", 4, 3),
         ("order_sent", "web", 1, 1),
         ("order_placed", "server", 2, 0),
+        ("looked_for", "web", 0, 0),
+        ("basket_filled", "web", 0, 0),
+        ("basket_refused", "web", 0, 0),
     ]
     assert [(d.web, d.server, d.dropped) for d in report.days] == [(0, 0, 0), (1, 0, 2), (4, 2, 3)]
     assert {(d.source, d.reason): d.events for d in report.drops} == {

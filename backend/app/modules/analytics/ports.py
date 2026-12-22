@@ -1,7 +1,7 @@
 """What the analytics service needs from its host, which implements it
 (app/integrations/analytics.py)."""
 
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from typing import Protocol
 from uuid import UUID
 
@@ -18,6 +18,10 @@ class SubjectResolver(Protocol):
     ) -> dict[SubjectRef, Subject]:
         """The subjects that exist, with their facts now. Left out: unknown ones, an item that
         is not the subject's own, and with `public_only` what visitors can't see."""
+        ...
+
+    async def labels(self, session: AsyncSession, ids: Collection[UUID]) -> dict[UUID, str]:
+        """What to call these subjects in a report. Left out: those that are gone."""
         ...
 
 
@@ -40,3 +44,6 @@ class AnalyticsMetrics(Protocol):
 RequestContext = Callable[[Request], VisitContext]
 # The business event behind one of the host's own events; None when it is not counted.
 EventMapper = Callable[[AsyncSession, Envelope], Awaitable[ServerEvent | None]]
+# Whose numbers a request may see: one owner's, or everybody's with None. A dependency of the
+# host that also refuses who may see none. It never reads the owner from the request.
+ReportScope = Callable[..., Awaitable[UUID | None]]

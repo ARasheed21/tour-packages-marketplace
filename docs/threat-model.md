@@ -282,6 +282,13 @@ totals stay. Someone who uses up the daily limit stops the counting of visits fo
 nothing else: bookings are counted on the server. The country is believed only from the edge, which
 removes what a visitor sends (`frontend/worker/index.test.ts`).
 
+### Can a provider see another's numbers?
+
+No. The owner of a report comes only from the sign-in, and every query of a provider's report has it as a
+condition. A tour of somebody else answers `404`, like one that doesn't exist
+(`integration/test_analytics.py`, `integration/test_analytics_reports.py`). Sources, countries, devices and
+searches are for admins only, and groups of under 5 visits have no name there.
+
 ### Can analytics break a booking or its emails?
 
 No. The subscriber writes in a savepoint of its own and every error ends there, so the emails about

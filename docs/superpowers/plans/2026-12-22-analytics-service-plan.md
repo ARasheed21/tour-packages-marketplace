@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** approved by Ahmed on 2026-12-22. AN1 is built; where it differs from this plan is in [ADR 11](../../adr/0011-analytics.md).
+**Status:** approved by Ahmed on 2026-12-22. All three phases are built; where they differ from this plan is in [ADR 11](../../adr/0011-analytics.md).
 
 **Goal:** A reusable analytics module that collects website and booking events without personal data, keeps daily totals and an offer history, and shows reports to providers and admins. It also stores what the later pricing engine needs.
 

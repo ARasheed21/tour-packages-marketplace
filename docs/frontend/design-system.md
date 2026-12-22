@@ -93,6 +93,8 @@ Widths: page content 1320px, header 1400px. Gutters 16px on phones and 24px from
 | OnePage, StatusCard | `features/admin/components/OnePage.tsx` | The page about one thing: where it stands, what that means, what an admin can do |
 | NotificationBell | `features/notifications/NotificationBell.tsx` | In the header on every screen size: the number of unread ones (turquoise on navy, "9+" above 9), and a menu with the latest 8 |
 | DeliveryDrawer | `features/admin/notifications/DeliveryDrawer.tsx` | Details from the right side, full width on phones |
+| BarChart, StepBars | `components/charts/` | One number over time, explored with the pointer or the arrow keys, always with a table next to it; steps with a bar each. Navy only: one series a chart |
+| NumberTable, FigureTile, ScrollBox | `features/insights/parts.tsx` | The tables and figures of the reports; a wide or long table scrolls in its own box |
 | AreaNav | `components/layout/AreaNav.tsx` | The strip of links of the provider and admin areas; scrolls sideways on phones |
 | Header | `components/layout/SiteHeader.tsx` | Sticky, 64px, uppercase links with a growing underline, account menu, drawer on phones |
 | Footer | `components/layout/SiteFooter.tsx` | Dark navy, four columns |

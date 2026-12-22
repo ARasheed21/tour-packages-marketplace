@@ -4,6 +4,46 @@
  */
 
 export interface paths {
+    "/api/v1/admin/analytics/demand": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analytics Demand
+         * @description What people look for, what they don't find, and why requests were refused.
+         */
+        get: operations["analytics_demand_api_v1_admin_analytics_demand_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/analytics/funnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analytics Funnel
+         * @description How many visits reached each step on the way to a request.
+         */
+        get: operations["analytics_funnel_api_v1_admin_analytics_funnel_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/analytics/health": {
         parameters: {
             query?: never;
@@ -18,6 +58,66 @@ export interface paths {
          *     daily totals.
          */
         get: operations["analytics_health_api_v1_admin_analytics_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/analytics/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analytics Overview
+         * @description The main numbers, compared with the days before, and how they went over time.
+         */
+        get: operations["analytics_overview_api_v1_admin_analytics_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/analytics/tours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analytics Subjects
+         * @description Each one's visits, how far they got, and the requests.
+         */
+        get: operations["analytics_subjects_api_v1_admin_analytics_tours_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/analytics/traffic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analytics Traffic
+         * @description Where visits come from. Groups with fewer than 5 visits are not named.
+         */
+        get: operations["analytics_traffic_api_v1_admin_analytics_traffic_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1487,6 +1587,66 @@ export interface paths {
          * @description Mark one notification as read. Doing it again changes nothing.
          */
         post: operations["mark_read_api_v1_notifications__notification_id__read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/provider/analytics/funnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analytics Funnel
+         * @description How many visits reached each step on the way to a request.
+         */
+        get: operations["analytics_funnel_api_v1_provider_analytics_funnel_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/provider/analytics/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analytics Overview
+         * @description The main numbers, compared with the days before, and how they went over time.
+         */
+        get: operations["analytics_overview_api_v1_provider_analytics_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/provider/analytics/tours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analytics Subjects
+         * @description Each one's visits, how far they got, and the requests.
+         */
+        get: operations["analytics_subjects_api_v1_provider_analytics_tours_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3041,6 +3201,68 @@ export interface components {
          * @enum {string}
          */
         DeliveryStatus: "pending" | "sending" | "sent" | "failed" | "dead" | "skipped";
+        /** DemandGroup */
+        DemandGroup: {
+            /**
+             * Empty
+             * @description How many of them found nothing.
+             */
+            empty: number;
+            /** Searches */
+            searches: number;
+            /**
+             * Value
+             * @description Null when the search named none.
+             */
+            value: string | null;
+        };
+        /** DemandList */
+        DemandList: {
+            /** Dimension */
+            dimension: string;
+            /** Groups */
+            groups: components["schemas"]["DemandGroup"][];
+            /**
+             * Total
+             * @description How many groups there are. The list has at most 100.
+             */
+            total: number;
+        };
+        /** DemandOut */
+        DemandOut: {
+            /**
+             * Counting Since
+             * @description The first day with totals of its own.
+             */
+            counting_since: string | null;
+            /** Empty */
+            empty: number;
+            /**
+             * First Day
+             * Format: date
+             */
+            first_day: string;
+            /**
+             * Last Day
+             * Format: date
+             * @description Included. All days are UTC.
+             */
+            last_day: string;
+            /** Lists */
+            lists: components["schemas"]["DemandList"][];
+            /**
+             * Refusals
+             * @description Requests that were refused, by reason.
+             */
+            refusals: components["schemas"]["ReasonCount"][];
+            /** Searches */
+            searches: number;
+            /**
+             * Updated At
+             * @description When totals were last computed.
+             */
+            updated_at: string | null;
+        };
         /** DestinationCreate */
         DestinationCreate: {
             /** Country Code */
@@ -3238,6 +3460,18 @@ export interface components {
          * @enum {string}
          */
         ExpiredReason: "no_answer" | "date_passed";
+        /** FigureOut */
+        FigureOut: {
+            /** Name */
+            name: string;
+            /**
+             * Previous
+             * @description In as many days just before. Null when counting began later than that.
+             */
+            previous: number | null;
+            /** Value */
+            value: number;
+        };
         /** ForgotPasswordRequest */
         ForgotPasswordRequest: {
             /**
@@ -3245,6 +3479,37 @@ export interface components {
              * Format: email
              */
             email: string;
+        };
+        /** FunnelOut */
+        FunnelOut: {
+            /**
+             * Counting Since
+             * @description The first day with totals of its own.
+             */
+            counting_since: string | null;
+            /**
+             * First Day
+             * Format: date
+             */
+            first_day: string;
+            /**
+             * Last Day
+             * Format: date
+             * @description Included. All days are UTC.
+             */
+            last_day: string;
+            /**
+             * Steps
+             * @description Visits that got this far, as their browsers reported it.
+             */
+            steps: components["schemas"]["StepOut"][];
+            /** Subject Id */
+            subject_id: string | null;
+            /**
+             * Updated At
+             * @description When totals were last computed.
+             */
+            updated_at: string | null;
         };
         /** GoogleCredential */
         GoogleCredential: {
@@ -3405,6 +3670,22 @@ export interface components {
             /** Width */
             width: number | null;
         };
+        /** Money */
+        Money: {
+            /** Amount */
+            amount: string;
+            /** Currency */
+            currency: string;
+        };
+        /** MoneyFigure */
+        MoneyFigure: {
+            /** Amount */
+            amount: string;
+            /** Currency */
+            currency: string;
+            /** Previous */
+            previous: string | null;
+        };
         /** NonceResponse */
         NonceResponse: {
             /** Nonce */
@@ -3442,6 +3723,47 @@ export interface components {
          * @enum {string}
          */
         OutboxStatus: "pending" | "processed" | "dead";
+        /** OverviewOut */
+        OverviewOut: {
+            /**
+             * By
+             * @enum {string}
+             */
+            by: "day" | "week" | "month";
+            /**
+             * Counting Since
+             * @description The first day with totals of its own.
+             */
+            counting_since: string | null;
+            /** Figures */
+            figures: components["schemas"]["FigureOut"][];
+            /**
+             * First Day
+             * Format: date
+             */
+            first_day: string;
+            /**
+             * Last Day
+             * Format: date
+             * @description Included. All days are UTC.
+             */
+            last_day: string;
+            /**
+             * Series
+             * @description The whole period, oldest first.
+             */
+            series: components["schemas"]["SeriesPoint"][];
+            /**
+             * Updated At
+             * @description When totals were last computed.
+             */
+            updated_at: string | null;
+            /**
+             * Value
+             * @description What the requests add up to, by currency. Not revenue: nothing is paid here.
+             */
+            value: components["schemas"]["MoneyFigure"][];
+        };
         /** PageInfo */
         PageInfo: {
             /** Limit */
@@ -3963,6 +4285,13 @@ export interface components {
              */
             without_sizes: number;
         };
+        /** ReasonCount */
+        ReasonCount: {
+            /** Events */
+            events: number;
+            /** Reason */
+            reason: string;
+        };
         /** RejectRequest */
         RejectRequest: {
             /** Reason */
@@ -4045,6 +4374,22 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** SeriesPoint */
+        SeriesPoint: {
+            /**
+             * Start
+             * Format: date
+             * @description The first day of the day, week (from Monday) or month.
+             */
+            start: string;
+            /**
+             * Values
+             * @description By figure name.
+             */
+            values: {
+                [key: string]: number;
+            };
+        };
         /** SessionList */
         SessionList: {
             /** Items */
@@ -4086,6 +4431,81 @@ export interface components {
             last_used_at: string;
             /** User Agent Summary */
             user_agent_summary: string | null;
+        };
+        /** StepOut */
+        StepOut: {
+            /** Event */
+            event: string;
+            /**
+             * Optional
+             * @description Not every visit passes here.
+             */
+            optional: boolean;
+            /**
+             * Share
+             * @description Of the visits in the first step, 0 to 1. Null below 20 visits there.
+             */
+            share: number | null;
+            /** Visits */
+            visits: number;
+        };
+        /** SubjectRow */
+        SubjectRow: {
+            /**
+             * Figures
+             * @description By figure name, as in the overview.
+             */
+            figures: {
+                [key: string]: number;
+            };
+            /**
+             * Label
+             * @description Null when it was deleted.
+             */
+            label: string | null;
+            /** Steps */
+            steps: components["schemas"]["StepOut"][];
+            /**
+             * Subject Id
+             * Format: uuid
+             */
+            subject_id: string;
+            /** Value */
+            value: components["schemas"]["Money"][];
+        };
+        /** SubjectsOut */
+        SubjectsOut: {
+            /**
+             * Counting Since
+             * @description The first day with totals of its own.
+             */
+            counting_since: string | null;
+            /**
+             * First Day
+             * Format: date
+             */
+            first_day: string;
+            /**
+             * Items
+             * @description The most visited first.
+             */
+            items: components["schemas"]["SubjectRow"][];
+            /**
+             * Last Day
+             * Format: date
+             * @description Included. All days are UTC.
+             */
+            last_day: string;
+            /**
+             * Total
+             * @description How many there are. The list has at most 100.
+             */
+            total: number;
+            /**
+             * Updated At
+             * @description When totals were last computed.
+             */
+            updated_at: string | null;
         };
         /** TokenResponse */
         TokenResponse: {
@@ -4441,6 +4861,69 @@ export interface components {
             /** Title */
             title?: string;
         };
+        /** TrafficGroup */
+        TrafficGroup: {
+            /**
+             * Share
+             * @description The last event's visits of the first's. Null below 20 visits.
+             */
+            share: number | null;
+            /**
+             * Value
+             * @description Null when it is not known.
+             */
+            value: string | null;
+            /**
+             * Visits
+             * @description By event name.
+             */
+            visits: {
+                [key: string]: number;
+            };
+        };
+        /** TrafficList */
+        TrafficList: {
+            /** Dimension */
+            dimension: string;
+            /**
+             * Groups
+             * @description The most visits first.
+             */
+            groups: components["schemas"]["TrafficGroup"][];
+            /**
+             * Small Groups
+             * @description Groups with fewer than 5 visits, together and without their names.
+             */
+            small_groups: {
+                [key: string]: number;
+            } | null;
+        };
+        /** TrafficOut */
+        TrafficOut: {
+            /**
+             * Counting Since
+             * @description The first day with totals of its own.
+             */
+            counting_since: string | null;
+            /** Dimensions */
+            dimensions: components["schemas"]["TrafficList"][];
+            /**
+             * First Day
+             * Format: date
+             */
+            first_day: string;
+            /**
+             * Last Day
+             * Format: date
+             * @description Included. All days are UTC.
+             */
+            last_day: string;
+            /**
+             * Updated At
+             * @description When totals were last computed.
+             */
+            updated_at: string | null;
+        };
         /**
          * TravelerProviderRef
          * @description Email and phone are null unless the platform shows them for this booking.
@@ -4604,6 +5087,189 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    analytics_demand_api_v1_admin_analytics_demand_get: {
+        parameters: {
+            query?: {
+                /** @description The first UTC day. Default: 30 days with the last one. */
+                from?: string | null;
+                /** @description The last UTC day, included. Default: today. */
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemandOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters. */
+            414: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    analytics_funnel_api_v1_admin_analytics_funnel_get: {
+        parameters: {
+            query?: {
+                /** @description Only this one. Default: all together. */
+                subject_id?: string | null;
+                /** @description The first UTC day. Default: 30 days with the last one. */
+                from?: string | null;
+                /** @description The last UTC day, included. Default: today. */
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunnelOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters. */
+            414: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     analytics_health_api_v1_admin_analytics_health_get: {
         parameters: {
             query?: {
@@ -4661,6 +5327,265 @@ export interface operations {
             };
             /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    analytics_overview_api_v1_admin_analytics_overview_get: {
+        parameters: {
+            query?: {
+                by?: "day" | "week" | "month";
+                /** @description The first UTC day. Default: 30 days with the last one. */
+                from?: string | null;
+                /** @description The last UTC day, included. Default: today. */
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverviewOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters. */
+            414: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    analytics_subjects_api_v1_admin_analytics_tours_get: {
+        parameters: {
+            query?: {
+                /** @description The first UTC day. Default: 30 days with the last one. */
+                from?: string | null;
+                /** @description The last UTC day, included. Default: today. */
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubjectsOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters. */
+            414: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    analytics_traffic_api_v1_admin_analytics_traffic_get: {
+        parameters: {
+            query?: {
+                /** @description The first UTC day. Default: 30 days with the last one. */
+                from?: string | null;
+                /** @description The last UTC day, included. Default: today. */
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters. */
+            414: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12106,6 +13031,276 @@ export interface operations {
             };
             /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    analytics_funnel_api_v1_provider_analytics_funnel_get: {
+        parameters: {
+            query?: {
+                /** @description Only this one. Default: all together. */
+                subject_id?: string | null;
+                /** @description The first UTC day. Default: 30 days with the last one. */
+                from?: string | null;
+                /** @description The last UTC day, included. Default: today. */
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunnelOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters. */
+            414: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    analytics_overview_api_v1_provider_analytics_overview_get: {
+        parameters: {
+            query?: {
+                by?: "day" | "week" | "month";
+                /** @description The first UTC day. Default: 30 days with the last one. */
+                from?: string | null;
+                /** @description The last UTC day, included. Default: today. */
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverviewOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters. */
+            414: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    analytics_subjects_api_v1_provider_analytics_tours_get: {
+        parameters: {
+            query?: {
+                /** @description The first UTC day. Default: 30 days with the last one. */
+                from?: string | null;
+                /** @description The last UTC day, included. Default: today. */
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubjectsOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters. */
+            414: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
