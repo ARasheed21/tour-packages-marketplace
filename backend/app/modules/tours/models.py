@@ -83,8 +83,6 @@ class Tour(UUIDPkMixin, TimestampMixin, Base):
     excluded_items: Mapped[list[str]] = mapped_column(
         ARRAY(Text), default=list, server_default=text("'{}'")
     )
-    # What providers wrote before policies existed. Travelers don't see it; it goes in phase CP3.
-    cancellation_policy: Mapped[str | None] = mapped_column(Text)
     # Every new tour starts with the default. Needed for review, like the other facts above.
     cancellation_policy_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("cancellation_policies.id"), index=True

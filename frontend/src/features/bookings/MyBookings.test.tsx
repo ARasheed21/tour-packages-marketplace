@@ -311,22 +311,6 @@ describe("Booking page", () => {
     expect(screen.getByText(/^You cancelled this booking\./)).toHaveTextContent(amount);
   });
 
-  it("sends no amount to an API that doesn't know penalties yet", async () => {
-    serveBooking({ cancellation_now: undefined, cancellation_terms: undefined });
-    let body: unknown;
-    server.use(
-      http.post(`${API}/bookings/${BOOKING_ID}/cancel`, async ({ request }) => {
-        body = await request.json();
-        return HttpResponse.json(makeBooking({ status: "cancelled" }));
-      }),
-    );
-    const { user } = renderApp(PATH);
-    await user.click(await screen.findByRole("button", { name: "Cancel booking" }));
-    const dialog = within(await screen.findByRole("dialog"));
-    await user.click(dialog.getByRole("button", { name: "Cancel booking" }));
-    await waitFor(() => expect(body).toEqual({ reason: null }));
-  });
-
   it.each([PATH, "/account/bookings/not-an-id"])(
     "handles a booking that isn't there",
     async (path) => {

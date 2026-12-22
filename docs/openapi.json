@@ -1275,18 +1275,6 @@
             "title": "Booking Count",
             "type": "integer"
           },
-          "cancellation_policy": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What the provider wrote before there were policies. Travelers don't see it.",
-            "title": "Cancellation Policy"
-          },
           "cancellation_terms": {
             "anyOf": [
               {
@@ -1526,7 +1514,6 @@
           "meeting_point",
           "included_items",
           "excluded_items",
-          "cancellation_policy",
           "time_zone",
           "default_start_time",
           "images",
@@ -2468,19 +2455,6 @@
             ],
             "description": "When an accepted booking completes by itself, unless the provider marks a no-show or the traveler reports a problem first. Null otherwise. The scheduled job runs every few hours, so it happens on or soon after this moment.",
             "title": "Auto Complete At"
-          },
-          "cancellation_deadline": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The last moment the traveler can cancel for free once the booking is accepted. Use `cancellation_now` and `cancellation_terms`. Null when there is none.",
-            "title": "Cancellation Deadline"
           },
           "cancellation_now": {
             "anyOf": [
@@ -5020,6 +4994,23 @@
         "title": "PreferencesUpdate",
         "type": "object"
       },
+      "ProviderBookingCancel": {
+        "additionalProperties": false,
+        "description": "The traveler reads the reason.",
+        "properties": {
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "ProviderBookingCancel",
+        "type": "object"
+      },
       "ProviderBookingOut": {
         "description": "A booking as the tour's provider sees it.\n\nEmail and phone are null until the booking is accepted.",
         "properties": {
@@ -5754,19 +5745,6 @@
             "title": "Available Capacity",
             "type": "integer"
           },
-          "cancellation_deadline": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The last moment a traveler can cancel an accepted booking for this date for free, null if there is none. The tour's `cancellation_terms` say what follows. It can be in the past for a date that is close.",
-            "title": "Cancellation Deadline"
-          },
           "date": {
             "format": "date",
             "title": "Date",
@@ -5819,18 +5797,6 @@
           "average_rating": {
             "title": "Average Rating",
             "type": "string"
-          },
-          "cancellation_policy": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Always null. See `cancellation_terms`.",
-            "title": "Cancellation Policy"
           },
           "cancellation_terms": {
             "anyOf": [
@@ -5949,7 +5915,6 @@
           "meeting_point",
           "included_items",
           "excluded_items",
-          "cancellation_policy",
           "time_zone",
           "average_rating",
           "review_count",
@@ -6597,21 +6562,6 @@
         "additionalProperties": false,
         "description": "Only `title` is needed for a draft. Everything else can be filled in before submitting.",
         "properties": {
-          "cancellation_policy": {
-            "anyOf": [
-              {
-                "description": "The provider's own words. Travelers don't see them any more: the tour's cancellation policy counts.",
-                "maxLength": 2000,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "deprecated": true,
-            "title": "Cancellation Policy"
-          },
           "category_id": {
             "anyOf": [
               {
@@ -7026,18 +6976,6 @@
             "title": "Booking Count",
             "type": "integer"
           },
-          "cancellation_policy": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What the provider wrote before there were policies. Travelers don't see it.",
-            "title": "Cancellation Policy"
-          },
           "cancellation_terms": {
             "anyOf": [
               {
@@ -7274,7 +7212,6 @@
           "meeting_point",
           "included_items",
           "excluded_items",
-          "cancellation_policy",
           "time_zone",
           "default_start_time",
           "images",
@@ -7350,21 +7287,6 @@
       "TourUpdate": {
         "additionalProperties": false,
         "properties": {
-          "cancellation_policy": {
-            "anyOf": [
-              {
-                "description": "The provider's own words. Travelers don't see them any more: the tour's cancellation policy counts.",
-                "maxLength": 2000,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "deprecated": true,
-            "title": "Cancellation Policy"
-          },
           "category_id": {
             "anyOf": [
               {
@@ -10165,6 +10087,22 @@
               ],
               "description": "Tour date, last day included.",
               "title": "Date To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cancelled_by",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CancelledBy"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cancelled By"
             }
           },
           {
@@ -21427,6 +21365,188 @@
           }
         ],
         "summary": "Accept Booking",
+        "tags": [
+          "provider: bookings"
+        ]
+      }
+    },
+    "/api/v1/provider/bookings/{booking_id}/cancel": {
+      "post": {
+        "description": "Cancel an accepted booking before its tour starts. It costs the traveler nothing, whatever\nthe policy says. A pending request can't be cancelled: reject it.",
+        "operationId": "cancel_booking_as_provider_api_v1_provider_bookings__booking_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "booking_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Booking Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderBookingCancel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderBookingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `BAD_REQUEST`: The body could not be read, for example a broken file upload.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.\n- `PROVIDER_NOT_APPROVED`: The provider profile is pending or rejected.\n- `PROVIDER_SUSPENDED`: An admin suspended this provider.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN",
+              "PROVIDER_NOT_APPROVED",
+              "PROVIDER_SUSPENDED"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `CANCELLATION_WINDOW_CLOSED`: The tour has started, so it is too late.\n- `INVALID_STATE_TRANSITION`: The current status does not allow this action.",
+            "x-error-codes": [
+              "CANCELLATION_WINDOW_CLOSED",
+              "INVALID_STATE_TRANSITION"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds.",
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Booking As Provider",
         "tags": [
           "provider: bookings"
         ]

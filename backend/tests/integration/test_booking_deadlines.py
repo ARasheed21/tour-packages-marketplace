@@ -26,24 +26,21 @@ async def test_deadlines_follow_status_and_settings(
     tour = await make_tour(db_session, await make_provider(db_session), status=TourStatus.published)
     date = await make_tour_date(db_session, tour, capacity=10)
     booking = await make_booking(db_session, traveler, tour, date, status=status)
-    starts = datetime.combine(date.date, time(), UTC)
 
-    async def read() -> tuple[datetime | None, datetime | None]:
+    async def read() -> datetime | None:
         r = await client.get("/api/v1/me/bookings", headers=auth_headers(traveler))
         (listed,) = r.json()["items"]
         r = await client.get(f"/api/v1/bookings/{booking.id}", headers=auth_headers(traveler))
         assert r.json() == listed
-        cancel, answer = listed["cancellation_deadline"], listed["answer_due_at"]
-        return cancel and _moment(cancel), answer and _moment(answer)
+        answer = listed["answer_due_at"]
+        return answer and _moment(answer)
 
-    can_end = status in (BookingStatus.pending, BookingStatus.accepted)
     waits = status is BookingStatus.pending
     settings = await load_settings(db_session)
     assert await read() == (
-        starts - timedelta(hours=24) if can_end else None,
         booking.created_at + timedelta(hours=settings.pending_booking_expiry_hours)
         if waits
-        else None,
+        else None
     )
 
     admin = await make_user(db_session, role=UserRole.admin)
@@ -53,10 +50,7 @@ async def test_deadlines_follow_status_and_settings(
         json={"pending_booking_expiry_hours": 5},
     )
     assert r.status_code == 200, r.text
-    assert await read() == (
-        starts - timedelta(hours=24) if can_end else None,
-        booking.created_at + timedelta(hours=5) if waits else None,
-    )
+    assert await read() == (booking.created_at + timedelta(hours=5) if waits else None)
 
 
 async def test_answer_is_due_before_the_tour_starts(
@@ -78,8 +72,6 @@ async def test_answer_is_due_before_the_tour_starts(
     assert _moment(body["answer_due_at"]) == starts
     assert _moment(body["starts_at"]) == starts
     assert (body["start_time"], body["time_zone"]) == ("09:00", "Africa/Cairo")
-    # Accepted bookings can be cancelled for free until 24 hours before the start, in Cairo too.
-    assert _moment(body["cancellation_deadline"]) == starts - timedelta(hours=24)
 
 
 @pytest.mark.parametrize("status", list(BookingStatus))

@@ -15,11 +15,9 @@ import {
   statusText,
 } from "./status";
 
-const DEADLINE = "2026-12-19T00:00:00Z";
 const before = new Date("2026-12-18T23:59:00Z");
 const after = new Date("2026-12-19T00:01:00Z");
-const at = (status: BookingStatus) =>
-  makeBooking({ status, date: "2026-12-20", cancellation_deadline: DEADLINE });
+const at = (status: BookingStatus) => makeBooking({ status, date: "2026-12-20" });
 
 const penalty = { penalty_percent: 50, penalty_amount: "65.00", applies_until: null };
 
@@ -38,14 +36,6 @@ describe("canCancel", () => {
     expect(canCancel(booking, new Date("2026-12-20T06:59:59Z"))).toBe(true);
     expect(canCancel(booking, new Date("2026-12-20T07:00:00Z"))).toBe(false);
     expect(canCancel({ ...booking, cancellation_now: null }, after)).toBe(false);
-  });
-
-  it("keeps to the deadline while the API doesn't know policies yet", () => {
-    const booking = { ...at("accepted"), cancellation_now: undefined };
-    expect(canCancel(booking, new Date(DEADLINE))).toBe(true);
-    expect(canCancel(booking, after)).toBe(false);
-    expect(cancelRule(booking, before)).toMatch(/^You can cancel until Dec 1[89], 2026/);
-    expect(cancelRule(booking, after)).toBeNull();
   });
 
   it.each(["rejected", "expired", "cancelled", "completed"] as const)(

@@ -105,7 +105,7 @@ function EventRow({ event }: { event: AuditEvent }) {
       ) : null}
       <div className="mt-2 flex flex-wrap items-start gap-x-5 gap-y-1">
         {link ? <TextLink to={link[0]}>{link[1]}</TextLink> : null}
-        <details className="min-w-0 flex-1 text-muted-foreground">
+        <details className="min-w-0 flex-1 basis-40 text-muted-foreground">
           <summary className="cursor-pointer rounded-control focus-visible:outline-2">
             Technical details
           </summary>

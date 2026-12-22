@@ -56,7 +56,6 @@ export function makeOwnTour(overrides: Partial<OwnTour> = {}): OwnTour {
     currency: "USD",
     included_items: ["Lunch"],
     excluded_items: [],
-    cancellation_policy: null,
     cancellation_terms: FLEXIBLE,
     images: [makePhoto("a")],
     average_rating: "0.00",

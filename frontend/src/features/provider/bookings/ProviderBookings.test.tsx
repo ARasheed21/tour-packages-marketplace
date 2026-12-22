@@ -187,6 +187,57 @@ describe("Provider bookings", () => {
     expect(await screen.findByText(/The traveler didn't come/)).toBeInTheDocument();
   });
 
+  it("cancels an accepted booking with a reason that the traveler reads", async () => {
+    const state = serveBooking({
+      status: "accepted",
+      answer_due_at: null,
+      contact_email: "mona@example.com",
+    });
+    let body: unknown;
+    server.use(
+      http.post(`${BOOKING_API}/cancel`, async ({ request }) => {
+        body = await request.json();
+        state.booking = {
+          ...state.booking,
+          status: "cancelled",
+          cancelled_by: "provider",
+          cancellation_reason: "The boat broke down.",
+          penalty_percent: 0,
+          penalty_amount: "0.00",
+          contact_email: null,
+        };
+        return HttpResponse.json(state.booking);
+      }),
+    );
+    const { user } = renderApp(PATH);
+    expect(await screen.findByText(/tell the traveler first, then cancel/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel booking" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/It costs the traveler nothing/)).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Cancel booking" }));
+    expect(await dialog.findByText("Tell the traveler why.")).toBeInTheDocument();
+    await user.type(dialog.getByLabelText("Reason"), "The boat broke down.");
+    await user.click(dialog.getByRole("button", { name: "Cancel booking" }));
+    expect(await screen.findByText("The boat broke down.")).toBeInTheDocument();
+    expect(body).toEqual({ reason: "The boat broke down." });
+    const details = screen.getByRole("region", { name: "Details" });
+    expect(details).toHaveTextContent("Cancelled byThe provider");
+    expect(details).toHaveTextContent("PenaltyNone");
+    expect(screen.queryByRole("button", { name: "Cancel booking" })).not.toBeInTheDocument();
+  });
+
+  it("can't cancel a trip that has started, or a request that still waits", async () => {
+    serveBooking({ status: "accepted", starts_at: "2020-01-01T07:00:00Z", answer_due_at: null });
+    const first = renderApp(PATH);
+    expect(await screen.findByRole("button", { name: "Mark no-show" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel booking" })).not.toBeInTheDocument();
+    first.unmount();
+    serveBooking();
+    renderApp(PATH);
+    expect(await screen.findByRole("button", { name: "Decline" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel booking" })).not.toBeInTheDocument();
+  });
+
   it("shows who cancelled, the saved penalty and the terms", async () => {
     serveBooking({
       status: "cancelled",
@@ -230,7 +281,12 @@ describe("Provider bookings", () => {
 it("gives a suspended provider no buttons to answer with", async () => {
   server.use(...asProvider({ approval_status: "suspended" }).handlers);
   serveBooking();
-  renderApp(PATH);
+  const waiting = renderApp(PATH);
   expect(await screen.findByRole("heading", { name: /Mona Hassan/ })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
+  waiting.unmount();
+  serveBooking({ status: "accepted", answer_due_at: null, contact_email: "mona@example.com" });
+  renderApp(PATH);
+  expect(await screen.findByText(/Only our team can cancel/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Cancel booking" })).not.toBeInTheDocument();
 });

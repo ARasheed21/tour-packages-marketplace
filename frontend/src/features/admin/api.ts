@@ -19,6 +19,7 @@ export type UserStatus = Schemas["UserStatus"];
 export type Role = Schemas["UserRole"];
 export type AdminTour = Schemas["AdminTourOut"];
 export type AdminBooking = Schemas["AdminBookingOut"];
+export type Canceller = Schemas["CancelledBy"];
 export type AdminReview = Schemas["AdminReviewOut"];
 export type ReviewStatus = Schemas["ReviewStatus"];
 export type Category = Schemas["CategoryOut"];
@@ -260,6 +261,7 @@ export interface BookingFilter {
   /** The first and the last tour date, included. */
   from: string | null;
   to: string | null;
+  cancelledBy?: Canceller | null;
   /** Only bookings a traveler reported a problem with. */
   held?: boolean;
 }
@@ -276,6 +278,7 @@ function loadBookings(filter: BookingFilter): LoadPage<AdminBooking> {
             tour_id: filter.tour,
             date_from: filter.from,
             date_to: filter.to,
+            cancelled_by: filter.cancelledBy,
             held: filter.held || undefined,
             ...page,
           },

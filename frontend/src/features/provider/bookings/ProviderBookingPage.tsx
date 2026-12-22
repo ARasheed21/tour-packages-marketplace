@@ -32,6 +32,7 @@ import { useDocumentTitle } from "@/lib/use-document-title";
 
 import {
   acceptBooking,
+  cancelProviderBooking,
   completeBooking,
   markNoShow,
   keepProviderBooking,
@@ -43,6 +44,7 @@ import { ownTourPath, providerBookingsPath } from "../paths";
 import { useCanSell } from "../use-profile";
 import {
   canAccept,
+  canCancelTrip,
   canComplete,
   canMarkNoShow,
   PROVIDER_STATUS_LABEL,
@@ -50,6 +52,17 @@ import {
 } from "./status";
 
 const NOTE_MAX = 2000;
+/** Why the provider declines or cancels. */
+const REASON_FIELD = {
+  label: "Reason",
+  hint: "The traveler reads it.",
+  schema: z
+    .string()
+    .trim()
+    .min(1, "Tell the traveler why.")
+    .max(NOTE_MAX, `Use at most ${NOTE_MAX} characters.`),
+  input: <Textarea rows={3} />,
+};
 const TEXT_LINK = "text-primary underline underline-offset-4";
 
 export function ProviderBookingPage() {
@@ -127,7 +140,7 @@ function BookingDetails({ booking }: { booking: ProviderBooking }) {
           <Answers booking={booking} now={now} onClosed={() => status.current?.focus()} />
         </Card>
 
-        <TravelerContact booking={booking} />
+        <TravelerContact booking={booking} now={now} />
 
         <BookingCancellation booking={booking} />
 
@@ -214,17 +227,7 @@ function Answers({
         offered={waiting}
         title="Decline this request?"
         description={`${what} The places become free again, and this can't be undone.`}
-        field={{
-          name: "note",
-          label: "Reason",
-          hint: "The traveler reads it.",
-          schema: z
-            .string()
-            .trim()
-            .min(1, "Tell the traveler why.")
-            .max(NOTE_MAX, `Use at most ${NOTE_MAX} characters.`),
-          input: <Textarea rows={3} />,
-        }}
+        field={{ name: "note", ...REASON_FIELD }}
         run={async (note) => keep(await rejectBooking(booking.id, note))}
       />
       <ActionDialog
@@ -246,12 +249,24 @@ function Answers({
         description={`${what} The traveler is told, the full price counts as the penalty, and they can report a problem for 14 days if they disagree. Only our team can change it after that.`}
         run={async () => keep(await markNoShow(booking.id))}
       />
+      <ActionDialog
+        {...shared}
+        label="Cancel booking"
+        danger
+        offered={canSell && canCancelTrip(booking, now)}
+        title="Cancel this booking?"
+        description={`${what} It costs the traveler nothing. The places become free again, and this can't be undone.`}
+        keepLabel="Keep booking"
+        field={{ name: "reason", ...REASON_FIELD }}
+        run={async (reason) => keep(await cancelProviderBooking(booking.id, reason))}
+      />
     </div>
   );
 }
 
 /** The API gives these only once the booking is accepted. */
-function TravelerContact({ booking }: { booking: ProviderBooking }) {
+function TravelerContact({ booking, now }: { booking: ProviderBooking; now: Date }) {
+  const canSell = useCanSell();
   const { contact_email: email, contact_phone: phone } = booking;
   if (!email && !phone) return null;
   return (
@@ -276,10 +291,11 @@ function TravelerContact({ booking }: { booking: ProviderBooking }) {
           ],
         ]}
       />
-      {booking.status === "accepted" ? (
+      {canCancelTrip(booking, now) ? (
         <p className="mt-4 text-sm text-muted-foreground">
-          If you can't run this trip, tell the traveler first. Only our team can cancel an accepted
-          booking for you.
+          {canSell
+            ? "If you can't run this trip, tell the traveler first, then cancel the booking."
+            : "If you can't run this trip, tell the traveler first. Only our team can cancel it for you now."}
         </p>
       ) : null}
     </Section>

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (or superpowers:subagent-driven-development) to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Ahmed approved the design on 2026-12-22 and asked for this plan and phase CP1 in one go. CP1 is built (differences: `docs/adr/0012-cancellation-policies.md`). Ahmed gave the go for CP2 on 2026-12-22, and it is built (differences: the same ADR). CP3 waits for Ahmed's test and go.
+**Status:** Ahmed approved the design on 2026-12-22 and asked for this plan and phase CP1 in one go. CP1 is built (differences: `docs/adr/0012-cancellation-policies.md`). Ahmed gave the go for CP2 on 2026-12-22, and it is built (differences: the same ADR). He gave the go for CP3 the same day. Its code is built (differences: the same ADR); migration 0024 follows in a second deploy.
 
 **Goal:** Every tour has one cancellation policy, every booking keeps its own copy, and every cancellation and no-show records the penalty that follows from it. Nothing is charged until payments exist.
 
@@ -191,17 +191,17 @@ def free_until(terms, starts_at: datetime) -> datetime | None                   
 
 ### Task CP3.1: the route
 
-- [ ] `POST /provider/bookings/{id}/cancel {reason}`: approved providers, own bookings, accepted, before the start. Penalty 0, `cancelled_by = provider`, a required reason. It holds the provider's approval like the other answers (`_lock_for_answer`). Pending gives `409 INVALID_STATE_TRANSITION` (they reject it instead); after the start `409 CANCELLATION_WINDOW_CLOSED`.
-- [ ] Rate limited like booking requests: a provider with many bookings must not send a flood of emails. Tests: the suspended provider, another provider's booking, both sides cancelling at once.
+- [x] `POST /provider/bookings/{id}/cancel {reason}`: approved providers, own bookings, accepted, before the start. Penalty 0, `cancelled_by = provider`, a required reason. It holds the provider's approval like the other answers (`_lock_for_answer`). Pending gives `409 INVALID_STATE_TRANSITION` (they reject it instead); after the start `409 CANCELLATION_WINDOW_CLOSED`.
+- [x] Rate limited like booking requests: a provider with many bookings must not send a flood of emails. Tests: the suspended provider, another provider's booking, both sides cancelling at once.
 
 ### Task CP3.2: emails and the filter
 
-- [ ] The traveler's email says the provider cancelled, the reason, that it costs nothing, and links to similar tours. The template from CP1 already words `provider`; check it with a real booking.
-- [ ] `GET /admin/bookings?cancelled_by=` and the filter on the admin's list.
+- [x] The traveler's email says the provider cancelled, the reason, that it costs nothing, and links to similar tours. The template from CP1 already words `provider`; check it with a real booking.
+- [x] `GET /admin/bookings?cancelled_by=` and the filter on the admin's list.
 
 ### Task CP3.3: website
 
-- [ ] The provider's Cancel button with the reason field, "The traveler reads it", in place of the text that only our team can cancel.
+- [x] The provider's Cancel button with the reason field, "The traveler reads it", in place of the text that only our team can cancel.
 
 ### Task CP3.4: the old fields go
 

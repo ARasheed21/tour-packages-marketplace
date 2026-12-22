@@ -92,17 +92,7 @@ def free_hours(terms: CancellationTerms) -> int | None:
     return _hours_until(terms, 0)
 
 
-def _last_moment(terms: CancellationTerms, starts_at: datetime, percent: int) -> datetime | None:
-    hours = _hours_until(terms, percent)
-    return None if hours is None else starts_at - timedelta(hours=hours)
-
-
 def applies_until(terms: CancellationTerms, starts_at: datetime, now: datetime) -> datetime | None:
     """The last moment of the present penalty, or None when it stays until the start."""
-    until = _last_moment(terms, starts_at, percent_at(terms, starts_at, now))
-    return None if until == starts_at else until
-
-
-def free_until(terms: CancellationTerms, starts_at: datetime) -> datetime | None:
-    """The last moment cancelling costs nothing, or None when it never does."""
-    return _last_moment(terms, starts_at, 0)
+    hours = _hours_until(terms, percent_at(terms, starts_at, now))
+    return starts_at - timedelta(hours=hours) if hours else None

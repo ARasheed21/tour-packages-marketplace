@@ -27,20 +27,13 @@ export function readStatus(value: string | null): BookingStatus | null {
   return STATUSES.find((status) => status === value) ?? null;
 }
 
-type Limits = Pick<
-  Booking,
-  "status" | "starts_at" | "time_zone" | "currency" | "cancellation_now" | "cancellation_deadline"
->;
+type Limits = Pick<Booking, "status" | "starts_at" | "time_zone" | "currency" | "cancellation_now">;
 
 /** The API decides in the end. This only avoids offering what it would refuse. */
 export function canCancel(booking: Limits, now: Date): boolean {
   if (booking.status === "pending") return true;
   if (booking.status !== "accepted") return false;
-  if (booking.cancellation_now !== undefined)
-    return booking.cancellation_now !== null && now < new Date(booking.starts_at);
-  // The API from before there were policies: nothing after the deadline.
-  const deadline = booking.cancellation_deadline;
-  return deadline == null || now <= new Date(deadline);
+  return Boolean(booking.cancellation_now) && now < new Date(booking.starts_at);
 }
 
 /** What cancelling costs now and until when, in words. Null when it isn't possible. */
@@ -48,10 +41,7 @@ export function cancelRule(booking: Limits, now: Date): string | null {
   if (!canCancel(booking, now)) return null;
   if (booking.status === "pending") return "You can cancel for free while the request is waiting.";
   const cost = booking.cancellation_now;
-  if (!cost) {
-    const deadline = booking.cancellation_deadline;
-    return deadline ? `You can cancel until ${formatMoment(deadline)}.` : null;
-  }
+  if (!cost) return null;
   const until = cost.applies_until && formatTourStart(cost.applies_until, booking.time_zone);
   if (cost.penalty_percent === 0)
     return `You can cancel for free until ${until ?? "the tour starts"}.`;

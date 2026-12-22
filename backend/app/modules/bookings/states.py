@@ -13,6 +13,7 @@ class BookingAction(StrEnum):
     accept = "accept"
     reject = "reject"
     cancel = "cancel"
+    provider_cancel = "provider_cancel"  # an accepted booking; a waiting request is rejected
     complete = "complete"
     expire = "expire"  # nobody answered in time: the system closes the request
     auto_complete = "auto_complete"  # the system, some days after the tour ended
@@ -25,6 +26,7 @@ _TRANSITIONS: dict[BookingAction, tuple[frozenset[BookingStatus], BookingStatus]
     BookingAction.accept: (frozenset({S.pending}), S.accepted),
     BookingAction.reject: (frozenset({S.pending}), S.rejected),
     BookingAction.cancel: (frozenset({S.pending, S.accepted}), S.cancelled),
+    BookingAction.provider_cancel: (frozenset({S.accepted}), S.cancelled),
     BookingAction.complete: (frozenset({S.accepted}), S.completed),
     BookingAction.expire: (frozenset({S.pending}), S.expired),
     BookingAction.auto_complete: (frozenset({S.accepted}), S.completed),

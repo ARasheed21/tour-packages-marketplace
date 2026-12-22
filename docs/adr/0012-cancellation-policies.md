@@ -23,7 +23,10 @@ somebody agreed to can't.
   limit still counts as before it. Half a cent goes up.
 - When our team moves a date's start, its open bookings can be cancelled for free until the tour starts
   (`free_cancellation`).
-- What the provider wrote before stays in the database for now. They still see it, travelers don't.
+- What the provider wrote before was hidden from travelers in CP1, and nobody reads it since CP3.
+- A provider can cancel a booking they accepted until the tour starts, with a reason that the traveler
+  reads. The email links to other tours at the same destination. A waiting request is declined instead,
+  and a suspended provider leaves it to our team.
 - The amounts can't be changed by hand. An admin who cancels for a traveler does it without a penalty.
 
 **Where CP1 differs from
@@ -53,3 +56,17 @@ somebody agreed to can't.
 - In the offer history, `free_hours` is empty when cancelling is never free. Rows from before CP2 don't
   have the field: not known. Every open date gets one new row the first time the job runs.
 - Moderate and Strict are added once. A downgrade removes them only if no tour uses them.
+
+**Where CP3 differs from the plan, or says more:**
+
+- `provider_cancel` is an action of its own in the table of allowed changes, because it starts from
+  `accepted` only, and `cancel` also from `pending`.
+- A provider can cancel 10 bookings a minute. One account can still cause at most 50 emails a day; the
+  travelers of later cancellations read it in their inbox on the website.
+- `BookingCancelled` gains an optional `destination` (its slug), for the link to similar tours.
+- `tours.cancellation_policy` is out of the code, but still in the database: the CP2 version selects it
+  while CP3 starts. The next release drops it with migration 0024, together with the unused row
+  `cancellation_cutoff_hours`. That deletes the old texts for good, so they are exported first:
+  `SELECT id, title, cancellation_policy FROM tours WHERE cancellation_policy IS NOT NULL`.
+- The website no longer sends a booking a second time without the policy, and no longer falls back to
+  `cancellation_deadline`: every version of the API that can still answer knows the new fields.

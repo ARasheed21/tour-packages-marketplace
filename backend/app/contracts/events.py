@@ -99,6 +99,8 @@ class BookingCancelledData(BaseModel):
     # Under the booking's cancellation policy. None in events queued before policies existed.
     penalty_percent: int | None = None
     penalty_amount: Decimal | None = None
+    # The slug of the tour's destination, to look for another tour there. None in older events.
+    destination: str | None = None
     traveler: Recipient
     provider: Recipient
 

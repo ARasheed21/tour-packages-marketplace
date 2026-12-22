@@ -130,6 +130,7 @@ _OPERATIONS: dict[Access, str] = {
         DELETE /api/v1/provider/tours/{tour_id}/images/{image_id}
         POST /api/v1/provider/bookings/{booking_id}/accept
         POST /api/v1/provider/bookings/{booking_id}/reject
+        POST /api/v1/provider/bookings/{booking_id}/cancel
         POST /api/v1/provider/bookings/{booking_id}/complete
         POST /api/v1/provider/bookings/{booking_id}/no-show
     """,

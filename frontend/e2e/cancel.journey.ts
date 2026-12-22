@@ -1,6 +1,14 @@
 import type { Page } from "@playwright/test";
 
-import { expect, PASSWORD, PROVIDER, signIn, test } from "./support";
+import {
+  accessibilityProblems,
+  expect,
+  PASSWORD,
+  PROVIDER,
+  signIn,
+  test,
+  tooWide,
+} from "./support";
 
 /** The two sizes run side by side, so each has a tour of the sample data for itself. */
 const TOURS = {
@@ -120,5 +128,37 @@ test("cancelling early is free, and late costs what the traveler was shown", asy
       );
     }
     expect(due.sort()).toEqual([price, "None"].sort());
+  });
+
+  await test.step("the provider cancels a third booking, which costs the traveler nothing", async () => {
+    await book(traveler, title, 3);
+    await traveler.getByRole("button", { name: "Send request" }).click();
+    await expect(traveler.getByRole("heading", { name: "Your request is sent" })).toBeVisible();
+
+    await provider.goto("/provider/bookings?status=pending");
+    await provider
+      .getByRole("article")
+      .filter({ hasText: `Lina ${run}` })
+      .getByRole("link")
+      .first()
+      .click();
+    await provider.getByRole("button", { name: "Accept" }).click();
+    await provider.getByRole("button", { name: "Accept request" }).click();
+    await provider.getByRole("button", { name: "Cancel booking" }).click();
+    const dialog = provider.getByRole("dialog");
+    await dialog.getByLabel("Reason").fill("The guide is ill.");
+    expect(await accessibilityProblems(provider)).toEqual([]);
+    expect(await tooWide(provider)).toEqual([]);
+    await dialog.getByRole("button", { name: "Cancel booking" }).click();
+    await expect(provider.getByRole("region", { name: "Details" })).toContainText(
+      "Cancelled byThe provider",
+    );
+
+    await traveler.goto("/account/bookings?status=cancelled");
+    await traveler.getByRole("main").getByRole("link", { name: title }).first().click();
+    await expect(traveler.getByText("The guide is ill.")).toBeVisible();
+    await expect(traveler.getByText(/cancelled this booking\./)).toContainText(
+      "There is no penalty.",
+    );
   });
 });

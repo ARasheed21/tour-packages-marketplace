@@ -33,6 +33,11 @@ export function canComplete(
   );
 }
 
+/** An accepted booking, until the tour starts. A waiting request is declined instead. */
+export function canCancelTrip(booking: Pick<Trip, "status" | "starts_at">, now: Date): boolean {
+  return booking.status === "accepted" && now < new Date(booking.starts_at);
+}
+
 /** A no-show can be marked while a problem report waits, too: our team decides then. */
 export function canMarkNoShow(booking: Pick<Trip, "status" | "starts_at">, now: Date): boolean {
   return booking.status === "accepted" && new Date(booking.starts_at) <= now;

@@ -10,7 +10,7 @@ from app.modules.cancellation.terms import (
     FALLBACK_TERMS,
     CancellationTerms,
     applies_until,
-    free_until,
+    free_hours,
     penalty_amount,
     percent_at,
 )
@@ -55,13 +55,13 @@ def test_until_when_the_present_penalty_applies() -> None:
     assert applies_until(MODERATE, START, week) == week
     assert applies_until(MODERATE, START, week + SECOND) == day
     assert applies_until(MODERATE, START, day + SECOND) is None
-    assert free_until(MODERATE, START) == week
+    assert free_hours(MODERATE) == 168
 
 
 def test_rules_with_the_same_penalty_read_as_one() -> None:
     same = terms((72, 0), (48, 0), (24, 100), (0, 100))
     assert applies_until(same, START, START - timedelta(days=30)) == START - timedelta(hours=48)
-    assert free_until(same, START) == START - timedelta(hours=48)
+    assert free_hours(same) == 48
     assert applies_until(same, START, START - timedelta(hours=30)) is None
 
 
@@ -69,8 +69,8 @@ def test_a_policy_that_is_always_or_never_free() -> None:
     always, never = terms((0, 0)), terms((24, 50), (0, 100))
     assert percent_at(always, START, START - SECOND) == 0
     assert applies_until(always, START, START - timedelta(days=3)) is None
-    assert free_until(always, START) == START
-    assert free_until(never, START) is None
+    assert free_hours(always) == 0
+    assert free_hours(never) is None
     assert percent_at(never, START, START - timedelta(days=99)) == 50
 
 
@@ -78,7 +78,7 @@ def test_hours_are_elapsed_hours_when_clocks_change() -> None:
     # Cairo goes forward in the night to 30 April 2027: 09:00 is 07:00 UTC before, 06:00 after.
     start = datetime(2027, 4, 30, 6, tzinfo=UTC)
     limit = datetime(2027, 4, 29, 6, tzinfo=UTC)  # 08:00 in Cairo, not 09:00
-    assert free_until(FALLBACK_TERMS, start) == limit
+    assert applies_until(FALLBACK_TERMS, start, limit) == limit
     assert percent_at(FALLBACK_TERMS, start, limit) == 0
     assert percent_at(FALLBACK_TERMS, start, limit + SECOND) == 100
 

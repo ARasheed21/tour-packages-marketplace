@@ -3,7 +3,6 @@ import { Details } from "@/features/bookings/components/Details";
 import { formatDays, formatPrice, zoneLabel } from "@/lib/format";
 
 import type { OwnTour } from "../api";
-import { OLD_TEXT_NOTE } from "./TourCancellation";
 
 /** Everything a provider wrote about a tour, without a form. */
 export function TourFacts({
@@ -39,12 +38,6 @@ export function TourFacts({
             "Cancellation policy",
             withPolicy && tour.cancellation_terms
               ? `${tour.cancellation_terms.name}. ${tour.cancellation_terms.description}`
-              : null,
-          ],
-          [
-            "Old cancellation text",
-            withPolicy && tour.cancellation_policy
-              ? `${tour.cancellation_policy}\n\n${OLD_TEXT_NOTE}`
               : null,
           ],
         ]}

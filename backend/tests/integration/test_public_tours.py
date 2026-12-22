@@ -261,7 +261,6 @@ async def test_public_dates(client: AsyncClient, db_session: AsyncSession, provi
     await make_tour_date(db_session, tour, days_from_now=4, status=TourDateStatus.closed)
     r = await client.get(f"{URL}/{tour.id}/dates")
     body = r.json()
-    deadlines = [datetime.fromisoformat(item.pop("cancellation_deadline")) for item in body]
 
     def listed(item: TourDate, places: int) -> dict[str, object]:
         day = item.date.isoformat()
@@ -277,6 +276,3 @@ async def test_public_dates(client: AsyncClient, db_session: AsyncSession, provi
         }
 
     assert body == [listed(soon, 7), listed(later, 0)]
-    # 24 hours before the date starts, unless an admin changes the setting.
-    starts = [datetime(d.year, d.month, d.day, tzinfo=UTC) for d in (soon.date, later.date)]
-    assert deadlines == [start - timedelta(hours=24) for start in starts]
