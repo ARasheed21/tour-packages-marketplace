@@ -1,7 +1,7 @@
 """Everything the payments module runs with, built once by the host (app/main.py)."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Annotated
 
@@ -17,6 +17,7 @@ from app.modules.payments.ports import (
     PaymentMetrics,
     RateSource,
 )
+from app.modules.payments.vault import Vault
 
 # A link is handed out again this long, so two tabs get the same one. An older one may be used
 # up at the gateway: then the gateway is asked, and a new link is made.
@@ -37,6 +38,8 @@ class PaymentsContext:
     audit: AuditRecorder
     metrics: PaymentMetrics | None = None
     wake: Callable[[], None] = lambda: None  # there is a refund to send
+    vault: Vault = field(default_factory=lambda: Vault([]))  # for bank details; empty: no key
+    payee_type: str = "payee"  # what the audit log calls one
     charge_currency: str = "EGP"
     clock: Callable[[], datetime] = utc_now
 

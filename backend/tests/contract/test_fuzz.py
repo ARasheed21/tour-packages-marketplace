@@ -18,6 +18,7 @@ import schemathesis
 import uvicorn
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
+from pydantic import SecretStr
 from schemathesis import GenerationMode
 from schemathesis.checks import not_a_server_error
 from schemathesis.specs.openapi.checks import (
@@ -39,7 +40,15 @@ from app.modules.bookings.models import BookingStatus
 from app.modules.cancellation.models import CancellationPolicy, CancellationPolicyRule
 from app.modules.gateway_admin.models import ApiKey, GatewayBlock
 from app.modules.notifications.models import Notification
-from app.modules.payments.models import ExchangeRate, Payment, PaymentAttempt, PaymentRefund
+from app.modules.payments.models import (
+    ExchangeRate,
+    Payment,
+    PaymentAttempt,
+    PaymentEarning,
+    PaymentRefund,
+    PayoutDetails,
+)
+from app.modules.payments.vault import BankAccount, Vault
 from app.modules.tours.models import TourStatus
 from app.modules.users.models import UserRole
 from scripts.access_matrix import ACCESS, Access
@@ -58,6 +67,7 @@ from tests.factories import (
 )
 from tests.helpers import auth_headers
 
+PAYOUT_KEY = "a-key-only-for-tests-with-enough-characters"
 SCHEMA = schemathesis.openapi.from_dict(build_openapi())
 CHECKS = [
     not_a_server_error,
@@ -160,7 +170,28 @@ async def _rows(session: AsyncSession) -> tuple[dict[Access, dict[str, str]], di
     refund = PaymentRefund(
         **paid, transaction_id="fuzz", amount_minor=100, reason="admin", status="needs_attention"
     )
-    session.add_all([attempt, refund])
+    earning = PaymentEarning(
+        payment_id=payment.id,
+        payee_id=payment.payee_id,
+        mode="test",
+        currency="EGP",
+        limit_minor=500_000,
+        kept_minor=500_000,
+        commission_minor=50_000,
+        share_minor=450_000,
+        revision=1,
+        closed_at=now,
+        ready_at=now,
+    )
+    # Of the provider that admins open. The other one saves theirs.
+    account = BankAccount("Nile Trips LLC", "Banque Misr", "EG380019000500000000263180002")
+    details = PayoutDetails(
+        payee_id=spare.provider_profile.id,
+        secret=Vault([PAYOUT_KEY]).seal(spare.provider_profile.id, account),
+        last4="0002",
+        changed_at=now,
+    )
+    session.add_all([attempt, refund, earning, details])
     await session.commit()
     p = auth_headers(provider)
     accounts = {
@@ -214,7 +245,11 @@ def _with_session(url: str, work: Any) -> Any:
 def server(migrated_db: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     media: Path = tmp_path_factory.mktemp("media")
     settings = get_settings().model_copy(
-        update={"media_root": str(media), "media_local_private_root": str(media / "private")}
+        update={
+            "media_root": str(media),
+            "media_local_private_root": str(media / "private"),
+            "payout_details_key": SecretStr(PAYOUT_KEY),
+        }
     )
     app = create_app(settings)
     config = uvicorn.Config(app, host="127.0.0.1", port=0, log_config=None, lifespan="off")

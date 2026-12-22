@@ -13,6 +13,13 @@ event = "ProviderRejected"
 template = "provider_rejected"
 recipient = "provider"
 
+# Also to the person who did it: if it wasn't them, this is how they find out.
+[[rule]]
+event = "PayoutDetailsChanged"
+template = "payout_details_changed"
+recipient = "provider"
+to_actor = true
+
 [[rule]]
 event = "TourApproved"
 template = "tour_approved"

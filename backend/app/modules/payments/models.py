@@ -2,6 +2,7 @@ import datetime as dt
 import uuid
 from collections.abc import Iterable
 from decimal import Decimal
+from enum import StrEnum
 
 from sqlalchemy import (
     CHAR,
@@ -158,6 +159,8 @@ class PaymentRefund(UUIDPkMixin, TimestampMixin, Base):
     gateway_refund_id: Mapped[str | None] = mapped_column(String(64))
     problem: Mapped[str | None] = mapped_column(String(40))  # a code, for the last failed try
     done_at: Mapped[dt.datetime | None]
+    # Its money has moved in the ledger too (ledger.py).
+    in_ledger: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
 
     __table_args__ = (
         CheckConstraint("amount_minor > 0", name="amount_positive"),
@@ -180,6 +183,88 @@ class PaymentRefund(UUIDPkMixin, TimestampMixin, Base):
             postgresql_where=text("status = 'sending'"),
         ),
     )
+
+
+class Account(StrEnum):
+    """Where money can be. Each transfer takes it from one and puts it into another."""
+
+    gateway = "gateway"  # outside: the payer's side of the payment company
+    held = "held"  # paid, and not yet anybody's: what is paid for may still be cancelled
+    payee = "payee"  # owed to whoever is paid through us
+    commission = "commission"
+    platform = "platform"  # ours, because our team returned the same amount another way
+    paid_out = "paid_out"
+
+
+class LedgerTransfer(UUIDPkMixin, CreatedAtMixin, Base):
+    """One movement of money. Rows are only ever added: a database trigger refuses the rest. What
+    was wrong is put right by another transfer."""
+
+    __tablename__ = "ledger_transfers"
+
+    key: Mapped[str] = mapped_column(String(100), unique=True)  # one per cause, never twice
+    payment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("payments.id"))
+    payee_id: Mapped[uuid.UUID]
+    mode: Mapped[str] = mapped_column(String(4))
+    from_account: Mapped[str] = mapped_column(String(20))
+    to_account: Mapped[str] = mapped_column(String(20))
+    amount_minor: Mapped[int] = mapped_column(BigInteger)
+    currency: Mapped[str] = mapped_column(CHAR(3))
+    reason: Mapped[str] = mapped_column(String(20))
+
+    __table_args__ = (
+        CheckConstraint("amount_minor > 0", name="amount_positive"),
+        CheckConstraint("from_account <> to_account", name="accounts_differ"),
+        CheckConstraint(_known("from_account", Account), name="from_known"),
+        CheckConstraint(_known("to_account", Account), name="to_known"),
+        CheckConstraint(_known("mode", PaymentMode), name="mode_known"),
+        Index("ix_ledger_transfers_payment_id", "payment_id"),
+        Index("ix_ledger_transfers_payee_id", "payee_id", "mode"),
+    )
+
+
+class PaymentEarning(UUIDPkMixin, TimestampMixin, Base):
+    """What is kept of a payment once its booking (or whatever it was for) is over, and who gets
+    it. Made with the closing, also when nothing is kept. A later refund lowers it."""
+
+    __tablename__ = "payment_earnings"
+
+    payment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("payments.id", ondelete="CASCADE"))
+    payee_id: Mapped[uuid.UUID]
+    mode: Mapped[str] = mapped_column(String(4))
+    currency: Mapped[str] = mapped_column(CHAR(3))
+    limit_minor: Mapped[int] = mapped_column(BigInteger)  # the most that the rules let us keep
+    kept_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+    commission_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+    share_minor: Mapped[int] = mapped_column(BigInteger, default=0)  # the payee's
+    revision: Mapped[int] = mapped_column(default=0)  # counts the changes, for the ledger's keys
+    closed_at: Mapped[dt.datetime]
+    # Fixed at the closing: a later change of the wait is for later closings.
+    ready_at: Mapped[dt.datetime]
+
+    __table_args__ = (
+        UniqueConstraint("payment_id", name="uq_payment_earnings_payment_id"),
+        CheckConstraint(_known("mode", PaymentMode), name="mode_known"),
+        CheckConstraint("kept_minor BETWEEN 0 AND limit_minor", name="kept_in_range"),
+        CheckConstraint(
+            "commission_minor >= 0 AND share_minor >= 0"
+            " AND commission_minor + share_minor = kept_minor",
+            name="parts_add_up",
+        ),
+        CheckConstraint("ready_at >= closed_at", name="ready_after_closed"),
+        Index("ix_payment_earnings_payee_id_id", "payee_id", "id"),
+    )
+
+
+class PayoutDetails(TimestampMixin, Base):
+    """Where a payee's money goes. Only the last characters can be read without the key."""
+
+    __tablename__ = "payout_details"
+
+    payee_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    secret: Mapped[str] = mapped_column(Text)  # payout_details.py
+    last4: Mapped[str] = mapped_column(String(4))
+    changed_at: Mapped[dt.datetime]
 
 
 class PaymentCallback(UUIDPkMixin, CreatedAtMixin, Base):

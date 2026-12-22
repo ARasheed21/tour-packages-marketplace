@@ -121,6 +121,10 @@ class Settings(BaseSettings):
     paymob_hmac_secret: SecretStr | None = None
     paymob_integration_ids: str | None = None  # numbers, comma separated: cards, wallets
 
+    # Encrypts the bank details of providers: 32+ random characters. Several, comma separated:
+    # the first one encrypts, all of them read. Unset: nobody can enter bank details.
+    payout_details_key: SecretStr | None = None
+
     # Uploaded images: a public S3-compatible bucket if one is named, else local disk at /media.
     s3_bucket: str | None = None
     s3_endpoint_url: str | None = None
@@ -176,6 +180,11 @@ class Settings(BaseSettings):
         return tuple(int(i) for i in ids if i.strip())
 
     @property
+    def payout_details_keys(self) -> list[str]:
+        value = self.payout_details_key.get_secret_value() if self.payout_details_key else ""
+        return [key.strip() for key in value.split(",") if key.strip()]
+
+    @property
     def media_upload_mode_in_use(self) -> Literal["direct", "proxy"]:
         return self.media_upload_mode if self.s3_bucket else "proxy"
 
@@ -225,6 +234,14 @@ class Settings(BaseSettings):
             len(s.strip().encode()) < 32 for s in v.get_secret_value().split(",") if s.strip()
         ):
             raise ValueError("each of EDGE_SECRETS must be at least 32 bytes")
+        return v
+
+    @field_validator("payout_details_key")
+    @classmethod
+    def _payout_key_long_enough(cls, v: SecretStr | None) -> SecretStr | None:
+        keys = v.get_secret_value().split(",") if v is not None else []
+        if any(len(key.strip().encode()) < 32 for key in keys if key.strip()):
+            raise ValueError("each of PAYOUT_DETAILS_KEY must be at least 32 bytes")
         return v
 
     @model_validator(mode="after")

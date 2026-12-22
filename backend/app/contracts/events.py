@@ -46,6 +46,15 @@ class ProviderRejectedData(BaseModel):
     provider: Recipient
 
 
+class PayoutDetailsChangedData(BaseModel):
+    """The bank account a provider is paid to is another one now. Never more of it than this."""
+
+    provider_id: UUID
+    last4: str
+    paused_until: datetime
+    provider: Recipient
+
+
 class TourApprovedData(BaseModel):
     tour_id: UUID
     tour_title: str
@@ -236,6 +245,7 @@ class Envelope(BaseModel):
 EVENT_TYPES: dict[str, type[BaseModel]] = {
     "ProviderApproved": ProviderApprovedData,
     "ProviderRejected": ProviderRejectedData,
+    "PayoutDetailsChanged": PayoutDetailsChangedData,
     "TourApproved": TourApprovedData,
     "TourRejected": TourRejectedData,
     "BookingCreated": BookingCreatedData,

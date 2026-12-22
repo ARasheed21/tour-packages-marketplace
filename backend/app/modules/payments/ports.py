@@ -7,10 +7,11 @@ from decimal import Decimal
 from typing import Any, Protocol
 from uuid import UUID
 
+from sqlalchemy import Select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.audit import AuditEntry
-from app.contracts.payments import Money, Payable, Payer, RefundReason
+from app.contracts.payments import Closing, Money, Payable, Payer, RefundReason
 
 
 class BadSignature(Exception):
@@ -118,6 +119,30 @@ class PayableSource(Protocol):
         self, session: AsyncSession, reference_type: str, reference_ids: Sequence[UUID]
     ) -> Mapping[UUID, str]:
         """What an admin calls each of them."""
+        ...
+
+    async def closing(
+        self, session: AsyncSession, reference_type: str, reference_id: UUID
+    ) -> Closing | None:
+        """How it ended. None while it can still take place, or if it never could."""
+        ...
+
+    def closed(self, reference_type: str) -> Select[UUID]:
+        """The ids of everything that `closing` would answer for."""
+        ...
+
+    def on_hold(self, reference_type: str) -> Select[UUID]:
+        """The ids of what somebody has to look at before its money is paid out."""
+        ...
+
+    async def frozen(self, session: AsyncSession, payee_id: UUID) -> bool:
+        """Nothing is paid out to this payee for now."""
+        ...
+
+    async def payout_details_changed(
+        self, session: AsyncSession, payee_id: UUID, last4: str, paused_until: dt.datetime
+    ) -> None:
+        """Tell them, in case it wasn't them. In this transaction."""
         ...
 
 

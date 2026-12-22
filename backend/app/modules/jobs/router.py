@@ -40,7 +40,7 @@ from app.modules.media.api import (
     reconcile_due,
     reconcile_media,
 )
-from app.modules.payments.api import PaymentsContext, refresh_rate
+from app.modules.payments.api import PaymentsContext, catch_up, check_ledger, refresh_rate
 from app.modules.tours.refresh import refresh_tour_times
 
 log = structlog.get_logger()
@@ -51,6 +51,7 @@ TICK_BUDGET = 25.0  # seconds; GitHub's curl waits 60
 REQUEST_BUDGET = 55.0  # the gateway stops the request after this
 
 
+LEDGER_CHECK_HOUR = 1  # UTC
 JOBS_SCOPE = "jobs:run"
 
 
@@ -91,6 +92,13 @@ def tick_jobs(
 
     async def complete_bookings(_: float) -> int:
         return len(await complete_due(sessions))
+
+    async def ledger(_: float) -> dict[str, int]:
+        added = await catch_up(sessions, payments)
+        now = utc_now()  # once a day is enough for the check
+        wrong = await check_ledger(sessions, payments) if now.hour == LEDGER_CHECK_HOUR else 0
+        counts = {"ledger_added": added, "ledger_wrong": wrong}
+        return {name: count for name, count in counts.items() if count}
 
     async def reminders(_: float) -> int:
         return await scan_reminders(sessions, utc_now())
@@ -149,6 +157,7 @@ def tick_jobs(
         Job("complete_bookings", complete_bookings),
         Job("exchange_rate", exchange_rate),
         Job("payment_timeouts", payment_timeouts),
+        Job("ledger", ledger),
         Job("reminders", reminders),
         Job("worker", drain),
         Job("retention", retention),

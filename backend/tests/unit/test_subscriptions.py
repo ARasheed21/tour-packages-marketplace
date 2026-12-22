@@ -79,7 +79,10 @@ def test_a_traveler_who_cancels_gets_a_receipt_and_the_provider_is_told() -> Non
 
 def test_only_a_rule_that_says_so_tells_people_about_their_own_action() -> None:
     receipts = [rule for rule in SUBSCRIPTIONS.rules if rule.to_actor]
-    assert [rule.template for rule in receipts] == ["booking_cancelled_confirmation"]
+    assert [rule.template for rule in receipts] == [
+        "payout_details_changed",
+        "booking_cancelled_confirmation",
+    ]
 
 
 def test_an_admin_cancellation_tells_both_traveler_first() -> None:

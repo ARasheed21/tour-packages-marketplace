@@ -26,6 +26,7 @@ DEFAULTS = {
     "show_provider_contact_to_travelers": False,
     "commission_percent": 10,
     "payment_window_hours": 24,
+    "payout_wait_days": 14,
 }
 
 

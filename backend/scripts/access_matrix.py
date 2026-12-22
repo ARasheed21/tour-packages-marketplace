@@ -113,12 +113,15 @@ _OPERATIONS: dict[Access, str] = {
         GET /api/v1/provider/tours/{tour_id}/dates
         GET /api/v1/provider/bookings
         GET /api/v1/provider/bookings/{booking_id}
+        GET /api/v1/provider/balance
+        GET /api/v1/provider/earnings
         GET /api/v1/provider/analytics/overview
         GET /api/v1/provider/analytics/tours
         GET /api/v1/provider/analytics/funnel
     """,
     Access.profile_editor: """
         PATCH /api/v1/provider/profile
+        PUT /api/v1/provider/payout-details
     """,
     Access.approved: """
         POST /api/v1/provider/tours
@@ -188,6 +191,8 @@ _OPERATIONS: dict[Access, str] = {
         POST /api/v1/admin/providers/{provider_id}/reject
         POST /api/v1/admin/providers/{provider_id}/suspend
         PUT /api/v1/admin/providers/{provider_id}/online-payments
+        GET /api/v1/admin/providers/{provider_id}/balance
+        POST /api/v1/admin/providers/{provider_id}/payout-details/reveal
         GET /api/v1/admin/reviews
         POST /api/v1/admin/reviews/{review_id}/hide
         POST /api/v1/admin/reviews/{review_id}/restore
