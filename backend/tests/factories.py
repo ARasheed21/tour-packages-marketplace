@@ -8,7 +8,7 @@ from uuid6 import uuid7
 from app.core.clock import utc_today
 from app.core.security import hash_password
 from app.modules.bookings.models import Booking, BookingStatus
-from app.modules.bookings.states import counts_as_booking, holds_places
+from app.modules.bookings.states import OPEN_STATUSES, counts_as_booking, holds_places
 from app.modules.cancellation.service import default_policy, policy_terms
 from app.modules.catalog.models import Category, Destination
 from app.modules.media.models import Media
@@ -216,7 +216,13 @@ async def make_booking(
     if status in (BookingStatus.completed, BookingStatus.no_show):
         values["completed_at"] = datetime.now(UTC)
         values["completed_by"] = "provider"
-    if status in (BookingStatus.pending, BookingStatus.accepted):
+    if status is BookingStatus.awaiting_payment:
+        values |= {
+            "payment_required": True,
+            "commission_percent": 10,
+            "payment_due_at": datetime.now(UTC) + timedelta(hours=24),
+        }
+    if status in OPEN_STATUSES:
         assert tour.cancellation_policy_id is not None
         terms = await policy_terms(session, tour.cancellation_policy_id)
         values["cancellation_terms"] = terms.model_dump(mode="json")

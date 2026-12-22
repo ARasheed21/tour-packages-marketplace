@@ -111,6 +111,30 @@ describe("Providers", () => {
     expect(await dialog.findByRole("alert")).toHaveTextContent("Reactivate Omar Fathy's account");
   });
 
+  it("switches online payments on, and back when it isn't saved", async () => {
+    const state = serveProvider({ approval_status: "approved" });
+    const sent: unknown[] = [];
+    server.use(
+      http.put(`${PROVIDER_API}/online-payments`, async ({ request }) => {
+        const body = (await request.json()) as { enabled: boolean };
+        sent.push(body);
+        if (!body.enabled) return apiError(500, "INTERNAL_ERROR");
+        state.provider = { ...state.provider, online_payments: body.enabled };
+        return HttpResponse.json(state.provider);
+      }),
+    );
+    const { user } = renderApp(PATH);
+    const toggle = await screen.findByRole("switch", { name: "Travelers pay new bookings online" });
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    await waitFor(() => expect(toggle).toBeEnabled());
+    expect(toggle).toBeChecked();
+    await user.click(toggle);
+    expect(await screen.findByRole("alert")).toHaveTextContent("wasn't saved");
+    expect(toggle).toBeChecked();
+    expect(sent).toEqual([{ enabled: true }, { enabled: false }]);
+  });
+
   it("explains an address without a provider", async () => {
     renderApp("/admin/providers/nonsense");
     expect(

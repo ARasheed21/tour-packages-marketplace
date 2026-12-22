@@ -20,6 +20,7 @@ from app.gateway import GatewayError, RateLimiter, budget
 from app.gateway.identity import authenticator_of, credentials_of
 from app.integrations.gateway import cleanup_gateway_tables
 from app.integrations.notifications import purge, scan_reminders
+from app.integrations.payments import expire_unpaid
 from app.modules.analytics.api import (
     AnalyticsContext,
     clean_up_analytics,
@@ -38,6 +39,7 @@ from app.modules.media.api import (
     reconcile_due,
     reconcile_media,
 )
+from app.modules.payments.api import PaymentsContext, refresh_rate
 from app.modules.tours.refresh import refresh_tour_times
 
 log = structlog.get_logger()
@@ -70,10 +72,21 @@ async def _authorised(request: Request, settings: Settings) -> bool:
 
 
 def tick_jobs(
-    sessions: Sessions, worker: Worker, media: MediaContext, analytics: AnalyticsContext
+    sessions: Sessions,
+    worker: Worker,
+    media: MediaContext,
+    analytics: AnalyticsContext,
+    payments: PaymentsContext,
 ) -> list[Job]:
     async def expire_bookings(_: float) -> int:
         return len(await close_unanswered(sessions))
+
+    async def exchange_rate(_: float) -> dict[str, int]:
+        return {"exchange_rate": await refresh_rate(sessions, payments)} if payments.on else {}
+
+    async def payment_timeouts(left: float) -> dict[str, int]:
+        closed = await expire_unpaid(sessions, payments, seconds=min(left, 12.0))
+        return {"payment_timeouts": len(closed)} if payments.on or closed else {}
 
     async def complete_bookings(_: float) -> int:
         return len(await complete_due(sessions))
@@ -133,6 +146,8 @@ def tick_jobs(
     return [
         Job("expire_bookings", expire_bookings),
         Job("complete_bookings", complete_bookings),
+        Job("exchange_rate", exchange_rate),
+        Job("payment_timeouts", payment_timeouts),
         Job("reminders", reminders),
         Job("worker", drain),
         Job("retention", retention),
@@ -160,7 +175,8 @@ async def tick(request: Request) -> dict[str, Any]:
     await limiter.hit(rate_policies.TICK, request=request)
     worker: Worker = request.app.state.worker
     # The worker's sessions: the background work's own connections, never a request's.
-    jobs = tick_jobs(worker.sessions, worker, request.app.state.media, request.app.state.analytics)
+    state = request.app.state
+    jobs = tick_jobs(worker.sessions, worker, state.media, state.analytics, state.payments)
     done = await run_jobs(jobs, TICK_BUDGET)
     # Published in the GitHub Actions log: if the database's history is rewritten later, it no
     # longer leads to the heads printed there (A§10).

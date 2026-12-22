@@ -31,6 +31,7 @@ from app.modules.bookings.schemas import (
     ProviderBookingOut,
 )
 from app.modules.bookings.service import BookingService
+from app.modules.payments.api import PaymentsDep
 from app.modules.settings.service import load_settings
 from app.modules.tours.service import provider_id_of
 
@@ -72,9 +73,12 @@ async def create_booking(
     user: TravelerUser,
     session: SessionDep,
     request: Request,
+    payments: PaymentsDep,
     idempotency_key: IdempotencyKey = None,
 ) -> BookingOut:
-    booking = await BookingService(session).create(user, body, request, idempotency_key)
+    booking = await BookingService(session).create(
+        user, body, request, idempotency_key, payments_on=payments.on
+    )
     return BookingOut.build(booking, await load_settings(session))
 
 
@@ -116,8 +120,9 @@ async def cancel_my_booking(
     request: Request,
     body: BookingCancel | None = None,
 ) -> BookingOut:
-    """A pending request is always free to cancel. An accepted booking can be cancelled until the
-    tour starts, for the penalty in `cancellation_now`: send its amount as `confirmed_penalty`."""
+    """A request that isn't accepted or paid yet is always free to cancel. An accepted booking
+    can be cancelled until the tour starts, for the penalty in `cancellation_now`: send its
+    amount as `confirmed_penalty`."""
     body = body or BookingCancel()
     booking = await BookingService(session).cancel_own(
         user, booking_id, body.reason, request, body.confirmed_penalty
@@ -250,8 +255,9 @@ async def cancel_booking_as_provider(
     session: SessionDep,
     request: Request,
 ) -> ProviderBookingOut:
-    """Cancel an accepted booking before its tour starts. It costs the traveler nothing, whatever
-    the policy says. A pending request can't be cancelled: reject it."""
+    """Cancel an accepted booking before its tour starts, also while it waits for its payment.
+    It costs the traveler nothing, whatever the policy says. A pending request can't be
+    cancelled: reject it."""
     booking = await BookingService(session).cancel_as_provider(
         user, booking_id, body.reason, request
     )

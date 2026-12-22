@@ -24,6 +24,8 @@ DEFAULTS = {
     "auto_complete_after_days": 3,
     "max_images_per_tour": 10,
     "show_provider_contact_to_travelers": False,
+    "commission_percent": 10,
+    "payment_window_hours": 24,
 }
 
 
@@ -73,6 +75,10 @@ async def test_defaults_then_changes(
         {"pending_booking_expiry_hours": 0},
         {"max_open_requests_per_traveler": 0},
         {"max_images_per_tour": 0},
+        {"commission_percent": -1},
+        {"commission_percent": 51},
+        {"payment_window_hours": 0},
+        {"payment_window_hours": 169},
         {"max_images_per_tour": 31},
         {"show_provider_contact_to_travelers": 1},
         {"unknown": 1},

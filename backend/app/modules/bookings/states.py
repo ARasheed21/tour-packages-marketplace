@@ -10,7 +10,9 @@ S = BookingStatus
 
 
 class BookingAction(StrEnum):
-    accept = "accept"
+    accept = "accept"  # a booking that is paid online then waits for its payment
+    confirm_payment = "confirm_payment"  # the system: the money has arrived
+    payment_timeout = "payment_timeout"  # the system: not paid in time
     reject = "reject"
     cancel = "cancel"
     provider_cancel = "provider_cancel"  # an accepted booking; a waiting request is rejected
@@ -24,9 +26,17 @@ class BookingAction(StrEnum):
 
 _TRANSITIONS: dict[BookingAction, tuple[frozenset[BookingStatus], BookingStatus]] = {
     BookingAction.accept: (frozenset({S.pending}), S.accepted),
+    BookingAction.confirm_payment: (frozenset({S.awaiting_payment}), S.accepted),
+    BookingAction.payment_timeout: (frozenset({S.awaiting_payment}), S.expired),
     BookingAction.reject: (frozenset({S.pending}), S.rejected),
-    BookingAction.cancel: (frozenset({S.pending, S.accepted}), S.cancelled),
-    BookingAction.provider_cancel: (frozenset({S.accepted}), S.cancelled),
+    BookingAction.cancel: (
+        frozenset({S.pending, S.awaiting_payment, S.accepted}),
+        S.cancelled,
+    ),
+    BookingAction.provider_cancel: (
+        frozenset({S.awaiting_payment, S.accepted}),
+        S.cancelled,
+    ),
     BookingAction.complete: (frozenset({S.accepted}), S.completed),
     BookingAction.expire: (frozenset({S.pending}), S.expired),
     BookingAction.auto_complete: (frozenset({S.accepted}), S.completed),
@@ -44,8 +54,13 @@ CORRECTIONS = frozenset({BookingAction.correct_to_completed, BookingAction.corre
 
 # Bookings that keep their travelers' places on the date. Past dates no longer matter, but the
 # count stays truthful. Leaving this set releases the places.
-_HOLDS_PLACES = frozenset({S.pending, S.accepted, S.completed, S.no_show})
-# Bookings that count in the tour's booking_count.
+_HOLDS_PLACES = frozenset({S.pending, S.awaiting_payment, S.accepted, S.completed, S.no_show})
+# Bookings that count in the tour's booking_count. One that isn't paid yet doesn't.
+# Bookings that can still take place, or are about to. Whatever happens to their date concerns
+# them: a start that moves, an edit that is refused.
+OPEN_STATUSES = (S.pending, S.awaiting_payment, S.accepted)
+# Requests of a traveler that hold places without being certain.
+UNCERTAIN_STATUSES = (S.pending, S.awaiting_payment)
 _COUNTS_AS_BOOKING = frozenset({S.accepted, S.completed, S.no_show})
 
 
@@ -62,7 +77,10 @@ def releases_places(previous: BookingStatus, target: BookingStatus) -> bool:
     return holds_places(previous) and not holds_places(target)
 
 
-def next_status(current: BookingStatus, action: BookingAction) -> BookingStatus:
+def next_status(
+    current: BookingStatus, action: BookingAction, *, pay_first: bool = False
+) -> BookingStatus:
+    """pay_first: the booking is paid online, so accepting it asks for the payment."""
     allowed_from, target = _TRANSITIONS[action]
     if current not in allowed_from:
         raise ConflictError(
@@ -70,6 +88,8 @@ def next_status(current: BookingStatus, action: BookingAction) -> BookingStatus:
             f"Cannot {action.value} a booking that is {current.value}.",
             {"from": current.value, "action": action.value},
         )
+    if action is BookingAction.accept and pay_first:
+        return S.awaiting_payment
     return target
 
 

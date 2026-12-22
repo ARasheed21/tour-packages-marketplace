@@ -66,9 +66,25 @@ class BookingCreatedData(BaseModel):
     seats_before: int | None = None
 
 
-class BookingAcceptedData(BaseModel):
+class BookingAwaitingPaymentData(BaseModel):
+    """The provider accepted a booking that is paid online: the traveler has to pay until then."""
+
     booking: BookingSummary
     note: str | None
+    pay_until: datetime
+    traveler: Recipient
+    provider: Recipient
+
+
+class BookingAcceptedData(BaseModel):
+    """The booking is certain: accepted, and paid if it is paid online."""
+
+    booking: BookingSummary
+    note: str | None
+    # Since payments PY1. What the traveler paid, in the currency that was charged.
+    paid_online: bool = False
+    paid_amount: Decimal | None = None
+    paid_currency: str | None = None
     traveler: Recipient
     provider: Recipient
 
@@ -84,10 +100,11 @@ class BookingRejectedData(BaseModel):
 
 
 class BookingExpiredData(BaseModel):
-    """The system closed a request nobody answered in time. Its places are free again."""
+    """The system closed a request nobody answered, or an accepted booking nobody paid
+    (payment_timeout), in time. Its places are free again."""
 
     booking: BookingSummary
-    reason: Literal["no_answer", "date_passed"]
+    reason: Literal["no_answer", "date_passed", "payment_timeout"]
     traveler: Recipient
     provider: Recipient
 
@@ -101,6 +118,8 @@ class BookingCancelledData(BaseModel):
     penalty_amount: Decimal | None = None
     # The slug of the tour's destination, to look for another tour there. None in older events.
     destination: str | None = None
+    # It was paid online, so money goes back to the traveler.
+    paid_online: bool = False
     traveler: Recipient
     provider: Recipient
 
@@ -120,6 +139,7 @@ class BookingNoShowData(BaseModel):
     marked_by: Literal["provider", "admin"]
     penalty_percent: int | None = None
     penalty_amount: Decimal | None = None
+    paid_online: bool = False
     traveler: Recipient
     provider: Recipient
 
@@ -196,6 +216,7 @@ EVENT_TYPES: dict[str, type[BaseModel]] = {
     "TourApproved": TourApprovedData,
     "TourRejected": TourRejectedData,
     "BookingCreated": BookingCreatedData,
+    "BookingAwaitingPayment": BookingAwaitingPaymentData,
     "BookingAccepted": BookingAcceptedData,
     "BookingRejected": BookingRejectedData,
     "BookingExpired": BookingExpiredData,

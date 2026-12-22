@@ -1,10 +1,11 @@
 """Closing booking requests nobody will answer any more."""
 
 import asyncio
+import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import timedelta
-from typing import Any
+from typing import Any, Literal
 
 import structlog
 from fastapi import Request
@@ -91,7 +92,7 @@ async def close_unanswered(sessions: Sessions) -> list[uuid.UUID]:
             "so this request expired.",
         }
         closed = []
-        for reason in ExpiredReason:
+        for reason in note:
             closed += await apply_many(
                 session,
                 [booking_id for booking_id, why in due if why is reason],
@@ -103,6 +104,57 @@ async def close_unanswered(sessions: Sessions) -> list[uuid.UUID]:
             )
     if closed:
         log.info("unanswered_bookings_expired", count=len(closed))
+    return closed
+
+
+# How a booking stands at the payment company: the port is app/integrations/payments.py.
+AskPayment = Callable[[AsyncSession, uuid.UUID], Awaitable[Literal["paid", "unpaid", "unknown"]]]
+
+# Each of these may be a call to the payment company, so fewer than above.
+PAYMENT_BATCH = 50
+
+
+async def close_unpaid(
+    sessions: Sessions,
+    ask: AskPayment,
+    *,
+    grace: timedelta,
+    give_up: timedelta,
+    seconds: float = 20.0,
+) -> list[uuid.UUID]:
+    """Expire the accepted bookings that weren't paid in time.
+
+    Whoever pays in the last minute may still be on the payment page, so nothing happens during
+    `grace` after the deadline, and `ask` looks for a payment whose message never came. While it
+    can't say, the booking is left for the next run, until `give_up`."""
+    stop = time.monotonic() + seconds
+    closed: list[uuid.UUID] = []
+    async with sessions() as session:
+        now = utc_now()
+        due = await BookingRepository(session).payment_due(now - grace, PAYMENT_BATCH)
+        await session.commit()
+        for booking_id, deadline in due:
+            if time.monotonic() >= stop:
+                break
+            try:
+                state = await ask(session, booking_id)
+            except Exception as exc:
+                await session.rollback()
+                log.error("payment_ask_failed", booking_id=str(booking_id), exc_info=exc)
+                state = "unknown"
+            if state == "paid" or (state == "unknown" and now < deadline + give_up):
+                continue
+            # A payment that arrives right now holds the booking's lock: one of the two wins,
+            # and the other sees it.
+            closed += await apply_many(
+                session,
+                [booking_id],
+                BookingAction.payment_timeout,
+                actor_id=None,
+                audit_reason=ExpiredReason.payment_timeout.value,
+            )
+    if closed:
+        log.info("unpaid_bookings_expired", count=len(closed))
     return closed
 
 
@@ -132,12 +184,18 @@ async def complete_due(sessions: Sessions) -> list[uuid.UUID]:
     return closed
 
 
-async def run_expiry_loop(sessions: Sessions, interval_seconds: float) -> None:
+async def run_expiry_loop(
+    sessions: Sessions,
+    interval_seconds: float,
+    also: Callable[[], Awaitable[object]] | None = None,
+) -> None:
     """Sweep now and then forever. Safe to run in several processes at once. Each closed
     request publishes its event, so the travelers are notified by the worker."""
     while True:
         try:
             await close_unanswered(sessions)
+            if also is not None:
+                await also()
         except Exception as exc:  # such as a database that is still waking up
             log.error("booking_expiry_failed", exc_info=exc)
         await asyncio.sleep(interval_seconds)

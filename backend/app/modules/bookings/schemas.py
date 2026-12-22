@@ -6,6 +6,7 @@ from typing import Annotated, Any, Literal, Self
 
 from pydantic import Discriminator, EmailStr, Field, StringConstraints, Tag
 
+from app.contracts.payments import Attention, PaymentMode, PaymentState, PaymentView
 from app.core.clock import utc_now
 from app.core.schemas import LocalTime, Name, Phone, RequestModel, ResponseModel
 from app.modules.bookings.models import (
@@ -94,13 +95,25 @@ class _BookingBase(ResponseModel):
     )
     penalty_percent: int | None = Field(
         default=None,
-        description="What the cancellation or the no-show costs under the policy. Nothing is "
-        "charged. Null when nothing is due or it isn't known, 0 for a free cancellation.",
+        description="What the cancellation or the no-show costs under the policy. It is only "
+        "collected for a booking that was paid online. Null when nothing is due or it isn't "
+        "known, 0 for a free cancellation.",
     )
     penalty_amount: Decimal | None = None
     expired_reason: ExpiredReason | None = Field(
         description="Why the platform closed the request, when the status is expired: "
-        "no_answer (the provider did not answer in time) or date_passed (the tour started first)."
+        "no_answer (the provider did not answer in time), date_passed (the tour started first) "
+        "or payment_timeout (accepted, but not paid in time)."
+    )
+    payment_required: bool = Field(
+        default=False,
+        description="The traveler pays this booking online once the provider has accepted. "
+        "Decided when it was made.",
+    )
+    payment_due_at: datetime | None = Field(
+        default=None,
+        description="Until when it has to be paid, once the provider has accepted. Never later "
+        "than the start.",
     )
     completed_at: datetime | None = Field(
         description="When the booking was closed after its tour, as completed or as a no-show."
@@ -175,7 +188,7 @@ class BookingOut(_BookingBase):
 class ProviderBookingOut(_BookingBase):
     """A booking as the tour's provider sees it.
 
-    Email and phone are null until the booking is accepted."""
+    Email and phone are null until the booking is accepted, and paid if it is paid online."""
 
     contact_email: str | None
     contact_phone: str | None
@@ -192,6 +205,82 @@ class ProviderBookingOut(_BookingBase):
         if booking.status not in CONTACT_STATUSES:
             out.contact_email = out.contact_phone = None
         return out
+
+
+class BookingPaymentStart(RequestModel):
+    phone: Phone | None = Field(
+        default=None,
+        description="The payment company needs one (422 PHONE_REQUIRED). It is saved on a "
+        "booking that has none.",
+    )
+    fresh: bool = Field(
+        default=False,
+        description="The last link didn't work: check it, and make a new one if it isn't paid.",
+    )
+
+
+class BookingPaymentLink(ResponseModel):
+    url: str = Field(description="The payment company's page. Send the traveler there.")
+
+
+class BookingPaymentOut(ResponseModel):
+    """What a booking costs and whether it is paid. Until the first try to pay, the charged
+    amount is today's; from then on it is fixed."""
+
+    booking_id: uuid.UUID
+    booking_status: BookingStatus
+    state: PaymentState
+    mode: PaymentMode = Field(description="In `test`, no real money moves.")
+    price: Decimal
+    price_currency: str
+    amount: Decimal | None = Field(
+        description="What is charged. Null while there is no exchange rate: paying is paused."
+    )
+    currency: str | None
+    rate: Decimal | None = Field(description="How much of `currency` one `price_currency` is.")
+    rate_day: dt.date | None
+    due_at: datetime | None
+    can_pay: bool
+    phone_needed: bool
+    waiting: bool = Field(
+        description="A payment page is open, so its result may still come. Ask with "
+        "`POST …/payment/check`."
+    )
+    declined: bool = Field(description="The last try failed. Another one can be made.")
+    paid_at: datetime | None
+    attention: Attention | None = Field(
+        description="paid_late or paid_twice: the money came but wasn't needed, and our team "
+        "returns it."
+    )
+
+    @classmethod
+    def build(cls, booking: Booking, view: PaymentView) -> Self:
+        cents = Decimal("0.01")
+        waits = booking.status is BookingStatus.awaiting_payment
+        due_at = booking.payment_due_at
+        return cls(
+            booking_id=booking.id,
+            booking_status=booking.status,
+            state=view.state,
+            mode=view.mode,
+            price=view.price.amount_minor * cents,
+            price_currency=view.price.currency,
+            amount=view.amount.amount_minor * cents if view.amount else None,
+            currency=view.amount.currency if view.amount else None,
+            rate=Decimal(view.rate) if view.rate else None,
+            rate_day=dt.date.fromisoformat(view.rate_day) if view.rate_day else None,
+            due_at=due_at,
+            can_pay=waits
+            and view.state is PaymentState.unpaid
+            and view.amount is not None
+            and due_at is not None
+            and utc_now() < due_at,
+            phone_needed=waits and booking.contact_phone is None,
+            waiting=view.waiting,
+            declined=view.declined,
+            paid_at=view.paid_at,
+            attention=view.attention,
+        )
 
 
 class BookingAccept(RequestModel):
@@ -249,7 +338,7 @@ class AdminBookingOut(_BookingBase):
 
 
 class AdminBookingCancel(RequestModel):
-    """Cancel a pending or accepted booking. It costs the traveler nothing, at any time."""
+    """Cancel an open booking. It costs the traveler nothing, at any time."""
 
     status: Literal["cancelled"]
     reason: Note

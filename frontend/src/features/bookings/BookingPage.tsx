@@ -18,9 +18,13 @@ import { ReportProblem } from "./components/ReportProblem";
 import { DateLeaf } from "./components/DateLeaf";
 import { Details } from "./components/Details";
 import { ReviewBooking } from "./components/ReviewBooking";
+import { PaymentReceipt } from "./components/PaymentReceipt";
 import { StatusBadge } from "./components/StatusBadge";
-import { canCancel, cancelRule, canReportProblem, statusText } from "./status";
+import { paymentPath } from "./paths";
+import { canCancel, cancelRule, canReportProblem, statusLabel, statusText } from "./status";
 
+/** Nobody can have paid yet, or the payment page tells about it. */
+const UNPAID: readonly Booking["status"][] = ["pending", "awaiting_payment", "rejected"];
 const TEXT_LINK = "text-primary underline underline-offset-4";
 
 export function BookingPage() {
@@ -56,7 +60,7 @@ function BookingDetails({ booking }: { booking: Booking }) {
         <Card className="p-5 sm:p-6">
           {/* Takes the keyboard focus after cancelling or reviewing, when the button is gone. */}
           <div ref={status} tabIndex={-1} className="focus:outline-none">
-            <StatusBadge status={booking.status} />
+            <StatusBadge status={booking.status} label={statusLabel(booking)} />
             <p className="mt-3 max-w-prose wrap-anywhere">{statusText(booking, now)}</p>
           </div>
           {booking.completion_hold_note ? (
@@ -82,6 +86,15 @@ function BookingDetails({ booking }: { booking: Booking }) {
                 <Link to={tourPath(booking.tour)}>See other dates</Link>
               </Button>
             ) : null}
+            {booking.status === "awaiting_payment" ? (
+              <Button asChild>
+                <Link to={paymentPath(booking.id)}>
+                  {booking.payment_due_at && now >= new Date(booking.payment_due_at)
+                    ? "See the payment"
+                    : "Pay now"}
+                </Link>
+              </Button>
+            ) : null}
             <CancelBooking
               booking={booking}
               offered={canCancel(booking, now)}
@@ -100,6 +113,10 @@ function BookingDetails({ booking }: { booking: Booking }) {
           <Section title="Your review">
             <ReviewBooking booking={booking} onSent={() => status.current?.focus()} />
           </Section>
+        ) : null}
+
+        {booking.payment_required && !UNPAID.includes(booking.status) ? (
+          <PaymentReceipt booking={booking} />
         ) : null}
 
         <BookingCancellation booking={booking} />

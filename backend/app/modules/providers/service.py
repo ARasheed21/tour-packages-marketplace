@@ -8,7 +8,7 @@ from app.contracts.audit import AuditEntry, diff
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError
 from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.modules.audit.service import record
-from app.modules.bookings.workflow import reject_pending_of_provider
+from app.modules.bookings.workflow import close_open_of_provider
 from app.modules.providers.events import publish_provider_decision
 from app.modules.providers.repository import ProviderFilters, ProviderRepository
 from app.modules.providers.schemas import ProviderProfileUpdate
@@ -127,6 +127,26 @@ class ProviderService:
     ) -> ProviderProfile:
         return await self._transition(profile_id, A.suspended, admin, request, "provider.suspended")
 
+    async def set_online_payments(
+        self, profile_id: uuid.UUID, enabled: bool, admin: User
+    ) -> ProviderProfile:
+        profile = await self.get(profile_id, for_update=True)
+        if profile.online_payments != enabled:
+            await record(
+                self.session,
+                AuditEntry(
+                    actor_id=admin.id,
+                    action="provider.online_payments_changed",
+                    entity_type="provider",
+                    entity_id=profile.id,
+                    changes={"online_payments": [profile.online_payments, enabled]},
+                ),
+            )
+            profile.online_payments = enabled
+        await self.session.commit()
+        await self.session.refresh(profile)
+        return profile
+
     async def suspend_with_account(
         self, profile_id: uuid.UUID, admin: User, request: Request | None
     ) -> None:
@@ -144,7 +164,7 @@ class ProviderService:
         """Take the provider's tours offline and close their open booking requests, in the
         same transaction. Tours go first: that stops new requests."""
         tour_ids = await TourRepository(self.session).unpublish_all(profile.id)
-        booking_ids = await reject_pending_of_provider(
+        booking_ids = await close_open_of_provider(
             self.session, profile.id, actor_id=admin.id, request=request
         )
         self.closed_requests += booking_ids

@@ -15,7 +15,7 @@
       },
       "AdminBookingCancel": {
         "additionalProperties": false,
-        "description": "Cancel a pending or accepted booking. It costs the traveler nothing, at any time.",
+        "description": "Cancel an open booking. It costs the traveler nothing, at any time.",
         "properties": {
           "reason": {
             "maxLength": 2000,
@@ -218,7 +218,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time) or date_passed (the tour started first)."
+            "description": "Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time), date_passed (the tour started first) or payment_timeout (accepted, but not paid in time)."
           },
           "free_cancellation": {
             "default": false,
@@ -234,6 +234,25 @@
           "number_of_travelers": {
             "title": "Number Of Travelers",
             "type": "integer"
+          },
+          "payment_due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Until when it has to be paid, once the provider has accepted. Never later than the start.",
+            "title": "Payment Due At"
+          },
+          "payment_required": {
+            "default": false,
+            "description": "The traveler pays this booking online once the provider has accepted. Decided when it was made.",
+            "title": "Payment Required",
+            "type": "boolean"
           },
           "penalty_amount": {
             "anyOf": [
@@ -255,7 +274,7 @@
                 "type": "null"
               }
             ],
-            "description": "What the cancellation or the no-show costs under the policy. Nothing is charged. Null when nothing is due or it isn't known, 0 for a free cancellation.",
+            "description": "What the cancellation or the no-show costs under the policy. It is only collected for a booking that was paid online. Null when nothing is due or it isn't known, 0 for a free cancellation.",
             "title": "Penalty Percent"
           },
           "provider": {
@@ -1044,6 +1063,97 @@
         "title": "AdminPage[UserOut]",
         "type": "object"
       },
+      "AdminPaymentOut": {
+        "description": "Never a link or a key.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentAttemptOut"
+            },
+            "title": "Attempts",
+            "type": "array"
+          },
+          "commission_percent": {
+            "title": "Commission Percent",
+            "type": "integer"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/PaymentMode"
+          },
+          "needs_attention": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Attention"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          },
+          "price": {
+            "title": "Price",
+            "type": "string"
+          },
+          "price_currency": {
+            "title": "Price Currency",
+            "type": "string"
+          },
+          "rate": {
+            "title": "Rate",
+            "type": "string"
+          },
+          "rate_day": {
+            "format": "date",
+            "title": "Rate Day",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PaymentState"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "mode",
+          "price",
+          "price_currency",
+          "amount",
+          "currency",
+          "rate",
+          "rate_day",
+          "commission_percent",
+          "paid_at",
+          "needs_attention",
+          "attempts"
+        ],
+        "title": "AdminPaymentOut",
+        "type": "object"
+      },
       "AdminProviderOut": {
         "properties": {
           "approval_status": {
@@ -1106,6 +1216,12 @@
               }
             ],
             "title": "Logo Url"
+          },
+          "online_payments": {
+            "default": false,
+            "description": "Travelers pay this provider's new bookings online, while the platform takes payments. Bookings that exist already stay as they are.",
+            "title": "Online Payments",
+            "type": "boolean"
           },
           "phone": {
             "anyOf": [
@@ -1937,6 +2053,15 @@
         "title": "AttemptOutcome",
         "type": "string"
       },
+      "Attention": {
+        "description": "Why a person has to look at a payment.",
+        "enum": [
+          "paid_late",
+          "paid_twice"
+        ],
+        "title": "Attention",
+        "type": "string"
+      },
       "AuditActorOut": {
         "properties": {
           "email": {
@@ -2602,7 +2727,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time) or date_passed (the tour started first)."
+            "description": "Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time), date_passed (the tour started first) or payment_timeout (accepted, but not paid in time)."
           },
           "free_cancellation": {
             "default": false,
@@ -2618,6 +2743,25 @@
           "number_of_travelers": {
             "title": "Number Of Travelers",
             "type": "integer"
+          },
+          "payment_due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Until when it has to be paid, once the provider has accepted. Never later than the start.",
+            "title": "Payment Due At"
+          },
+          "payment_required": {
+            "default": false,
+            "description": "The traveler pays this booking online once the provider has accepted. Decided when it was made.",
+            "title": "Payment Required",
+            "type": "boolean"
           },
           "penalty_amount": {
             "anyOf": [
@@ -2639,7 +2783,7 @@
                 "type": "null"
               }
             ],
-            "description": "What the cancellation or the no-show costs under the policy. Nothing is charged. Null when nothing is due or it isn't known, 0 for a free cancellation.",
+            "description": "What the cancellation or the no-show costs under the policy. It is only collected for a booking that was paid online. Null when nothing is due or it isn't known, 0 for a free cancellation.",
             "title": "Penalty Percent"
           },
           "provider": {
@@ -2756,6 +2900,196 @@
         "title": "BookingOut",
         "type": "object"
       },
+      "BookingPaymentLink": {
+        "properties": {
+          "url": {
+            "description": "The payment company's page. Send the traveler there.",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "BookingPaymentLink",
+        "type": "object"
+      },
+      "BookingPaymentOut": {
+        "description": "What a booking costs and whether it is paid. Until the first try to pay, the charged\namount is today's; from then on it is fixed.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is charged. Null while there is no exchange rate: paying is paused.",
+            "title": "Amount"
+          },
+          "attention": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Attention"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "paid_late or paid_twice: the money came but wasn't needed, and our team returns it."
+          },
+          "booking_id": {
+            "format": "uuid",
+            "title": "Booking Id",
+            "type": "string"
+          },
+          "booking_status": {
+            "$ref": "#/components/schemas/BookingStatus"
+          },
+          "can_pay": {
+            "title": "Can Pay",
+            "type": "boolean"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "declined": {
+            "description": "The last try failed. Another one can be made.",
+            "title": "Declined",
+            "type": "boolean"
+          },
+          "due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due At"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/PaymentMode",
+            "description": "In `test`, no real money moves."
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          },
+          "phone_needed": {
+            "title": "Phone Needed",
+            "type": "boolean"
+          },
+          "price": {
+            "title": "Price",
+            "type": "string"
+          },
+          "price_currency": {
+            "title": "Price Currency",
+            "type": "string"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How much of `currency` one `price_currency` is.",
+            "title": "Rate"
+          },
+          "rate_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Day"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PaymentState"
+          },
+          "waiting": {
+            "description": "A payment page is open, so its result may still come. Ask with `POST …/payment/check`.",
+            "title": "Waiting",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "booking_id",
+          "booking_status",
+          "state",
+          "mode",
+          "price",
+          "price_currency",
+          "amount",
+          "currency",
+          "rate",
+          "rate_day",
+          "due_at",
+          "can_pay",
+          "phone_needed",
+          "waiting",
+          "declined",
+          "paid_at",
+          "attention"
+        ],
+        "title": "BookingPaymentOut",
+        "type": "object"
+      },
+      "BookingPaymentStart": {
+        "additionalProperties": false,
+        "properties": {
+          "fresh": {
+            "default": false,
+            "description": "The last link didn't work: check it, and make a new one if it isn't paid.",
+            "title": "Fresh",
+            "type": "boolean"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The payment company needs one (422 PHONE_REQUIRED). It is saved on a booking that has none.",
+            "title": "Phone"
+          }
+        },
+        "title": "BookingPaymentStart",
+        "type": "object"
+      },
       "BookingProblemReport": {
         "additionalProperties": false,
         "description": "What went wrong. Our team reads it; the provider doesn't.",
@@ -2811,6 +3145,7 @@
       "BookingStatus": {
         "enum": [
           "pending",
+          "awaiting_payment",
           "accepted",
           "rejected",
           "cancelled",
@@ -3949,10 +4284,84 @@
         "title": "EventIn",
         "type": "object"
       },
+      "ExchangeRateOut": {
+        "properties": {
+          "base": {
+            "title": "Base",
+            "type": "string"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "rate": {
+            "title": "Rate",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "base",
+          "quote",
+          "day",
+          "rate"
+        ],
+        "title": "ExchangeRateOut",
+        "type": "object"
+      },
+      "ExchangeRatesOut": {
+        "properties": {
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExchangeRateOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What payments start with. Null when there is none yet."
+          },
+          "held": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExchangeRateOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A newer rate more than 20% away. It isn't used until an admin confirms it."
+          },
+          "usable": {
+            "description": "False when the newest rate is too old: payments pause.",
+            "title": "Usable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "current",
+          "usable",
+          "held"
+        ],
+        "title": "ExchangeRatesOut",
+        "type": "object"
+      },
       "ExpiredReason": {
         "enum": [
           "no_answer",
-          "date_passed"
+          "date_passed",
+          "payment_timeout"
         ],
         "title": "ExpiredReason",
         "type": "string"
@@ -4582,6 +4991,20 @@
         "title": "NotificationOut",
         "type": "object"
       },
+      "OnlinePaymentsChange": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "OnlinePaymentsChange",
+        "type": "object"
+      },
       "OutboxStatus": {
         "enum": [
           "pending",
@@ -4826,6 +5249,90 @@
         "title": "Page[TourOut]",
         "type": "object"
       },
+      "PaymentAttemptOut": {
+        "description": "One try on the payment company's page. `gateway_order_id` finds it in its dashboard.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "gateway": {
+            "title": "Gateway",
+            "type": "string"
+          },
+          "gateway_order_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gateway Order Id"
+          },
+          "gateway_transaction_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gateway Transaction Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "gateway",
+          "status",
+          "gateway_order_id",
+          "gateway_transaction_id",
+          "created_at",
+          "finished_at"
+        ],
+        "title": "PaymentAttemptOut",
+        "type": "object"
+      },
+      "PaymentMode": {
+        "enum": [
+          "test",
+          "live"
+        ],
+        "title": "PaymentMode",
+        "type": "string"
+      },
+      "PaymentState": {
+        "enum": [
+          "unpaid",
+          "paid"
+        ],
+        "title": "PaymentState",
+        "type": "string"
+      },
       "PlatformSettings": {
         "description": "Every platform setting with its default.",
         "properties": {
@@ -4835,6 +5342,14 @@
             "maximum": 30.0,
             "minimum": 1.0,
             "title": "Auto Complete After Days",
+            "type": "integer"
+          },
+          "commission_percent": {
+            "default": 10,
+            "description": "The platform's share of a booking that is paid online, in percent. Each booking keeps the one it was made with.",
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Commission Percent",
             "type": "integer"
           },
           "max_images_per_tour": {
@@ -4850,6 +5365,14 @@
             "maximum": 100.0,
             "minimum": 1.0,
             "title": "Max Open Requests Per Traveler",
+            "type": "integer"
+          },
+          "payment_window_hours": {
+            "default": 24,
+            "description": "A traveler has this many hours to pay online once the provider has accepted, and never longer than until the tour starts.",
+            "maximum": 168.0,
+            "minimum": 1.0,
+            "title": "Payment Window Hours",
             "type": "integer"
           },
           "pending_booking_expiry_hours": {
@@ -4872,7 +5395,9 @@
           "max_open_requests_per_traveler",
           "auto_complete_after_days",
           "max_images_per_tour",
-          "show_provider_contact_to_travelers"
+          "show_provider_contact_to_travelers",
+          "commission_percent",
+          "payment_window_hours"
         ],
         "title": "PlatformSettings",
         "type": "object"
@@ -4888,6 +5413,13 @@
             "title": "Auto Complete After Days",
             "type": "integer"
           },
+          "commission_percent": {
+            "description": "The platform's share of a booking that is paid online, in percent. Each booking keeps the one it was made with.",
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Commission Percent",
+            "type": "integer"
+          },
           "max_images_per_tour": {
             "maximum": 30.0,
             "minimum": 1.0,
@@ -4899,6 +5431,13 @@
             "maximum": 100.0,
             "minimum": 1.0,
             "title": "Max Open Requests Per Traveler",
+            "type": "integer"
+          },
+          "payment_window_hours": {
+            "description": "A traveler has this many hours to pay online once the provider has accepted, and never longer than until the tour starts.",
+            "maximum": 168.0,
+            "minimum": 1.0,
+            "title": "Payment Window Hours",
             "type": "integer"
           },
           "pending_booking_expiry_hours": {
@@ -5012,7 +5551,7 @@
         "type": "object"
       },
       "ProviderBookingOut": {
-        "description": "A booking as the tour's provider sees it.\n\nEmail and phone are null until the booking is accepted.",
+        "description": "A booking as the tour's provider sees it.\n\nEmail and phone are null until the booking is accepted, and paid if it is paid online.",
         "properties": {
           "answer_due_at": {
             "anyOf": [
@@ -5170,7 +5709,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time) or date_passed (the tour started first)."
+            "description": "Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time), date_passed (the tour started first) or payment_timeout (accepted, but not paid in time)."
           },
           "free_cancellation": {
             "default": false,
@@ -5186,6 +5725,25 @@
           "number_of_travelers": {
             "title": "Number Of Travelers",
             "type": "integer"
+          },
+          "payment_due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Until when it has to be paid, once the provider has accepted. Never later than the start.",
+            "title": "Payment Due At"
+          },
+          "payment_required": {
+            "default": false,
+            "description": "The traveler pays this booking online once the provider has accepted. Decided when it was made.",
+            "title": "Payment Required",
+            "type": "boolean"
           },
           "penalty_amount": {
             "anyOf": [
@@ -5207,7 +5765,7 @@
                 "type": "null"
               }
             ],
-            "description": "What the cancellation or the no-show costs under the policy. Nothing is charged. Null when nothing is due or it isn't known, 0 for a free cancellation.",
+            "description": "What the cancellation or the no-show costs under the policy. It is only collected for a booking that was paid online. Null when nothing is due or it isn't known, 0 for a free cancellation.",
             "title": "Penalty Percent"
           },
           "provider_note": {
@@ -10525,6 +11083,110 @@
         ]
       }
     },
+    "/api/v1/admin/bookings/{booking_id}/payment": {
+      "get": {
+        "description": "The payment and its attempts, with the numbers that find them in the payment company's\ndashboard. 404 when nobody has tried to pay.",
+        "operationId": "get_booking_payment_for_admin_api_v1_admin_bookings__booking_id__payment_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "booking_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Booking Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPaymentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Booking Payment For Admin",
+        "tags": [
+          "admin: payments"
+        ]
+      }
+    },
     "/api/v1/admin/cancellation-policies": {
       "get": {
         "operationId": "admin_list_cancellation_policies_api_v1_admin_cancellation_policies_get",
@@ -12007,6 +12669,175 @@
         ]
       }
     },
+    "/api/v1/admin/exchange-rates": {
+      "get": {
+        "operationId": "get_exchange_rates_api_v1_admin_exchange_rates_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeRatesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Exchange Rates",
+        "tags": [
+          "admin: payments"
+        ]
+      }
+    },
+    "/api/v1/admin/exchange-rates/{rate_id}/confirm": {
+      "post": {
+        "description": "Allow a rate that is more than 20% away from the one before.",
+        "operationId": "confirm_exchange_rate_api_v1_admin_exchange_rates__rate_id__confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rate_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rate Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeRatesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Confirm Exchange Rate",
+        "tags": [
+          "admin: payments"
+        ]
+      }
+    },
     "/api/v1/admin/media": {
       "get": {
         "description": "Every upload, newest first.",
@@ -13435,6 +14266,159 @@
           }
         ],
         "summary": "Approve Provider",
+        "tags": [
+          "admin: providers"
+        ]
+      }
+    },
+    "/api/v1/admin/providers/{provider_id}/online-payments": {
+      "put": {
+        "description": "Whether travelers pay this provider's new bookings online. Bookings that were made before\nkeep the way they were made.",
+        "operationId": "set_online_payments_api_v1_admin_providers__provider_id__online_payments_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnlinePaymentsChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProviderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `BAD_REQUEST`: The body could not be read, for example a broken file upload.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Online Payments",
         "tags": [
           "admin: providers"
         ]
@@ -18186,7 +19170,7 @@
     },
     "/api/v1/bookings/{booking_id}/cancel": {
       "post": {
-        "description": "A pending request is always free to cancel. An accepted booking can be cancelled until the\ntour starts, for the penalty in `cancellation_now`: send its amount as `confirmed_penalty`.",
+        "description": "A request that isn't accepted or paid yet is always free to cancel. An accepted booking\ncan be cancelled until the tour starts, for the penalty in `cancellation_now`: send its\namount as `confirmed_penalty`.",
         "operationId": "cancel_my_booking_api_v1_bookings__booking_id__cancel_post",
         "parameters": [
           {
@@ -18354,6 +19338,441 @@
           }
         ],
         "summary": "Cancel My Booking",
+        "tags": [
+          "bookings"
+        ]
+      }
+    },
+    "/api/v1/bookings/{booking_id}/payment": {
+      "get": {
+        "description": "What the booking costs and whether it is paid. 404 for one that isn't paid online.",
+        "operationId": "get_booking_payment_api_v1_bookings__booking_id__payment_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "booking_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Booking Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingPaymentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `PAYMENT_UNAVAILABLE`: Paying online isn't possible right now: it is off, there is no exchange rate, or the payment company doesn't answer.",
+            "x-error-codes": [
+              "PAYMENT_UNAVAILABLE"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Booking Payment",
+        "tags": [
+          "bookings"
+        ]
+      },
+      "post": {
+        "description": "The link to the payment company's page. Asking again gives the same link for some minutes,\nso two tabs can't pay twice, and it needs no Idempotency-Key.",
+        "operationId": "start_booking_payment_api_v1_bookings__booking_id__payment_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "booking_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Booking Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/BookingPaymentStart"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingPaymentLink"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `BAD_REQUEST`: The body could not be read, for example a broken file upload.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `PAYMENT_NOT_DUE`: The booking isn't waiting for a payment, or is paid already.\n- `PAYMENT_DEADLINE_PASSED`: The time to pay this booking is over.\n- `PAYMENT_STARTING`: Another tab is preparing the payment page. Try again shortly.\n- `PAYMENT_UNAVAILABLE`: Paying online isn't possible right now: it is off, there is no exchange rate, or the payment company doesn't answer.",
+            "x-error-codes": [
+              "PAYMENT_NOT_DUE",
+              "PAYMENT_DEADLINE_PASSED",
+              "PAYMENT_STARTING",
+              "PAYMENT_UNAVAILABLE"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `PHONE_REQUIRED`: A phone number is needed to pay online.",
+            "x-error-codes": [
+              "VALIDATION_ERROR",
+              "PHONE_REQUIRED"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds.",
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Booking Payment",
+        "tags": [
+          "bookings"
+        ]
+      }
+    },
+    "/api/v1/bookings/{booking_id}/payment/check": {
+      "post": {
+        "description": "Ask the payment company now, for when its message is late. What the traveler's browser\nsays about the payment never counts.",
+        "operationId": "check_booking_payment_api_v1_bookings__booking_id__payment_check_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "booking_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Booking Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingPaymentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `PAYMENT_UNAVAILABLE`: Paying online isn't possible right now: it is off, there is no exchange rate, or the payment company doesn't answer.",
+            "x-error-codes": [
+              "PAYMENT_UNAVAILABLE"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds.",
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Check Booking Payment",
         "tags": [
           "bookings"
         ]
@@ -20416,6 +21835,81 @@
         ]
       }
     },
+    "/api/v1/payments/callbacks/paymob": {
+      "post": {
+        "description": "Paymob's messages about payments. Only one with Paymob's signature (`?hmac=`) counts, and\neach is handled once. 404 when payments are off.",
+        "operationId": "paymob_callback_api_v1_payments_callbacks_paymob_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Paymob Callback Api V1 Payments Callbacks Paymob Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `INVALID_SIGNATURE`: The message is not signed by the payment company.",
+            "x-error-codes": [
+              "INVALID_SIGNATURE"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Paymob Callback",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
     "/api/v1/provider/analytics/funnel": {
       "get": {
         "description": "How many visits reached each step on the way to a request.",
@@ -21372,7 +22866,7 @@
     },
     "/api/v1/provider/bookings/{booking_id}/cancel": {
       "post": {
-        "description": "Cancel an accepted booking before its tour starts. It costs the traveler nothing, whatever\nthe policy says. A pending request can't be cancelled: reject it.",
+        "description": "Cancel an accepted booking before its tour starts, also while it waits for its payment.\nIt costs the traveler nothing, whatever the policy says. A pending request can't be\ncancelled: reject it.",
         "operationId": "cancel_booking_as_provider_api_v1_provider_bookings__booking_id__cancel_post",
         "parameters": [
           {

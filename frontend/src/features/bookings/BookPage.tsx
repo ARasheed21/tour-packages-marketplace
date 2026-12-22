@@ -279,7 +279,7 @@ function BookingForm({
       }
       case "TOO_MANY_OPEN_REQUESTS":
         setProblem({
-          text: "You have too many requests waiting for an answer. Wait for an answer, or cancel one first.",
+          text: "You have too many requests waiting for an answer or a payment. Wait for an answer, pay, or cancel one first.",
           toBookings: true,
         });
         return;
@@ -370,7 +370,8 @@ function BookingForm({
           <div>
             <h2 className="text-lg font-semibold">Contact details</h2>
             <p className="mt-0.5 text-sm text-muted-foreground">
-              The provider sees your name now, and your email and phone once they accept.
+              The provider sees your name now, and your email and phone once your booking is
+              confirmed.
             </p>
           </div>
           <FormField label="Full name" error={errors.contact_name?.message}>
@@ -400,8 +401,8 @@ function BookingForm({
           <Alert tone="danger">
             <p>{problem.text}</p>
             {problem.toBookings ? (
-              <Link to={bookingsPath("pending")} className="font-semibold underline">
-                See my waiting requests
+              <Link to={bookingsPath()} className="font-semibold underline">
+                See my bookings
               </Link>
             ) : null}
           </Alert>

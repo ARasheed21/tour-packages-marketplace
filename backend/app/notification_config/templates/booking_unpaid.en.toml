@@ -1,0 +1,22 @@
+# To the traveler: accepted, but not paid in time.
+category = "bookings"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "Booking expired: not paid in time"
+body = "{{ tour_title }} on {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }} was not paid in time, so your places were released. You can book again."
+link = "/account/bookings/{{ booking_id }}"
+
+[email]
+subject = "Your booking expired: it was not paid in time"
+body = """
+Your booking was accepted, but we did not receive a payment in time. It expired, and your places were released.
+
+Tour: {{ tour_title }}
+Starts: {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}
+Travelers: {{ travelers }}
+
+If you did pay, you don't have to do anything: our team sees the payment and returns it.
+
+You can book another date or another tour. See this booking: {{ site_url }}{{ link }}
+"""

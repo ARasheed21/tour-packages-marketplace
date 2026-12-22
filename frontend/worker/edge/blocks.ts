@@ -1,5 +1,5 @@
 import { contains, type Network, parseAddress, parseNetwork } from "./address";
-import { BLOCKS_TTL_MS, EDGE_CONFIG_PATH } from "./config";
+import { BLOCKS_TTL_MS, CALLBACK_PATH, EDGE_CONFIG_PATH } from "./config";
 import { refuse } from "./errors";
 import { edgeSecret } from "./headers";
 import type { Context, Env } from "./types";
@@ -16,6 +16,7 @@ export class BlockList {
   private askedAt = -Infinity;
 
   check(ctx: Context): Response | undefined {
+    if (ctx.url.pathname === CALLBACK_PATH) return undefined;
     const address = ctx.address ? parseAddress(ctx.address) : null;
     if (address && this.networks.some((network) => contains(network, address)))
       return refuse(ctx, 403, "BLOCKED", "Requests from here are blocked.");

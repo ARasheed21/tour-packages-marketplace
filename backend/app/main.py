@@ -42,6 +42,7 @@ from app.integrations.audit import UserActorDirectory
 from app.integrations.gateway import (
     API_PREFIX,
     MEDIA_CONTENT_PATH,
+    PAYMENT_CALLBACK_PATH,
     SqlBlockListSource,
     authenticator,
     gateway_config,
@@ -51,6 +52,12 @@ from app.integrations.gateway import (
 )
 from app.integrations.media import MarketplaceMediaAccess
 from app.integrations.notifications import AdminProblemFanout, AnnouncementFanout, UserDirectory
+from app.integrations.payments import (
+    booking_payments_admin_router,
+    booking_payments_router,
+    expire_unpaid,
+    payments_context,
+)
 from app.media_config import PURPOSES, STORAGE_BUDGET_BYTES
 from app.modules.analytics.router import admin_router as analytics_admin_router
 from app.modules.analytics.router import report_router
@@ -86,6 +93,9 @@ from app.modules.notifications.router import router as notifications_router
 from app.modules.notifications.service import NotificationService
 from app.modules.notifications.subscriptions import Subscriptions
 from app.modules.notifications.templates import TemplateRegistry
+from app.modules.payments.fake_page import router as fake_payment_page
+from app.modules.payments.router import admin_router as payments_admin_router
+from app.modules.payments.router import callback_router as payment_callback_router
 from app.modules.providers.router import admin_router as providers_admin_router
 from app.modules.providers.router import provider_router
 from app.modules.reviews.router import admin_router as reviews_admin_router
@@ -107,7 +117,13 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Close unanswered booking requests and run the notifications worker in the background."""
     interval = app.state.settings.booking_expiry_interval_seconds
     loop = (
-        asyncio.create_task(run_expiry_loop(app.state.sessionmaker, interval))
+        asyncio.create_task(
+            run_expiry_loop(
+                app.state.sessionmaker,
+                interval,
+                lambda: expire_unpaid(app.state.sessionmaker, app.state.payments),
+            )
+        )
         if interval > 0
         else None
     )
@@ -170,6 +186,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.audit_actors = UserActorDirectory()
     app.state.google = google_verifier(settings, app.state.metrics)  # None: Google is off
     app.state.analytics = analytics_context(settings, app.state.metrics)
+    app.state.payments = payments_context(
+        settings, app.state.metrics, lambda *alert: app.state.error_alerts.payments(*alert)
+    )
     _install_notifications(app, settings)
     # After the notifications, though the order doesn't matter: it never fails an event.
     count_booking = AnalyticsSubscriber(app.state.analytics, booking_event)
@@ -187,7 +206,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ),
         metrics=app.state.metrics,
         on_error=app.state.error_alerts.unexpected_error,
-        raw_paths=[MEDIA_CONTENT_PATH],
+        # Paymob doesn't document its content type. The signature decides, not the header.
+        raw_paths=[MEDIA_CONTENT_PATH, rf"^{PAYMENT_CALLBACK_PATH}$"],
         after_client=[AuditContextMiddleware],  # needs the visitor's address
     )
     app.include_router(health_router)
@@ -207,6 +227,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(bookings_router)
     api.include_router(provider_bookings_router)
     api.include_router(bookings_admin_router)
+    api.include_router(booking_payments_router)
+    api.include_router(booking_payments_admin_router)
+    api.include_router(payments_admin_router)
     api.include_router(reviews_router)
     api.include_router(reviews_public_router)
     api.include_router(reviews_admin_router)
@@ -232,6 +255,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             report_router(prefix, tag, scope, subjects="tours", everything=everything)
         )
     app.include_router(api)
+    # Outside the limits above, which would stop the payment company on a busy day.
+    app.include_router(payment_callback_router, prefix=API_PREFIX)
+    if settings.payments != "off" and settings.payments_gateway == "fake":
+        app.include_router(fake_payment_page, prefix=API_PREFIX)
     app.include_router(jobs_router)
     app.include_router(edge_router)
     install_api_docs(app)

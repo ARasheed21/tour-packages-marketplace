@@ -3,6 +3,7 @@ booking's contact_email."""
 
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from typing import Literal
 
 from sqlalchemy import select
@@ -11,6 +12,7 @@ from sqlalchemy.orm import aliased
 
 from app.contracts.events import (
     BookingAcceptedData,
+    BookingAwaitingPaymentData,
     BookingCancelledData,
     BookingCompletedData,
     BookingCreatedData,
@@ -22,8 +24,10 @@ from app.contracts.events import (
     Recipient,
     TourTimeChangedData,
 )
+from app.contracts.payments import Money
 from app.core.outbox import publish
 from app.modules.bookings.models import Booking, BookingStatus, ExpiredReason
+from app.modules.bookings.states import OPEN_STATUSES
 from app.modules.catalog.models import Destination
 from app.modules.providers.events import recipient_of
 from app.modules.tours.models import Tour, TourDate
@@ -90,6 +94,8 @@ async def publish_booking_change(
     cause: RejectCause | None = None,
     expired_reason: ExpiredReason | None = None,
     seats_before: int | None = None,
+    paid: Money | None = None,
+    paid_online: bool = False,
 ) -> None:
     """Queue the event for a booking that just reached `target`. Call it after every check
     that can fail and before the commit."""
@@ -99,6 +105,7 @@ async def publish_booking_change(
     S = BookingStatus
     data: (
         BookingCreatedData
+        | BookingAwaitingPaymentData
         | BookingAcceptedData
         | BookingRejectedData
         | BookingExpiredData
@@ -108,9 +115,24 @@ async def publish_booking_change(
     )
     if target is S.pending:
         data = BookingCreatedData(booking=summary, provider=provider, seats_before=seats_before)
+    elif target is S.awaiting_payment:
+        assert booking.payment_due_at is not None  # the database checks it
+        data = BookingAwaitingPaymentData(
+            booking=summary,
+            note=booking.provider_note,
+            pay_until=booking.payment_due_at,
+            traveler=traveler,
+            provider=provider,
+        )
     elif target is S.accepted:
         data = BookingAcceptedData(
-            booking=summary, note=booking.provider_note, traveler=traveler, provider=provider
+            booking=summary,
+            note=booking.provider_note,
+            paid_online=paid is not None,
+            paid_amount=paid.amount_minor * Decimal("0.01") if paid else None,
+            paid_currency=paid.currency if paid else None,
+            traveler=traveler,
+            provider=provider,
         )
     elif target is S.rejected:
         data = BookingRejectedData(
@@ -123,7 +145,7 @@ async def publish_booking_change(
     elif target is S.expired:
         data = BookingExpiredData(
             booking=summary,
-            reason="date_passed" if expired_reason is ExpiredReason.date_passed else "no_answer",
+            reason=(expired_reason or ExpiredReason.no_answer).value,
             traveler=traveler,
             provider=provider,
         )
@@ -135,6 +157,7 @@ async def publish_booking_change(
             penalty_percent=booking.penalty_percent,
             penalty_amount=booking.penalty_amount,
             destination=await _destination_slug(session, tour),
+            paid_online=paid_online,
             traveler=traveler,
             provider=provider,
         )
@@ -144,6 +167,7 @@ async def publish_booking_change(
             marked_by="admin" if booking.completed_by == "admin" else "provider",
             penalty_percent=booking.penalty_percent,
             penalty_amount=booking.penalty_amount,
+            paid_online=paid_online,
             traveler=traveler,
             provider=provider,
         )
@@ -179,11 +203,11 @@ async def publish_tour_time_changed(
     *,
     actor_id: uuid.UUID,
 ) -> int:
-    """Tell every traveler with a pending or accepted booking on the date that its start
+    """Tell every traveler with an open booking on the date that its start
     moved. Call it after the date has its new times, before the commit."""
     stmt = select(Booking).where(
         Booking.tour_date_id == date.id,
-        Booking.status.in_((BookingStatus.pending, BookingStatus.accepted)),
+        Booking.status.in_(OPEN_STATUSES),
     )
     bookings = list((await session.execute(stmt)).scalars())
     for booking in bookings:

@@ -58,6 +58,7 @@ _OPERATIONS: dict[Access, str] = {
         POST /api/v1/auth/logout
         POST /api/v1/auth/forgot-password
         POST /api/v1/auth/reset-password
+        POST /api/v1/payments/callbacks/paymob
         GET /api/v1/auth/google/nonce
         POST /api/v1/auth/google
         GET /api/v1/categories
@@ -98,6 +99,9 @@ _OPERATIONS: dict[Access, str] = {
         GET /api/v1/bookings/{booking_id}
         POST /api/v1/bookings/{booking_id}/cancel
         POST /api/v1/bookings/{booking_id}/report-problem
+        GET /api/v1/bookings/{booking_id}/payment
+        POST /api/v1/bookings/{booking_id}/payment
+        POST /api/v1/bookings/{booking_id}/payment/check
         POST /api/v1/bookings/{booking_id}/reviews
     """,
     Access.provider: """
@@ -153,6 +157,7 @@ _OPERATIONS: dict[Access, str] = {
         GET /api/v1/admin/bookings
         GET /api/v1/admin/bookings/{booking_id}
         PATCH /api/v1/admin/bookings/{booking_id}
+        GET /api/v1/admin/bookings/{booking_id}/payment
         GET /api/v1/admin/cancellation-policies
         POST /api/v1/admin/cancellation-policies
         PATCH /api/v1/admin/cancellation-policies/{policy_id}
@@ -167,6 +172,8 @@ _OPERATIONS: dict[Access, str] = {
         GET /api/v1/admin/media/usage
         DELETE /api/v1/admin/media/{media_id}
         POST /api/v1/admin/events/{event_id}/retry
+        GET /api/v1/admin/exchange-rates
+        POST /api/v1/admin/exchange-rates/{rate_id}/confirm
         GET /api/v1/admin/notifications
         POST /api/v1/admin/notifications
         GET /api/v1/admin/notifications/{notification_id}
@@ -176,6 +183,7 @@ _OPERATIONS: dict[Access, str] = {
         POST /api/v1/admin/providers/{provider_id}/approve
         POST /api/v1/admin/providers/{provider_id}/reject
         POST /api/v1/admin/providers/{provider_id}/suspend
+        PUT /api/v1/admin/providers/{provider_id}/online-payments
         GET /api/v1/admin/reviews
         POST /api/v1/admin/reviews/{review_id}/hide
         POST /api/v1/admin/reviews/{review_id}/restore

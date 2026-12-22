@@ -17,6 +17,10 @@ ALLOWED = {
     (S.pending, A.accept): S.accepted,
     (S.pending, A.reject): S.rejected,
     (S.pending, A.cancel): S.cancelled,
+    (S.awaiting_payment, A.confirm_payment): S.accepted,
+    (S.awaiting_payment, A.payment_timeout): S.expired,
+    (S.awaiting_payment, A.cancel): S.cancelled,
+    (S.awaiting_payment, A.provider_cancel): S.cancelled,
     (S.accepted, A.cancel): S.cancelled,
     (S.accepted, A.provider_cancel): S.cancelled,
     (S.accepted, A.complete): S.completed,
@@ -40,8 +44,20 @@ def test_every_transition(status: S, action: A) -> None:
     assert exc.value.details == {"from": status.value, "action": action.value}
 
 
+def test_accepting_a_booking_that_is_paid_online_waits_for_the_money() -> None:
+    assert next_status(S.pending, A.accept, pay_first=True) is S.awaiting_payment
+    assert next_status(S.awaiting_payment, A.confirm_payment, pay_first=True) is S.accepted
+    assert next_status(S.pending, A.reject, pay_first=True) is S.rejected
+
+
 def test_which_statuses_hold_places() -> None:
-    assert {s for s in S if holds_places(s)} == {S.pending, S.accepted, S.completed, S.no_show}
+    assert {s for s in S if holds_places(s)} == {
+        S.pending,
+        S.awaiting_payment,
+        S.accepted,
+        S.completed,
+        S.no_show,
+    }
 
 
 def test_which_statuses_count_as_bookings() -> None:

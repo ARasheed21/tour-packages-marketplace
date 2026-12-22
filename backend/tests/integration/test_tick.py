@@ -19,6 +19,7 @@ from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.notifications.models import DeliveryStatus, NotificationDelivery
 from app.modules.tours.models import TourStatus
 from tests.factories import make_booking, make_provider, make_tour, make_tour_date, make_user
+from tests.payments import Payments
 
 Sessions = async_sessionmaker[AsyncSession]
 URL = "/internal/tick"
@@ -202,3 +203,24 @@ async def test_the_weekly_reconcile_runs_when_due(
     r = await client.post(URL, headers=AUTH)
     jobs = r.json()["jobs"]
     assert (jobs["media_keys_checked"], jobs["media_orphans"]) == (0, 0)
+
+
+async def test_with_payments_on_the_tick_looks_after_them(
+    app: FastAPI, client: AsyncClient, db_session: AsyncSession, token: None
+) -> None:
+    app.state.payments = Payments().context
+    provider, traveler = await make_provider(db_session), await make_user(db_session)
+    tour = await make_tour(db_session, provider, status=TourStatus.published)
+    date = await make_tour_date(db_session, tour)
+    booking = await make_booking(
+        db_session,
+        traveler,
+        tour,
+        date,
+        status=BookingStatus.awaiting_payment,
+        payment_due_at=utc_now() - timedelta(minutes=16),
+    )
+    jobs = (await client.post(URL, headers=AUTH)).json()["jobs"]
+    assert (jobs["exchange_rate"], jobs["payment_timeouts"]) == (1, 1)
+    await db_session.refresh(booking)
+    assert booking.status is BookingStatus.expired

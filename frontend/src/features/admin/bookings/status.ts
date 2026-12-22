@@ -8,6 +8,7 @@ import type { AdminBooking } from "../api";
 /** The traveler's words, apart from what reads better for the platform's team. */
 export const ADMIN_STATUS_LABEL: Record<BookingStatus, string> = {
   ...STATUS_LABEL,
+  awaiting_payment: "Waiting for the payment",
   expired: "Expired",
   no_show: "No-show",
 };
@@ -31,7 +32,15 @@ export function adminCanMarkNoShow(booking: Closing, now: Date): boolean {
 
 /** What the status means for an admin. */
 export function adminBookingText(
-  booking: Pick<AdminBooking, "status" | "starts_at" | "completion_held" | "auto_complete_at">,
+  booking: Pick<
+    AdminBooking,
+    | "status"
+    | "starts_at"
+    | "completion_held"
+    | "auto_complete_at"
+    | "expired_reason"
+    | "payment_due_at"
+  >,
   now: Date,
 ): string {
   if (booking.completion_held)
@@ -39,6 +48,8 @@ export function adminBookingText(
   switch (booking.status) {
     case "pending":
       return "The provider has to answer. The places are held until then.";
+    case "awaiting_payment":
+      return `The provider accepted. The traveler has to pay online${booking.payment_due_at ? ` by ${formatMoment(booking.payment_due_at)}` : ""}, or the booking expires. The places are held until then.`;
     case "accepted":
       if (!canComplete(booking, now))
         return "The trip is planned. If one side can't make it any more, you can cancel it for them.";
@@ -52,7 +63,9 @@ export function adminBookingText(
     case "rejected":
       return "The request was declined. The places are free again.";
     case "expired":
-      return "Nobody answered in time, so the request expired. The places are free again.";
+      return booking.expired_reason === "payment_timeout"
+        ? "The traveler didn't pay in time, so the booking expired. The places are free again."
+        : "Nobody answered in time, so the request expired. The places are free again.";
     case "cancelled":
       return "The places are free again for other travelers.";
   }

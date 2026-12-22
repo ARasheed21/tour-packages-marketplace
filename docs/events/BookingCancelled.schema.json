@@ -136,6 +136,11 @@
       "default": null,
       "title": "Destination"
     },
+    "paid_online": {
+      "default": false,
+      "title": "Paid Online",
+      "type": "boolean"
+    },
     "penalty_amount": {
       "anyOf": [
         {

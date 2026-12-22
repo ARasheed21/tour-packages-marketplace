@@ -146,6 +146,11 @@ const TOTALS = [
     to: listPath("bookings", { status: "pending" }),
   },
   {
+    query: bookingCountQuery("awaiting_payment"),
+    text: "bookings to be paid",
+    to: listPath("bookings", { status: "awaiting_payment" }),
+  },
+  {
     query: bookingCountQuery("accepted"),
     text: "accepted bookings",
     to: listPath("bookings", { status: "accepted" }),

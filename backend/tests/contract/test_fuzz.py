@@ -8,6 +8,8 @@ import threading
 import time
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from datetime import date as date_type
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +39,7 @@ from app.modules.bookings.models import BookingStatus
 from app.modules.cancellation.models import CancellationPolicy, CancellationPolicyRule
 from app.modules.gateway_admin.models import ApiKey, GatewayBlock
 from app.modules.notifications.models import Notification
+from app.modules.payments.models import ExchangeRate
 from app.modules.tours.models import TourStatus
 from app.modules.users.models import UserRole
 from scripts.access_matrix import ACCESS, Access
@@ -119,7 +122,10 @@ async def _rows(session: AsyncSession) -> tuple[dict[Access, dict[str, str]], di
         description="x",
         rules=[CancellationPolicyRule(min_hours_before=0, penalty_percent=100)],
     )
-    session.add_all([signed_in, key, policy])
+    rate = ExchangeRate(
+        base="USD", quote="EGP", day=date_type(2026, 12, 1), rate=Decimal(90), status="held"
+    )
+    session.add_all([signed_in, key, policy, rate])
     await session.commit()
     assert spare.provider_profile is not None
     p = auth_headers(provider)
@@ -151,6 +157,7 @@ async def _rows(session: AsyncSession) -> tuple[dict[Access, dict[str, str]], di
         "session_id": signed_in.id,
         "key_id": key.id,
         "policy_id": policy.id,
+        "rate_id": rate.id,
     }
     return accounts, {name: str(value) for name, value in ids.items()}
 

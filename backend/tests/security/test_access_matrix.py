@@ -81,7 +81,15 @@ async def _objects(session: AsyncSession) -> tuple[dict[Access, User], dict[str,
     )
     await session.refresh(tour, ["images"])
     date = await make_tour_date(session, tour)
-    booking = await make_booking(session, traveler, tour, date, status=BookingStatus.pending)
+    booking = await make_booking(
+        session,
+        traveler,
+        tour,
+        date,
+        status=BookingStatus.pending,
+        payment_required=True,
+        commission_percent=10,
+    )
     owners = {Access.traveler: traveler, Access.provider: provider, Access.approved: provider}
     ids = {
         "tour_id": str(tour.id),

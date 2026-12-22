@@ -26,6 +26,7 @@ export function makeAdminProvider(
 ): Schemas["AdminProviderOut"] {
   return {
     ...makeProfile({ id: PROVIDER_ID, approval_status: "pending" }),
+    online_payments: false,
     user: { id: "u-p", name: "Omar Fathy", email: "omar@example.com", status: "active" },
     ...overrides,
   };

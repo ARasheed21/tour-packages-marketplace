@@ -66,8 +66,14 @@ export function formatPenalty(penalty: Penalty, currency: string): string {
   return `${formatPrice(penalty.penalty_amount, currency)} (${penalty.penalty_percent}%)`;
 }
 
-export function penaltyText(penalty: Penalty, currency: string): string {
-  return `Penalty under this policy: ${formatPenalty(penalty, currency)}. Nothing is charged on this website.`;
+/** `paidOnline`: the traveler paid on this website, so the penalty comes out of that money. */
+export function penaltyText(penalty: Penalty, currency: string, paidOnline = false): string {
+  const money = !paidOnline
+    ? "Nothing is charged on this website."
+    : penalty.penalty_percent === 100
+      ? "It is kept from your payment."
+      : "It is kept from your payment, and our team returns the rest to you.";
+  return `Penalty under this policy: ${formatPenalty(penalty, currency)}. ${money}`;
 }
 
 interface Recorded {

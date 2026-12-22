@@ -5,6 +5,7 @@ import type { Booking, BookingStatus } from "./api";
 
 export const STATUSES: readonly BookingStatus[] = [
   "pending",
+  "awaiting_payment",
   "accepted",
   "completed",
   "no_show",
@@ -15,23 +16,33 @@ export const STATUSES: readonly BookingStatus[] = [
 
 export const STATUS_LABEL: Record<BookingStatus, string> = {
   pending: "Waiting for an answer",
+  awaiting_payment: "Waiting for your payment",
   accepted: "Accepted",
   completed: "Completed",
   no_show: "No-show",
   rejected: "Not accepted",
-  expired: "No answer in time",
+  expired: "Expired",
   cancelled: "Cancelled",
 };
+
+/** The same, and why a booking expired. */
+export function statusLabel(booking: Pick<Booking, "status" | "expired_reason">): string {
+  if (booking.status !== "expired") return STATUS_LABEL[booking.status];
+  return booking.expired_reason === "payment_timeout" ? "Not paid in time" : "No answer in time";
+}
 
 export function readStatus(value: string | null): BookingStatus | null {
   return STATUSES.find((status) => status === value) ?? null;
 }
 
-type Limits = Pick<Booking, "status" | "starts_at" | "time_zone" | "currency" | "cancellation_now">;
+type Limits = Pick<
+  Booking,
+  "status" | "starts_at" | "time_zone" | "currency" | "cancellation_now" | "payment_required"
+>;
 
 /** The API decides in the end. This only avoids offering what it would refuse. */
 export function canCancel(booking: Limits, now: Date): boolean {
-  if (booking.status === "pending") return true;
+  if (booking.status === "pending" || booking.status === "awaiting_payment") return true;
   if (booking.status !== "accepted") return false;
   return Boolean(booking.cancellation_now) && now < new Date(booking.starts_at);
 }
@@ -40,13 +51,14 @@ export function canCancel(booking: Limits, now: Date): boolean {
 export function cancelRule(booking: Limits, now: Date): string | null {
   if (!canCancel(booking, now)) return null;
   if (booking.status === "pending") return "You can cancel for free while the request is waiting.";
+  if (booking.status === "awaiting_payment") return "You can cancel for free until you have paid.";
   const cost = booking.cancellation_now;
   if (!cost) return null;
   const until = cost.applies_until && formatTourStart(cost.applies_until, booking.time_zone);
   if (cost.penalty_percent === 0)
     return `You can cancel for free until ${until ?? "the tour starts"}.`;
   const later = until ? ` It goes up after ${until}.` : "";
-  return `You can cancel until the tour starts. ${penaltyText(cost, booking.currency)}${later}`;
+  return `You can cancel until the tour starts. ${penaltyText(cost, booking.currency, booking.payment_required)}${later}`;
 }
 
 /** Who ended it and what is due. Bookings from before there were policies don't say. */
@@ -72,7 +84,7 @@ function dueText(booking: Booking): string | null {
   if (!penalty) return null;
   return penalty.penalty_percent === 0
     ? "There is no penalty."
-    : penaltyText(penalty, booking.currency);
+    : penaltyText(penalty, booking.currency, booking.payment_required);
 }
 
 /** What the status means for the traveler, and what comes next. */
@@ -83,6 +95,12 @@ export function statusText(booking: Booking, now: Date): string {
       return booking.answer_due_at
         ? `${provider} has until ${formatMoment(booking.answer_due_at)} to answer. Your places are held until then.`
         : `${provider} has your request. Your places are held until they answer.`;
+    case "awaiting_payment": {
+      const due = booking.payment_due_at;
+      return due && now >= new Date(due)
+        ? "The time to pay is over. If you have paid, your booking is confirmed soon. If not, it expires and your places are released."
+        : `${provider} accepted your request. Pay online${due ? ` by ${formatMoment(due)}` : ""} to confirm it. Without a payment, it expires and your places are released.`;
+    }
     case "accepted":
       if (booking.completion_held)
         return "You reported a problem. Our team is looking at it and will contact you.";
@@ -104,6 +122,8 @@ export function statusText(booking: Booking, now: Date): string {
     case "rejected":
       return "Your places were released. You can ask for another date or look for a similar tour.";
     case "expired":
+      if (booking.expired_reason === "payment_timeout")
+        return "It wasn't paid in time, so the booking expired. Your places were released. You can ask for another date or look for a similar tour.";
       return booking.expired_reason === "date_passed"
         ? `The tour started before ${provider} answered, so the request expired. Your places were released.`
         : `${provider} didn't answer in time, so the request expired. Your places were released. You can ask for another date or look for a similar tour.`;

@@ -199,6 +199,7 @@ class OfferSource:
 
 BOOKING_EVENTS = {
     "BookingCreated": "booking_requested",
+    "BookingAwaitingPayment": "booking_awaiting_payment",
     "BookingAccepted": "booking_accepted",
     "BookingRejected": "booking_rejected",
     "BookingExpired": "booking_expired",

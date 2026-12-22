@@ -16,6 +16,7 @@ import { useDocumentTitle } from "@/lib/use-document-title";
 import { DashboardShell } from "@/pages/DashboardShell";
 
 import { forgetAll, type Settings, settingsQuery, updateSettings } from "../api";
+import { ExchangeRate } from "./ExchangeRate";
 import { SETTING_LABEL } from "./labels";
 
 /** The numbers, with what each one means and the limits of the API. */
@@ -37,6 +38,18 @@ const NUMBERS = [
     min: 1,
     max: 30,
     hint: "An accepted booking completes by itself this long after the trip ended, unless the provider marks a no-show or the traveler reports a problem.",
+  },
+  {
+    name: "payment_window_hours",
+    min: 1,
+    max: 168,
+    hint: "Counts from the moment the provider accepts, and never past the start of the tour. An unpaid booking then expires.",
+  },
+  {
+    name: "commission_percent",
+    min: 0,
+    max: 50,
+    hint: "What the platform keeps of a booking that is paid online. Each booking keeps the percentage it was made with.",
   },
   {
     name: "max_images_per_tour",
@@ -72,6 +85,8 @@ function toForm(settings: Settings): FormInput {
     pending_booking_expiry_hours: String(settings.pending_booking_expiry_hours),
     max_open_requests_per_traveler: String(settings.max_open_requests_per_traveler),
     auto_complete_after_days: String(settings.auto_complete_after_days),
+    payment_window_hours: String(settings.payment_window_hours),
+    commission_percent: String(settings.commission_percent),
     max_images_per_tour: String(settings.max_images_per_tour),
     show_provider_contact_to_travelers: settings.show_provider_contact_to_travelers,
   };
@@ -87,6 +102,7 @@ export function SettingsPage() {
       <LoadOne query={useQuery(settingsQuery)} what="settings" gone={null}>
         {(settings) => <SettingsForm settings={settings} />}
       </LoadOne>
+      <ExchangeRate />
     </DashboardShell>
   );
 }

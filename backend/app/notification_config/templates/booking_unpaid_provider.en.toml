@@ -1,0 +1,20 @@
+# To the provider: a booking they accepted was not paid in time.
+category = "bookings"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "Booking expired: not paid"
+body = "{{ tour_title }} on {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}, {{ travelers }} {{ 'traveler' if travelers == 1 else 'travelers' }}: the traveler did not pay in time. The places are free again."
+link = "/provider/bookings/{{ booking_id }}"
+
+[email]
+subject = "A booking expired: it was not paid in time"
+body = """
+You accepted this booking, but the traveler did not pay in time. It expired, and its places are free again.
+
+Tour: {{ tour_title }}
+Starts: {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}
+Travelers: {{ travelers }}
+
+See the booking: {{ site_url }}{{ link }}
+"""

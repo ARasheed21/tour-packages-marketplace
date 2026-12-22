@@ -110,6 +110,17 @@ class Settings(BaseSettings):
     analytics_detail_months: int = Field(default=25, ge=1)
     analytics_max_rows: int = Field(default=600_000, ge=1000)
 
+    # Online payments. "off" (default), "test" (no real money) or "live". Then all five of
+    # Paymob's values are needed, and they have to belong to the same mode (docs/payments).
+    payments: Literal["off", "test", "live"] = "off"
+    # "fake" is a page of our own, for tests and local work. Never when hosted.
+    payments_gateway: Literal["paymob", "fake"] = "paymob"
+    paymob_secret_key: SecretStr | None = None
+    paymob_public_key: SecretStr | None = None
+    paymob_api_key: SecretStr | None = None
+    paymob_hmac_secret: SecretStr | None = None
+    paymob_integration_ids: str | None = None  # numbers, comma separated: cards, wallets
+
     # Uploaded images: a public S3-compatible bucket if one is named, else local disk at /media.
     s3_bucket: str | None = None
     s3_endpoint_url: str | None = None
@@ -158,6 +169,11 @@ class Settings(BaseSettings):
         if self.proxy_secret is not None:
             ring.append(self.proxy_secret.get_secret_value())
         return list(dict.fromkeys(s for s in ring if s))
+
+    @property
+    def paymob_integrations(self) -> tuple[int, ...]:
+        ids = (self.paymob_integration_ids or "").split(",")
+        return tuple(int(i) for i in ids if i.strip())
 
     @property
     def media_upload_mode_in_use(self) -> Literal["direct", "proxy"]:
@@ -236,6 +252,45 @@ class Settings(BaseSettings):
         ):
             raise ValueError("EMAIL_SCRIPT_URL is not the address of a deployed Google script")
         return self
+
+    @model_validator(mode="after")
+    def _payments_complete(self) -> Self:
+        if self.payments == "off":
+            return self
+        if self.payments_gateway == "fake":
+            if self.hosted or self.payments == "live":
+                raise ValueError("PAYMENTS_GATEWAY=fake is only for tests and local work")
+            return self
+        missing = [
+            name.upper()
+            for name in (
+                "paymob_secret_key",
+                "paymob_public_key",
+                "paymob_api_key",
+                "paymob_hmac_secret",
+                "paymob_integration_ids",
+            )
+            if not getattr(self, name)  # an empty one is as bad: anyone can sign with nothing
+        ]
+        if missing:
+            raise ValueError(f"PAYMENTS={self.payments} also needs {', '.join(missing)}")
+        try:
+            known = self.paymob_integrations
+        except ValueError:
+            known = ()
+        if not known:
+            raise ValueError("PAYMOB_INTEGRATION_IDS must be numbers, separated by commas")
+        if self.hosted:
+            self._paymob_mode_matches()
+        return self
+
+    def _paymob_mode_matches(self) -> None:
+        """Paymob's keys say their mode, as in sk_test_… and egy_sk_live_…"""
+        other = "live" if self.payments == "test" else "test"
+        for name in ("paymob_secret_key", "paymob_public_key"):
+            key = getattr(self, name).get_secret_value()
+            if f"_{other}_" in key or f"_{self.payments}_" not in key:
+                raise ValueError(f"{name.upper()} is not a {self.payments} key")
 
     @model_validator(mode="after")
     def _safe_when_hosted(self) -> Self:

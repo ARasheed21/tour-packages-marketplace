@@ -10,6 +10,7 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | --- | --- | --- |
 | 400 | `BAD_REQUEST` | The body could not be read, for example a broken file upload. |
 | 401 | `INVALID_CREDENTIALS` | The email or the password is wrong. |
+| 401 | `INVALID_SIGNATURE` | The message is not signed by the payment company. |
 | 401 | `REFRESH_TOKEN_REUSED` | An old refresh token came back. Log in again. |
 | 401 | `TOKEN_EXPIRED` | The access token has expired. Refresh it and try again. |
 | 401 | `UNAUTHENTICATED` | There is no valid access token or refresh cookie. |
@@ -36,6 +37,10 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 409 | `MEDIA_QUOTA_EXCEEDED` | The owner has no storage left for this kind of upload. |
 | 409 | `NAME_TAKEN` | Another category or cancellation policy has this name. |
 | 409 | `NOTHING_TO_RETRY` | The notification has no failed email to send again. |
+| 409 | `PAYMENT_DEADLINE_PASSED` | The time to pay this booking is over. |
+| 409 | `PAYMENT_NOT_DUE` | The booking isn't waiting for a payment, or is paid already. |
+| 409 | `PAYMENT_STARTING` | Another tab is preparing the payment page. Try again shortly. |
+| 409 | `PAYMENT_UNAVAILABLE` | Paying online isn't possible right now: it is off, there is no exchange rate, or the payment company doesn't answer. |
 | 409 | `PROVIDER_NOT_APPROVED` | The provider of this tour is not approved. |
 | 409 | `REVIEW_ALREADY_EXISTS` | This booking already has a review. |
 | 409 | `REVIEW_NOT_ALLOWED` | Only completed bookings can be reviewed. |
@@ -71,6 +76,7 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 422 | `INVALID_TIME_ZONE` | Not a time zone we know. Use an IANA name. |
 | 422 | `MEDIA_SIZE_MISMATCH` | The file that arrived is not the announced size. |
 | 422 | `MEDIA_WRONG_PURPOSE` | No such upload purpose, or the file is for another. |
+| 422 | `PHONE_REQUIRED` | A phone number is needed to pay online. |
 | 422 | `PREFERENCE_LOCKED` | Emails of this category cannot be turned on or off. |
 | 422 | `TEMPLATE_DATA_INVALID` | `data` does not fit the notification type. `details.missing` lists absent variables, or `details.part` names the text that could not be written. |
 | 422 | `TIME_NOT_IN_ZONE` | That start time doesn't exist that day (clocks go forward). |

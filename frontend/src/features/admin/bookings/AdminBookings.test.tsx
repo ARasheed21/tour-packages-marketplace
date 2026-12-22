@@ -11,7 +11,7 @@ import {
   serveList,
   TRAVELER_ID,
 } from "@/test/admin";
-import { API } from "@/test/handlers";
+import { API, apiError } from "@/test/handlers";
 import { OWN_BOOKING_ID, TOUR_ID } from "@/test/provider";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/server";
@@ -47,6 +47,48 @@ function serveBooking(overrides: Partial<Booking>) {
 
 describe("Bookings for admins", () => {
   beforeEach(() => server.use(...asAdmin));
+
+  it("shows the payment of an online booking and what has to be done", async () => {
+    const attempt = {
+      id: "a1",
+      gateway: "paymob",
+      status: "paid",
+      gateway_order_id: "4778239",
+      gateway_transaction_id: "2556706",
+      created_at: "2026-12-22T10:00:00Z",
+      finished_at: "2026-12-22T10:05:00Z",
+    };
+    serveBooking({ status: "cancelled", payment_required: true });
+    let answer = () => apiError(404, "NOT_FOUND");
+    const url = `${API}/admin/bookings/${OWN_BOOKING_ID}/payment`;
+    server.use(http.get(url, () => answer()));
+    const { unmount } = renderApp(PATH);
+    expect(await screen.findByText("Nobody has tried to pay yet.")).toBeInTheDocument();
+    unmount();
+
+    answer = () =>
+      HttpResponse.json({
+        id: "p1",
+        state: "paid",
+        mode: "test",
+        price: "130.00",
+        price_currency: "USD",
+        amount: "6305.50",
+        currency: "EGP",
+        rate: "48.50000000",
+        rate_day: "2026-12-22",
+        commission_percent: 10,
+        paid_at: "2026-12-22T10:05:00Z",
+        needs_attention: "paid_late",
+        attempts: [attempt],
+      });
+    renderApp(PATH);
+    expect(await screen.findByRole("alert")).toHaveTextContent("it has to go back");
+    const main = screen.getByRole("main");
+    for (const text of ["Test, no real money", "EGP 6,305.50", "1 USD = 48.5 EGP", "10%"])
+      expect(main).toHaveTextContent(text);
+    expect(main).toHaveTextContent("Paid. Order 4778239, transaction 2556706");
+  });
 
   it("narrows the list down by tour, provider, date and state", async () => {
     const { asked, handler } = serveList("/admin/bookings", () => adminPage([makeAdminBooking()]));

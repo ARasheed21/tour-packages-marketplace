@@ -32,6 +32,8 @@ export type DeliveryStatus = Schemas["DeliveryStatus"];
 export type Channel = Schemas["Channel"];
 export type AdminNotification = Schemas["AdminNotificationOut"];
 export type Attempt = Schemas["AttemptOut"];
+export type AdminPayment = Schemas["AdminPaymentOut"];
+export type ExchangeRates = Schemas["ExchangeRatesOut"];
 export type DeadEvent = Schemas["AdminEventOut"];
 export type AnnouncementInput = Schemas["AnnouncementCreate"];
 export type Audience = AnnouncementInput["audience"];
@@ -150,6 +152,16 @@ export function suspendProvider(id: string) {
   return unwrap(
     api.POST("/api/v1/admin/providers/{provider_id}/suspend", {
       params: { path: { provider_id: id } },
+    }),
+  );
+}
+
+/** Whether travelers pay this provider's new bookings online. */
+export function setOnlinePayments(id: string, enabled: boolean) {
+  return unwrap(
+    api.PUT("/api/v1/admin/providers/{provider_id}/online-payments", {
+      params: { path: { provider_id: id } },
+      body: { enabled },
     }),
   );
 }
@@ -305,6 +317,33 @@ export function bookingQuery(id: string) {
         signal,
       }),
     ),
+  );
+}
+
+/** The payment of an online booking. 404 until somebody has tried to pay. */
+export function bookingPaymentQuery(id: string) {
+  return oneQuery("booking-payments", id, (signal) =>
+    unwrap(
+      api.GET("/api/v1/admin/bookings/{booking_id}/payment", {
+        params: { path: { booking_id: id } },
+        signal,
+      }),
+    ),
+  );
+}
+
+export const exchangeRatesQuery = queryOptions({
+  queryKey: ["admin", "exchange-rates"],
+  queryFn: ({ signal }) => unwrap(api.GET("/api/v1/admin/exchange-rates", { signal })),
+  ...FRESH,
+});
+
+/** Lets payments use a rate that is far from the one before. */
+export function confirmExchangeRate(id: string) {
+  return unwrap(
+    api.POST("/api/v1/admin/exchange-rates/{rate_id}/confirm", {
+      params: { path: { rate_id: id } },
+    }),
   );
 }
 

@@ -40,6 +40,9 @@ MEDIA_MAX_BODY = MAX_UPLOAD_BYTES + 65_536
 # A batch of analytics events. Anyone may send them, so they are small.
 ANALYTICS_PATH = rf"^{API_PREFIX}/analytics/events$"
 ANALYTICS_MAX_BODY = 16_384
+# The payment company's signed messages. frontend/worker/edge/config.ts has the same.
+PAYMENT_CALLBACK_PATH = f"{API_PREFIX}/payments/callbacks/paymob"
+PAYMENT_CALLBACK_MAX_BODY = 65_536
 
 
 def gateway_config(settings: Settings) -> GatewayConfig:
@@ -53,7 +56,9 @@ def gateway_config(settings: Settings) -> GatewayConfig:
         body_limits=(
             (MEDIA_CONTENT_PATH, MEDIA_MAX_BODY),
             (ANALYTICS_PATH, ANALYTICS_MAX_BODY),
+            (rf"^{PAYMENT_CALLBACK_PATH}$", PAYMENT_CALLBACK_MAX_BODY),
         ),
+        block_exempt=(PAYMENT_CALLBACK_PATH,),
         max_in_flight=settings.max_in_flight,
         request_budget_seconds=settings.request_budget_seconds,
         default_limits=DefaultLimits(),

@@ -15,12 +15,15 @@ import { type AdminBooking, bookingQuery, keepOne, updateBooking } from "../api"
 import { MailLink, OnePage, OneTitle, Related, StatusCard, TextLink } from "../components/OnePage";
 import { listPath, onePath } from "../paths";
 import { useDecision } from "../use-decision";
+import { BookingPayment } from "./BookingPayment";
 import {
   ADMIN_STATUS_LABEL,
   adminBookingText,
   adminCanComplete,
   adminCanMarkNoShow,
 } from "./status";
+
+const OPEN: readonly AdminBooking["status"][] = ["pending", "awaiting_payment", "accepted"];
 
 export function AdminBookingPage() {
   return (
@@ -39,7 +42,7 @@ function Booking({ booking }: { booking: AdminBooking }) {
   const { queryClient, status, dialog } = useDecision();
   const now = new Date();
   const { id, tour, provider, traveler } = booking;
-  const open = booking.status === "pending" || booking.status === "accepted";
+  const open = OPEN.includes(booking.status);
   const over = booking.status === "cancelled" || booking.status === "rejected";
   const keep = (changed: AdminBooking) => keepOne(queryClient, "bookings", changed);
 
@@ -128,6 +131,8 @@ function Booking({ booking }: { booking: AdminBooking }) {
             <Quote title="Reason for cancelling">{booking.cancellation_reason}</Quote>
           ) : null}
         </StatusCard>
+
+        {booking.payment_required ? <BookingPayment bookingId={id} /> : null}
 
         <BookingCancellation booking={booking} />
 

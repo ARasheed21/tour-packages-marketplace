@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.audit import AuditEntry
+from app.contracts.payments import Money
 from app.core.clock import utc_now
 from app.core.errors import ConflictError
 from app.modules.audit.service import record
@@ -32,6 +33,7 @@ from app.modules.bookings.states import (
 )
 from app.modules.cancellation.terms import penalty_amount
 from app.modules.reviews.models import Review
+from app.modules.settings.service import load_settings
 from app.modules.tours.models import TourDate
 
 S = BookingStatus
@@ -108,6 +110,7 @@ async def apply_action(
     by: CompletedBy | None = None,
     after_days: int | None = None,
     release_hold: bool = False,
+    paid: Money | None = None,
 ) -> None:
     """Move a booking to its next status, with everything that follows from it.
 
@@ -117,11 +120,12 @@ async def apply_action(
     expired_reason says why the system expired a request (default: no_answer).
     by says who closes a booking after its tour (completed, no-show, corrections).
     after_days is the auto-complete setting, needed for auto_complete.
+    paid is what the traveler paid online, needed for confirm_payment.
     release_hold ends a traveler's problem report: an admin has dealt with it.
     The caller has checked who may do this, and commits."""
     tour, date, booking = await BookingRepository(session).lock_for_change(booking)
     previous = booking.status
-    target = next_status(previous, action)
+    target = next_status(previous, action, pay_first=booking.payment_required)
     now = utc_now()
     _check_dates(date, action, after_days, now)
     penalty: int | None = NO_SHOW_PERCENT if target is S.no_show else None
@@ -141,6 +145,9 @@ async def apply_action(
             "The traveler has reviewed this tour, so it can't become a no-show.",
         )
 
+    if target is S.awaiting_payment:  # before the status: the database wants both together
+        hours = (await load_settings(session)).payment_window_hours
+        booking.payment_due_at = min(now + timedelta(hours=hours), date.starts_at)
     booking.status = target
     if releases_places(previous, target):
         date.reserved_capacity -= booking.number_of_travelers
@@ -152,6 +159,8 @@ async def apply_action(
     elif note is not None:
         booking.provider_note = note
     if target is S.expired:
+        if action is BookingAction.payment_timeout:
+            expired_reason = ExpiredReason.payment_timeout
         expired_reason = expired_reason or ExpiredReason.no_answer
         booking.expired_reason = expired_reason.value
     if action in CLOSING_ACTIONS or action in CORRECTIONS:
@@ -187,6 +196,9 @@ async def apply_action(
         target,
         actor_id=actor_id,
         expired_reason=expired_reason,
+        paid=paid,
+        # It is only ever accepted once it is paid.
+        paid_online=booking.payment_required and counts_as_booking(previous),
     )
 
 
@@ -205,35 +217,47 @@ async def _has_review(session: AsyncSession, booking: Booking) -> bool:
     return (await session.execute(stmt)).first() is not None
 
 
-async def reject_pending_of_provider(
+async def close_open_of_provider(
     session: AsyncSession,
     provider_id: uuid.UUID,
     *,
     actor_id: uuid.UUID,
     request: Request | None,
 ) -> list[uuid.UUID]:
-    """Close the requests a suspended provider can no longer answer. The caller commits.
+    """Close what a suspended provider can no longer answer, or be paid for: waiting requests
+    are rejected, and accepted ones that aren't paid yet are cancelled. The caller commits.
 
     Call it after their tours are offline and the provider row is locked, so no new
-    request can appear. Accepted bookings stay for an admin to resolve."""
-    dates, bookings = await BookingRepository(session).lock_pending_of_provider(provider_id)
+    request can appear. Accepted (and paid) bookings stay for an admin to resolve."""
+    dates, bookings = await BookingRepository(session).lock_uncertain_of_provider(provider_id)
+    now = utc_now()
     for booking in bookings:
-        booking.status = S.rejected
-        booking.provider_note = _PROVIDER_UNAVAILABLE
-        if releases_places(S.pending, S.rejected):
+        previous = booking.status
+        target = S.rejected if previous is S.pending else S.cancelled
+        booking.status = target
+        if target is S.rejected:
+            booking.provider_note = _PROVIDER_UNAVAILABLE
+        else:
+            booking.cancelled_at = now
+            # Not `system`: that one stands for the traveler's own suspension, which the
+            # traveler isn't told about. This one they have to hear.
+            booking.cancelled_by = CancelledBy.admin.value
+            booking.cancellation_reason = _PROVIDER_UNAVAILABLE
+            record_penalty(booking, 0)
+        if releases_places(previous, target):
             dates[booking.tour_date_id].reserved_capacity -= booking.number_of_travelers
         await record(
             session,
             AuditEntry(
                 actor_id=actor_id,
-                action="booking.rejected",
+                action=f"booking.{target.value}",
                 entity_type="booking",
                 entity_id=booking.id,
-                changes={"status": [S.pending.value, S.rejected.value]},
+                changes={"status": [previous.value, target.value]},
                 reason="provider_suspended",
             ),
         )
         await publish_booking_change(
-            session, booking, S.rejected, actor_id=actor_id, cause="provider_unavailable"
+            session, booking, target, actor_id=actor_id, cause="provider_unavailable"
         )
     return [booking.id for booking in bookings]

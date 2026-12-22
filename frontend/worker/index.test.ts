@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import { server } from "@/test/server";
 
 import { createEdge } from "./edge";
-import { BLOCKS_TTL_MS } from "./edge/config";
+import { BLOCKS_TTL_MS, CALLBACK_PATH } from "./edge/config";
 import type { Env, RateLimit } from "./edge/types";
 import worker from "./index";
 
@@ -274,6 +274,29 @@ describe("size and rate limits", () => {
     expect((await send("/api/v1/media/m1/content", 10_485_760)).status).toBe(200);
     expect((await send("/api/v1/media/m1/content", 11_000_000)).status).toBe(413);
     expect(seen).toHaveLength(1);
+  });
+
+  it("never holds up the payment company's messages, up to their own size", async () => {
+    const seen = api();
+    server.use(
+      http.get(`${ORIGIN}/internal/edge-config`, () =>
+        HttpResponse.json({ version: "1", blocks: ["203.0.113.0/24"] }),
+      ),
+    );
+    const edge = makeEdge();
+    const settings = { EDGE_GENERAL: limiter(1) };
+    const send = (length = 1) =>
+      edge(
+        `${CALLBACK_PATH}?hmac=1`,
+        { method: "POST", body: "x", headers: { "Content-Length": String(length) } },
+        { env: settings },
+      );
+    await edge("/api/v1/me", {}, { env: settings });
+    expect((await edge("/api/v1/me", {}, { env: settings })).status).toBe(403);
+    expect((await send()).status).toBe(200);
+    expect((await send()).status).toBe(200);
+    expect((await send(65_537)).status).toBe(413);
+    expect(new URL(seen.at(-1)?.request.url ?? "").search).toBe("?hmac=1");
   });
 
   function limiter(allowed: number) {

@@ -34,9 +34,11 @@ export function CancelBooking({
       notice={
         penalty ? (
           <p className="font-semibold">
-            {penalty.penalty_percent === 0
-              ? "Cancelling is free now."
-              : penaltyText(penalty, booking.currency)}
+            {penalty.penalty_percent > 0
+              ? penaltyText(penalty, booking.currency, booking.payment_required)
+              : booking.payment_required && booking.status === "accepted"
+                ? "Cancelling is free now. Our team returns your payment to you."
+                : "Cancelling is free now."}
           </p>
         ) : null
       }

@@ -154,6 +154,19 @@ export const routes: RouteObject[] = [
             },
           },
           {
+            path: "account/bookings/:bookingId/payment",
+            lazy: async () => {
+              const { PaymentPage } = await import("@/features/bookings/PaymentPage");
+              return {
+                element: (
+                  <RequireAuth roles={["traveler"]}>
+                    <PaymentPage />
+                  </RequireAuth>
+                ),
+              };
+            },
+          },
+          {
             path: "account/bookings/:bookingId/confirmation",
             lazy: async () => {
               const { ConfirmationPage } = await import("@/features/bookings/ConfirmationPage");

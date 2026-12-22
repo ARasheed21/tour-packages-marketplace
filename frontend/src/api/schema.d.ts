@@ -314,6 +314,27 @@ export interface paths {
         patch: operations["update_booking_as_admin_api_v1_admin_bookings__booking_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/bookings/{booking_id}/payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Booking Payment For Admin
+         * @description The payment and its attempts, with the numbers that find them in the payment company's
+         *     dashboard. 404 when nobody has tried to pay.
+         */
+        get: operations["get_booking_payment_for_admin_api_v1_admin_bookings__booking_id__payment_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/cancellation-policies": {
         parameters: {
             query?: never;
@@ -459,6 +480,43 @@ export interface paths {
          * @description Queue a dead event again, from the start. Only dead events can be retried.
          */
         post: operations["retry_event_api_v1_admin_events__event_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/exchange-rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Exchange Rates */
+        get: operations["get_exchange_rates_api_v1_admin_exchange_rates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/exchange-rates/{rate_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Exchange Rate
+         * @description Allow a rate that is more than 20% away from the one before.
+         */
+        post: operations["confirm_exchange_rate_api_v1_admin_exchange_rates__rate_id__confirm_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -636,6 +694,27 @@ export interface paths {
         put?: never;
         /** Approve Provider */
         post: operations["approve_provider_api_v1_admin_providers__provider_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/providers/{provider_id}/online-payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Online Payments
+         * @description Whether travelers pay this provider's new bookings online. Bookings that were made before
+         *     keep the way they were made.
+         */
+        put: operations["set_online_payments_api_v1_admin_providers__provider_id__online_payments_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1336,10 +1415,57 @@ export interface paths {
         put?: never;
         /**
          * Cancel My Booking
-         * @description A pending request is always free to cancel. An accepted booking can be cancelled until the
-         *     tour starts, for the penalty in `cancellation_now`: send its amount as `confirmed_penalty`.
+         * @description A request that isn't accepted or paid yet is always free to cancel. An accepted booking
+         *     can be cancelled until the tour starts, for the penalty in `cancellation_now`: send its
+         *     amount as `confirmed_penalty`.
          */
         post: operations["cancel_my_booking_api_v1_bookings__booking_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bookings/{booking_id}/payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Booking Payment
+         * @description What the booking costs and whether it is paid. 404 for one that isn't paid online.
+         */
+        get: operations["get_booking_payment_api_v1_bookings__booking_id__payment_get"];
+        put?: never;
+        /**
+         * Start Booking Payment
+         * @description The link to the payment company's page. Asking again gives the same link for some minutes,
+         *     so two tabs can't pay twice, and it needs no Idempotency-Key.
+         */
+        post: operations["start_booking_payment_api_v1_bookings__booking_id__payment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bookings/{booking_id}/payment/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Booking Payment
+         * @description Ask the payment company now, for when its message is late. What the traveler's browser
+         *     says about the payment never counts.
+         */
+        post: operations["check_booking_payment_api_v1_bookings__booking_id__payment_check_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1658,6 +1784,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/callbacks/paymob": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Paymob Callback
+         * @description Paymob's messages about payments. Only one with Paymob's signature (`?hmac=`) counts, and
+         *     each is handled once. 404 when payments are off.
+         */
+        post: operations["paymob_callback_api_v1_payments_callbacks_paymob_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/provider/analytics/funnel": {
         parameters: {
             query?: never;
@@ -1780,8 +1927,9 @@ export interface paths {
         put?: never;
         /**
          * Cancel Booking As Provider
-         * @description Cancel an accepted booking before its tour starts. It costs the traveler nothing, whatever
-         *     the policy says. A pending request can't be cancelled: reject it.
+         * @description Cancel an accepted booking before its tour starts, also while it waits for its payment.
+         *     It costs the traveler nothing, whatever the policy says. A pending request can't be
+         *     cancelled: reject it.
          */
         post: operations["cancel_booking_as_provider_api_v1_provider_bookings__booking_id__cancel_post"];
         delete?: never;
@@ -2178,7 +2326,7 @@ export interface components {
         };
         /**
          * AdminBookingCancel
-         * @description Cancel a pending or accepted booking. It costs the traveler nothing, at any time.
+         * @description Cancel an open booking. It costs the traveler nothing, at any time.
          */
         AdminBookingCancel: {
             /** Reason */
@@ -2269,7 +2417,7 @@ export interface components {
              * @description Local midnight after the tour's last day, in UTC.
              */
             ends_at: string;
-            /** @description Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time) or date_passed (the tour started first). */
+            /** @description Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time), date_passed (the tour started first) or payment_timeout (accepted, but not paid in time). */
             expired_reason: components["schemas"]["ExpiredReason"] | null;
             /**
              * Free Cancellation
@@ -2284,11 +2432,22 @@ export interface components {
             id: string;
             /** Number Of Travelers */
             number_of_travelers: number;
+            /**
+             * Payment Due At
+             * @description Until when it has to be paid, once the provider has accepted. Never later than the start.
+             */
+            payment_due_at?: string | null;
+            /**
+             * Payment Required
+             * @description The traveler pays this booking online once the provider has accepted. Decided when it was made.
+             * @default false
+             */
+            payment_required: boolean;
             /** Penalty Amount */
             penalty_amount?: string | null;
             /**
              * Penalty Percent
-             * @description What the cancellation or the no-show costs under the policy. Nothing is charged. Null when nothing is due or it isn't known, 0 for a free cancellation.
+             * @description What the cancellation or the no-show costs under the policy. It is only collected for a booking that was paid online. Null when nothing is due or it isn't known, 0 for a free cancellation.
              */
             penalty_percent?: number | null;
             provider: components["schemas"]["BookingProviderRef"];
@@ -2571,6 +2730,41 @@ export interface components {
             items: components["schemas"]["UserOut"][];
             page: components["schemas"]["AdminPageInfo"];
         };
+        /**
+         * AdminPaymentOut
+         * @description Never a link or a key.
+         */
+        AdminPaymentOut: {
+            /** Amount */
+            amount: string;
+            /** Attempts */
+            attempts: components["schemas"]["PaymentAttemptOut"][];
+            /** Commission Percent */
+            commission_percent: number;
+            /** Currency */
+            currency: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            mode: components["schemas"]["PaymentMode"];
+            needs_attention: components["schemas"]["Attention"] | null;
+            /** Paid At */
+            paid_at: string | null;
+            /** Price */
+            price: string;
+            /** Price Currency */
+            price_currency: string;
+            /** Rate */
+            rate: string;
+            /**
+             * Rate Day
+             * Format: date
+             */
+            rate_day: string;
+            state: components["schemas"]["PaymentState"];
+        };
         /** AdminProviderOut */
         AdminProviderOut: {
             approval_status: components["schemas"]["ApprovalStatus"];
@@ -2594,6 +2788,12 @@ export interface components {
             location: string | null;
             /** Logo Url */
             logo_url: string | null;
+            /**
+             * Online Payments
+             * @description Travelers pay this provider's new bookings online, while the platform takes payments. Bookings that exist already stay as they are.
+             * @default false
+             */
+            online_payments: boolean;
             /** Phone */
             phone: string | null;
             /** Rejection Reason */
@@ -2877,6 +3077,12 @@ export interface components {
          * @enum {string}
          */
         AttemptOutcome: "sent" | "transient" | "permanent" | "quota";
+        /**
+         * Attention
+         * @description Why a person has to look at a payment.
+         * @enum {string}
+         */
+        Attention: "paid_late" | "paid_twice";
         /** AuditActorOut */
         AuditActorOut: {
             /** Email */
@@ -3136,7 +3342,7 @@ export interface components {
              * @description Local midnight after the tour's last day, in UTC.
              */
             ends_at: string;
-            /** @description Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time) or date_passed (the tour started first). */
+            /** @description Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time), date_passed (the tour started first) or payment_timeout (accepted, but not paid in time). */
             expired_reason: components["schemas"]["ExpiredReason"] | null;
             /**
              * Free Cancellation
@@ -3151,11 +3357,22 @@ export interface components {
             id: string;
             /** Number Of Travelers */
             number_of_travelers: number;
+            /**
+             * Payment Due At
+             * @description Until when it has to be paid, once the provider has accepted. Never later than the start.
+             */
+            payment_due_at?: string | null;
+            /**
+             * Payment Required
+             * @description The traveler pays this booking online once the provider has accepted. Decided when it was made.
+             * @default false
+             */
+            payment_required: boolean;
             /** Penalty Amount */
             penalty_amount?: string | null;
             /**
              * Penalty Percent
-             * @description What the cancellation or the no-show costs under the policy. Nothing is charged. Null when nothing is due or it isn't known, 0 for a free cancellation.
+             * @description What the cancellation or the no-show costs under the policy. It is only collected for a booking that was paid online. Null when nothing is due or it isn't known, 0 for a free cancellation.
              */
             penalty_percent?: number | null;
             provider: components["schemas"]["TravelerProviderRef"];
@@ -3198,6 +3415,82 @@ export interface components {
              */
             updated_at: string;
         };
+        /** BookingPaymentLink */
+        BookingPaymentLink: {
+            /**
+             * Url
+             * @description The payment company's page. Send the traveler there.
+             */
+            url: string;
+        };
+        /**
+         * BookingPaymentOut
+         * @description What a booking costs and whether it is paid. Until the first try to pay, the charged
+         *     amount is today's; from then on it is fixed.
+         */
+        BookingPaymentOut: {
+            /**
+             * Amount
+             * @description What is charged. Null while there is no exchange rate: paying is paused.
+             */
+            amount: string | null;
+            /** @description paid_late or paid_twice: the money came but wasn't needed, and our team returns it. */
+            attention: components["schemas"]["Attention"] | null;
+            /**
+             * Booking Id
+             * Format: uuid
+             */
+            booking_id: string;
+            booking_status: components["schemas"]["BookingStatus"];
+            /** Can Pay */
+            can_pay: boolean;
+            /** Currency */
+            currency: string | null;
+            /**
+             * Declined
+             * @description The last try failed. Another one can be made.
+             */
+            declined: boolean;
+            /** Due At */
+            due_at: string | null;
+            /** @description In `test`, no real money moves. */
+            mode: components["schemas"]["PaymentMode"];
+            /** Paid At */
+            paid_at: string | null;
+            /** Phone Needed */
+            phone_needed: boolean;
+            /** Price */
+            price: string;
+            /** Price Currency */
+            price_currency: string;
+            /**
+             * Rate
+             * @description How much of `currency` one `price_currency` is.
+             */
+            rate: string | null;
+            /** Rate Day */
+            rate_day: string | null;
+            state: components["schemas"]["PaymentState"];
+            /**
+             * Waiting
+             * @description A payment page is open, so its result may still come. Ask with `POST …/payment/check`.
+             */
+            waiting: boolean;
+        };
+        /** BookingPaymentStart */
+        BookingPaymentStart: {
+            /**
+             * Fresh
+             * @description The last link didn't work: check it, and make a new one if it isn't paid.
+             * @default false
+             */
+            fresh: boolean;
+            /**
+             * Phone
+             * @description The payment company needs one (422 PHONE_REQUIRED). It is saved on a booking that has none.
+             */
+            phone?: string | null;
+        };
         /**
          * BookingProblemReport
          * @description What went wrong. Our team reads it; the provider doesn't.
@@ -3225,7 +3518,7 @@ export interface components {
          * BookingStatus
          * @enum {string}
          */
-        BookingStatus: "pending" | "accepted" | "rejected" | "cancelled" | "completed" | "expired" | "no_show";
+        BookingStatus: "pending" | "awaiting_payment" | "accepted" | "rejected" | "cancelled" | "completed" | "expired" | "no_show";
         /** BookingTourRef */
         BookingTourRef: {
             /**
@@ -3713,11 +4006,42 @@ export interface components {
              */
             subject_id?: string | null;
         };
+        /** ExchangeRateOut */
+        ExchangeRateOut: {
+            /** Base */
+            base: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Quote */
+            quote: string;
+            /** Rate */
+            rate: string;
+        };
+        /** ExchangeRatesOut */
+        ExchangeRatesOut: {
+            /** @description What payments start with. Null when there is none yet. */
+            current: components["schemas"]["ExchangeRateOut"] | null;
+            /** @description A newer rate more than 20% away. It isn't used until an admin confirms it. */
+            held: components["schemas"]["ExchangeRateOut"] | null;
+            /**
+             * Usable
+             * @description False when the newest rate is too old: payments pause.
+             */
+            usable: boolean;
+        };
         /**
          * ExpiredReason
          * @enum {string}
          */
-        ExpiredReason: "no_answer" | "date_passed";
+        ExpiredReason: "no_answer" | "date_passed" | "payment_timeout";
         /** FigureOut */
         FigureOut: {
             /** Name */
@@ -3976,6 +4300,11 @@ export interface components {
             /** Type */
             type: string;
         };
+        /** OnlinePaymentsChange */
+        OnlinePaymentsChange: {
+            /** Enabled */
+            enabled: boolean;
+        };
         /**
          * OutboxStatus
          * @enum {string}
@@ -4068,6 +4397,42 @@ export interface components {
             page: components["schemas"]["PageInfo"];
         };
         /**
+         * PaymentAttemptOut
+         * @description One try on the payment company's page. `gateway_order_id` finds it in its dashboard.
+         */
+        PaymentAttemptOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Gateway */
+            gateway: string;
+            /** Gateway Order Id */
+            gateway_order_id: string | null;
+            /** Gateway Transaction Id */
+            gateway_transaction_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Status */
+            status: string;
+        };
+        /**
+         * PaymentMode
+         * @enum {string}
+         */
+        PaymentMode: "test" | "live";
+        /**
+         * PaymentState
+         * @enum {string}
+         */
+        PaymentState: "unpaid" | "paid";
+        /**
          * PlatformSettings
          * @description Every platform setting with its default.
          */
@@ -4079,6 +4444,12 @@ export interface components {
              */
             auto_complete_after_days: number;
             /**
+             * Commission Percent
+             * @description The platform's share of a booking that is paid online, in percent. Each booking keeps the one it was made with.
+             * @default 10
+             */
+            commission_percent: number;
+            /**
              * Max Images Per Tour
              * @default 10
              */
@@ -4089,6 +4460,12 @@ export interface components {
              * @default 10
              */
             max_open_requests_per_traveler: number;
+            /**
+             * Payment Window Hours
+             * @description A traveler has this many hours to pay online once the provider has accepted, and never longer than until the tour starts.
+             * @default 24
+             */
+            payment_window_hours: number;
             /**
              * Pending Booking Expiry Hours
              * @description A booking request nobody answers is closed after this many hours.
@@ -4112,6 +4489,11 @@ export interface components {
              * @description An accepted booking completes by itself this many days after its tour ended, unless the provider marks a no-show or the traveler reports a problem.
              */
             auto_complete_after_days?: number;
+            /**
+             * Commission Percent
+             * @description The platform's share of a booking that is paid online, in percent. Each booking keeps the one it was made with.
+             */
+            commission_percent?: number;
             /** Max Images Per Tour */
             max_images_per_tour?: number;
             /**
@@ -4119,6 +4501,11 @@ export interface components {
              * @description How many booking requests a traveler can have waiting for an answer at once.
              */
             max_open_requests_per_traveler?: number;
+            /**
+             * Payment Window Hours
+             * @description A traveler has this many hours to pay online once the provider has accepted, and never longer than until the tour starts.
+             */
+            payment_window_hours?: number;
             /**
              * Pending Booking Expiry Hours
              * @description A booking request nobody answers is closed after this many hours.
@@ -4175,7 +4562,7 @@ export interface components {
          * ProviderBookingOut
          * @description A booking as the tour's provider sees it.
          *
-         *     Email and phone are null until the booking is accepted.
+         *     Email and phone are null until the booking is accepted, and paid if it is paid online.
          */
         ProviderBookingOut: {
             /**
@@ -4233,7 +4620,7 @@ export interface components {
              * @description Local midnight after the tour's last day, in UTC.
              */
             ends_at: string;
-            /** @description Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time) or date_passed (the tour started first). */
+            /** @description Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time), date_passed (the tour started first) or payment_timeout (accepted, but not paid in time). */
             expired_reason: components["schemas"]["ExpiredReason"] | null;
             /**
              * Free Cancellation
@@ -4248,11 +4635,22 @@ export interface components {
             id: string;
             /** Number Of Travelers */
             number_of_travelers: number;
+            /**
+             * Payment Due At
+             * @description Until when it has to be paid, once the provider has accepted. Never later than the start.
+             */
+            payment_due_at?: string | null;
+            /**
+             * Payment Required
+             * @description The traveler pays this booking online once the provider has accepted. Decided when it was made.
+             * @default false
+             */
+            payment_required: boolean;
             /** Penalty Amount */
             penalty_amount?: string | null;
             /**
              * Penalty Percent
-             * @description What the cancellation or the no-show costs under the policy. Nothing is charged. Null when nothing is due or it isn't known, 0 for a free cancellation.
+             * @description What the cancellation or the no-show costs under the policy. It is only collected for a booking that was paid online. Null when nothing is due or it isn't known, 0 for a free cancellation.
              */
             penalty_percent?: number | null;
             /** Provider Note */
@@ -6905,6 +7303,80 @@ export interface operations {
             };
         };
     };
+    get_booking_payment_for_admin_api_v1_admin_bookings__booking_id__payment_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPaymentOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     admin_list_cancellation_policies_api_v1_admin_cancellation_policies_get: {
         parameters: {
             query?: never;
@@ -7938,6 +8410,134 @@ export interface operations {
             };
         };
     };
+    get_exchange_rates_api_v1_admin_exchange_rates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeRatesOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    confirm_exchange_rate_api_v1_admin_exchange_rates__rate_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeRatesOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     list_media_api_v1_admin_media_get: {
         parameters: {
             query?: {
@@ -8769,6 +9369,111 @@ export interface operations {
              *     - `ACCOUNT_SUSPENDED`: The provider's account is suspended. Reactivate it first.
              */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    set_online_payments_api_v1_admin_providers__provider_id__online_payments_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnlinePaymentsChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProviderOut"];
+                };
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file. */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12202,6 +12907,312 @@ export interface operations {
             };
         };
     };
+    get_booking_payment_api_v1_bookings__booking_id__payment_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingPaymentOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYMENT_UNAVAILABLE`: Paying online isn't possible right now: it is off, there is no exchange rate, or the payment company doesn't answer. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    start_booking_payment_api_v1_bookings__booking_id__payment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BookingPaymentStart"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingPaymentLink"];
+                };
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `PAYMENT_NOT_DUE`: The booking isn't waiting for a payment, or is paid already.
+             *     - `PAYMENT_DEADLINE_PASSED`: The time to pay this booking is over.
+             *     - `PAYMENT_STARTING`: Another tab is preparing the payment page. Try again shortly.
+             *     - `PAYMENT_UNAVAILABLE`: Paying online isn't possible right now: it is off, there is no exchange rate, or the payment company doesn't answer.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
+             *     - `PHONE_REQUIRED`: A phone number is needed to pay online.
+             */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    check_booking_payment_api_v1_bookings__booking_id__payment_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingPaymentOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYMENT_UNAVAILABLE`: Paying online isn't possible right now: it is off, there is no exchange rate, or the payment company doesn't answer. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     report_problem_api_v1_bookings__booking_id__report_problem_post: {
         parameters: {
             query?: never;
@@ -13636,6 +14647,64 @@ export interface operations {
             };
             /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    paymob_callback_api_v1_payments_callbacks_paymob_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description - `INVALID_SIGNATURE`: The message is not signed by the payment company. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

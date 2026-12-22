@@ -1,5 +1,5 @@
 import { limitKey } from "./address";
-import { AUTH_PREFIX } from "./config";
+import { AUTH_PREFIX, CALLBACK_PATH } from "./config";
 import { refuse } from "./errors";
 import type { Context, RateLimit } from "./types";
 
@@ -16,7 +16,7 @@ async function over(limiter: RateLimit | undefined, key: string): Promise<boolea
 /** Stops floods before they reach the API, whose own limits are lower and exact. */
 export async function limits(ctx: Context): Promise<Response | undefined> {
   const { env, address, url } = ctx;
-  if (!address || env.EDGE_LIMITS === "off") return undefined;
+  if (!address || env.EDGE_LIMITS === "off" || url.pathname === CALLBACK_PATH) return undefined;
   const key = limitKey(address);
   if (
     (await over(env.EDGE_GENERAL, key)) ||

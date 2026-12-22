@@ -17,6 +17,33 @@ recipient_role = "provider"
 note = "Meet at the gate."
 recipient_role = "traveler"
 
+[booking_awaiting_payment]
+note = "Meet at the gate."
+pay_until = "2026-12-19T07:00:00Z"
+recipient_role = "traveler"
+
+[booking_paid]
+note = "Meet at the gate."
+paid_online = true
+paid_amount = "15000.00"
+paid_currency = "EGP"
+recipient_role = "traveler"
+
+[booking_paid_provider]
+note = "Meet at the gate."
+paid_online = true
+paid_amount = "15000.00"
+paid_currency = "EGP"
+recipient_role = "provider"
+
+[booking_unpaid]
+reason = "payment_timeout"
+recipient_role = "traveler"
+
+[booking_unpaid_provider]
+reason = "payment_timeout"
+recipient_role = "provider"
+
 [booking_rejected]
 note = "Fully booked."
 cause = "provider"

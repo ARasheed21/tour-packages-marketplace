@@ -111,3 +111,57 @@ def test_notification_defaults() -> None:
     assert settings.notification_email_daily_cap == 50
     with pytest.raises(ValidationError):
         _settings(email_providers=["carrier_pigeon"])
+
+
+PAYMOB = {
+    "payments": "test",
+    "paymob_secret_key": "egy_sk_test_1",
+    "paymob_public_key": "egy_pk_test_1",
+    "paymob_api_key": "a",
+    "paymob_hmac_secret": "h",
+    "paymob_integration_ids": "12, 34",
+}
+
+
+def test_payments_are_off_until_switched_on() -> None:
+    assert _settings().payments == "off"
+    for environment in ("local", "production"):
+        hosted = PAYMOB | {"environment": environment, "cors_origins": []}
+        assert _settings(**hosted).paymob_integrations == (12, 34)
+
+
+@pytest.mark.parametrize("name", [n for n in PAYMOB if n != "payments"])
+@pytest.mark.parametrize("value", [None, ""])
+def test_payments_need_every_paymob_value(name: str, value: str | None) -> None:
+    with pytest.raises(ValidationError, match=name.upper()):
+        _settings(**(PAYMOB | {name: value}))
+
+
+@pytest.mark.parametrize("ids", ["abc", "1,x", ","])
+def test_integration_ids_are_numbers(ids: str) -> None:
+    with pytest.raises(ValidationError, match="PAYMOB_INTEGRATION_IDS"):
+        _settings(**(PAYMOB | {"paymob_integration_ids": ids}))
+
+
+@pytest.mark.parametrize(
+    ("changes", "name"),
+    [
+        ({"payments": "live"}, "PAYMOB_SECRET_KEY"),
+        ({"paymob_secret_key": "egy_sk_live_1"}, "PAYMOB_SECRET_KEY"),
+        ({"paymob_public_key": "egy_pk_live_secret"}, "PAYMOB_PUBLIC_KEY"),
+        ({"paymob_public_key": "something"}, "PAYMOB_PUBLIC_KEY"),
+    ],
+)
+def test_keys_must_belong_to_the_mode_when_hosted(changes: dict[str, str], name: str) -> None:
+    with pytest.raises(ValidationError, match=name) as caught:
+        _settings(environment="production", cors_origins=[], **(PAYMOB | changes))
+    assert "egy_pk_live_secret" not in str(caught.value.errors(include_input=False))
+
+
+def test_the_fake_gateway_is_never_hosted_and_never_live() -> None:
+    fake = {"payments": "test", "payments_gateway": "fake"}
+    assert _settings(environment="test", **fake).payments == "test"
+    with pytest.raises(ValidationError, match="PAYMENTS_GATEWAY"):
+        _settings(environment="staging", **fake)
+    with pytest.raises(ValidationError, match="PAYMENTS_GATEWAY"):
+        _settings(environment="local", **(fake | {"payments": "live"}))

@@ -55,7 +55,7 @@ ZONES = {"EG": "Africa/Cairo", "AE": "Asia/Dubai"}
 
 
 @dataclass(frozen=True)
-class _Sample:
+class Sample:
     title: str
     category: str
     destination: str
@@ -68,19 +68,19 @@ class _Sample:
 
 S = TourStatus
 TOURS = [
-    _Sample("Valley of the Kings Day Tour", "Culture and History", "Luxor", 1, "65.00",
+    Sample("Valley of the Kings Day Tour", "Culture and History", "Luxor", 1, "65.00",
             featured=True),
-    _Sample("Hot Air Balloon over Luxor", "Adventure", "Luxor", 1, "110.00"),
-    _Sample("Nile Cruise from Luxor", "Culture and History", "Luxor", 4, "420.00", featured=True),
-    _Sample("Pyramids and Sphinx Tour", "Culture and History", "Cairo", 1, "55.00"),
-    _Sample("Old Cairo Food Walk", "City Tours", "Cairo", 1, "35.00"),
-    _Sample("Giftun Island Snorkeling", "Water Sports", "Hurghada", 1, "45.00"),
-    _Sample("Red Sea Diving Week", "Water Sports", "Hurghada", 7, "690.00"),
-    _Sample("Dubai Desert Safari", "Adventure", "Dubai", 1, "75.00"),
-    _Sample("Dubai City Highlights", "City Tours", "Dubai", 2, "150.00"),
-    _Sample("Luxor by Bicycle", "Adventure", "Luxor", 1, "25.00", S.draft),
-    _Sample("Cairo Night Photography", "City Tours", "Cairo", 1, "60.00", S.pending_review),
-    _Sample("Dubai Yacht Evening", "Water Sports", "Dubai", 1, "199.00", S.rejected,
+    Sample("Hot Air Balloon over Luxor", "Adventure", "Luxor", 1, "110.00"),
+    Sample("Nile Cruise from Luxor", "Culture and History", "Luxor", 4, "420.00", featured=True),
+    Sample("Pyramids and Sphinx Tour", "Culture and History", "Cairo", 1, "55.00"),
+    Sample("Old Cairo Food Walk", "City Tours", "Cairo", 1, "35.00"),
+    Sample("Giftun Island Snorkeling", "Water Sports", "Hurghada", 1, "45.00"),
+    Sample("Red Sea Diving Week", "Water Sports", "Hurghada", 7, "690.00"),
+    Sample("Dubai Desert Safari", "Adventure", "Dubai", 1, "75.00"),
+    Sample("Dubai City Highlights", "City Tours", "Dubai", 2, "150.00"),
+    Sample("Luxor by Bicycle", "Adventure", "Luxor", 1, "25.00", S.draft),
+    Sample("Cairo Night Photography", "City Tours", "Cairo", 1, "60.00", S.pending_review),
+    Sample("Dubai Yacht Evening", "Water Sports", "Dubai", 1, "199.00", S.rejected,
             reason="Please add what is included in the price."),
 ]  # fmt: skip
 
@@ -112,7 +112,7 @@ def _picture(index: int) -> bytes:
     return buffer.getvalue()
 
 
-async def _account(
+async def add_account(
     session: AsyncSession,
     email: str,
     name: str,
@@ -176,21 +176,21 @@ async def seed(session: AsyncSession, storage: Storage, password: str) -> dict[s
     await session.flush()
 
     password_hash = hash_password(password)
-    provider, created = await _account(
+    provider, created = await add_account(
         session, PROVIDER, "Seed Provider", UserRole.provider, password_hash,
         ("Nile Adventures", ApprovalStatus.approved),
     )  # fmt: skip
     added["accounts"] += created
-    _, created = await _account(
+    _, created = await add_account(
         session, PENDING_PROVIDER, "Seed New Provider", UserRole.provider, password_hash,
         ("Waiting For Approval Tours", ApprovalStatus.pending),
     )  # fmt: skip
     added["accounts"] += created
-    traveler, created = await _account(
+    traveler, created = await add_account(
         session, TRAVELER, "Seed Traveler", UserRole.traveler, password_hash
     )
     added["accounts"] += created
-    second, created = await _account(
+    second, created = await add_account(
         session, SECOND_TRAVELER, "Second Traveler", UserRole.traveler, password_hash
     )
     added["accounts"] += created
@@ -200,7 +200,7 @@ async def seed(session: AsyncSession, storage: Storage, password: str) -> dict[s
     has_tours = select(Tour.id).where(Tour.provider_id == provider_id).limit(1)
     if (await session.execute(has_tours)).first() is None:
         for index, sample in enumerate(TOURS):
-            await _add_tour(session, storage, provider_id, index, sample, categories, destinations)
+            await add_tour(session, storage, provider_id, index, sample, categories, destinations)
             added["tours"] += 1
         await session.flush()
     for person in (traveler, second):
@@ -299,12 +299,12 @@ async def _add_review(session: AsyncSession, traveler: User) -> int:
     return 1
 
 
-async def _add_tour(
+async def add_tour(
     session: AsyncSession,
     storage: Storage,
     provider_id: uuid.UUID,
     index: int,
-    sample: _Sample,
+    sample: Sample,
     categories: dict[str, Category],
     destinations: dict[str, Destination],
 ) -> None:
