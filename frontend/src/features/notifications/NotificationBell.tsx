@@ -26,6 +26,7 @@ export function NotificationBell() {
   const count = useUnreadCount().data ?? 0;
   const markAll = useMarkAllRead();
   const markRead = useMarkRead();
+  const shown = count > 9 ? "9+" : count;
   return (
     // Not modal, like the account menu: the rest of the page stays there for screen readers.
     <DropdownMenu.Root
@@ -35,13 +36,14 @@ export function NotificationBell() {
       }}
     >
       <DropdownMenu.Trigger
-        aria-label={count ? `Notifications, ${count} unread` : "Notifications"}
+        // The same words as on screen, as WCAG 2.5.3 asks for.
+        aria-label={count ? `Notifications, ${shown} unread` : "Notifications"}
         className="relative grid size-[42px] place-items-center rounded-full text-primary hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2 data-[state=open]:bg-primary-soft"
       >
         <Bell className="size-5" aria-hidden />
         {count ? (
           <span className="absolute top-0 right-0 grid h-5 min-w-5 place-items-center rounded-full border-2 border-background bg-primary px-1 text-[0.6875rem] leading-none font-semibold text-accent">
-            {count > 9 ? "9+" : count}
+            {shown}
           </span>
         ) : null}
       </DropdownMenu.Trigger>

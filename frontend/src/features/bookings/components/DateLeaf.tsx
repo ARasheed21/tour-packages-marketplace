@@ -8,7 +8,7 @@ export function DateLeaf({ date, faded = false }: { date: string; faded?: boolea
     <div
       className={cn(
         "w-16 shrink-0 self-start overflow-hidden rounded-button border border-border-strong bg-surface text-center shadow-card",
-        faded && "opacity-60 grayscale",
+        faded && "shadow-none grayscale",
       )}
     >
       <time dateTime={date} className="sr-only">
