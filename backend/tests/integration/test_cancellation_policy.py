@@ -53,16 +53,18 @@ async def test_a_new_tour_starts_with_the_default_policy(
     }
 
 
-async def test_a_tour_from_the_version_before_can_still_be_sent_for_review(
+async def test_a_tour_needs_a_policy_before_review(
     client: AsyncClient, db_session: AsyncSession, provider: User
 ) -> None:
     tour = await make_tour(db_session, provider, cancellation_policy_id=None)
-    r = await client.get(f"{TOURS}/{tour.id}", headers=auth_headers(provider))
-    assert r.json()["cancellation_terms"]["rules"] == FLEXIBLE
-    r = await client.post(f"{TOURS}/{tour.id}/submit-review", headers=auth_headers(provider))
+    submit = f"{TOURS}/{tour.id}/submit-review"
+    r = await client.post(submit, headers=auth_headers(provider))
+    assert (r.status_code, r.json()["error"]["code"]) == (422, "TOUR_INCOMPLETE")
+    assert r.json()["error"]["details"] == {"missing": ["cancellation_policy_id"]}
+    tour.cancellation_policy_id = (await default_policy(db_session)).id
+    await db_session.flush()
+    r = await client.post(submit, headers=auth_headers(provider))
     assert r.status_code == 200, r.text
-    policy = await default_policy(db_session)
-    assert r.json()["cancellation_terms"]["policy_id"] == str(policy.id)
 
 
 async def test_travelers_see_the_policy_and_not_the_old_text(
@@ -104,26 +106,24 @@ def _request(tour: Tour, date_id: Any) -> dict[str, Any]:
     }
 
 
-@pytest.mark.parametrize("known", [True, False])
 async def test_a_booking_keeps_the_terms_it_was_made_with(
-    client: AsyncClient, db_session: AsyncSession, provider: User, known: bool
+    client: AsyncClient, db_session: AsyncSession, provider: User
 ) -> None:
     policy = await make_policy(db_session, "Weekly", (168, 0), (0, 100))
     tour = await make_tour(
         db_session,
         provider,
         status=TourStatus.published,
-        cancellation_policy_id=policy.id if known else None,
+        cancellation_policy_id=policy.id,
     )
     date = await make_tour_date(db_session, tour, days_from_now=30)
     h = auth_headers(await make_user(db_session))
     r = await client.post("/api/v1/bookings", headers=h, json=_request(tour, date.id))
     assert r.status_code == 201, r.text
     terms = r.json()["cancellation_terms"]
-    used = policy if known else await default_policy(db_session)
-    assert (terms["policy_id"], terms["name"]) == (str(used.id), used.name)
+    assert (terms["policy_id"], terms["name"]) == (str(policy.id), "Weekly")
 
-    used.name, used.description = "Renamed", "Other words."
+    policy.name, policy.description = "Renamed", "Other words."
     tour.cancellation_policy_id = (await make_policy(db_session, "Harsh", (0, 100))).id
     await db_session.flush()
     r = await client.get(f"/api/v1/bookings/{r.json()['id']}", headers=h)

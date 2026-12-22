@@ -45,6 +45,7 @@ from app.modules.analytics.models import (  # noqa: E402
 from app.modules.announcements.models import Announcement  # noqa: E402
 from app.modules.audit.models import AuditChain, AuditEvent  # noqa: E402
 from app.modules.bookings.models import Booking  # noqa: E402
+from app.modules.cancellation.models import CancellationPolicy  # noqa: E402
 from app.modules.catalog.models import Category, Destination  # noqa: E402
 from app.modules.gateway_admin.models import ApiKey, GatewayBlock  # noqa: E402
 from app.modules.media.models import Media  # noqa: E402
@@ -102,6 +103,17 @@ async def allow_audit_changes(session: AsyncSession) -> None:
     await session.execute(text("SET LOCAL audit.maintenance = 'on'"))
 
 
+STARTING_POLICIES = ("Flexible", "Moderate", "Strict")
+
+
+async def _starting_policies_again(session: AsyncSession) -> None:
+    """The policies that the migrations made, with Flexible as the default."""
+    P = CancellationPolicy
+    await session.execute(delete(P).where(P.name.not_in(STARTING_POLICIES)))
+    await session.execute(update(P).values(is_default=False, is_active=True))
+    await session.execute(update(P).where(P.name == "Flexible").values(is_default=True))
+
+
 async def delete_everything(session: AsyncSession) -> None:
     await allow_audit_changes(session)
     for model in (
@@ -129,6 +141,7 @@ async def delete_everything(session: AsyncSession) -> None:
         User,
     ):
         await session.execute(delete(model))
+    await _starting_policies_again(session)
     await session.execute(
         update(AuditChain).values(
             head_seq=0, head_hash=None, anchor_seq=0, anchor_hash=None, sealed_at=None

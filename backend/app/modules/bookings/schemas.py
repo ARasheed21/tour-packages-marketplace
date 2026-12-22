@@ -34,6 +34,12 @@ class BookingCreate(RequestModel):
     contact_email: EmailStr
     contact_phone: Phone | None = None
     traveler_note: Note | None = None
+    cancellation_policy_id: uuid.UUID | None = Field(
+        default=None,
+        description="The `policy_id` of the tour's `cancellation_terms` that the traveler saw. "
+        "If the tour has another policy by now, nothing is booked and the answer is 409 "
+        "CANCELLATION_POLICY_CHANGED. Not checked when left out.",
+    )
 
 
 class BookingTourRef(ResponseModel):

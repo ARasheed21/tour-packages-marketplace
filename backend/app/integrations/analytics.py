@@ -12,7 +12,7 @@ from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.analytics_config import ANALYTICS, BookingFacts, TourFacts
+from app.analytics_config import ANALYTICS, BookingFacts, CancellationFacts, TourFacts
 from app.contracts.analytics import (
     EventProps,
     HistoryItem,
@@ -22,12 +22,20 @@ from app.contracts.analytics import (
     SubjectRef,
     VisitContext,
 )
-from app.contracts.events import BookingCreatedData, BookingSummary, Envelope, parse_data
+from app.contracts.events import (
+    BookingCancelledData,
+    BookingCreatedData,
+    BookingSummary,
+    Envelope,
+    parse_data,
+)
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.deps import AdminUser, ProviderUser
 from app.modules.analytics.context import AnalyticsContext
 from app.modules.analytics.ports import AnalyticsMetrics
+from app.modules.cancellation.models import CancellationPolicy
+from app.modules.cancellation.terms import free_hours
 from app.modules.tours.browse import visible
 from app.modules.tours.models import Tour, TourDate, TourDateStatus
 from app.modules.tours.service import provider_id_of
@@ -129,6 +137,9 @@ class OfferValues(EventProps):
     reserved: int
     starts_at: datetime
     status: Literal["open"]
+    # Rows from before policies could be chosen don't have these two: not known.
+    policy_id: UUID
+    free_hours: int | None  # cancelling is free until then; None: never
 
 
 class OfferSource:
@@ -148,6 +159,7 @@ class OfferSource:
                     Tour.provider_id,
                     Tour.price_per_person,
                     Tour.currency,
+                    Tour.cancellation_policy_id,
                     TourDate.capacity,
                     TourDate.reserved_capacity,
                     TourDate.starts_at,
@@ -159,6 +171,10 @@ class OfferSource:
         )
         if after is not None:
             stmt = stmt.where(TourDate.id > after)
+        rows = (await session.execute(stmt)).all()
+        used = {row.cancellation_policy_id for row in rows}
+        policies = select(CancellationPolicy).where(CancellationPolicy.id.in_(used))
+        free = {p.id: free_hours(p.terms) for p in await session.scalars(policies)}
         return [
             HistoryItem(
                 item_id=row.id,
@@ -171,9 +187,11 @@ class OfferSource:
                     reserved=row.reserved_capacity,
                     starts_at=row.starts_at,
                     status="open",
+                    policy_id=row.cancellation_policy_id,
+                    free_hours=free[row.cancellation_policy_id],
                 ),
             )
-            for row in await session.execute(stmt)
+            for row in rows
         ]
 
 
@@ -199,15 +217,17 @@ async def booking_event(session: AsyncSession, envelope: Envelope) -> ServerEven
     summary = getattr(data, "booking", None)
     assert isinstance(summary, BookingSummary)  # every booking event has one
     starts_at = summary.starts_at  # none in events queued before tours had times
+    props = BookingFacts(
+        group=summary.travelers,
+        price=summary.total_price / summary.travelers,
+        value=summary.total_price,
+        days_ahead=days_ahead(starts_at, envelope.occurred_at) if starts_at else None,
+        places_left=data.seats_before if isinstance(data, BookingCreatedData) else None,
+    )
+    if isinstance(data, BookingCancelledData):
+        props = CancellationFacts(
+            **dict(props), cancelled_by=data.cancelled_by, penalty_percent=data.penalty_percent
+        )
     return ServerEvent(
-        name=name,
-        occurred_at=envelope.occurred_at,
-        subject_id=summary.tour_id,
-        props=BookingFacts(
-            group=summary.travelers,
-            price=summary.total_price / summary.travelers,
-            value=summary.total_price,
-            days_ahead=days_ahead(starts_at, envelope.occurred_at) if starts_at else None,
-            places_left=data.seats_before if isinstance(data, BookingCreatedData) else None,
-        ),
+        name=name, occurred_at=envelope.occurred_at, subject_id=summary.tour_id, props=props
     )

@@ -64,6 +64,8 @@ from app.modules.bookings.closing import run_expiry_loop
 from app.modules.bookings.router import admin_router as bookings_admin_router
 from app.modules.bookings.router import provider_router as provider_bookings_router
 from app.modules.bookings.router import traveler_router as bookings_router
+from app.modules.cancellation.router import admin_router as cancellation_admin_router
+from app.modules.cancellation.router import router as cancellation_router
 from app.modules.catalog.router import admin_router as catalog_admin_router
 from app.modules.catalog.router import public_router as catalog_public_router
 from app.modules.events_admin.router import admin_router as events_admin_router
@@ -195,6 +197,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(users_router)
     api.include_router(catalog_public_router)
     api.include_router(catalog_admin_router)
+    api.include_router(cancellation_router)
+    api.include_router(cancellation_admin_router)
     api.include_router(provider_router)
     api.include_router(providers_admin_router)
     api.include_router(tours_public_router)

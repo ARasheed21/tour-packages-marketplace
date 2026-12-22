@@ -224,7 +224,7 @@ async def _add_bookings(session: AsyncSession, provider_id: uuid.UUID, traveler:
     )
     tours = list((await session.execute(stmt)).scalars())
     for tour, (status, travelers, days) in zip(tours, BOOKINGS, strict=False):
-        assert tour.price_per_person is not None
+        assert tour.price_per_person is not None and tour.cancellation_policy_id is not None
         day = utc_today() + timedelta(days=days)
         stmt_date = select(TourDate).where(TourDate.tour_id == tour.id, TourDate.date == day)
         date = (await session.execute(stmt_date.with_for_update())).scalar_one_or_none()

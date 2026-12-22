@@ -101,6 +101,7 @@ _OPERATIONS: dict[Access, str] = {
         POST /api/v1/bookings/{booking_id}/reviews
     """,
     Access.provider: """
+        GET /api/v1/cancellation-policies
         GET /api/v1/provider/profile
         POST /api/v1/provider/profile/resubmit
         GET /api/v1/provider/tours
@@ -119,6 +120,7 @@ _OPERATIONS: dict[Access, str] = {
         POST /api/v1/provider/tours
         PATCH /api/v1/provider/tours/{tour_id}
         DELETE /api/v1/provider/tours/{tour_id}
+        PUT /api/v1/provider/tours/{tour_id}/cancellation-policy
         POST /api/v1/provider/tours/{tour_id}/submit-review
         POST /api/v1/provider/tours/{tour_id}/unpublish
         POST /api/v1/provider/tours/{tour_id}/dates
@@ -150,6 +152,9 @@ _OPERATIONS: dict[Access, str] = {
         GET /api/v1/admin/bookings
         GET /api/v1/admin/bookings/{booking_id}
         PATCH /api/v1/admin/bookings/{booking_id}
+        GET /api/v1/admin/cancellation-policies
+        POST /api/v1/admin/cancellation-policies
+        PATCH /api/v1/admin/cancellation-policies/{policy_id}
         GET /api/v1/admin/categories
         POST /api/v1/admin/categories
         PATCH /api/v1/admin/categories/{category_id}

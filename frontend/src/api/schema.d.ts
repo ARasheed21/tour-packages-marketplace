@@ -314,6 +314,47 @@ export interface paths {
         patch: operations["update_booking_as_admin_api_v1_admin_bookings__booking_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/cancellation-policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin List Cancellation Policies */
+        get: operations["admin_list_cancellation_policies_api_v1_admin_cancellation_policies_get"];
+        put?: never;
+        /**
+         * Create Cancellation Policy
+         * @description Providers can choose it at once. Its rules can't be changed and it can't be deleted.
+         */
+        post: operations["create_cancellation_policy_api_v1_admin_cancellation_policies_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cancellation-policies/{policy_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Cancellation Policy
+         * @description Correct the text, switch it on or off, or make it the one new tours start with.
+         */
+        patch: operations["update_cancellation_policy_api_v1_admin_cancellation_policies__policy_id__patch"];
+        trace?: never;
+    };
     "/api/v1/admin/categories": {
         parameters: {
             query?: never;
@@ -1345,6 +1386,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cancellation-policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Cancellation Policies
+         * @description The policies a provider can choose from, the default first.
+         */
+        get: operations["list_cancellation_policies_api_v1_cancellation_policies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories": {
         parameters: {
             query?: never;
@@ -1849,6 +1910,27 @@ export interface paths {
         head?: never;
         /** Update Tour */
         patch: operations["update_tour_api_v1_provider_tours__tour_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/provider/tours/{tour_id}/cancellation-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose Cancellation Policy
+         * @description Choose the cancellation policy that new bookings get. Allowed while the tour is live, and
+         *     without a new approval. Bookings that exist keep their own terms.
+         */
+        put: operations["choose_cancellation_policy_api_v1_provider_tours__tour_id__cancellation_policy_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/provider/tours/{tour_id}/dates": {
@@ -2943,6 +3025,11 @@ export interface components {
          */
         BookingCreate: {
             /**
+             * Cancellation Policy Id
+             * @description The `policy_id` of the tour's `cancellation_terms` that the traveler saw. If the tour has another policy by now, nothing is booked and the answer is 409 CANCELLATION_POLICY_CHANGED. Not checked when left out.
+             */
+            cancellation_policy_id?: string | null;
+            /**
              * Contact Email
              * Format: email
              */
@@ -3164,6 +3251,68 @@ export interface components {
             applies_until: string | null;
             /** Penalty Amount */
             penalty_amount: string;
+            /** Penalty Percent */
+            penalty_percent: number;
+        };
+        /**
+         * CancellationPolicyCreate
+         * @description The rules can't be changed afterwards. One is at 0 hours, no two at the same hours, and
+         *     the penalty never gets smaller as the start gets closer.
+         */
+        CancellationPolicyCreate: {
+            /** Description */
+            description: string;
+            /** Name */
+            name: string;
+            /** Rules */
+            rules: components["schemas"]["CancellationRuleIn"][];
+        };
+        /** CancellationPolicyOut */
+        CancellationPolicyOut: {
+            /** Description */
+            description: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Is Active
+             * @description Whether providers can choose it. Tours that have it keep it.
+             */
+            is_active: boolean;
+            /**
+             * Is Default
+             * @description New tours start with it. Always exactly one policy.
+             */
+            is_default: boolean;
+            /** Name */
+            name: string;
+            /** Rules */
+            rules: components["schemas"]["CancellationRuleOut"][];
+        };
+        /**
+         * CancellationPolicyUpdate
+         * @description The text, and what the policy is used for. Other rules are a new policy.
+         */
+        CancellationPolicyUpdate: {
+            /** Description */
+            description?: string;
+            /** Is Active */
+            is_active?: boolean;
+            /**
+             * Is Default
+             * @description Takes over from the present default. Only `true`.
+             * @constant
+             */
+            is_default?: true;
+            /** Name */
+            name?: string;
+        };
+        /** CancellationRuleIn */
+        CancellationRuleIn: {
+            /** Min Hours Before */
+            min_hours_before: number;
             /** Penalty Percent */
             penalty_percent: number;
         };
@@ -4924,6 +5073,17 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * TourPolicyChoice
+         * @description One of `GET /cancellation-policies`.
+         */
+        TourPolicyChoice: {
+            /**
+             * Policy Id
+             * Format: uuid
+             */
+            policy_id: string;
         };
         /**
          * TourRejectRequest
@@ -6750,6 +6910,280 @@ export interface operations {
             };
         };
     };
+    admin_list_cancellation_policies_api_v1_admin_cancellation_policies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancellationPolicyOut"][];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    create_cancellation_policy_api_v1_admin_cancellation_policies_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancellationPolicyCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancellationPolicyOut"];
+                };
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NAME_TAKEN`: Another category or cancellation policy has this name. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    update_cancellation_policy_api_v1_admin_cancellation_policies__policy_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                policy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancellationPolicyUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancellationPolicyOut"];
+                };
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `NAME_TAKEN`: Another category or cancellation policy has this name.
+             *     - `CANCELLATION_POLICY_INACTIVE`: The policy is switched off, or it is the default, which has to stay on.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     admin_list_categories_api_v1_admin_categories_get: {
         parameters: {
             query?: {
@@ -6881,7 +7315,7 @@ export interface operations {
                 };
             };
             /**
-             * @description - `NAME_TAKEN`: Another category has this name.
+             * @description - `NAME_TAKEN`: Another category or cancellation policy has this name.
              *     - `SLUG_TAKEN`: Another item has this slug.
              */
             409: {
@@ -7001,7 +7435,7 @@ export interface operations {
                 };
             };
             /**
-             * @description - `NAME_TAKEN`: Another category has this name.
+             * @description - `NAME_TAKEN`: Another category or cancellation policy has this name.
              *     - `SLUG_TAKEN`: Another item has this slug.
              */
             409: {
@@ -11517,7 +11951,8 @@ export interface operations {
                 };
             };
             /**
-             * @description - `IDEMPOTENCY_CONFLICT`: The key was already used for a different request.
+             * @description - `CANCELLATION_POLICY_CHANGED`: The tour has another cancellation policy now. `details.cancellation_terms` has it.
+             *     - `IDEMPOTENCY_CONFLICT`: The key was already used for a different request.
              *     - `INSUFFICIENT_CAPACITY`: The tour date does not have enough places left.
              *     - `TOO_MANY_OPEN_REQUESTS`: The traveler has as many open requests as allowed.
              *     - `TOUR_DATE_UNAVAILABLE`: The tour date is closed, cancelled or in the past.
@@ -12012,6 +12447,60 @@ export interface operations {
              *     - `IDEMPOTENCY_KEY_REUSED`: The key was already used for a different request.
              */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_cancellation_policies_api_v1_cancellation_policies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancellationPolicyOut"][];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14791,6 +15280,125 @@ export interface operations {
              *     - `INVALID_TIME_ZONE`: Not a time zone we know. Use an IANA name.
              *     - `TIME_NOT_IN_ZONE`: That start time doesn't exist that day (clocks go forward).
              */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    choose_cancellation_policy_api_v1_provider_tours__tour_id__cancellation_policy_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tour_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TourPolicyChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourOut"];
+                };
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             *     - `PROVIDER_NOT_APPROVED`: The provider profile is pending or rejected.
+             *     - `PROVIDER_SUSPENDED`: An admin suspended this provider.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `TOUR_NOT_EDITABLE`: The tour cannot be edited in its current status.
+             *     - `CANCELLATION_POLICY_INACTIVE`: The policy is switched off, or it is the default, which has to stay on.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
             422: {
                 headers: {
                     [name: string]: unknown;

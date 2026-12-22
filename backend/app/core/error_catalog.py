@@ -31,6 +31,16 @@ CATALOG = (
         "CANCELLATION_PENALTY_CHANGED",
         "Cancelling costs another amount than the one confirmed. `details` has the present one.",
     ),
+    ErrorInfo(
+        409,
+        "CANCELLATION_POLICY_CHANGED",
+        "The tour has another cancellation policy now. `details.cancellation_terms` has it.",
+    ),
+    ErrorInfo(
+        409,
+        "CANCELLATION_POLICY_INACTIVE",
+        "The policy is switched off, or it is the default, which has to stay on.",
+    ),
     ErrorInfo(409, "CANCELLATION_WINDOW_CLOSED", "The tour has started, so it is too late."),
     ErrorInfo(409, "CANNOT_CHANGE_OWN_STATUS", "Admins cannot suspend or reactivate themselves."),
     ErrorInfo(409, "CAPACITY_BELOW_RESERVED", "More places than that are already reserved."),
@@ -44,7 +54,7 @@ CATALOG = (
     ErrorInfo(
         409, "MEDIA_QUOTA_EXCEEDED", "The owner has no storage left for this kind of upload."
     ),
-    ErrorInfo(409, "NAME_TAKEN", "Another category has this name."),
+    ErrorInfo(409, "NAME_TAKEN", "Another category or cancellation policy has this name."),
     ErrorInfo(409, "NOTHING_TO_RETRY", "The notification has no failed email to send again."),
     ErrorInfo(409, "PROVIDER_NOT_APPROVED", "The provider of this tour is not approved."),
     ErrorInfo(409, "REVIEW_ALREADY_EXISTS", "This booking already has a review."),

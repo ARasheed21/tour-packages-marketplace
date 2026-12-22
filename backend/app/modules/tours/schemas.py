@@ -114,6 +114,12 @@ class TourUpdate(PatchModel):
     default_start_time: LocalTime | None = None
 
 
+class TourPolicyChoice(RequestModel):
+    """One of `GET /cancellation-policies`."""
+
+    policy_id: uuid.UUID
+
+
 class CategoryRef(ResponseModel):
     id: uuid.UUID
     name: str

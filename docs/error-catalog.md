@@ -21,6 +21,8 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 405 | `METHOD_NOT_ALLOWED` | This address does not support this method. |
 | 409 | `ACCOUNT_SUSPENDED` | The provider's account is suspended. Reactivate it first. |
 | 409 | `CANCELLATION_PENALTY_CHANGED` | Cancelling costs another amount than the one confirmed. `details` has the present one. |
+| 409 | `CANCELLATION_POLICY_CHANGED` | The tour has another cancellation policy now. `details.cancellation_terms` has it. |
+| 409 | `CANCELLATION_POLICY_INACTIVE` | The policy is switched off, or it is the default, which has to stay on. |
 | 409 | `CANCELLATION_WINDOW_CLOSED` | The tour has started, so it is too late. |
 | 409 | `CANNOT_CHANGE_OWN_STATUS` | Admins cannot suspend or reactivate themselves. |
 | 409 | `CAPACITY_BELOW_RESERVED` | More places than that are already reserved. |
@@ -32,7 +34,7 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 409 | `MEDIA_NOT_READY` | The file is not processed yet. Wait for status `ready`. |
 | 409 | `MEDIA_NOT_UPLOADED` | Complete was called before the file arrived. |
 | 409 | `MEDIA_QUOTA_EXCEEDED` | The owner has no storage left for this kind of upload. |
-| 409 | `NAME_TAKEN` | Another category has this name. |
+| 409 | `NAME_TAKEN` | Another category or cancellation policy has this name. |
 | 409 | `NOTHING_TO_RETRY` | The notification has no failed email to send again. |
 | 409 | `PROVIDER_NOT_APPROVED` | The provider of this tour is not approved. |
 | 409 | `REVIEW_ALREADY_EXISTS` | This booking already has a review. |
