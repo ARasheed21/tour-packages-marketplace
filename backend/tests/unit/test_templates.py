@@ -66,6 +66,23 @@ def test_the_wording_carries_over_from_the_old_emails() -> None:
     assert cancelled.link == f"/provider/bookings/{provider['booking_id']}"
 
 
+@pytest.mark.parametrize("type_", ["booking_cancelled", "booking_no_show"])
+def test_the_penalty_is_named_when_it_is_known(type_: str) -> None:
+    def body(**penalty: Any) -> str:
+        rendered = REGISTRY.render(type_, "en", SAMPLES[type_] | penalty | SITE)
+        assert rendered.email_body and "\n\n\n" not in rendered.email_body
+        return rendered.email_body
+
+    due = body(penalty_percent=50, penalty_amount="1200.50")
+    assert (
+        "Penalty under the cancellation policy: USD 1,200.50 (50%)."
+        " Nothing is charged on the website." in due
+    )
+    assert "cancellation policy: none." in body(penalty_percent=0, penalty_amount="0.00")
+    assert "Penalty" not in body(penalty_percent=None, penalty_amount=None)
+    assert "Penalty" not in body()  # queued by the version before
+
+
 @pytest.mark.parametrize(
     ("cause", "words"),
     [

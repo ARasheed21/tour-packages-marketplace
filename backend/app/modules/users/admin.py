@@ -13,6 +13,7 @@ from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.modules.audit.service import record
 from app.modules.auth.repository import AuthRepository
 from app.modules.bookings.closing import apply_many
+from app.modules.bookings.models import CancelledBy
 from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.states import BookingAction
 from app.modules.providers.service import ProviderService
@@ -117,7 +118,7 @@ class UserAdminService:
                 actor_id=admin_id,
                 request=request,
                 audit_reason="traveler_suspended",
-                cancelled_by="system",
+                cancelled_by=CancelledBy.system,
                 reason=_TRAVELER_UNAVAILABLE,
             )
         return await self.get(user_id)

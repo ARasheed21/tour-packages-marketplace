@@ -1,5 +1,6 @@
 """Emails about bookings, error alerts, ended access tokens, audit events and newer limits."""
 
+from collections import Counter
 from typing import Any
 
 import pytest
@@ -158,7 +159,8 @@ async def test_booking_emails_have_a_daily_limit(
         r = await client.post(f"/api/v1/bookings/{r.json()['id']}/cancel", headers=headers)
         assert r.status_code == 200
     await drain()
-    assert len(outbox) == 2  # of 8: each request and each cancellation tells the provider
+    # Of 8 to the provider (requests and cancellations) and 4 receipts to the traveler.
+    assert Counter(to for to, _, _ in outbox) == {"owner@nile.example.com": 2, traveler.email: 2}
 
 
 # --- error alerts ----------------------------------------------------------------

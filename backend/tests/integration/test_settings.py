@@ -1,5 +1,4 @@
 import asyncio
-from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -8,10 +7,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.modules.audit.models import AuditEvent
-from app.modules.bookings import workflow
 from app.modules.bookings.models import BookingStatus
 from app.modules.bookings.schemas import CONTACT_STATUSES
-from app.modules.bookings.states import cancellation_deadline
 from app.modules.settings.schemas import PlatformSettingsUpdate
 from app.modules.settings.service import update_settings
 from app.modules.tours.models import TourStatus
@@ -22,7 +19,6 @@ from tests.helpers import add_photo, auth_headers
 
 URL = "/api/v1/admin/settings"
 DEFAULTS = {
-    "cancellation_cutoff_hours": 24,
     "pending_booking_expiry_hours": 48,
     "max_open_requests_per_traveler": 10,
     "auto_complete_after_days": 3,
@@ -48,10 +44,10 @@ async def test_defaults_then_changes(
     r = await client.get(URL, headers=h)
     assert (r.status_code, r.json()) == (200, DEFAULTS)
 
-    r = await client.patch(URL, headers=h, json={"cancellation_cutoff_hours": 48})
-    assert (r.status_code, r.json()) == (200, DEFAULTS | {"cancellation_cutoff_hours": 48})
+    r = await client.patch(URL, headers=h, json={"pending_booking_expiry_hours": 72})
+    assert (r.status_code, r.json()) == (200, DEFAULTS | {"pending_booking_expiry_hours": 72})
     r = await client.patch(URL, headers=h, json={"max_images_per_tour": 3})
-    expected = DEFAULTS | {"cancellation_cutoff_hours": 48, "max_images_per_tour": 3}
+    expected = DEFAULTS | {"pending_booking_expiry_hours": 72, "max_images_per_tour": 3}
     assert r.json() == expected
     await _set(client, admin, max_images_per_tour=3)  # nothing changes, so nothing is audited
     await _set(client, admin)
@@ -60,7 +56,7 @@ async def test_defaults_then_changes(
     stmt = select(AuditEvent).where(AuditEvent.action == "settings.updated").order_by(AuditEvent.id)
     events = list((await db_session.execute(stmt)).scalars())
     assert [e.changes for e in events] == [
-        {"cancellation_cutoff_hours": [24, 48]},
+        {"pending_booking_expiry_hours": [48, 72]},
         {"max_images_per_tour": [10, 3]},
     ]
     assert events[0].actor_id == admin.id
@@ -69,11 +65,11 @@ async def test_defaults_then_changes(
 @pytest.mark.parametrize(
     "body",
     [
-        {"cancellation_cutoff_hours": -1},
-        {"cancellation_cutoff_hours": 721},
-        {"cancellation_cutoff_hours": None},
-        {"cancellation_cutoff_hours": True},
-        {"cancellation_cutoff_hours": "24"},
+        {"pending_booking_expiry_hours": 0},
+        {"pending_booking_expiry_hours": 721},
+        {"pending_booking_expiry_hours": None},
+        {"pending_booking_expiry_hours": True},
+        {"pending_booking_expiry_hours": "24"},
         {"pending_booking_expiry_hours": 0},
         {"max_open_requests_per_traveler": 0},
         {"max_images_per_tour": 0},
@@ -88,27 +84,11 @@ async def test_invalid_values(client: AsyncClient, admin: User, body: dict[str, 
     assert (await client.get(URL, headers=auth_headers(admin))).json() == DEFAULTS
 
 
-async def test_cancellation_cutoff(
-    client: AsyncClient, db_session: AsyncSession, admin: User, monkeypatch: pytest.MonkeyPatch
+async def test_the_cancellation_policy_replaced_its_setting(
+    client: AsyncClient, admin: User
 ) -> None:
-    traveler, provider = await make_user(db_session), await make_provider(db_session)
-    tour = await make_tour(db_session, provider, status=TourStatus.published)
-    date = await make_tour_date(db_session, tour, days_from_now=9)
-    booking = await make_booking(db_session, traveler, tour, date, status=BookingStatus.accepted)
-    midnight = cancellation_deadline(date.starts_at, 0)
-    monkeypatch.setattr(workflow, "utc_now", lambda: midnight - timedelta(hours=36))
-    url = f"/api/v1/bookings/{booking.id}/cancel"
-
-    await _set(client, admin, cancellation_cutoff_hours=48)
-    r = await client.post(url, headers=auth_headers(traveler))
-    assert r.json()["error"]["code"] == "CANCELLATION_WINDOW_CLOSED"
-    assert "48 hours" in r.json()["error"]["message"]
-    deadline = (midnight - timedelta(hours=48)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    assert r.json()["error"]["details"] == {"deadline": deadline}
-
-    await _set(client, admin, cancellation_cutoff_hours=24)
-    r = await client.post(url, headers=auth_headers(traveler))
-    assert r.status_code == 200
+    r = await client.patch(URL, headers=auth_headers(admin), json={"cancellation_cutoff_hours": 48})
+    assert r.status_code == 422
 
 
 async def test_image_limit(

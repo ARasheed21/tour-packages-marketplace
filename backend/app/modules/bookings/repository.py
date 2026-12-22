@@ -2,7 +2,7 @@ import datetime as dt
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import Select, or_, select
+from sqlalchemy import Select, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.interfaces import ORMOption
@@ -161,6 +161,18 @@ class BookingRepository:
             .limit(limit)
         )
         return list((await self.session.execute(stmt)).scalars())
+
+    async def free_cancellation_on(self, date_id: uuid.UUID) -> None:
+        """The date's start moved: its open bookings may be cancelled for free from now on.
+        The caller holds the date's lock, so none of them can change meanwhile."""
+        await self.session.execute(
+            update(Booking)
+            .where(
+                Booking.tour_date_id == date_id,
+                Booking.status.in_((BookingStatus.pending, BookingStatus.accepted)),
+            )
+            .values(free_cancellation=True)
+        )
 
     # --- locks: always provider, then tour, then date, then booking ------------------
 

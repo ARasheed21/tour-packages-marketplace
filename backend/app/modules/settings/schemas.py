@@ -4,16 +4,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.schemas import PatchModel
 
-CutoffHours = Annotated[
-    int,
-    Field(
-        strict=True,
-        ge=0,
-        le=720,
-        description="How many hours before the tour date a traveler can still cancel an "
-        "accepted booking.",
-    ),
-]
 ExpiryHours = Annotated[
     int,
     Field(
@@ -58,7 +48,6 @@ class PlatformSettings(BaseModel):
 
     model_config = ConfigDict(frozen=True, json_schema_serialization_defaults_required=True)
 
-    cancellation_cutoff_hours: CutoffHours = 24
     pending_booking_expiry_hours: ExpiryHours = 48
     max_open_requests_per_traveler: OpenRequests = 10
     auto_complete_after_days: AutoCompleteDays = 3
@@ -69,7 +58,6 @@ class PlatformSettings(BaseModel):
 class PlatformSettingsUpdate(PatchModel):
     """Only the settings you send change. They apply to existing bookings too."""
 
-    cancellation_cutoff_hours: CutoffHours | None = None
     pending_booking_expiry_hours: ExpiryHours | None = None
     max_open_requests_per_traveler: OpenRequests | None = None
     auto_complete_after_days: AutoCompleteDays | None = None

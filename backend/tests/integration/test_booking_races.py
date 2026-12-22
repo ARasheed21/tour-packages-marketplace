@@ -10,7 +10,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errors import AppError
-from app.modules.bookings.models import Booking, BookingStatus
+from app.modules.bookings.models import Booking, BookingStatus, CancelledBy
 from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.schemas import BookingCreate
 from app.modules.bookings.service import BookingService
@@ -194,7 +194,12 @@ async def test_suspension_and_cancellation_on_an_offline_tour(sessions: Sessions
         booking = await cancelling.get(Booking, ids[0])
         assert booking is not None
         await apply_action(
-            cancelling, booking, BookingAction.cancel, actor_id=traveler.id, request=None
+            cancelling,
+            booking,
+            BookingAction.cancel,
+            actor_id=traveler.id,
+            request=None,
+            cancelled_by=CancelledBy.traveler,
         )
         await cancelling.flush()
         task = asyncio.create_task(

@@ -123,6 +123,30 @@
       "title": "Marked By",
       "type": "string"
     },
+    "penalty_amount": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Penalty Amount"
+    },
+    "penalty_percent": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Penalty Percent"
+    },
     "provider": {
       "$ref": "#/$defs/Recipient"
     },

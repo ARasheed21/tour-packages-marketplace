@@ -1,0 +1,25 @@
+# To a traveler who cancelled their own booking: the receipt. Only an email, because they were on
+# the page when it happened.
+category = "bookings"
+channels = ["email"]
+
+[in_app]
+title = "You cancelled your booking"
+body = "Your booking of {{ tour_title }} on {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }} is cancelled."
+link = "/account/bookings/{{ booking_id }}"
+
+[email]
+subject = "You cancelled your booking"
+body = """
+Your booking is cancelled, and your places are free again.
+
+Tour: {{ tour_title }}
+Starts: {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}
+Travelers: {{ travelers }}
+{% if penalty_percent is defined and penalty_percent is not none %}
+
+Penalty under the cancellation policy: {% if penalty_percent %}{{ penalty_amount | money }} ({{ penalty_percent }}%). Nothing is charged on the website.{% else %}none.{% endif %}
+{% endif %}
+
+See your booking: {{ site_url }}{{ link }}
+"""

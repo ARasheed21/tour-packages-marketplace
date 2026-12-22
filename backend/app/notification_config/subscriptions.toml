@@ -1,4 +1,5 @@
-# Who hears about what (spec D§8.3). The person who caused an event is never told about it.
+# Who hears about what (spec D§8.3). The person who caused an event is not told about
+# it, except by a rule with to_actor = true.
 # recipient: a Recipient field of the event's data. channels: narrows the template's channels.
 # unless: skip the rule when a data field has one of these values.
 
@@ -58,6 +59,14 @@ unless = { cancelled_by = ["system"] }
 event = "BookingCancelled"
 template = "booking_cancelled"
 recipient = "provider"
+
+# A receipt for a traveler who cancelled: it says what the cancellation costs.
+[[rule]]
+event = "BookingCancelled"
+template = "booking_cancelled_confirmation"
+recipient = "traveler"
+unless = { cancelled_by = ["provider", "admin", "system"] }
+to_actor = true
 
 [[rule]]
 event = "BookingCompleted"

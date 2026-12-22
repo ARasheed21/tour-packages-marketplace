@@ -15,7 +15,6 @@ from app.core.outbox import OutboxEvent
 from app.modules.bookings import workflow
 from app.modules.bookings.closing import close_unanswered
 from app.modules.bookings.models import Booking, BookingStatus
-from app.modules.bookings.states import cancellation_deadline
 from app.modules.tours.models import Tour, TourStatus
 from app.modules.users.models import ApprovalStatus, User, UserRole
 from tests.factories import (
@@ -173,6 +172,7 @@ async def test_traveler_cancel(
     event = await _one(db_session, "BookingCancelled")
     assert event["actor_id"] == str(traveler.id)
     assert (event["data"]["cancelled_by"], event["data"]["reason"]) == ("traveler", "Ill")
+    assert (event["data"]["penalty_percent"], event["data"]["penalty_amount"]) == (0, "0.00")
     assert event["data"]["provider"]["email"] == provider.email
 
 
@@ -274,11 +274,11 @@ async def test_a_refused_action_publishes_nothing(
 ) -> None:
     booking = await _booking(db_session, traveler, tour, S.accepted)
     await db_session.refresh(booking, ["tour_date"])
-    deadline = cancellation_deadline(booking.starts_at, 24)
-    monkeypatch.setattr(workflow, "utc_now", lambda: deadline + timedelta(seconds=1))
+    late = booking.starts_at - timedelta(hours=23)
+    monkeypatch.setattr(workflow, "utc_now", lambda: late)
     r = await client.post(f"{BOOKINGS}/{booking.id}/cancel", headers=auth_headers(traveler))
     assert r.status_code == 409
-    assert r.json()["error"]["code"] == "CANCELLATION_WINDOW_CLOSED"
+    assert r.json()["error"]["code"] == "CANCELLATION_PENALTY_CHANGED"
     assert await _events(db_session) == []
 
 

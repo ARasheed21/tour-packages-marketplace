@@ -78,8 +78,3 @@ def auto_complete_at(ends_at: dt.datetime, after_days: int) -> dt.datetime:
 
 # A traveler can report a problem with a no-show this long after it was marked.
 NO_SHOW_REPORT_DAYS = 14
-
-
-def cancellation_deadline(starts_at: dt.datetime, cutoff_hours: int) -> dt.datetime:
-    """The last moment a traveler can cancel an accepted booking: hours before the start."""
-    return starts_at - dt.timedelta(hours=cutoff_hours)

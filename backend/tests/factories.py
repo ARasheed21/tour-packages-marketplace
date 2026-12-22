@@ -210,6 +210,7 @@ async def make_booking(
         "contact_email": "mona@example.com",
         "contact_phone": "+201000000",
         "cancelled_at": datetime.now(UTC) if status is BookingStatus.cancelled else None,
+        "cancelled_by": "traveler" if status is BookingStatus.cancelled else None,
         "expired_reason": "no_answer" if status is BookingStatus.expired else None,
     }
     if status in (BookingStatus.completed, BookingStatus.no_show):

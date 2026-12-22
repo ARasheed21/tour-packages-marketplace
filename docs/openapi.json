@@ -15,7 +15,7 @@
       },
       "AdminBookingCancel": {
         "additionalProperties": false,
-        "description": "Cancel a pending or accepted booking. The cancellation deadline does not apply to admins.",
+        "description": "Cancel a pending or accepted booking. It costs the traveler nothing, at any time.",
         "properties": {
           "reason": {
             "maxLength": 2000,
@@ -94,6 +94,17 @@
             ],
             "title": "Cancellation Reason"
           },
+          "cancellation_terms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CancellationTermsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tour's cancellation policy when the booking was made. Null for bookings that were over before there were policies."
+          },
           "cancelled_at": {
             "anyOf": [
               {
@@ -105,6 +116,17 @@
               }
             ],
             "title": "Cancelled At"
+          },
+          "cancelled_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CancelledBy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when nobody cancelled, or when it isn't known any more."
           },
           "completed_at": {
             "anyOf": [
@@ -198,6 +220,12 @@
             ],
             "description": "Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time) or date_passed (the tour started first)."
           },
+          "free_cancellation": {
+            "default": false,
+            "description": "Our team moved the start after the booking was made, so the traveler can cancel for free until the new start.",
+            "title": "Free Cancellation",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -206,6 +234,29 @@
           "number_of_travelers": {
             "title": "Number Of Travelers",
             "type": "integer"
+          },
+          "penalty_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Penalty Amount"
+          },
+          "penalty_percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the cancellation or the no-show costs under the policy. Nothing is charged. Null when nothing is due or it isn't known, 0 for a free cancellation.",
+            "title": "Penalty Percent"
           },
           "provider": {
             "$ref": "#/components/schemas/BookingProviderRef"
@@ -1233,7 +1284,20 @@
                 "type": "null"
               }
             ],
+            "deprecated": true,
+            "description": "What the provider wrote before there were policies. Travelers don't see it.",
             "title": "Cancellation Policy"
+          },
+          "cancellation_terms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CancellationTermsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cancellation policy that new bookings get."
           },
           "category": {
             "anyOf": [
@@ -2265,6 +2329,20 @@
       "BookingCancel": {
         "additionalProperties": false,
         "properties": {
+          "confirmed_penalty": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "description": "The `penalty_amount` the traveler agreed to. If another amount is due by now, nothing is cancelled and the answer is 409 CANCELLATION_PENALTY_CHANGED.",
+            "title": "Confirmed Penalty"
+          },
           "reason": {
             "anyOf": [
               {
@@ -2389,8 +2467,20 @@
                 "type": "null"
               }
             ],
-            "description": "The last moment the traveler can cancel once the booking is accepted. While it is pending it can be cancelled at any time. Null when it is over.",
+            "deprecated": true,
+            "description": "The last moment the traveler can cancel for free once the booking is accepted. Use `cancellation_now` and `cancellation_terms`. Null when there is none.",
             "title": "Cancellation Deadline"
+          },
+          "cancellation_now": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CancellationNow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What cancelling costs at this moment. Null when it can't be cancelled."
           },
           "cancellation_reason": {
             "anyOf": [
@@ -2403,6 +2493,17 @@
             ],
             "title": "Cancellation Reason"
           },
+          "cancellation_terms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CancellationTermsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tour's cancellation policy when the booking was made. Null for bookings that were over before there were policies."
+          },
           "cancelled_at": {
             "anyOf": [
               {
@@ -2414,6 +2515,17 @@
               }
             ],
             "title": "Cancelled At"
+          },
+          "cancelled_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CancelledBy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when nobody cancelled, or when it isn't known any more."
           },
           "completed_at": {
             "anyOf": [
@@ -2507,6 +2619,12 @@
             ],
             "description": "Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time) or date_passed (the tour started first)."
           },
+          "free_cancellation": {
+            "default": false,
+            "description": "Our team moved the start after the booking was made, so the traveler can cancel for free until the new start.",
+            "title": "Free Cancellation",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -2515,6 +2633,29 @@
           "number_of_travelers": {
             "title": "Number Of Travelers",
             "type": "integer"
+          },
+          "penalty_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Penalty Amount"
+          },
+          "penalty_percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the cancellation or the no-show costs under the policy. Nothing is charged. Null when nothing is due or it isn't known, 0 for a free cancellation.",
+            "title": "Penalty Percent"
           },
           "provider": {
             "$ref": "#/components/schemas/TravelerProviderRef"
@@ -2742,6 +2883,109 @@
         ],
         "title": "BookingTravelerRef",
         "type": "object"
+      },
+      "CancellationNow": {
+        "description": "What it costs the traveler to cancel at this moment.",
+        "properties": {
+          "applies_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last moment of this penalty. Null when it stays until the start, or until a pending request is answered.",
+            "title": "Applies Until"
+          },
+          "penalty_amount": {
+            "title": "Penalty Amount",
+            "type": "string"
+          },
+          "penalty_percent": {
+            "title": "Penalty Percent",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "penalty_percent",
+          "penalty_amount",
+          "applies_until"
+        ],
+        "title": "CancellationNow",
+        "type": "object"
+      },
+      "CancellationRuleOut": {
+        "properties": {
+          "min_hours_before": {
+            "description": "The rule applies from this many hours before the start, until the next rule.",
+            "title": "Min Hours Before",
+            "type": "integer"
+          },
+          "penalty_percent": {
+            "description": "The share of the booking's total price.",
+            "title": "Penalty Percent",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "min_hours_before",
+          "penalty_percent"
+        ],
+        "title": "CancellationRuleOut",
+        "type": "object"
+      },
+      "CancellationTermsOut": {
+        "description": "A cancellation policy. The rules have the most hours first; the last one is at 0 hours.",
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "policy_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy Id"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/CancellationRuleOut"
+            },
+            "title": "Rules",
+            "type": "array"
+          }
+        },
+        "required": [
+          "policy_id",
+          "name",
+          "description",
+          "rules"
+        ],
+        "title": "CancellationTermsOut",
+        "type": "object"
+      },
+      "CancelledBy": {
+        "enum": [
+          "traveler",
+          "provider",
+          "admin",
+          "system"
+        ],
+        "title": "CancelledBy",
+        "type": "string"
       },
       "CatalogStatus": {
         "enum": [
@@ -4477,14 +4721,6 @@
             "title": "Auto Complete After Days",
             "type": "integer"
           },
-          "cancellation_cutoff_hours": {
-            "default": 24,
-            "description": "How many hours before the tour date a traveler can still cancel an accepted booking.",
-            "maximum": 720.0,
-            "minimum": 0.0,
-            "title": "Cancellation Cutoff Hours",
-            "type": "integer"
-          },
           "max_images_per_tour": {
             "default": 10,
             "maximum": 30.0,
@@ -4516,7 +4752,6 @@
           }
         },
         "required": [
-          "cancellation_cutoff_hours",
           "pending_booking_expiry_hours",
           "max_open_requests_per_traveler",
           "auto_complete_after_days",
@@ -4535,13 +4770,6 @@
             "maximum": 30.0,
             "minimum": 1.0,
             "title": "Auto Complete After Days",
-            "type": "integer"
-          },
-          "cancellation_cutoff_hours": {
-            "description": "How many hours before the tour date a traveler can still cancel an accepted booking.",
-            "maximum": 720.0,
-            "minimum": 0.0,
-            "title": "Cancellation Cutoff Hours",
             "type": "integer"
           },
           "max_images_per_tour": {
@@ -4690,6 +4918,17 @@
             ],
             "title": "Cancellation Reason"
           },
+          "cancellation_terms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CancellationTermsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tour's cancellation policy when the booking was made. Null for bookings that were over before there were policies."
+          },
           "cancelled_at": {
             "anyOf": [
               {
@@ -4701,6 +4940,17 @@
               }
             ],
             "title": "Cancelled At"
+          },
+          "cancelled_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CancelledBy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when nobody cancelled, or when it isn't known any more."
           },
           "completed_at": {
             "anyOf": [
@@ -4789,6 +5039,12 @@
             ],
             "description": "Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time) or date_passed (the tour started first)."
           },
+          "free_cancellation": {
+            "default": false,
+            "description": "Our team moved the start after the booking was made, so the traveler can cancel for free until the new start.",
+            "title": "Free Cancellation",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -4797,6 +5053,29 @@
           "number_of_travelers": {
             "title": "Number Of Travelers",
             "type": "integer"
+          },
+          "penalty_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Penalty Amount"
+          },
+          "penalty_percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the cancellation or the no-show costs under the policy. Nothing is charged. Null when nothing is due or it isn't known, 0 for a free cancellation.",
+            "title": "Penalty Percent"
           },
           "provider_note": {
             "anyOf": [
@@ -5343,7 +5622,8 @@
                 "type": "null"
               }
             ],
-            "description": "The last moment a traveler can cancel an accepted booking for this date. It can be in the past for a date that is close.",
+            "deprecated": true,
+            "description": "The last moment a traveler can cancel an accepted booking for this date for free, null if there is none. The tour's `cancellation_terms` say what follows. It can be in the past for a date that is close.",
             "title": "Cancellation Deadline"
           },
           "date": {
@@ -5408,7 +5688,20 @@
                 "type": "null"
               }
             ],
+            "deprecated": true,
+            "description": "Always null. See `cancellation_terms`.",
             "title": "Cancellation Policy"
+          },
+          "cancellation_terms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CancellationTermsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cancellation policy that a booking made now gets."
           },
           "category": {
             "$ref": "#/components/schemas/CategoryRef"
@@ -6167,6 +6460,7 @@
           "cancellation_policy": {
             "anyOf": [
               {
+                "description": "The provider's own words. Travelers don't see them any more: the tour's cancellation policy counts.",
                 "maxLength": 2000,
                 "minLength": 1,
                 "type": "string"
@@ -6175,6 +6469,7 @@
                 "type": "null"
               }
             ],
+            "deprecated": true,
             "title": "Cancellation Policy"
           },
           "category_id": {
@@ -6600,7 +6895,20 @@
                 "type": "null"
               }
             ],
+            "deprecated": true,
+            "description": "What the provider wrote before there were policies. Travelers don't see it.",
             "title": "Cancellation Policy"
+          },
+          "cancellation_terms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CancellationTermsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cancellation policy that new bookings get."
           },
           "category": {
             "anyOf": [
@@ -6890,6 +7198,7 @@
           "cancellation_policy": {
             "anyOf": [
               {
+                "description": "The provider's own words. Travelers don't see them any more: the tour's cancellation policy counts.",
                 "maxLength": 2000,
                 "minLength": 1,
                 "type": "string"
@@ -6898,6 +7207,7 @@
                 "type": "null"
               }
             ],
+            "deprecated": true,
             "title": "Cancellation Policy"
           },
           "category_id": {
@@ -17407,6 +17717,7 @@
     },
     "/api/v1/bookings/{booking_id}/cancel": {
       "post": {
+        "description": "A pending request is always free to cancel. An accepted booking can be cancelled until the\ntour starts, for the penalty in `cancellation_now`: send its amount as `confirmed_penalty`.",
         "operationId": "cancel_my_booking_api_v1_bookings__booking_id__cancel_post",
         "parameters": [
           {
@@ -17511,9 +17822,10 @@
                 }
               }
             },
-            "description": "- `CANCELLATION_WINDOW_CLOSED`: It is too late to cancel an accepted booking.\n- `INVALID_STATE_TRANSITION`: The current status does not allow this action.",
+            "description": "- `CANCELLATION_WINDOW_CLOSED`: The tour has started, so it is too late.\n- `CANCELLATION_PENALTY_CHANGED`: Cancelling costs another amount than the one confirmed. `details` has the present one.\n- `INVALID_STATE_TRANSITION`: The current status does not allow this action.",
             "x-error-codes": [
               "CANCELLATION_WINDOW_CLOSED",
+              "CANCELLATION_PENALTY_CHANGED",
               "INVALID_STATE_TRANSITION"
             ]
           },

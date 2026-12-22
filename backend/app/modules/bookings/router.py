@@ -102,7 +102,9 @@ async def get_my_booking(
 
 @traveler_router.post(
     "/bookings/{booking_id}/cancel",
-    responses=documents("CANCELLATION_WINDOW_CLOSED", "INVALID_STATE_TRANSITION"),
+    responses=documents(
+        "CANCELLATION_WINDOW_CLOSED", "CANCELLATION_PENALTY_CHANGED", "INVALID_STATE_TRANSITION"
+    ),
     response_model=BookingOut,
 )
 async def cancel_my_booking(
@@ -112,8 +114,12 @@ async def cancel_my_booking(
     request: Request,
     body: BookingCancel | None = None,
 ) -> BookingOut:
-    reason = body.reason if body else None
-    booking = await BookingService(session).cancel_own(user, booking_id, reason, request)
+    """A pending request is always free to cancel. An accepted booking can be cancelled until the
+    tour starts, for the penalty in `cancellation_now`: send its amount as `confirmed_penalty`."""
+    body = body or BookingCancel()
+    booking = await BookingService(session).cancel_own(
+        user, booking_id, body.reason, request, body.confirmed_penalty
+    )
     return BookingOut.build(booking, await load_settings(session))
 
 

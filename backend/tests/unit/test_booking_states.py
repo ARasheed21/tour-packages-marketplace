@@ -7,7 +7,6 @@ from app.modules.bookings.models import BookingStatus as S
 from app.modules.bookings.states import BookingAction as A
 from app.modules.bookings.states import (
     auto_complete_at,
-    cancellation_deadline,
     counts_as_booking,
     holds_places,
     next_status,
@@ -52,11 +51,6 @@ def test_which_statuses_count_as_bookings() -> None:
 def test_places_go_back_only_when_a_request_closes(previous: S, action: A) -> None:
     target = ALLOWED[previous, action]
     assert releases_places(previous, target) is (target in {S.rejected, S.cancelled, S.expired})
-
-
-def test_deadline_counts_back_from_the_start() -> None:
-    starts = datetime(2027, 3, 1, 7, tzinfo=UTC)  # 09:00 in Cairo
-    assert cancellation_deadline(starts, 24) == datetime(2027, 2, 28, 7, tzinfo=UTC)
 
 
 def test_auto_complete_counts_days_from_the_end() -> None:

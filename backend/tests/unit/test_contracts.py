@@ -56,6 +56,10 @@ def _sample(model: type[BaseModel]) -> dict[str, Any]:
             out[name] = "2027-01-02"
         elif name == "seats_before":
             out[name] = 8
+        elif name == "penalty_percent":
+            out[name] = 50
+        elif name == "penalty_amount":
+            out[name] = "75.00"
         elif name == "rating":
             out[name] = 5
         elif name.endswith("_id"):

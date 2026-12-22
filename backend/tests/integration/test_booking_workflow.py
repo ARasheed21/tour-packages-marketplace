@@ -10,7 +10,6 @@ from uuid6 import uuid7
 from app.modules.audit.models import AuditEvent
 from app.modules.bookings import workflow
 from app.modules.bookings.models import Booking, BookingStatus
-from app.modules.bookings.states import cancellation_deadline
 from app.modules.tours.models import Tour, TourStatus
 from app.modules.users.models import ApprovalStatus, User
 from tests.factories import make_booking, make_provider, make_tour, make_tour_date, make_user
@@ -150,26 +149,30 @@ async def test_traveler_cancels(
     ]
 
 
-@pytest.mark.parametrize(("seconds_late", "status"), [(0, 200), (1, 409)])
-async def test_exact_cancellation_deadline(
+@pytest.mark.parametrize(("seconds_before", "status"), [(1, 200), (0, 409)])
+async def test_an_accepted_booking_can_be_cancelled_until_the_start(
     client: AsyncClient,
     db_session: AsyncSession,
     traveler: User,
     tour: Tour,
     monkeypatch: pytest.MonkeyPatch,
-    seconds_late: int,
+    seconds_before: int,
     status: int,
 ) -> None:
     booking = await _booking(db_session, traveler, tour, status=S.accepted)
     await db_session.refresh(booking, ["tour_date"])
-    deadline = cancellation_deadline(booking.tour_date.starts_at, 24)
-    monkeypatch.setattr(workflow, "utc_now", lambda: deadline + timedelta(seconds=seconds_late))
-    r = await client.post(f"{MINE}/{booking.id}/cancel", headers=auth_headers(traveler))
+    starts = booking.tour_date.starts_at
+    monkeypatch.setattr(workflow, "utc_now", lambda: starts - timedelta(seconds=seconds_before))
+    r = await client.post(
+        f"{MINE}/{booking.id}/cancel",
+        headers=auth_headers(traveler),
+        json={"confirmed_penalty": "150.00"},
+    )
     assert r.status_code == status
     if status == 409:
         error = r.json()["error"]
         assert error["code"] == "CANCELLATION_WINDOW_CLOSED"
-        assert error["details"] == {"deadline": deadline.isoformat().replace("+00:00", "Z")}
+        assert error["details"] == {"deadline": starts.isoformat().replace("+00:00", "Z")}
         assert await _counts(db_session, booking) == (3, 1)
 
 

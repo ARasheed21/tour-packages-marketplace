@@ -100,7 +100,12 @@ async def test_admin_cancels_even_after_the_deadline(
     event = (await db_session.execute(stmt)).scalar_one()
     assert (event.action, event.actor_id) == ("booking.cancelled", admin.id)
     assert event.changes == {"status": ["accepted", "cancelled"]}
-    assert (event.reason, event.note, event.metadata_) == (None, None, None)  # typed: not copied
+    assert (event.reason, event.note) == (None, None)  # typed: not copied
+    assert event.metadata_ == {
+        "cancelled_by": "admin",
+        "penalty_percent": 0,
+        "penalty_amount": "0.00",
+    }
 
 
 async def test_admin_completes_from_the_date_on(

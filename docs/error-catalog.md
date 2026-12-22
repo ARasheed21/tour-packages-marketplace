@@ -20,7 +20,8 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 404 | `NOT_FOUND` | It does not exist, or it belongs to somebody else. |
 | 405 | `METHOD_NOT_ALLOWED` | This address does not support this method. |
 | 409 | `ACCOUNT_SUSPENDED` | The provider's account is suspended. Reactivate it first. |
-| 409 | `CANCELLATION_WINDOW_CLOSED` | It is too late to cancel an accepted booking. |
+| 409 | `CANCELLATION_PENALTY_CHANGED` | Cancelling costs another amount than the one confirmed. `details` has the present one. |
+| 409 | `CANCELLATION_WINDOW_CLOSED` | The tour has started, so it is too late. |
 | 409 | `CANNOT_CHANGE_OWN_STATUS` | Admins cannot suspend or reactivate themselves. |
 | 409 | `CAPACITY_BELOW_RESERVED` | More places than that are already reserved. |
 | 409 | `EMAIL_ALREADY_REGISTERED` | There is already an account with this email. |

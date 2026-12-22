@@ -6,9 +6,18 @@ from typing import Annotated, Any, Literal, Self
 
 from pydantic import Discriminator, EmailStr, Field, StringConstraints, Tag
 
+from app.core.clock import utc_now
 from app.core.schemas import LocalTime, Name, Phone, RequestModel, ResponseModel
-from app.modules.bookings.models import Booking, BookingStatus, CompletedBy, ExpiredReason
-from app.modules.bookings.states import auto_complete_at, cancellation_deadline
+from app.modules.bookings.models import (
+    Booking,
+    BookingStatus,
+    CancelledBy,
+    CompletedBy,
+    ExpiredReason,
+)
+from app.modules.bookings.penalty import cancellation_now, last_free_moment
+from app.modules.bookings.states import auto_complete_at
+from app.modules.cancellation.schemas import CancellationNow, CancellationTermsOut
 from app.modules.reviews.schemas import ReviewOut
 from app.modules.settings.schemas import PlatformSettings
 
@@ -64,6 +73,25 @@ class _BookingBase(ResponseModel):
     provider_note: str | None
     cancelled_at: datetime | None
     cancellation_reason: str | None
+    cancelled_by: CancelledBy | None = Field(
+        default=None, description="Null when nobody cancelled, or when it isn't known any more."
+    )
+    cancellation_terms: CancellationTermsOut | None = Field(
+        default=None,
+        description="The tour's cancellation policy when the booking was made. Null for bookings "
+        "that were over before there were policies.",
+    )
+    free_cancellation: bool = Field(
+        default=False,
+        description="Our team moved the start after the booking was made, so the traveler can "
+        "cancel for free until the new start.",
+    )
+    penalty_percent: int | None = Field(
+        default=None,
+        description="What the cancellation or the no-show costs under the policy. Nothing is "
+        "charged. Null when nothing is due or it isn't known, 0 for a free cancellation.",
+    )
+    penalty_amount: Decimal | None = None
     expired_reason: ExpiredReason | None = Field(
         description="Why the platform closed the request, when the status is expired: "
         "no_answer (the provider did not answer in time) or date_passed (the tour started first)."
@@ -116,8 +144,13 @@ class BookingOut(_BookingBase):
     review: ReviewOut | None
     cancellation_deadline: datetime | None = Field(
         default=None,
-        description="The last moment the traveler can cancel once the booking is accepted. "
-        "While it is pending it can be cancelled at any time. Null when it is over.",
+        deprecated=True,
+        description="The last moment the traveler can cancel for free once the booking is "
+        "accepted. Use `cancellation_now` and `cancellation_terms`. Null when there is none.",
+    )
+    cancellation_now: CancellationNow | None = Field(
+        default=None,
+        description="What cancelling costs at this moment. Null when it can't be cancelled.",
     )
     answer_due_at: datetime | None = Field(
         default=None,
@@ -132,9 +165,8 @@ class BookingOut(_BookingBase):
     def build(cls, booking: Booking, settings: PlatformSettings) -> Self:
         out = cls.model_validate(booking)._with_auto_complete(booking, settings)
         if booking.status in (BookingStatus.pending, BookingStatus.accepted):
-            out.cancellation_deadline = cancellation_deadline(
-                booking.starts_at, settings.cancellation_cutoff_hours
-            )
+            out.cancellation_deadline = last_free_moment(booking)
+        out.cancellation_now = cancellation_now(booking, utc_now())
         out.answer_due_at = _answer_due_at(booking, settings)
         allowed = settings.show_provider_contact_to_travelers
         if not allowed or booking.status not in CONTACT_STATUSES:
@@ -174,6 +206,11 @@ class BookingReject(RequestModel):
 
 class BookingCancel(RequestModel):
     reason: Note | None = None
+    confirmed_penalty: Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)] = Field(
+        default=Decimal(0),
+        description="The `penalty_amount` the traveler agreed to. If another amount is due by "
+        "now, nothing is cancelled and the answer is 409 CANCELLATION_PENALTY_CHANGED.",
+    )
 
 
 ProblemNote = Annotated[
@@ -208,7 +245,7 @@ class AdminBookingOut(_BookingBase):
 
 
 class AdminBookingCancel(RequestModel):
-    """Cancel a pending or accepted booking. The cancellation deadline does not apply to admins."""
+    """Cancel a pending or accepted booking. It costs the traveler nothing, at any time."""
 
     status: Literal["cancelled"]
     reason: Note

@@ -49,7 +49,7 @@ async def test_a_new_version_recomputes_dates_a_batch_at_a_time(sessions: Sessio
             assert dates[date_id].starts_at.hour == 22
         assert dates[past].starts_at.hour == 23  # history stays as it was
         # The internal rows don't disturb the platform settings.
-        assert (await load_settings(s)).cancellation_cutoff_hours == 24
+        assert (await load_settings(s)).pending_booking_expiry_hours == 48
 
     # The next release starts again from the first date.
     assert await refresh_tour_times(sessions, now, "2099b") == 0

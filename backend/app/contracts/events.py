@@ -96,6 +96,9 @@ class BookingCancelledData(BaseModel):
     booking: BookingSummary
     reason: str | None
     cancelled_by: Literal["traveler", "provider", "admin", "system"]
+    # Under the booking's cancellation policy. None in events queued before policies existed.
+    penalty_percent: int | None = None
+    penalty_amount: Decimal | None = None
     traveler: Recipient
     provider: Recipient
 
@@ -113,6 +116,8 @@ class BookingNoShowData(BaseModel):
 
     booking: BookingSummary
     marked_by: Literal["provider", "admin"]
+    penalty_percent: int | None = None
+    penalty_amount: Decimal | None = None
     traveler: Recipient
     provider: Recipient
 
