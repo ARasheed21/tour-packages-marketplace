@@ -2992,6 +2992,141 @@
         "title": "DeliveryStatus",
         "type": "string"
       },
+      "DemandGroup": {
+        "properties": {
+          "empty": {
+            "description": "How many of them found nothing.",
+            "title": "Empty",
+            "type": "integer"
+          },
+          "searches": {
+            "title": "Searches",
+            "type": "integer"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the search named none.",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "searches",
+          "empty"
+        ],
+        "title": "DemandGroup",
+        "type": "object"
+      },
+      "DemandList": {
+        "properties": {
+          "dimension": {
+            "title": "Dimension",
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/DemandGroup"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "total": {
+            "description": "How many groups there are. The list has at most 100.",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dimension",
+          "total",
+          "groups"
+        ],
+        "title": "DemandList",
+        "type": "object"
+      },
+      "DemandOut": {
+        "properties": {
+          "counting_since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first day with totals of its own.",
+            "title": "Counting Since"
+          },
+          "empty": {
+            "title": "Empty",
+            "type": "integer"
+          },
+          "first_day": {
+            "format": "date",
+            "title": "First Day",
+            "type": "string"
+          },
+          "last_day": {
+            "description": "Included. All days are UTC.",
+            "format": "date",
+            "title": "Last Day",
+            "type": "string"
+          },
+          "lists": {
+            "items": {
+              "$ref": "#/components/schemas/DemandList"
+            },
+            "title": "Lists",
+            "type": "array"
+          },
+          "refusals": {
+            "description": "Requests that were refused, by reason.",
+            "items": {
+              "$ref": "#/components/schemas/ReasonCount"
+            },
+            "title": "Refusals",
+            "type": "array"
+          },
+          "searches": {
+            "title": "Searches",
+            "type": "integer"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When totals were last computed.",
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "first_day",
+          "last_day",
+          "counting_since",
+          "updated_at",
+          "searches",
+          "empty",
+          "lists",
+          "refusals"
+        ],
+        "title": "DemandOut",
+        "type": "object"
+      },
       "DestinationCreate": {
         "additionalProperties": false,
         "properties": {
@@ -3462,6 +3597,37 @@
         "title": "ExpiredReason",
         "type": "string"
       },
+      "FigureOut": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "In as many days just before. Null when counting began later than that.",
+            "title": "Previous"
+          },
+          "value": {
+            "title": "Value",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "value",
+          "previous"
+        ],
+        "title": "FigureOut",
+        "type": "object"
+      },
       "ForgotPasswordRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3475,6 +3641,77 @@
           "email"
         ],
         "title": "ForgotPasswordRequest",
+        "type": "object"
+      },
+      "FunnelOut": {
+        "properties": {
+          "counting_since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first day with totals of its own.",
+            "title": "Counting Since"
+          },
+          "first_day": {
+            "format": "date",
+            "title": "First Day",
+            "type": "string"
+          },
+          "last_day": {
+            "description": "Included. All days are UTC.",
+            "format": "date",
+            "title": "Last Day",
+            "type": "string"
+          },
+          "steps": {
+            "description": "Visits that got this far, as their browsers reported it.",
+            "items": {
+              "$ref": "#/components/schemas/StepOut"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "subject_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Id"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When totals were last computed.",
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "first_day",
+          "last_day",
+          "counting_since",
+          "updated_at",
+          "subject_id",
+          "steps"
+        ],
+        "title": "FunnelOut",
         "type": "object"
       },
       "GoogleCredential": {
@@ -3859,6 +4096,54 @@
         "title": "MediaView",
         "type": "object"
       },
+      "Money": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "amount"
+        ],
+        "title": "Money",
+        "type": "object"
+      },
+      "MoneyFigure": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous"
+          }
+        },
+        "required": [
+          "currency",
+          "amount",
+          "previous"
+        ],
+        "title": "MoneyFigure",
+        "type": "object"
+      },
       "NonceResponse": {
         "properties": {
           "nonce": {
@@ -3945,6 +4230,91 @@
         ],
         "title": "OutboxStatus",
         "type": "string"
+      },
+      "OverviewOut": {
+        "properties": {
+          "by": {
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "title": "By",
+            "type": "string"
+          },
+          "counting_since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first day with totals of its own.",
+            "title": "Counting Since"
+          },
+          "figures": {
+            "items": {
+              "$ref": "#/components/schemas/FigureOut"
+            },
+            "title": "Figures",
+            "type": "array"
+          },
+          "first_day": {
+            "format": "date",
+            "title": "First Day",
+            "type": "string"
+          },
+          "last_day": {
+            "description": "Included. All days are UTC.",
+            "format": "date",
+            "title": "Last Day",
+            "type": "string"
+          },
+          "series": {
+            "description": "The whole period, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/SeriesPoint"
+            },
+            "title": "Series",
+            "type": "array"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When totals were last computed.",
+            "title": "Updated At"
+          },
+          "value": {
+            "description": "What the requests add up to, by currency. Not revenue: nothing is paid here.",
+            "items": {
+              "$ref": "#/components/schemas/MoneyFigure"
+            },
+            "title": "Value",
+            "type": "array"
+          }
+        },
+        "required": [
+          "first_day",
+          "last_day",
+          "counting_since",
+          "updated_at",
+          "by",
+          "figures",
+          "value",
+          "series"
+        ],
+        "title": "OverviewOut",
+        "type": "object"
       },
       "PageInfo": {
         "properties": {
@@ -5193,6 +5563,24 @@
         "title": "PurposeUsage",
         "type": "object"
       },
+      "ReasonCount": {
+        "properties": {
+          "events": {
+            "title": "Events",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "events"
+        ],
+        "title": "ReasonCount",
+        "type": "object"
+      },
       "RejectRequest": {
         "additionalProperties": false,
         "properties": {
@@ -5372,6 +5760,30 @@
         "title": "ReviewTravelerRef",
         "type": "object"
       },
+      "SeriesPoint": {
+        "properties": {
+          "start": {
+            "description": "The first day of the day, week (from Monday) or month.",
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "By figure name.",
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "start",
+          "values"
+        ],
+        "title": "SeriesPoint",
+        "type": "object"
+      },
       "SessionList": {
         "properties": {
           "items": {
@@ -5456,6 +5868,159 @@
           "ip_prefix"
         ],
         "title": "SessionOut",
+        "type": "object"
+      },
+      "StepOut": {
+        "properties": {
+          "event": {
+            "title": "Event",
+            "type": "string"
+          },
+          "optional": {
+            "description": "Not every visit passes here.",
+            "title": "Optional",
+            "type": "boolean"
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of the visits in the first step, 0 to 1. Null below 20 visits there.",
+            "title": "Share"
+          },
+          "visits": {
+            "title": "Visits",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "event",
+          "optional",
+          "visits",
+          "share"
+        ],
+        "title": "StepOut",
+        "type": "object"
+      },
+      "SubjectRow": {
+        "properties": {
+          "figures": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "By figure name, as in the overview.",
+            "title": "Figures",
+            "type": "object"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when it was deleted.",
+            "title": "Label"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepOut"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "subject_id": {
+            "format": "uuid",
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "value": {
+            "items": {
+              "$ref": "#/components/schemas/Money"
+            },
+            "title": "Value",
+            "type": "array"
+          }
+        },
+        "required": [
+          "subject_id",
+          "label",
+          "steps",
+          "figures",
+          "value"
+        ],
+        "title": "SubjectRow",
+        "type": "object"
+      },
+      "SubjectsOut": {
+        "properties": {
+          "counting_since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first day with totals of its own.",
+            "title": "Counting Since"
+          },
+          "first_day": {
+            "format": "date",
+            "title": "First Day",
+            "type": "string"
+          },
+          "items": {
+            "description": "The most visited first.",
+            "items": {
+              "$ref": "#/components/schemas/SubjectRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "last_day": {
+            "description": "Included. All days are UTC.",
+            "format": "date",
+            "title": "Last Day",
+            "type": "string"
+          },
+          "total": {
+            "description": "How many there are. The list has at most 100.",
+            "title": "Total",
+            "type": "integer"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When totals were last computed.",
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "first_day",
+          "last_day",
+          "counting_since",
+          "updated_at",
+          "total",
+          "items"
+        ],
+        "title": "SubjectsOut",
         "type": "object"
       },
       "TokenResponse": {
@@ -6495,6 +7060,144 @@
         "title": "TourUpdate",
         "type": "object"
       },
+      "TrafficGroup": {
+        "properties": {
+          "share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last event's visits of the first's. Null below 20 visits.",
+            "title": "Share"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when it is not known.",
+            "title": "Value"
+          },
+          "visits": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "By event name.",
+            "title": "Visits",
+            "type": "object"
+          }
+        },
+        "required": [
+          "value",
+          "visits",
+          "share"
+        ],
+        "title": "TrafficGroup",
+        "type": "object"
+      },
+      "TrafficList": {
+        "properties": {
+          "dimension": {
+            "title": "Dimension",
+            "type": "string"
+          },
+          "groups": {
+            "description": "The most visits first.",
+            "items": {
+              "$ref": "#/components/schemas/TrafficGroup"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "small_groups": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Groups with fewer than 5 visits, together and without their names.",
+            "title": "Small Groups"
+          }
+        },
+        "required": [
+          "dimension",
+          "groups",
+          "small_groups"
+        ],
+        "title": "TrafficList",
+        "type": "object"
+      },
+      "TrafficOut": {
+        "properties": {
+          "counting_since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first day with totals of its own.",
+            "title": "Counting Since"
+          },
+          "dimensions": {
+            "items": {
+              "$ref": "#/components/schemas/TrafficList"
+            },
+            "title": "Dimensions",
+            "type": "array"
+          },
+          "first_day": {
+            "format": "date",
+            "title": "First Day",
+            "type": "string"
+          },
+          "last_day": {
+            "description": "Included. All days are UTC.",
+            "format": "date",
+            "title": "Last Day",
+            "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When totals were last computed.",
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "first_day",
+          "last_day",
+          "counting_since",
+          "updated_at",
+          "dimensions"
+        ],
+        "title": "TrafficOut",
+        "type": "object"
+      },
       "TravelerProviderRef": {
         "description": "Email and phone are null unless the platform shows them for this booking.",
         "properties": {
@@ -6859,6 +7562,328 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/analytics/demand": {
+      "get": {
+        "description": "What people look for, what they don't find, and why requests were refused.",
+        "operationId": "analytics_demand_api_v1_admin_analytics_demand_get",
+        "parameters": [
+          {
+            "description": "The first UTC day. Default: 30 days with the last one.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The first UTC day. Default: 30 days with the last one.",
+              "title": "From"
+            }
+          },
+          {
+            "description": "The last UTC day, included. Default: today.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The last UTC day, included. Default: today.",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemandOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds.",
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Analytics Demand",
+        "tags": [
+          "admin: analytics"
+        ]
+      }
+    },
+    "/api/v1/admin/analytics/funnel": {
+      "get": {
+        "description": "How many visits reached each step on the way to a request.",
+        "operationId": "analytics_funnel_api_v1_admin_analytics_funnel_get",
+        "parameters": [
+          {
+            "description": "Only this one. Default: all together.",
+            "in": "query",
+            "name": "subject_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this one. Default: all together.",
+              "title": "Subject Id"
+            }
+          },
+          {
+            "description": "The first UTC day. Default: 30 days with the last one.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The first UTC day. Default: 30 days with the last one.",
+              "title": "From"
+            }
+          },
+          {
+            "description": "The last UTC day, included. Default: today.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The last UTC day, included. Default: today.",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunnelOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds.",
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Analytics Funnel",
+        "tags": [
+          "admin: analytics"
+        ]
+      }
+    },
     "/api/v1/admin/analytics/health": {
       "get": {
         "description": "Whether counting works: the events that arrived, what was dropped and why, how much of what\nthe server knows the browsers reported too, and the storage used. Counted now, not from the\ndaily totals.",
@@ -6962,6 +7987,456 @@
           }
         ],
         "summary": "Analytics Health",
+        "tags": [
+          "admin: analytics"
+        ]
+      }
+    },
+    "/api/v1/admin/analytics/overview": {
+      "get": {
+        "description": "The main numbers, compared with the days before, and how they went over time.",
+        "operationId": "analytics_overview_api_v1_admin_analytics_overview_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "by",
+            "required": false,
+            "schema": {
+              "default": "day",
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ],
+              "title": "By",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The first UTC day. Default: 30 days with the last one.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The first UTC day. Default: 30 days with the last one.",
+              "title": "From"
+            }
+          },
+          {
+            "description": "The last UTC day, included. Default: today.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The last UTC day, included. Default: today.",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds.",
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Analytics Overview",
+        "tags": [
+          "admin: analytics"
+        ]
+      }
+    },
+    "/api/v1/admin/analytics/tours": {
+      "get": {
+        "description": "Each one's visits, how far they got, and the requests.",
+        "operationId": "analytics_subjects_api_v1_admin_analytics_tours_get",
+        "parameters": [
+          {
+            "description": "The first UTC day. Default: 30 days with the last one.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The first UTC day. Default: 30 days with the last one.",
+              "title": "From"
+            }
+          },
+          {
+            "description": "The last UTC day, included. Default: today.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The last UTC day, included. Default: today.",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubjectsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds.",
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Analytics Subjects",
+        "tags": [
+          "admin: analytics"
+        ]
+      }
+    },
+    "/api/v1/admin/analytics/traffic": {
+      "get": {
+        "description": "Where visits come from. Groups with fewer than 5 visits are not named.",
+        "operationId": "analytics_traffic_api_v1_admin_analytics_traffic_get",
+        "parameters": [
+          {
+            "description": "The first UTC day. Default: 30 days with the last one.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The first UTC day. Default: 30 days with the last one.",
+              "title": "From"
+            }
+          },
+          {
+            "description": "The last UTC day, included. Default: today.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The last UTC day, included. Default: today.",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrafficOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds.",
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Analytics Traffic",
         "tags": [
           "admin: analytics"
         ]
@@ -18087,6 +19562,488 @@
         "summary": "Mark Read",
         "tags": [
           "notifications"
+        ]
+      }
+    },
+    "/api/v1/provider/analytics/funnel": {
+      "get": {
+        "description": "How many visits reached each step on the way to a request.",
+        "operationId": "analytics_funnel_api_v1_provider_analytics_funnel_get",
+        "parameters": [
+          {
+            "description": "Only this one. Default: all together.",
+            "in": "query",
+            "name": "subject_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this one. Default: all together.",
+              "title": "Subject Id"
+            }
+          },
+          {
+            "description": "The first UTC day. Default: 30 days with the last one.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The first UTC day. Default: 30 days with the last one.",
+              "title": "From"
+            }
+          },
+          {
+            "description": "The last UTC day, included. Default: today.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The last UTC day, included. Default: today.",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunnelOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds.",
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Analytics Funnel",
+        "tags": [
+          "provider: analytics"
+        ]
+      }
+    },
+    "/api/v1/provider/analytics/overview": {
+      "get": {
+        "description": "The main numbers, compared with the days before, and how they went over time.",
+        "operationId": "analytics_overview_api_v1_provider_analytics_overview_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "by",
+            "required": false,
+            "schema": {
+              "default": "day",
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ],
+              "title": "By",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The first UTC day. Default: 30 days with the last one.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The first UTC day. Default: 30 days with the last one.",
+              "title": "From"
+            }
+          },
+          {
+            "description": "The last UTC day, included. Default: today.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The last UTC day, included. Default: today.",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds.",
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Analytics Overview",
+        "tags": [
+          "provider: analytics"
+        ]
+      }
+    },
+    "/api/v1/provider/analytics/tours": {
+      "get": {
+        "description": "Each one's visits, how far they got, and the requests.",
+        "operationId": "analytics_subjects_api_v1_provider_analytics_tours_get",
+        "parameters": [
+          {
+            "description": "The first UTC day. Default: 30 days with the last one.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The first UTC day. Default: 30 days with the last one.",
+              "title": "From"
+            }
+          },
+          {
+            "description": "The last UTC day, included. Default: today.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The last UTC day, included. Default: today.",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubjectsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds.",
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Analytics Subjects",
+        "tags": [
+          "provider: analytics"
         ]
       }
     },

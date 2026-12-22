@@ -46,4 +46,19 @@ it. The outbox, the tick, the rate limits and the roles were already here.
   ways, and `refusedByBrowser()`, so that the privacy page can say why the switch is off.
 - Coming from a mail or sign-in page of Google or Yahoo is no longer a visit from a search.
 
+**Where AN3 differs:**
+
+- 60 calls a minute per person instead of 30: a page asks for three reports at once.
+- A finished day is also computed again if its last total is from before its last events could
+  arrive. Otherwise a report just after midnight would show yesterday as it was at the last tick.
+- A report never closes a day. Days close in order, so one that closed the newest first would make the
+  scheduled job skip the others.
+- The two routers come from one factory. The reports are declared in the configuration (`ReportSpec`),
+  so the module has no word for a tour, a request or an acceptance.
+- The figures show the number of the days before, not a change in percent, which says little about
+  small numbers. It is left out when counting began later.
+- Two small charts, visits and requests, instead of one: they have different scales. 90 days are shown
+  by week.
+- Small groups are also left unnamed for devices, not only for countries and sources.
+
 ([spec](../superpowers/specs/2026-12-22-analytics-service-design.md))

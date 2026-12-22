@@ -77,6 +77,9 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `GET /api/v1/provider/tours/{tour_id}/dates` | Any provider | yes |
 | `GET /api/v1/provider/bookings` | Any provider |  |
 | `GET /api/v1/provider/bookings/{booking_id}` | Any provider | yes |
+| `GET /api/v1/provider/analytics/overview` | Any provider |  |
+| `GET /api/v1/provider/analytics/tours` | Any provider |  |
+| `GET /api/v1/provider/analytics/funnel` | Any provider |  |
 | `PATCH /api/v1/provider/profile` | Provider, not suspended |  |
 | `POST /api/v1/provider/tours` | Approved provider |  |
 | `PATCH /api/v1/provider/tours/{tour_id}` | Approved provider | yes |
@@ -100,6 +103,11 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `POST /api/v1/admin/api-keys` | Admin |  |
 | `DELETE /api/v1/admin/api-keys/{key_id}` | Admin |  |
 | `GET /api/v1/admin/analytics/health` | Admin |  |
+| `GET /api/v1/admin/analytics/overview` | Admin |  |
+| `GET /api/v1/admin/analytics/tours` | Admin |  |
+| `GET /api/v1/admin/analytics/funnel` | Admin |  |
+| `GET /api/v1/admin/analytics/traffic` | Admin |  |
+| `GET /api/v1/admin/analytics/demand` | Admin |  |
 | `GET /api/v1/admin/audit-events` | Admin |  |
 | `GET /api/v1/admin/audit-events/verify` | Admin |  |
 | `GET /api/v1/admin/bookings` | Admin |  |

@@ -1,5 +1,6 @@
 """What a project may declare for the analytics service (N§6.1, N§8)."""
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
@@ -13,12 +14,16 @@ from app.analytics_config import ANALYTICS
 from app.contracts.analytics import (
     AnalyticsConfig,
     Buckets,
+    DemandSpec,
     EventProps,
     EventSpec,
+    Figure,
+    FunnelStep,
     Price,
     RollupSpec,
     check_props,
 )
+from tests.fixtures.shop_analytics import SHOP_CONFIG
 
 
 class Colour(StrEnum):
@@ -149,3 +154,23 @@ def test_the_marketplace_buckets_are_those_of_the_design() -> None:
         "seats": ["0", "1-3", "4-9", "10+"],
         "group": ["1", "2", "3-4", "5-8", "9+"],
     }
+
+
+def test_reports_must_fit_the_totals() -> None:
+    reports = SHOP_CONFIG.reports
+    assert reports is not None
+    server = Figure("orders", "order_placed", "visits")
+    cases: list[tuple[dict[str, Any], str]] = [
+        ({"owner": "products"}, "not a total of the right kind"),
+        ({"site": "missing"}, "not a total of the right kind"),
+        ({"value": "orders"}, "not a total of the right kind"),
+        ({"traffic": "prices"}, "not a total of the right kind"),
+        ({"funnel": ()}, "needs steps"),
+        ({"funnel": (FunnelStep("order_placed"),)}, "from the browser"),
+        ({"funnel": (FunnelStep("looked_for"),)}, "doesn't count looked_for"),
+        ({"owner_figures": (server,)}, "belong to no visit"),
+        ({"demand": DemandSpec("searches", ("price",), ("found", "false"))}, "right kind"),
+    ]
+    for change, problem in cases:
+        with pytest.raises(ValueError, match=problem):
+            replace(SHOP_CONFIG, reports=replace(reports, **change))

@@ -1,7 +1,7 @@
 """A made-up web shop. The analytics module runs with it in the tests, without anything of the
 marketplace: that is what shows it can move to another project."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
@@ -14,10 +14,14 @@ from app.contracts.analytics import (
     AnalyticsConfig,
     Buckets,
     CrossCheck,
+    DemandSpec,
     EventProps,
     EventSpec,
+    Figure,
+    FunnelStep,
     HistoryItem,
     Price,
+    ReportSpec,
     RollupSpec,
     Subject,
     SubjectRef,
@@ -40,23 +44,61 @@ class ProductSeen(EventProps):
     price: Price
 
 
+class Looked(EventProps):
+    shelf: Literal["lamps", "chairs"] | None = None
+    found: bool
+
+
+class Refused(EventProps):
+    why: Literal["sold_out", "closed"]
+
+
 class Ordered(EventProps):
     pieces: int
     value: Price
 
+
+_COUNTED = ("product_seen", "basket_filled", "order_placed")
+_FIGURES = (
+    Figure("visits", "product_seen", "visits"),
+    Figure("views", "product_seen"),
+    Figure("orders", "order_placed"),
+)
 
 SHOP_CONFIG = AnalyticsConfig(
     events=(
         EventSpec("product_seen", "web", ProductSeen, subject=True, shown=("price",)),
         EventSpec("order_sent", "web"),
         EventSpec("order_placed", "server", Ordered, subject=True),
+        EventSpec("looked_for", "web", Looked),
+        EventSpec("basket_filled", "web", subject=True),
+        EventSpec("basket_refused", "web", Refused, subject=True),
     ),
     cross_checks=(CrossCheck(web="order_sent", server="order_placed"),),
     facts=ProductFacts,
     buckets={"supply": Buckets("stock", (1, 5, 20))},
+    reports=ReportSpec(
+        site="everything",
+        owner="shops",
+        subject="products",
+        site_figures=_FIGURES,
+        owner_figures=_FIGURES,
+        funnel=(FunnelStep("product_seen"), FunnelStep("basket_filled", optional=True)),
+        value="sales",
+        value_event="order_placed",
+        traffic="sources",
+        demand=DemandSpec("searches", by=("shelf",), empty=("found", "false")),
+        refusals="refusals",
+    ),
     rollups=(
-        RollupSpec("shops", events=("product_seen", "order_placed"), by="owner", detailed=False),
-        RollupSpec("products", events=("product_seen",), by="subject"),
+        RollupSpec("everything", events=_COUNTED, detailed=False),
+        RollupSpec("shops", events=_COUNTED, by="owner", detailed=False),
+        RollupSpec("products", events=_COUNTED, by="subject"),
+        RollupSpec(
+            "sales", events=("order_placed",), by="subject", dims=("currency",), value="value"
+        ),
+        RollupSpec("searches", events=("looked_for",), dims=("shelf", "found")),
+        RollupSpec("refusals", events=("basket_refused",), by="subject", dims=("why",)),
         RollupSpec(
             "prices",
             events=("product_seen",),
@@ -92,6 +134,10 @@ class Products:
             for ref in refs
             if ref.subject_id in OWNERS and not (public_only and ref.subject_id == HIDDEN)
         }
+
+    async def labels(self, session: AsyncSession, ids: Collection[UUID]) -> dict[UUID, str]:
+        names = {LAMP: "Lamp", FOREIGN: "Foreign lamp"}  # the chair was deleted
+        return {i: names[i] for i in ids if i in names}
 
 
 class ShelfValues(EventProps):

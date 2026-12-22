@@ -10,13 +10,14 @@ import { DashboardShell } from "@/pages/DashboardShell";
 
 import { profileQuery } from "./api";
 import { ApprovalNotice } from "./components/ApprovalNotice";
-import { DASHBOARD, ownToursPath, PROFILE, providerBookingsPath } from "./paths";
+import { DASHBOARD, INSIGHTS, ownToursPath, PROFILE, providerBookingsPath } from "./paths";
 import { useProfile } from "./use-profile";
 
 const LINKS = [
   { to: DASHBOARD, label: "Dashboard" },
   { to: ownToursPath(), label: "Tours" },
   { to: providerBookingsPath(), label: "Bookings" },
+  { to: INSIGHTS, label: "Insights" },
   { to: PROFILE, label: "Business profile" },
 ];
 
@@ -57,7 +58,7 @@ export function ProviderLayout() {
 }
 
 /**
- * Tours and bookings, for providers who are or were approved. The others see where their
+ * Tours, bookings and insights, for providers who are or were approved. The others see where their
  * application stands. Suspended ones can still look at what they have.
  */
 export function SellerPages() {

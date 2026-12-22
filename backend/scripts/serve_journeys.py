@@ -12,12 +12,17 @@ _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # allow `python 
 
 import asyncio
 import os
+import random
 import shutil
 import sys
 import tempfile
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import uuid4
 
 import asyncpg
 from sqlalchemy.engine import URL, make_url
+from sqlalchemy.ext.asyncio import AsyncSession
 
 DEFAULT_URL = "postgresql+asyncpg://tpm:tpm@localhost:5433/tpm_e2e"
 ADMIN_EMAIL = "e2e-admin@example.com"
@@ -49,6 +54,76 @@ async def recreate(url: URL) -> None:
         await connection.close()
 
 
+async def seed_visits(session: AsyncSession) -> None:
+    """Six weeks of visits before today, so that the reports have something to show. Made from
+    events with the real code; then the events go, so the health report only has the tests' own."""
+    from sqlalchemy import delete, insert, select
+
+    from app.analytics_config import ANALYTICS
+    from app.modules.analytics.models import AnalyticsEvent
+    from app.modules.analytics.rollup import roll_up_day
+    from app.modules.tours.models import Tour, TourStatus
+
+    chance = random.Random(7)  # the same numbers every time
+    tours = (
+        await session.execute(
+            select(Tour.id, Tour.provider_id, Tour.price_per_person)
+            .where(Tour.status == TourStatus.published)
+            .order_by(Tour.title)
+        )
+    ).all()
+    now = datetime.now(UTC)
+    for ago in range(42, 0, -1):
+        noon = (now - timedelta(days=ago)).replace(hour=12)
+        rows = []
+
+        def add(name: str, visit: bytes | None, tour: Any = None, **props: Any) -> None:
+            rows.append(  # noqa: B023
+                {
+                    "id": uuid4(),
+                    "day": noon.date(),  # noqa: B023
+                    "occurred_at": noon,  # noqa: B023
+                    "name": name,
+                    "source": "web" if visit else "server",
+                    "visit": visit,
+                    "owner_id": tour.provider_id if tour else None,
+                    "subject_id": tour.id if tour else None,
+                    "country": chance.choice(["EG", "EG", "DE", "US", None]),
+                    "device": chance.choice(["phone", "phone", "computer", "tablet"]),
+                    "channel": chance.choice(["search", "search", "direct", "social", "other"]),
+                    "props": props,
+                }
+            )
+
+        for _ in range(chance.randint(8, 40)):
+            visit = uuid4().bytes[:12]
+            add("page_opened", visit, page="tours")
+            place = chance.choice(["luxor", "luxor", "cairo", "siwa-oasis", None])
+            found = "0" if place == "siwa-oasis" else "1-5"
+            add("tours_searched", visit, destination=place, category=None, results=found)
+            tour = tours[min(chance.randrange(len(tours)), chance.randrange(len(tours)))]
+            steps = [("tour_viewed", 0.4), ("booking_form_opened", 0.8), ("quote_seen", 0.6)]
+            for name, goes_on in steps:
+                add(name, visit, tour)
+                if chance.random() > goes_on:
+                    break
+            else:
+                if chance.random() < 0.1:
+                    add("booking_refused", visit, tour, reason="sold_out")
+                    continue
+                add("booking_sent", visit, tour)
+                group = chance.randint(1, 6)
+                price = tour.price_per_person
+                value = {"currency": "USD", "group": group, "value": str(price * group)}
+                add("booking_requested", None, tour, **value)
+                if chance.random() < 0.7:
+                    add("booking_accepted", None, tour, **value)
+        await session.execute(insert(AnalyticsEvent), rows)
+        await roll_up_day(session, ANALYTICS, noon.date(), now + timedelta(days=3))  # final
+    await session.execute(delete(AnalyticsEvent))
+    await session.commit()
+
+
 async def fill() -> None:
     from app.core.config import get_settings
     from app.core.db import create_engine_from_settings, create_sessionmaker
@@ -63,6 +138,7 @@ async def fill() -> None:
             await create_admin(session, ADMIN_EMAIL, PASSWORD, "Journey Admin")
             storage = LocalStorage(settings.media_root, settings.media_base_url)
             await seed(session, storage, PASSWORD)
+            await seed_visits(session)
     finally:
         await engine.dispose()
 

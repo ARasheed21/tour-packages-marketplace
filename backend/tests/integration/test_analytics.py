@@ -491,3 +491,96 @@ async def test_the_health_report_for_admins(
     for days in (0, 91):
         r = await client.get(url, params={"days": days}, headers=auth_headers(admin))
         assert r.status_code == 422
+
+
+# --- the reports ------------------------------------------------------------------------
+
+
+async def test_providers_see_their_own_numbers_and_admins_all(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    drain: Drain,
+    provider: User,
+    traveler: User,
+    tour: Tour,
+    date: TourDate,
+) -> None:
+    rival = await make_provider(db_session, email="rival@nile.example.com")
+    other = await make_tour(db_session, rival, status=TourStatus.published)
+    admin = await make_user(db_session, email="admin@example.com", role=UserRole.admin)
+    choice = {"item_id": str(date.id), "group": 3, "price": "50.00"}
+    await post(
+        client,
+        event("page_opened", page="tour"),
+        event("tours_searched", destination="luxor", results="0"),
+        event("tour_viewed", tour, price="50.00"),
+        event("tour_viewed", other, price="50.00"),
+        event("booking_form_opened", tour, price="50.00"),
+        event("quote_seen", tour, **choice),
+        event("booking_sent", tour, **choice),
+    )
+    await _book(client, traveler, tour, date)
+    await drain()
+
+    async def get(area: str, report: str, user: User, status: int = 200, **params: str) -> Any:
+        url = f"/api/v1/{area}/analytics/{report}"
+        r = await client.get(url, params=params, headers=auth_headers(user))
+        assert r.status_code == status, r.text
+        return r.json()
+
+    own = await get("provider", "overview", provider)
+    assert {f["name"]: f["value"] for f in own["figures"]} == {
+        "visits": 1,
+        "views": 1,
+        "requests": 1,
+        "accepted": 0,
+    }
+    assert own["value"] == [{"currency": "USD", "amount": "150.00", "previous": None}]
+    rivals = await get("provider", "overview", rival)
+    assert [f["value"] for f in rivals["figures"]] == [1, 1, 0, 0]
+    everything = await get("admin", "overview", admin)
+    assert [f["value"] for f in everything["figures"]] == [1, 2, 1, 0]
+
+    mine = await get("provider", "tours", provider, provider_id=str(rival.provider_profile.id))
+    assert [(t["subject_id"], t["label"]) for t in mine["items"]] == [(str(tour.id), tour.title)]
+    assert (await get("admin", "tours", admin))["total"] == 2
+
+    funnel = await get("provider", "funnel", provider, subject_id=str(tour.id))
+    assert [s["visits"] for s in funnel["steps"]] == [1, 0, 1, 1, 1]
+    for unknown in (other.id, uuid4()):
+        error = await get("provider", "funnel", provider, 404, subject_id=str(unknown))
+        assert error["error"]["code"] == "NOT_FOUND"
+    assert (await get("admin", "funnel", admin, subject_id=str(other.id)))["steps"][0]["visits"]
+
+    demand = await get("admin", "demand", admin)
+    assert demand["lists"][0]["groups"] == [{"value": "luxor", "searches": 1, "empty": 1}]
+    traffic = await get("admin", "traffic", admin)
+    assert [d["dimension"] for d in traffic["dimensions"]] == ["channel", "country", "device"]
+    assert traffic["dimensions"][2]["groups"] == []  # one visit is too few to name
+    for report in ("traffic", "demand", "health"):
+        await get("provider", report, provider, 404)
+
+
+@pytest.mark.parametrize(
+    ("params", "field"),
+    [
+        ({"from": "2026-12-02", "to": "2026-12-01"}, "to"),
+        ({"from": "2025-12-01", "to": "2026-12-02"}, "from"),
+        ({"from": "0001-01-01", "to": "0001-01-02"}, "from"),
+        ({"to": "9999-12-31"}, "to"),
+        ({"from": "yesterday"}, "from"),
+    ],
+)
+async def test_a_wrong_period_is_refused(
+    client: AsyncClient, provider: User, params: dict[str, str], field: str
+) -> None:
+    url = "/api/v1/provider/analytics/overview"
+    r = await client.get(url, params=params, headers=auth_headers(provider))
+    assert (r.status_code, r.json()["error"]["details"][0]["field"]) == (422, field)
+
+
+async def test_a_whole_year_with_a_leap_day_fits(client: AsyncClient, provider: User) -> None:
+    params = {"from": "2024-01-01", "to": "2024-12-31", "by": "month"}
+    url = "/api/v1/provider/analytics/overview"
+    r = await client.get(url, params=params, headers=auth_headers(provider))
+    assert (r.status_code, len(r.json()["series"])) == (200, 12)

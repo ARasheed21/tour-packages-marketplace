@@ -1,4 +1,4 @@
-import { ADMIN, expect, PASSWORD, signIn, test, TRAVELER } from "./support";
+import { ADMIN, expect, PASSWORD, PROVIDER, signIn, test, TRAVELER } from "./support";
 
 interface Sent {
   events: { name: string; subject_id?: string; props: Record<string, unknown> }[];
@@ -78,7 +78,7 @@ test("a visit is counted from the search to the request, until the visitor turns
   const admin = await newPerson();
   await signIn(admin.context(), ADMIN);
   await expect(async () => {
-    await admin.goto("/admin/analytics");
+    await admin.goto("/admin/analytics?tab=health");
     const bookings = admin.getByRole("region", { name: "Bookings, from the server" });
     await expect(bookings.getByRole("row", { name: /^Requests received [1-9]/ })).toBeVisible({
       timeout: 3_000,
@@ -87,4 +87,26 @@ test("a visit is counted from the search to the request, until the visitor turns
   const website = admin.getByRole("region", { name: "On the website" });
   await expect(website.getByRole("row", { name: /^Requests sent [1-9]/ })).toBeVisible();
   await expect(admin.getByText("Everything that arrived was stored.")).toBeVisible();
+});
+
+test("a provider sees how many people looked at their tours, and how far they got", async ({
+  page,
+  context,
+}) => {
+  await signIn(context, PROVIDER);
+  await page.goto("/provider");
+  await page.getByRole("link", { name: "Insights" }).click();
+  const funnel = page.getByRole("region", { name: "How far visits get" });
+  await expect(funnel.getByRole("listitem").first()).toHaveText(/Looked at a tour\s*\d+\s*100%/);
+  // The numbers of one day, with the keyboard alone.
+  const chart = page.getByRole("group", { name: "Visits" });
+  await chart.focus();
+  await page.keyboard.press("Home");
+  await expect(chart).toContainText(/^\d+ on \w{3}, \w{3} \d+, \d{4}$/);
+  await page.getByRole("combobox", { name: "Tour" }).selectOption({ index: 1 });
+  await expect(page).toHaveURL(/tour=/);
+  await expect(funnel.getByRole("listitem")).toHaveCount(5);
+  const tours = page.getByRole("region", { name: "Tour by tour" });
+  await tours.getByRole("row").nth(1).getByRole("link").click();
+  await expect(page).toHaveURL(/\/provider\/tours\//);
 });

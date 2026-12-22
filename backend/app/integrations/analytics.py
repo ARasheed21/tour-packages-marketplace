@@ -1,7 +1,7 @@
 """The marketplace side of the analytics service: a subject is a tour, its owner the provider's
 profile, an item one of its dates. And what the booking events mean to it."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
@@ -25,10 +25,12 @@ from app.contracts.analytics import (
 from app.contracts.events import BookingCreatedData, BookingSummary, Envelope, parse_data
 from app.core.clock import utc_now
 from app.core.config import Settings
+from app.core.deps import AdminUser, ProviderUser
 from app.modules.analytics.context import AnalyticsContext
 from app.modules.analytics.ports import AnalyticsMetrics
 from app.modules.tours.browse import visible
 from app.modules.tours.models import Tour, TourDate, TourDateStatus
+from app.modules.tours.service import provider_id_of
 
 COUNTRY_HEADER = "X-Edge-Country"
 
@@ -103,6 +105,21 @@ class TourSubjects:
             )
             found[ref] = Subject(id=tour.id, owner_id=tour.provider_id, facts=facts)
         return found
+
+    async def labels(self, session: AsyncSession, ids: Collection[UUID]) -> dict[UUID, str]:
+        rows = await session.execute(select(Tour.id, Tour.title).where(Tour.id.in_(ids)))
+        return {row.id: row.title for row in rows}
+
+
+# --- whose reports ---------------------------------------------------------------------
+
+
+async def own_business(user: ProviderUser) -> UUID:
+    return provider_id_of(user)
+
+
+async def whole_site(_: AdminUser) -> None:
+    return None
 
 
 class OfferValues(EventProps):

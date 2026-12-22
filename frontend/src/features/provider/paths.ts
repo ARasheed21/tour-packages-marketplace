@@ -2,6 +2,7 @@ import type { BookingFilter, TourStatus } from "./api";
 
 export const DASHBOARD = "/provider";
 export const PROFILE = "/provider/profile";
+export const INSIGHTS = "/provider/insights";
 export const NEW_TOUR = "/provider/tours/new";
 
 export function ownToursPath(status?: TourStatus | null): string {

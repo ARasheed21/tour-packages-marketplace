@@ -1,4 +1,4 @@
-"""What the marketplace counts (N§6.1, N§8): its events, buckets and daily totals.
+"""What the marketplace counts (N§6.1, N§8, N§9): its events, buckets, daily totals and reports.
 
 `docs/analytics/catalog.json` is written from this (scripts/export_events.py). The website's
 events are sent by frontend/src/analytics, whose tests compare theirs with the catalog."""
@@ -12,9 +12,13 @@ from app.contracts.analytics import (
     AnalyticsConfig,
     Buckets,
     CrossCheck,
+    DemandSpec,
     EventProps,
     EventSpec,
+    Figure,
+    FunnelStep,
     Price,
+    ReportSpec,
     RollupSpec,
 )
 from app.core.slugs import MAX_SLUG_LENGTH, SLUG_PATTERN
@@ -120,6 +124,12 @@ EVENTS = (
 
 _TOUR_EVENTS = tuple(spec.name for spec in EVENTS if spec.subject)
 
+_TOUR_FIGURES = (
+    Figure("views", "tour_viewed"),
+    Figure("requests", "booking_requested"),
+    Figure("accepted", "booking_accepted"),
+)
+
 ANALYTICS = AnalyticsConfig(
     events=EVENTS,
     facts=TourFacts,
@@ -129,6 +139,25 @@ ANALYTICS = AnalyticsConfig(
         "group": Buckets("group", (1, 2, 3, 5, 9)),
     },
     cross_checks=(CrossCheck(web="booking_sent", server="booking_requested"),),
+    reports=ReportSpec(
+        site="site",
+        owner="owner",
+        subject="subject",
+        site_figures=(Figure("visits", "page_opened", "visits"), *_TOUR_FIGURES),
+        owner_figures=(Figure("visits", "tour_viewed", "visits"), *_TOUR_FIGURES),
+        funnel=(
+            FunnelStep("tour_viewed"),
+            FunnelStep("sign_in_asked", optional=True),  # only those not signed in yet
+            FunnelStep("booking_form_opened"),
+            FunnelStep("quote_seen"),
+            FunnelStep("booking_sent"),
+        ),
+        value="bookings",
+        value_event="booking_requested",
+        traffic="traffic",
+        demand=DemandSpec("demand", by=("destination", "category"), empty=("results", "0")),
+        refusals="refusals",
+    ),
     rollups=(
         RollupSpec("site", events=tuple(spec.name for spec in EVENTS), detailed=False),
         RollupSpec(
