@@ -15,6 +15,7 @@ const LINKS = [
   { to: listPath("destinations"), label: "Destinations" },
   { to: listPath("notifications"), label: "Notifications" },
   { to: listPath("media"), label: "Media" },
+  { to: listPath("analytics"), label: "Analytics" },
   { to: listPath("settings"), label: "Settings" },
   { to: listPath("blocks"), label: "Blocked addresses" },
   { to: listPath("api-keys"), label: "API keys" },

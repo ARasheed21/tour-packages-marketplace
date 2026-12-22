@@ -1,0 +1,90 @@
+import { ADMIN, expect, PASSWORD, signIn, test, TRAVELER } from "./support";
+
+interface Sent {
+  events: { name: string; subject_id?: string; props: Record<string, unknown> }[];
+}
+
+/** An ordinary browser. The one of the tests says that it is a robot, which is never counted. */
+test.use({
+  userAgent:
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+});
+
+test("a visit is counted from the search to the request, until the visitor turns it off", async ({
+  page,
+  newPerson,
+}) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(() =>
+    Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false }),
+  );
+  const sent: Sent["events"] = [];
+  const answers: number[] = [];
+  page.on("request", (request) => {
+    if (!request.url().endsWith("/api/v1/analytics/events")) return;
+    expect(request.headers()).not.toHaveProperty("authorization");
+    sent.push(...(request.postDataJSON() as Sent).events);
+  });
+  page.on("response", (response) => {
+    if (response.url().endsWith("/api/v1/analytics/events")) answers.push(response.status());
+  });
+
+  // Only a list that is really on screen counts, so wait for each.
+  const found = page
+    .getByRole("main")
+    .getByRole("status")
+    .getByText(/^\d+ tours?$/);
+  await page.goto("/tours");
+  await expect(found).toBeVisible();
+  await page.getByLabel("Place or tour").fill("valley");
+  await page.getByRole("button", { name: "Search" }).click();
+  await expect(page).toHaveURL(/q=valley/);
+  await expect(found).toBeVisible();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: /valley/i })
+    .first()
+    .click();
+  await page.getByRole("link", { name: "Request to book" }).click();
+  await page.getByLabel("Email").fill(TRAVELER);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByRole("main").getByRole("button", { name: "Log in" }).click();
+  await page.getByRole("combobox", { name: "Date" }).selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Send request" }).click();
+  await expect(page.getByRole("heading", { name: "Your request is sent" })).toBeVisible();
+
+  await expect
+    .poll(() => sent.map(({ name, props }) => (name === "page_opened" ? props.page : name)).sort())
+    .toEqual(
+      [
+        ...["tours", "tour", "login", "book", "bookings"], // pages
+        ...["tours_searched", "tours_searched", "tour_viewed", "sign_in_asked"],
+        ...["booking_form_opened", "quote_seen", "booking_sent"],
+      ].sort(),
+    );
+  expect(JSON.stringify(sent)).not.toMatch(/valley|seed-traveler/i);
+
+  await page.goto("/privacy");
+  await page.getByRole("switch", { name: "Count my visits" }).click();
+  const before = sent.length;
+  await page.goto("/tours");
+  await expect(page.getByRole("article").first()).toBeVisible();
+  await page.goto("/privacy"); // leaving a page sends what is waiting
+  await expect(page.getByRole("switch", { name: "Count my visits" })).not.toBeChecked();
+  expect(sent.slice(before)).toEqual([]);
+  expect(new Set(answers)).toEqual(new Set([204]));
+
+  // The admin sees both sides of the request, and that nothing was thrown away.
+  const admin = await newPerson();
+  await signIn(admin.context(), ADMIN);
+  await expect(async () => {
+    await admin.goto("/admin/analytics");
+    const bookings = admin.getByRole("region", { name: "Bookings, from the server" });
+    await expect(bookings.getByRole("row", { name: /^Requests received [1-9]/ })).toBeVisible({
+      timeout: 3_000,
+    });
+  }).toPass({ timeout: 30_000 });
+  const website = admin.getByRole("region", { name: "On the website" });
+  await expect(website.getByRole("row", { name: /^Requests sent [1-9]/ })).toBeVisible();
+  await expect(admin.getByText("Everything that arrived was stored.")).toBeVisible();
+});

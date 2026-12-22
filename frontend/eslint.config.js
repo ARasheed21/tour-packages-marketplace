@@ -26,4 +26,14 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // Another project can copy this folder, so nothing in it may need the rest of the website.
+    files: ["src/analytics/core/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { patterns: [{ regex: "^(?!\\./[^.])", message: "Only files of this folder." }] },
+      ],
+    },
+  },
 );

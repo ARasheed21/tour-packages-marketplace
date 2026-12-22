@@ -4,6 +4,28 @@
  */
 
 export interface paths {
+    "/api/v1/admin/analytics/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analytics Health
+         * @description Whether counting works: the events that arrived, what was dropped and why, how much of what
+         *     the server knows the browsers reported too, and the storage used. Counted now, not from the
+         *     daily totals.
+         */
+        get: operations["analytics_health_api_v1_admin_analytics_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/announcements": {
         parameters: {
             query?: never;
@@ -2987,6 +3009,34 @@ export interface components {
          */
         CompletedBy: "provider" | "admin" | "system";
         /**
+         * CrossCheckOut
+         * @description The same moment, counted by both. Browsers that block counting make `web` smaller.
+         */
+        CrossCheckOut: {
+            /** Server */
+            server: number;
+            /** Server Event */
+            server_event: string;
+            /** Web */
+            web: number;
+            /** Web Event */
+            web_event: string;
+        };
+        /** DayCount */
+        DayCount: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Dropped */
+            dropped: number;
+            /** Server */
+            server: number;
+            /** Web */
+            web: number;
+        };
+        /**
          * DeliveryStatus
          * @enum {string}
          */
@@ -3085,6 +3135,21 @@ export interface components {
              */
             id: string;
         };
+        /** DropCount */
+        DropCount: {
+            /** Events */
+            events: number;
+            /**
+             * Reason
+             * @description `unknown` name, `invalid` properties, `subject` unknown or not public, `late`, `bot`, or `failed` by an error.
+             */
+            reason: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "web" | "server";
+        };
         /** EndedResponse */
         EndedResponse: {
             /** Ended */
@@ -3119,6 +3184,23 @@ export interface components {
              * @description The host of the site the visitor came from. Only its kind is stored.
              */
             referrer?: string | null;
+        };
+        /** EventCount */
+        EventCount: {
+            /** Events */
+            events: number;
+            /** Name */
+            name: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "web" | "server";
+            /**
+             * Visits
+             * @description 0 for the server's events, which belong to no visit.
+             */
+            visits: number;
         };
         /** EventIn */
         EventIn: {
@@ -3180,6 +3262,64 @@ export interface components {
              * Format: date-time
              */
             linked_at: string;
+        };
+        /** HealthOut */
+        HealthOut: {
+            /**
+             * Collecting
+             * @description False while the setting `ANALYTICS` is `off`.
+             */
+            collecting: boolean;
+            /** Cross Checks */
+            cross_checks: components["schemas"]["CrossCheckOut"][];
+            /**
+             * Days
+             * @description Every day of the period, oldest first.
+             */
+            days: components["schemas"]["DayCount"][];
+            /** Drops */
+            drops: components["schemas"]["DropCount"][];
+            /**
+             * Events
+             * @description Every event there is, also those with 0.
+             */
+            events: components["schemas"]["EventCount"][];
+            /**
+             * First Day
+             * Format: date
+             */
+            first_day: string;
+            /**
+             * Last Day
+             * Format: date
+             * @description Today. All days are UTC.
+             */
+            last_day: string;
+            /**
+             * Max Stored Events
+             * @description Above this the oldest go early.
+             */
+            max_stored_events: number;
+            /**
+             * Storage Bytes
+             * @description All tables of the service, with their indexes.
+             */
+            storage_bytes: number;
+            /**
+             * Stored Events
+             * @description All raw events there are now.
+             */
+            stored_events: number;
+            /**
+             * Totals Updated At
+             * @description When the scheduled jobs last computed the daily totals.
+             */
+            totals_updated_at: string | null;
+            /**
+             * Web Events With Country
+             * @description Of the website's events.
+             */
+            web_events_with_country: number;
         };
         /** IdentitiesOut */
         IdentitiesOut: {
@@ -4464,6 +4604,81 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    analytics_health_api_v1_admin_analytics_health_get: {
+        parameters: {
+            query?: {
+                /** @description How many UTC days, today included. */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters. */
+            414: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     create_announcement_api_v1_admin_announcements_post: {
         parameters: {
             query?: never;

@@ -84,6 +84,7 @@ test("pages for everyone", async ({ page, context }) => {
     "/register?as=provider",
     "/forgot-password",
     "/reset-password",
+    "/privacy",
     "/no-such-page",
   ]) {
     await page.goto(path);
@@ -161,6 +162,7 @@ test("pages for admins", async ({ page, context }) => {
     "/admin/notifications",
     "/admin/notifications?tab=events",
     "/admin/notifications?tab=announcement",
+    "/admin/analytics",
     "/admin/settings",
     "/admin/blocks",
     "/admin/api-keys",

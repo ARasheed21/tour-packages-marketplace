@@ -540,3 +540,17 @@ export function removeMedia(id: string, reason: RemovalReason) {
     }),
   );
 }
+
+// --- analytics --------------------------------------------------------------------------
+
+export type AnalyticsHealth = Schemas["HealthOut"];
+
+export function analyticsHealthQuery(days: number) {
+  return queryOptions({
+    queryKey: ["admin", "analytics", "health", days],
+    queryFn: ({ signal }) =>
+      unwrap(api.GET("/api/v1/admin/analytics/health", { params: { query: { days } }, signal })),
+    placeholderData: keepPreviousData,
+    ...FRESH,
+  });
+}

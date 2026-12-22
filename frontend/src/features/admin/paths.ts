@@ -8,6 +8,7 @@ export type AdminListName =
   | "destinations"
   | "notifications"
   | "media"
+  | "analytics"
   | "settings"
   | "blocks"
   | "api-keys"
