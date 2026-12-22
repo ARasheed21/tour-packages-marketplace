@@ -12,8 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.clock import utc_now
 from app.core.errors import ConflictError
-from app.modules.bookings.events import CancelledBy
-from app.modules.bookings.models import Booking, CompletedBy, ExpiredReason
+from app.modules.bookings.models import Booking, CancelledBy, CompletedBy, ExpiredReason
 from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.states import BookingAction
 from app.modules.bookings.workflow import apply_action

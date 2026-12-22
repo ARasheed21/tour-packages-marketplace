@@ -21,12 +21,6 @@ import { SETTING_LABEL } from "./labels";
 /** The numbers, with what each one means and the limits of the API. */
 const NUMBERS = [
   {
-    name: "cancellation_cutoff_hours",
-    min: 0,
-    max: 720,
-    hint: "After that, a traveler can't cancel an accepted booking any more. Counted back from the trip's start.",
-  },
-  {
     name: "pending_booking_expiry_hours",
     min: 1,
     max: 720,
@@ -75,7 +69,6 @@ type FormOutput = z.output<typeof schema>;
 
 function toForm(settings: Settings): FormInput {
   return {
-    cancellation_cutoff_hours: String(settings.cancellation_cutoff_hours),
     pending_booking_expiry_hours: String(settings.pending_booking_expiry_hours),
     max_open_requests_per_traveler: String(settings.max_open_requests_per_traveler),
     auto_complete_after_days: String(settings.auto_complete_after_days),

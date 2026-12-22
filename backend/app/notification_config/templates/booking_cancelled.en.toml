@@ -24,6 +24,10 @@ Travelers: {{ travelers }}
 
 Reason: {{ reason }}
 {% endif %}
+{% if penalty_percent is defined and penalty_percent is not none %}
+
+Penalty under the cancellation policy: {% if penalty_percent %}{{ penalty_amount | money }} ({{ penalty_percent }}%). Nothing is charged on the website.{% else %}none.{% endif %}
+{% endif %}
 {% if recipient_role != 'traveler' %}
 
 The places are free again.

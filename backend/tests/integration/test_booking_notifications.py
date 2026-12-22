@@ -67,8 +67,10 @@ async def test_a_travelers_cancellation_now_tells_the_provider(
     )
     assert r.status_code == 200, r.text
     await drain()
-    [(to, subject, text)] = outbox  # not the traveler: they did it
-    assert (to, subject) == (OWNER, "A booking was cancelled")
+    # The traveler did it, so they get a receipt and no notice in their inbox.
+    assert sorted(to for to, _, _ in outbox) == sorted([OWNER, traveler.email])
+    [(subject, text)] = [(subject, text) for to, subject, text in outbox if to == OWNER]
+    assert subject == "A booking was cancelled"
     assert "The places are free again." in text and "Reason: Plans changed" in text
     assert "Mona" not in text and MONA not in text
     [item] = await _inbox(client, provider)

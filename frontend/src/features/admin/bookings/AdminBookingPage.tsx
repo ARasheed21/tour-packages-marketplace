@@ -5,7 +5,9 @@ import { Textarea } from "@/components/ui/input";
 import { Quote, Section } from "@/components/ui/section";
 import { DateLeaf } from "@/features/bookings/components/DateLeaf";
 import { Details } from "@/features/bookings/components/Details";
+import { BookingCancellation } from "@/features/bookings/components/BookingCancellation";
 import { StatusBadge } from "@/features/bookings/components/StatusBadge";
+import { CANCELLED_BY, penaltyDetail } from "@/features/cancellation/terms";
 import { formatMoment, formatPrice, formatTourStart, formatTravelers } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
@@ -92,7 +94,7 @@ function Booking({ booking }: { booking: AdminBooking }) {
                 danger
                 offered={open}
                 title="Cancel this booking?"
-                description="The places become free again. This can't be undone. The traveler and the provider get an email with your reason."
+                description="The places become free again. This can't be undone. The traveler owes no penalty. The traveler and the provider get an email with your reason."
                 field={{
                   name: "reason",
                   label: "Reason",
@@ -127,6 +129,8 @@ function Booking({ booking }: { booking: AdminBooking }) {
           ) : null}
         </StatusCard>
 
+        <BookingCancellation booking={booking} />
+
         <Section title="Details">
           <Details
             rows={[
@@ -155,6 +159,8 @@ function Booking({ booking }: { booking: AdminBooking }) {
               ["Total", formatPrice(booking.total_price, booking.currency)],
               ["Asked on", formatMoment(booking.created_at)],
               ["Cancelled on", booking.cancelled_at ? formatMoment(booking.cancelled_at) : null],
+              ["Cancelled by", booking.cancelled_by ? CANCELLED_BY[booking.cancelled_by] : null],
+              ["Penalty", penaltyDetail(booking)],
             ]}
           />
         </Section>

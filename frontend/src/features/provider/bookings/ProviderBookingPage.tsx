@@ -15,7 +15,9 @@ import { EmptyState } from "@/components/ui/states";
 import { optionalText } from "@/features/auth/schemas";
 import { DateLeaf } from "@/features/bookings/components/DateLeaf";
 import { Details } from "@/features/bookings/components/Details";
+import { BookingCancellation } from "@/features/bookings/components/BookingCancellation";
 import { StatusBadge } from "@/features/bookings/components/StatusBadge";
+import { CANCELLED_BY, penaltyDetail } from "@/features/cancellation/terms";
 import { TourStart } from "@/components/time/tour-start";
 import {
   formatDate,
@@ -127,6 +129,8 @@ function BookingDetails({ booking }: { booking: ProviderBooking }) {
 
         <TravelerContact booking={booking} />
 
+        <BookingCancellation booking={booking} />
+
         <Section title="Details">
           <Details
             rows={[
@@ -152,6 +156,8 @@ function BookingDetails({ booking }: { booking: ProviderBooking }) {
               ["Total", formatPrice(booking.total_price, booking.currency)],
               ["Requested", formatMoment(booking.created_at)],
               ["Cancelled", booking.cancelled_at ? formatMoment(booking.cancelled_at) : null],
+              ["Cancelled by", booking.cancelled_by ? CANCELLED_BY[booking.cancelled_by] : null],
+              ["Penalty", penaltyDetail(booking)],
             ]}
           />
         </Section>
@@ -237,7 +243,7 @@ function Answers({
         button={{ variant: "outline" }}
         offered={canSell && canMarkNoShow(booking, now)}
         title="Did the traveler not come?"
-        description={`${what} The traveler is told, and can report a problem for 14 days if they disagree. Only our team can change it after that.`}
+        description={`${what} The traveler is told, the full price counts as the penalty, and they can report a problem for 14 days if they disagree. Only our team can change it after that.`}
         run={async () => keep(await markNoShow(booking.id))}
       />
     </div>

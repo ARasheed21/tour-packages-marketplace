@@ -4,7 +4,7 @@ channels = ["in_app", "email"]
 
 [in_app]
 title = "Your tour's start time changed"
-body = "{{ tour_title }} now starts {{ new_starts_at | local_time(time_zone) }} instead of {{ old_starts_at | local_time(time_zone) }}."
+body = "{{ tour_title }} now starts {{ new_starts_at | local_time(time_zone) }} instead of {{ old_starts_at | local_time(time_zone) }}. You can cancel for free until then."
 link = "/account/bookings/{{ booking_id }}"
 
 [email]
@@ -17,7 +17,7 @@ New start: {{ new_starts_at | local_time(time_zone) }}
 Before: {{ old_starts_at | local_time(time_zone) }}
 Travelers: {{ travelers }}
 
-If the new time doesn't work for you, you can cancel your booking or contact us.
+If the new time doesn't work for you, you can cancel your booking for free until the new start.
 
 See your booking: {{ site_url }}{{ link }}
 """

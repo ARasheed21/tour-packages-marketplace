@@ -24,6 +24,8 @@ class Rule:
     recipient: str
     channels: tuple[Channel, ...] | None = None
     unless: Mapping[str, tuple[str, ...]] | None = None
+    # A receipt for one's own action. Without it, nobody is told about what they did themselves.
+    to_actor: bool = False
 
     def skips(self, data: Mapping[str, Any]) -> bool:
         return any(str(data.get(field)) in values for field, values in (self.unless or {}).items())
@@ -82,12 +84,16 @@ class Subscriptions:
                     unless={k: tuple(map(str, v)) for k, v in item["unless"].items()}
                     if "unless" in item
                     else None,
+                    to_actor=item.get("to_actor", False),
                 )
             except (KeyError, ValueError, AttributeError, TypeError) as exc:
                 raise SubscriptionConfigError(f"{where}: {exc!r}") from exc
-            unknown = set(item) - {"event", "template", "recipient", "channels", "unless"}
+            known = {"event", "template", "recipient", "channels", "unless", "to_actor"}
+            unknown = set(item) - known
             if unknown:
                 raise SubscriptionConfigError(f"{where}: unknown keys {sorted(unknown)}")
+            if not isinstance(rule.to_actor, bool):
+                raise SubscriptionConfigError(f"{where}: to_actor must be true or false")
             model = event_types.get(rule.event)
             if model is None:
                 raise SubscriptionConfigError(f"{where}: unknown event {rule.event}")
@@ -120,7 +126,8 @@ class Subscriptions:
             if rule.skips(flat):
                 continue
             party: Recipient = getattr(data, rule.recipient)
-            if envelope.actor_id is not None and party.user_id == envelope.actor_id:
+            own = envelope.actor_id is not None and party.user_id == envelope.actor_id
+            if own and not rule.to_actor:
                 continue  # nobody is told about their own action
             recipient_id = str(party.user_id)
             requests.append(

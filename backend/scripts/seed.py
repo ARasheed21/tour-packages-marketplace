@@ -33,6 +33,7 @@ from app.integrations.media import MarketplaceMediaAccess
 from app.media_config import PURPOSES
 from app.modules.auth.repository import AuthRepository
 from app.modules.bookings.models import Booking, BookingStatus
+from app.modules.cancellation.service import default_policy, policy_terms
 from app.modules.catalog.models import Category, Destination
 from app.modules.media import api as media_api
 from app.modules.media.api import MediaContext
@@ -254,6 +255,9 @@ async def _add_bookings(session: AsyncSession, provider_id: uuid.UUID, traveler:
                 contact_name=traveler.name,
                 contact_email=traveler.email,
                 traveler_note="Sample booking created by the seed script.",
+                cancellation_terms=(
+                    await policy_terms(session, tour.cancellation_policy_id)
+                ).model_dump(mode="json"),
                 **(
                     {"completed_at": date.ends_at, "completed_by": "provider"}
                     if status is BookingStatus.completed
@@ -321,7 +325,7 @@ async def _add_tour(
         default_start_time=time(9),
         included_items=["Local guide", "Hotel pickup"],
         excluded_items=["Flights", "Tips"],
-        cancellation_policy="Free cancellation up to 24 hours before the tour.",
+        cancellation_policy_id=(await default_policy(session)).id,
         status=sample.status,
         rejection_reason=sample.reason,
         is_featured=sample.featured,

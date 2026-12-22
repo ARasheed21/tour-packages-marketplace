@@ -1,4 +1,7 @@
 import uuid
+from datetime import datetime
+from decimal import Decimal
+from typing import Any
 
 from fastapi import Request
 from sqlalchemy import select
@@ -8,19 +11,26 @@ from app.contracts.audit import AuditEntry
 from app.core.clock import utc_now
 from app.core.errors import ConflictError
 from app.modules.audit.service import record
-from app.modules.bookings.events import CancelledBy, publish_booking_change
-from app.modules.bookings.models import Booking, BookingStatus, CompletedBy, ExpiredReason
+from app.modules.bookings.events import publish_booking_change
+from app.modules.bookings.models import (
+    Booking,
+    BookingStatus,
+    CancelledBy,
+    CompletedBy,
+    ExpiredReason,
+)
+from app.modules.bookings.penalty import NO_SHOW_PERCENT, percent_for_traveler, record_penalty
 from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.states import (
     CLOSING_ACTIONS,
     CORRECTIONS,
     BookingAction,
     auto_complete_at,
-    cancellation_deadline,
     counts_as_booking,
     next_status,
     releases_places,
 )
+from app.modules.cancellation.terms import penalty_amount
 from app.modules.reviews.models import Review
 from app.modules.tours.models import TourDate
 
@@ -37,13 +47,8 @@ def _held() -> ConflictError:
 
 
 def _check_dates(
-    booking: Booking,
-    date: TourDate,
-    action: BookingAction,
-    cutoff_hours: int | None,
-    after_days: int | None,
+    date: TourDate, action: BookingAction, after_days: int | None, now: datetime
 ) -> None:
-    now = utc_now()
     if action is BookingAction.accept and now >= date.starts_at:
         raise ConflictError("TOUR_DATE_PASSED", "The tour of this booking has already started.")
     if action in (BookingAction.complete, BookingAction.no_show) and now < date.starts_at:
@@ -56,14 +61,33 @@ def _check_dates(
         raise ConflictError(
             "INVALID_STATE_TRANSITION", "This booking doesn't complete by itself yet."
         )
-    if action is BookingAction.cancel and cutoff_hours is not None and booking.status is S.accepted:
-        deadline = cancellation_deadline(date.starts_at, cutoff_hours)
-        if now > deadline:
-            raise ConflictError(
-                "CANCELLATION_WINDOW_CLOSED",
-                f"Accepted bookings can be cancelled until {cutoff_hours} hours before the start.",
-                {"deadline": deadline.strftime("%Y-%m-%dT%H:%M:%SZ")},
-            )
+
+
+def _penalty_for_cancelling(
+    booking: Booking,
+    date: TourDate,
+    cancelled_by: CancelledBy,
+    confirmed_penalty: Decimal,
+    now: datetime,
+) -> int:
+    """The percentage that is due. Only a traveler ever owes one, and only the one they saw."""
+    if cancelled_by is not CancelledBy.traveler:
+        return 0
+    if booking.status is S.accepted and now >= date.starts_at:
+        raise ConflictError(
+            "CANCELLATION_WINDOW_CLOSED",
+            "The tour has started, so this booking can't be cancelled any more.",
+            {"deadline": date.starts_at.strftime("%Y-%m-%dT%H:%M:%SZ")},
+        )
+    percent = percent_for_traveler(booking, date.starts_at, now)
+    amount = penalty_amount(booking.total_price, percent)
+    if amount != confirmed_penalty:
+        raise ConflictError(
+            "CANCELLATION_PENALTY_CHANGED",
+            "The penalty for cancelling is different now. Look at it before you cancel.",
+            {"penalty_percent": percent, "penalty_amount": str(amount)},
+        )
+    return percent
 
 
 async def apply_action(
@@ -76,8 +100,8 @@ async def apply_action(
     note: str | None = None,
     reason: str | None = None,
     audit_reason: str | None = None,
-    cutoff_hours: int | None = None,
     cancelled_by: CancelledBy | None = None,
+    confirmed_penalty: Decimal = Decimal(0),
     expired_reason: ExpiredReason | None = None,
     by: CompletedBy | None = None,
     after_days: int | None = None,
@@ -86,8 +110,8 @@ async def apply_action(
     """Move a booking to its next status, with everything that follows from it.
 
     Takes the tour, date and booking locks itself, so the booking passed in may be stale.
-    With cutoff_hours, an accepted booking can only be cancelled that long before its date.
-    cancelled_by overrides who the cancellation event names (default: from the actor).
+    cancelled_by says who cancels, and is needed for cancel. A traveler can cancel until the
+    start, and only with confirmed_penalty, the amount they were shown.
     expired_reason says why the system expired a request (default: no_answer).
     by says who closes a booking after its tour (completed, no-show, corrections).
     after_days is the auto-complete setting, needed for auto_complete.
@@ -96,7 +120,12 @@ async def apply_action(
     tour, date, booking = await BookingRepository(session).lock_for_change(booking)
     previous = booking.status
     target = next_status(previous, action)
-    _check_dates(booking, date, action, cutoff_hours, after_days)
+    now = utc_now()
+    _check_dates(date, action, after_days, now)
+    penalty: int | None = NO_SHOW_PERCENT if target is S.no_show else None
+    if target is S.cancelled:
+        assert cancelled_by is not None
+        penalty = _penalty_for_cancelling(booking, date, cancelled_by, confirmed_penalty, now)
     held = booking.completion_held_at is not None
     if (
         held
@@ -115,7 +144,8 @@ async def apply_action(
         date.reserved_capacity -= booking.number_of_travelers
     tour.booking_count += counts_as_booking(target) - counts_as_booking(previous)
     if target is S.cancelled:
-        booking.cancelled_at = utc_now()
+        booking.cancelled_at = now
+        booking.cancelled_by = cancelled_by.value if cancelled_by else None
         booking.cancellation_reason = reason
     elif note is not None:
         booking.provider_note = note
@@ -127,7 +157,8 @@ async def apply_action(
             by = CompletedBy.system if actor_id is None else CompletedBy.provider
         booking.completed_by = by.value
         if action in CLOSING_ACTIONS:  # a correction keeps the moment it was first closed
-            booking.completed_at = utc_now()
+            booking.completed_at = now
+    record_penalty(booking, penalty)
     changes: dict[str, list[str | bool | None]] = {"status": [previous.value, target.value]}
     if held and release_hold:
         booking.completion_held_at = None
@@ -144,6 +175,7 @@ async def apply_action(
             changes=changes,
             # Not the note or reason: people type phone numbers there. Both are on the booking.
             reason=audit_reason,
+            metadata=_audit_facts(booking),
         ),
     )
     # After every check above, so a refused action leaves no event behind.
@@ -152,9 +184,18 @@ async def apply_action(
         booking,
         target,
         actor_id=actor_id,
-        cancelled_by=cancelled_by,
         expired_reason=expired_reason,
     )
+
+
+def _audit_facts(booking: Booking) -> dict[str, Any] | None:
+    if booking.penalty_percent is None:
+        return None
+    who = {"cancelled_by": booking.cancelled_by} if booking.cancelled_by else {}
+    return who | {
+        "penalty_percent": booking.penalty_percent,
+        "penalty_amount": str(booking.penalty_amount),
+    }
 
 
 async def _has_review(session: AsyncSession, booking: Booking) -> bool:

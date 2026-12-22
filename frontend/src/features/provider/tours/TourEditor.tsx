@@ -28,6 +28,7 @@ import {
   tourSchema,
 } from "./schema";
 import { TimeZoneSelect } from "./TimeZoneSelect";
+import { TourCancellation } from "./TourCancellation";
 import { PHOTOS_ID, TourPhotos } from "./TourPhotos";
 
 type Action = "save" | "send";
@@ -283,14 +284,6 @@ export function TourEditor({
                     <Textarea rows={4} {...form.register("excluded_items")} />
                   </FormField>
                 </div>
-                <FormField
-                  label="Cancellation"
-                  optional
-                  hint="Your own rules, in a few sentences."
-                  {...text("cancellation_policy")}
-                >
-                  <Textarea rows={3} {...form.register("cancellation_policy")} />
-                </FormField>
               </div>
             </Section>
           </fieldset>
@@ -321,6 +314,7 @@ export function TourEditor({
             </Alert>
           ) : null}
         </form>
+        <TourCancellation tour={tour} />
         <TourPhotos tour={tour} editable={!locked} onSending={setSendingPhotos} />
       </div>
 

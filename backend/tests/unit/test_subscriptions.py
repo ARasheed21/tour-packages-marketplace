@@ -69,8 +69,17 @@ def _cancelled(by: Literal["traveler", "provider", "admin", "system"]) -> Bookin
 T, P = str(TRAVELER.user_id), str(PROVIDER.user_id)
 
 
-def test_a_traveler_who_cancels_is_not_told_the_provider_is() -> None:
-    assert _who(_cancelled("traveler"), TRAVELER.user_id) == [P]
+def test_a_traveler_who_cancels_gets_a_receipt_and_the_provider_is_told() -> None:
+    requests = SUBSCRIPTIONS.requests_for(_envelope(_cancelled("traveler"), TRAVELER.user_id))
+    assert [(r.recipient_id, r.type) for r in requests] == [
+        (P, "booking_cancelled"),
+        (T, "booking_cancelled_confirmation"),
+    ]
+
+
+def test_only_a_rule_that_says_so_tells_people_about_their_own_action() -> None:
+    receipts = [rule for rule in SUBSCRIPTIONS.rules if rule.to_actor]
+    assert [rule.template for rule in receipts] == ["booking_cancelled_confirmation"]
 
 
 def test_an_admin_cancellation_tells_both_traveler_first() -> None:

@@ -1,5 +1,6 @@
 import uuid
 from datetime import timedelta
+from decimal import Decimal
 from typing import Any
 
 from fastapi import Request
@@ -17,6 +18,7 @@ from app.modules.bookings.models import (
     IDEMPOTENCY_CONSTRAINT,
     Booking,
     BookingStatus,
+    CancelledBy,
     CompletedBy,
 )
 from app.modules.bookings.repository import BookingFilters, BookingRepository
@@ -30,6 +32,7 @@ from app.modules.bookings.schemas import (
 )
 from app.modules.bookings.states import NO_SHOW_REPORT_DAYS, BookingAction, auto_complete_at
 from app.modules.bookings.workflow import apply_action
+from app.modules.cancellation.service import policy_terms
 from app.modules.settings.service import load_settings
 from app.modules.tours.models import Tour, TourDate, TourDateStatus
 from app.modules.tours.repository import TourRepository
@@ -99,6 +102,7 @@ class BookingService:
         _check_bookable(tour, date, data.number_of_travelers)
         await self._check_open_requests(traveler_id)
         assert tour.price_per_person is not None
+        terms = await policy_terms(self.session, tour.cancellation_policy_id)
         seats_before = date.available_capacity
         date.reserved_capacity += data.number_of_travelers
         booking = Booking(
@@ -107,6 +111,7 @@ class BookingService:
             idempotency_key=idempotency_key,
             unit_price=tour.price_per_person,
             total_price=tour.price_per_person * data.number_of_travelers,
+            cancellation_terms=terms.model_dump(mode="json"),
         )
         self.session.add(booking)
         try:
@@ -220,8 +225,15 @@ class BookingService:
         return await self._get(booking.id)
 
     async def cancel_own(
-        self, user: User, booking_id: uuid.UUID, reason: str | None, request: Request | None
+        self,
+        user: User,
+        booking_id: uuid.UUID,
+        reason: str | None,
+        request: Request | None,
+        confirmed_penalty: Decimal = Decimal(0),
     ) -> Booking:
+        """confirmed_penalty is the amount the traveler was shown. If another one is due by
+        now, nothing happens and they see that one first."""
         booking = await self.get_for_traveler(user, booking_id)
         return await self._act(
             booking,
@@ -229,7 +241,8 @@ class BookingService:
             user,
             request,
             reason=reason,
-            cutoff_hours=(await load_settings(self.session)).cancellation_cutoff_hours,
+            cancelled_by=CancelledBy.traveler,
+            confirmed_penalty=confirmed_penalty,
         )
 
     # --- provider --------------------------------------------------------------------
@@ -297,7 +310,13 @@ class BookingService:
             return await self._release_hold(admin, booking)
         if isinstance(data, AdminBookingCancel):
             return await self._act(
-                booking, BookingAction.cancel, admin, request, reason=data.reason, release_hold=True
+                booking,
+                BookingAction.cancel,
+                admin,
+                request,
+                reason=data.reason,
+                cancelled_by=CancelledBy.admin,
+                release_hold=True,
             )
         if isinstance(data, AdminBookingComplete):
             action = (

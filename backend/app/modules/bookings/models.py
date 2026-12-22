@@ -2,6 +2,7 @@ import datetime as dt
 import uuid
 from decimal import Decimal
 from enum import StrEnum
+from typing import Any
 
 from sqlalchemy import (
     CHAR,
@@ -10,14 +11,17 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Numeric,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base, TimestampMixin, UUIDPkMixin
+from app.modules.cancellation.terms import FALLBACK_TERMS, CancellationTerms
 from app.modules.reviews.models import Review
 from app.modules.tours.models import Tour, TourDate
 from app.modules.users.models import ProviderProfile, User
@@ -48,6 +52,13 @@ class CompletedBy(StrEnum):
     system = "system"  # completed automatically, some days after the tour ended
 
 
+class CancelledBy(StrEnum):
+    traveler = "traveler"
+    provider = "provider"
+    admin = "admin"
+    system = "system"  # the traveler's account was suspended
+
+
 class Booking(UUIDPkMixin, TimestampMixin, Base):
     """A request for places on one tour date.
 
@@ -74,6 +85,16 @@ class Booking(UUIDPkMixin, TimestampMixin, Base):
     provider_note: Mapped[str | None] = mapped_column(Text)
     cancelled_at: Mapped[dt.datetime | None]
     cancellation_reason: Mapped[str | None] = mapped_column(Text)
+    # Unknown (null) for some bookings cancelled before the policies.
+    cancelled_by: Mapped[str | None] = mapped_column(String(10))
+    # The tour's policy when the booking was made (cancellation.terms.CancellationTerms).
+    # Bookings that were over before the policies existed have none.
+    cancellation_terms: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # Our team moved the start after the booking was made: the traveler may leave for free.
+    free_cancellation: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    # What cancelling or not coming costs. Null means unknown (before the policies), not zero.
+    penalty_percent: Mapped[int | None] = mapped_column(SmallInteger)
+    penalty_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     expired_reason: Mapped[str | None] = mapped_column(String(20))
     # When and by whom the booking was closed after its tour (completed or no_show).
     completed_at: Mapped[dt.datetime | None]
@@ -110,6 +131,13 @@ class Booking(UUIDPkMixin, TimestampMixin, Base):
         return self.tour.time_zone or "UTC"
 
     @property
+    def terms(self) -> CancellationTerms:
+        """What counts for an open booking."""
+        if self.cancellation_terms is None:
+            return FALLBACK_TERMS
+        return CancellationTerms.model_validate(self.cancellation_terms)
+
+    @property
     def completion_held(self) -> bool:
         return self.completion_held_at is not None
 
@@ -137,6 +165,23 @@ class Booking(UUIDPkMixin, TimestampMixin, Base):
         ),
         CheckConstraint(
             "completed_by IN ('provider', 'admin', 'system')", name="completed_by_known"
+        ),
+        CheckConstraint(
+            "cancelled_by IN ('traveler', 'provider', 'admin', 'system')", name="cancelled_by_known"
+        ),
+        CheckConstraint(
+            "cancelled_by IS NULL OR status = 'cancelled'", name="cancelled_by_when_cancelled"
+        ),
+        CheckConstraint(
+            "(penalty_percent IS NULL) = (penalty_amount IS NULL)", name="penalty_complete"
+        ),
+        CheckConstraint(
+            "penalty_percent BETWEEN 0 AND 100 AND penalty_amount BETWEEN 0 AND total_price",
+            name="penalty_in_range",
+        ),
+        CheckConstraint(
+            "penalty_percent IS NULL OR status IN ('cancelled', 'no_show')",
+            name="penalty_when_due",
         ),
         Index("ix_bookings_traveler_id_id", "traveler_id", "id"),
         Index("ix_bookings_tour_id_id", "tour_id", "id"),

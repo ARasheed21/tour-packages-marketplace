@@ -20,6 +20,8 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base, CreatedAtMixin, TimestampMixin, UUIDPkMixin
+from app.modules.cancellation.models import CancellationPolicy
+from app.modules.cancellation.terms import FALLBACK_TERMS, CancellationTerms
 from app.modules.catalog.models import Category, Destination
 from app.modules.users.models import ProviderProfile
 
@@ -80,7 +82,13 @@ class Tour(UUIDPkMixin, TimestampMixin, Base):
     excluded_items: Mapped[list[str]] = mapped_column(
         ARRAY(Text), default=list, server_default=text("'{}'")
     )
+    # What providers wrote before policies existed. Travelers don't see it; it goes in phase CP3.
     cancellation_policy: Mapped[str | None] = mapped_column(Text)
+    # Always set by this version. Nullable until phase CP2, for tours that the version before
+    # policies made while this one was starting.
+    cancellation_policy_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("cancellation_policies.id"), index=True
+    )
     # IANA name, such as Africa/Cairo. Every date of the tour starts in this zone (B§4.1).
     time_zone: Mapped[str | None] = mapped_column(String(64))
     # What a new date starts at unless it says otherwise; 09:00 when not set.
@@ -100,6 +108,7 @@ class Tour(UUIDPkMixin, TimestampMixin, Base):
     submitted_at: Mapped[dt.datetime | None]  # the last time it was sent for review
 
     provider: Mapped[ProviderProfile] = relationship(lazy="raise")
+    policy: Mapped[CancellationPolicy | None] = relationship(lazy="raise")
     category: Mapped[Category | None] = relationship(lazy="raise")
     destination: Mapped[Destination | None] = relationship(lazy="raise")
     images: Mapped[list["TourImage"]] = relationship(
@@ -108,6 +117,10 @@ class Tour(UUIDPkMixin, TimestampMixin, Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+
+    @property
+    def cancellation_terms(self) -> CancellationTerms:
+        return self.policy.terms if self.policy is not None else FALLBACK_TERMS
 
     __table_args__ = (
         CheckConstraint("currency = 'USD'", name="currency_usd"),

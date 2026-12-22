@@ -61,11 +61,18 @@ export function createBooking(body: BookingInput, idempotencyKey: string) {
   );
 }
 
-export function cancelBooking(id: string, reason: string | null) {
+type CancelInput = Schemas["BookingCancel"];
+
+/** `penalty` is the amount the traveler was shown. The API refuses when it isn't right any more. */
+export function cancelBooking(id: string, reason: string | null, penalty?: string) {
   return unwrap(
     api.POST("/api/v1/bookings/{booking_id}/cancel", {
       params: { path: { booking_id: id } },
-      body: { reason },
+      // An API from before there were penalties refuses a field it doesn't know.
+      body: {
+        reason,
+        ...(penalty === undefined ? {} : { confirmed_penalty: penalty }),
+      } as CancelInput,
     }),
   );
 }

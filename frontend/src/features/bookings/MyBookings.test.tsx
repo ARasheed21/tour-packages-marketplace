@@ -3,6 +3,7 @@ import { http, HttpResponse } from "msw";
 
 import { refreshSession } from "@/auth/session";
 import { BOOKING_ID, makeBooking } from "@/test/bookings";
+import { MODERATE } from "@/test/cancellation";
 import { API, apiError, makeUser, page, signedInAs } from "@/test/handlers";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/server";
@@ -95,7 +96,7 @@ describe("Booking page", () => {
       "tel:+209512",
     );
     expect(screen.getByText("Meet us at 8.")).toBeInTheDocument();
-    expect(screen.getByText(/You can cancel until Dec 1[89], 2099/)).toBeInTheDocument();
+    expect(screen.getByText(/You can cancel for free until Sat, Dec 19, 2099/)).toBeInTheDocument();
   });
 
   it("shows the start on the tour's clock, and on the visitor's when it differs", async () => {
@@ -165,7 +166,7 @@ describe("Booking page", () => {
     await user.click(within(dialog).getByRole("button", { name: "Cancel booking" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(body).toEqual({ reason: "Plans changed" });
+    expect(body).toEqual({ reason: "Plans changed", confirmed_penalty: "0.00" });
     expect(screen.getByText("Reason for cancelling")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel booking" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "See other dates" })).toBeInTheDocument();
@@ -231,11 +232,99 @@ describe("Booking page", () => {
     expect(screen.getByText("Not accepted")).toBeInTheDocument();
   });
 
-  it("doesn't offer to cancel after the deadline", async () => {
-    serveBooking({ status: "accepted", cancellation_deadline: "2020-01-01T00:00:00Z" });
+  it("doesn't offer to cancel once the tour has started", async () => {
+    serveBooking({
+      status: "accepted",
+      starts_at: "2020-01-01T07:00:00Z",
+      cancellation_now: null,
+    });
     renderApp(PATH);
-    expect(await screen.findByText(/The time to cancel ended on/)).toBeInTheDocument();
+    expect(await screen.findByText("Accepted")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel booking" })).not.toBeInTheDocument();
+  });
+
+  it("shows the terms with their real moments and amounts", async () => {
+    serveBooking({ status: "accepted", cancellation_terms: MODERATE });
+    renderApp(PATH);
+    const terms = await screen.findByRole("region", { name: "Cancellation policy" });
+    expect(
+      within(terms)
+        .getAllByRole("row")
+        .map((row) => row.textContent),
+    ).toEqual([
+      "When you cancelPenalty",
+      "Until Sun, Dec 13, 2099, 9:00 AM (Cairo time)Free",
+      "After that, until Sat, Dec 19, 2099, 9:00 AM (Cairo time)$65 (50%)",
+      "After that, until the start$130 (100%)",
+    ]);
+  });
+
+  it("says that cancelling is free when our team moved the start", async () => {
+    serveBooking({ status: "accepted", free_cancellation: true });
+    renderApp(PATH);
+    expect(await screen.findByText(/Our team moved the start of this tour/)).toBeInTheDocument();
+  });
+
+  it("asks again with the new amount when the penalty went up meanwhile", async () => {
+    const state = serveBooking({ status: "accepted", cancellation_terms: MODERATE });
+    const sent: unknown[] = [];
+    server.use(
+      http.post(`${API}/bookings/${BOOKING_ID}/cancel`, async ({ request }) => {
+        sent.push(await request.json());
+        const penalty = { penalty_percent: 50, penalty_amount: "65.00" };
+        if (sent.length === 1) {
+          state.booking = {
+            ...state.booking,
+            cancellation_now: { ...penalty, applies_until: null },
+          };
+          return apiError(409, "CANCELLATION_PENALTY_CHANGED", penalty);
+        }
+        state.booking = {
+          ...state.booking,
+          ...penalty,
+          status: "cancelled",
+          cancelled_by: "traveler",
+          cancellation_now: null,
+        };
+        return HttpResponse.json(state.booking);
+      }),
+    );
+    const { user } = renderApp(PATH);
+    await user.click(await screen.findByRole("button", { name: "Cancel booking" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText("Cancelling is free now.")).toBeInTheDocument();
+    await user.type(dialog.getByLabelText(/Reason/), "Ill");
+    await user.click(dialog.getByRole("button", { name: "Cancel booking" }));
+
+    // Nothing is cancelled yet, and what was typed is still there.
+    expect(await dialog.findByRole("alert")).toHaveTextContent("The penalty has changed");
+    const amount = "Penalty under this policy: $65 (50%). Nothing is charged on this website.";
+    expect(dialog.getByText(amount)).toBeInTheDocument();
+    expect(dialog.getByLabelText(/Reason/)).toHaveValue("Ill");
+    await user.click(dialog.getByRole("button", { name: "Cancel booking" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(sent).toEqual([
+      { reason: "Ill", confirmed_penalty: "0.00" },
+      { reason: "Ill", confirmed_penalty: "65.00" },
+    ]);
+    expect(screen.getByText(/^You cancelled this booking\./)).toHaveTextContent(amount);
+  });
+
+  it("sends no amount to an API that doesn't know penalties yet", async () => {
+    serveBooking({ cancellation_now: undefined, cancellation_terms: undefined });
+    let body: unknown;
+    server.use(
+      http.post(`${API}/bookings/${BOOKING_ID}/cancel`, async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(makeBooking({ status: "cancelled" }));
+      }),
+    );
+    const { user } = renderApp(PATH);
+    await user.click(await screen.findByRole("button", { name: "Cancel booking" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Cancel booking" }));
+    await waitFor(() => expect(body).toEqual({ reason: null }));
   });
 
   it.each([PATH, "/account/bookings/not-an-id"])(

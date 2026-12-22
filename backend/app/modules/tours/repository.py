@@ -15,6 +15,7 @@ WITH_RELATIONS: tuple[ORMOption, ...] = (
     selectinload(Tour.destination),
     selectinload(Tour.provider),
     selectinload(Tour.images),
+    selectinload(Tour.policy),
 )
 
 

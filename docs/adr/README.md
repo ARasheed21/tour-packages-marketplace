@@ -14,3 +14,4 @@ One short page per decision that would be expensive to change. The full design i
 9. [Tour times: a local start and a zone as the truth, UTC instants derived](0009-booking-time-model.md)
 10. [An API gateway in two layers: a package inside the app and the website's edge](0010-api-gateway.md)
 11. [Our own analytics: anonymous events and daily totals in Postgres](0011-analytics.md)
+12. [Cancellation policies: tiered rules, copied onto each booking](0012-cancellation-policies.md)

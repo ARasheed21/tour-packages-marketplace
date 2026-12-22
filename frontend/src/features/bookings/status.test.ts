@@ -21,20 +21,30 @@ const after = new Date("2026-12-19T00:01:00Z");
 const at = (status: BookingStatus) =>
   makeBooking({ status, date: "2026-12-20", cancellation_deadline: DEADLINE });
 
+const penalty = { penalty_percent: 50, penalty_amount: "65.00", applies_until: null };
+
 describe("canCancel", () => {
-  it("lets a waiting request be cancelled even after the deadline", () => {
+  it("lets a waiting request be cancelled at any time", () => {
     expect(canCancel(at("pending"), after)).toBe(true);
   });
 
-  it("ends with the deadline for an accepted booking", () => {
-    expect(canCancel(at("accepted"), before)).toBe(true);
-    expect(canCancel(at("accepted"), new Date(DEADLINE))).toBe(true);
-    expect(canCancel(at("accepted"), after)).toBe(false);
+  it("lets an accepted booking be cancelled late, until the start", () => {
+    const booking = {
+      ...at("accepted"),
+      starts_at: "2026-12-20T07:00:00Z",
+      cancellation_now: penalty,
+    };
+    expect(canCancel(booking, after)).toBe(true);
+    expect(canCancel(booking, new Date("2026-12-20T06:59:59Z"))).toBe(true);
+    expect(canCancel(booking, new Date("2026-12-20T07:00:00Z"))).toBe(false);
+    expect(canCancel({ ...booking, cancellation_now: null }, after)).toBe(false);
   });
 
-  it("leaves the answer to the API when it doesn't name a deadline", () => {
-    const booking = { ...at("accepted"), cancellation_deadline: undefined };
-    expect(canCancel(booking, after)).toBe(true);
+  it("keeps to the deadline while the API doesn't know policies yet", () => {
+    const booking = { ...at("accepted"), cancellation_now: undefined };
+    expect(canCancel(booking, new Date(DEADLINE))).toBe(true);
+    expect(canCancel(booking, after)).toBe(false);
+    expect(cancelRule(booking, before)).toMatch(/^You can cancel until Dec 1[89], 2026/);
     expect(cancelRule(booking, after)).toBeNull();
   });
 
@@ -48,11 +58,42 @@ describe("canCancel", () => {
 });
 
 describe("texts", () => {
-  it("names the deadline before it and says so after it", () => {
-    expect(cancelRule(at("accepted"), before)).toMatch(/^You can cancel until Dec 1[89], 2026/);
-    expect(cancelRule(at("accepted"), after)).toMatch(/^The time to cancel ended on Dec 1[89]/);
-    expect(cancelRule(at("pending"), before)).toMatch(/Once it is accepted, .*until Dec 1[89]/);
-    expect(cancelRule(at("pending"), after)).toMatch(/Once it is accepted, you can't cancel/);
+  it("say what cancelling costs now, and until when", () => {
+    const rule = (now: object) =>
+      cancelRule({ ...at("accepted"), cancellation_now: { ...penalty, ...now } }, before);
+    const free = { penalty_percent: 0, penalty_amount: "0.00" };
+    const until = { applies_until: "2099-12-19T07:00:00Z" };
+    expect(rule({ ...free, ...until })).toBe(
+      "You can cancel for free until Sat, Dec 19, 2099, 9:00 AM (Cairo time).",
+    );
+    expect(rule(free)).toBe("You can cancel for free until the tour starts.");
+    const text =
+      "You can cancel until the tour starts. Penalty under this policy: $65 (50%). Nothing is charged on this website.";
+    expect(rule({})).toBe(text);
+    expect(rule(until)).toBe(`${text} It goes up after Sat, Dec 19, 2099, 9:00 AM (Cairo time).`);
+    expect(cancelRule(at("pending"), after)).toBe(
+      "You can cancel for free while the request is waiting.",
+    );
+  });
+
+  it("say who cancelled, and the penalty that was saved", () => {
+    const cancelled = (fields: object) => statusText({ ...at("cancelled"), ...fields }, after);
+    expect(cancelled({})).toBe("Your places were released.");
+    expect(
+      cancelled({ cancelled_by: "traveler", penalty_percent: 50, penalty_amount: "65.00" }),
+    ).toBe(
+      "You cancelled this booking. Your places were released. Penalty under this policy: $65 (50%). Nothing is charged on this website.",
+    );
+    const free = { penalty_percent: 0, penalty_amount: "0.00" };
+    expect(cancelled({ cancelled_by: "admin", ...free })).toBe(
+      "Our team cancelled this booking. Your places were released. There is no penalty.",
+    );
+    expect(cancelled({ cancelled_by: "system", ...free })).toMatch(/^This booking was cancelled/);
+    expect(cancelled({ cancelled_by: "provider", ...free })).toMatch(
+      /^Nile Adventures cancelled this booking\./,
+    );
+    const missed = { ...at("no_show"), penalty_percent: 100, penalty_amount: "130.00" };
+    expect(statusText(missed, after)).toMatch(/Penalty under this policy: \$130 \(100%\)/);
   });
 
   it("explains an accepted trip that has started but isn't completed yet", () => {
@@ -102,13 +143,6 @@ describe("readStatus", () => {
     expect(readStatus("paid")).toBeNull();
     expect(readStatus(null)).toBeNull();
   });
-});
-
-it("sends people to the provider only when they can see how to reach them", () => {
-  const late = at("accepted");
-  expect(cancelRule(late, after)).not.toMatch(/Contact/);
-  const provider = { ...late.provider, phone: "+20100" };
-  expect(cancelRule({ ...late, provider }, after)).toMatch(/Contact the provider/);
 });
 
 describe("expired requests", () => {

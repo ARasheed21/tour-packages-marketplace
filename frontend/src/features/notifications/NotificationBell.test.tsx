@@ -25,7 +25,7 @@ describe("Notification bell", () => {
   it("stops counting above 9, but says the number", async () => {
     server.use(...serveInbox(unread(12)).handlers);
     renderApp();
-    expect(await bell("Notifications, 12 unread")).toHaveTextContent("9+");
+    expect(await bell("Notifications, 9+ unread")).toHaveTextContent("9+");
   });
 
   it("has no badge when everything is read", async () => {

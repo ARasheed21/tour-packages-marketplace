@@ -216,20 +216,21 @@ describe("Booking form", () => {
     await waitFor(() => expect(screen.getByLabelText("Email")).toHaveFocus());
   });
 
-  it("checks the group again when the date changes, and tells until when to cancel", async () => {
-    serve([
-      { ...FIRST, cancellation_deadline: "2020-01-01T00:00:00Z" },
-      { ...SECOND, cancellation_deadline: "2099-12-26T00:00:00Z" },
-    ]);
+  it("checks the group again when the date changes, and tells what cancelling costs", async () => {
+    serve([FIRST, SECOND]);
     const { user } = renderApp(`${PATH}?date=a`);
-    expect(await screen.findByText(/can't cancel it any more/)).toBeInTheDocument();
+    const cost = () => screen.getByRole("table", { name: /Penalty for cancelling/ });
+    await screen.findByLabelText("Date");
+    expect(cost()).toHaveTextContent("Until Sat, Dec 19, 2099, 9:00 AM (Cairo time)Free");
+    expect(cost()).toHaveTextContent("After that, until the start$65 (100%)");
     await user.clear(travelers());
     await user.type(travelers(), "4");
     await user.click(send());
     expect(await screen.findByText("Only 3 places are left on this date.")).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Date"), "b");
     await waitFor(() => expect(screen.queryByText(/Only 3 places/)).not.toBeInTheDocument());
-    expect(screen.getByText(/you can cancel until Dec 2[56], 2099/)).toBeInTheDocument();
+    expect(cost()).toHaveTextContent("Until Sat, Dec 26, 2099");
+    expect(cost()).toHaveTextContent("After that, until the start$260 (100%)");
   });
 
   it.each([

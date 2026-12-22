@@ -4,7 +4,7 @@
 start time (`tours.default_start_time`). Each date keeps its local calendar day (`date`) and its local
 start (`start_time`). From those, one function (`app/modules/tours/times.py: tour_times`) derives two
 stored instants: `starts_at`, and `ends_at`, the local midnight after the tour's last day. Every rule
-that asks "has the tour started?" uses `starts_at`: booking, accepting, the cancellation deadline,
+that asks "has the tour started?" uses `starts_at`: booking, accepting, the penalty for cancelling,
 expiry, completion, reminders. A local time that doesn't exist that day (clocks jump forward) is
 refused with `TIME_NOT_IN_ZONE`; one that exists twice (clocks go back) takes the first. Python reads
 zones only from the pinned `tzdata` package, never from the system.

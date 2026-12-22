@@ -10,6 +10,7 @@ from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.modules.audit.service import record
 from app.modules.bookings.events import publish_tour_time_changed
+from app.modules.bookings.repository import BookingRepository
 from app.modules.tours.events import publish_tour_decision
 from app.modules.tours.models import Tour, TourDate, TourStatus
 from app.modules.tours.repository import TourRepository
@@ -126,7 +127,8 @@ class TourModerationService:
         admin: User,
         request: Request | None,
     ) -> tuple[TourDate, Tour]:
-        """Change when a date starts, even when it has bookings: their travelers are told."""
+        """Change when a date starts, even when it has bookings: their travelers are
+        told, and can cancel for free until the new start."""
         found = await self.repo.lock_own_date(date_id, None)
         if found is None or found[1].id != tour_id:
             raise NotFoundError("Tour date not found.")
@@ -153,6 +155,7 @@ class TourModerationService:
                     },
                 ),
             )
+            await BookingRepository(self.session).free_cancellation_on(item.id)
             await publish_tour_time_changed(self.session, item, old_starts_at, actor_id=admin.id)
         await self.session.commit()
         await self.session.refresh(item)

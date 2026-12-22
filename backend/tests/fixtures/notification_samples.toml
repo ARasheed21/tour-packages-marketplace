@@ -110,3 +110,10 @@ recipient = { name = "Pat", locale = "en" }
 [announcement]
 title = "New season"
 body = "Summer tours are open."
+
+[booking_cancelled_confirmation]
+reason = "Plans changed"
+cancelled_by = "traveler"
+penalty_percent = 50
+penalty_amount = "150.00"
+recipient_role = "traveler"

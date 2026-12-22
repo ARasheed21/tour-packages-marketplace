@@ -40,7 +40,7 @@ async def test_deadlines_follow_status_and_settings(
     waits = status is BookingStatus.pending
     settings = await load_settings(db_session)
     assert await read() == (
-        starts - timedelta(hours=settings.cancellation_cutoff_hours) if can_end else None,
+        starts - timedelta(hours=24) if can_end else None,
         booking.created_at + timedelta(hours=settings.pending_booking_expiry_hours)
         if waits
         else None,
@@ -50,11 +50,11 @@ async def test_deadlines_follow_status_and_settings(
     r = await client.patch(
         "/api/v1/admin/settings",
         headers=auth_headers(admin),
-        json={"cancellation_cutoff_hours": 72, "pending_booking_expiry_hours": 5},
+        json={"pending_booking_expiry_hours": 5},
     )
     assert r.status_code == 200, r.text
     assert await read() == (
-        starts - timedelta(hours=72) if can_end else None,
+        starts - timedelta(hours=24) if can_end else None,
         booking.created_at + timedelta(hours=5) if waits else None,
     )
 
@@ -78,7 +78,7 @@ async def test_answer_is_due_before_the_tour_starts(
     assert _moment(body["answer_due_at"]) == starts
     assert _moment(body["starts_at"]) == starts
     assert (body["start_time"], body["time_zone"]) == ("09:00", "Africa/Cairo")
-    # Accepted bookings can be cancelled until 24 hours before the start, in Cairo too.
+    # Accepted bookings can be cancelled for free until 24 hours before the start, in Cairo too.
     assert _moment(body["cancellation_deadline"]) == starts - timedelta(hours=24)
 
 

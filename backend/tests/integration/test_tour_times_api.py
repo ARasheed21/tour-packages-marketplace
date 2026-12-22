@@ -238,3 +238,41 @@ async def test_a_request_expires_when_its_tour_starts(
         e.payload["data"]["booking"]["booking_id"]: e.payload["data"]["reason"] for e in events
     }
     assert reasons == {str(fresh_but_started.id): "date_passed", str(old.id): "no_answer"}
+
+
+async def test_a_moved_start_frees_the_travelers_of_that_date(
+    client: AsyncClient, db_session: AsyncSession, provider: User
+) -> None:
+    admin, traveler = await make_user(db_session, role=UserRole.admin), await make_user(db_session)
+    tour = await _cairo_tour(db_session, provider, status=TourStatus.published)
+    item = await make_tour_date(db_session, tour, days_from_now=10, start_time=time(9))
+    other = await make_tour_date(db_session, tour, days_from_now=11, start_time=time(9))
+    waiting = await make_booking(db_session, traveler, tour, item)
+    coming = await make_booking(db_session, traveler, tour, item, status=S.accepted)
+    gone = await make_booking(db_session, traveler, tour, item, status=S.cancelled)
+    elsewhere = await make_booking(db_session, traveler, tour, other, status=S.accepted)
+
+    async def free() -> set[object]:
+        stmt = select(Booking.id).where(Booking.free_cancellation)
+        return set((await db_session.execute(stmt)).scalars())
+
+    url, h = f"{ADMIN}/{tour.id}/dates/{item.id}", auth_headers(admin)
+    assert (await client.patch(url, headers=h, json={"start_time": "09:00"})).status_code == 200
+    assert await free() == set()  # nothing moved
+    assert (await client.patch(url, headers=h, json={"start_time": "07:30"})).status_code == 200
+    assert await free() == {waiting.id, coming.id}
+    assert gone.id not in await free() and elsewhere.id not in await free()
+
+    # Whoever books now knows the new time.
+    r = await client.post(
+        "/api/v1/bookings",
+        headers=auth_headers(await make_user(db_session)),
+        json={
+            "tour_id": str(tour.id),
+            "tour_date_id": str(item.id),
+            "number_of_travelers": 1,
+            "contact_name": "Omar",
+            "contact_email": "omar@example.com",
+        },
+    )
+    assert (r.status_code, r.json()["free_cancellation"]) == (201, False)

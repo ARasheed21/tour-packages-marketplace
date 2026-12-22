@@ -228,6 +228,23 @@ describe("Tour editor", () => {
     expect(state.sent).toEqual([{ title: "Valley of the Kings!" }]);
   });
 
+  it("shows the policy, and the old text that travelers don't see any more", async () => {
+    serveTour({ cancellation_policy: "No refunds ever." });
+    const editor = renderApp(PATH);
+    const section = await screen.findByRole("region", { name: "Cancellation" });
+    expect(section).toHaveTextContent("Flexible. Free cancellation");
+    expect(section).toHaveTextContent(/Travelers don't see this text any more.*No refunds ever\./);
+    expect(within(section).queryByRole("textbox")).not.toBeInTheDocument();
+    editor.unmount();
+
+    serveTour({ status: "published", cancellation_policy: "No refunds ever." });
+    renderApp(PATH);
+    const details = await screen.findByRole("region", { name: "Details" });
+    expect(details).toHaveTextContent("Cancellation policyFlexible. Free cancellation");
+    expect(details).toHaveTextContent("Old cancellation textNo refunds ever.");
+    expect(details).toHaveTextContent("Travelers don't see this text any more.");
+  });
+
   it("shows why a tour was sent back", async () => {
     serveTour({ status: "rejected", rejection_reason: "The photos are too dark." });
     renderApp(PATH);

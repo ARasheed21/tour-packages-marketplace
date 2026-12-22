@@ -8,9 +8,8 @@ from app.core.deps import AdminUser, ApprovedProvider, ProviderUser, SessionDep
 from app.core.error_catalog import UNAPPROVED, documents
 from app.core.pagination import AdminPage, AdminPageInfo, Page, PageInfo, PageParamsDep
 from app.gateway import RateLimiterDep, cache_public, rate_limit
-from app.modules.bookings.states import cancellation_deadline
+from app.modules.cancellation.terms import free_until
 from app.modules.media.api import MediaDep
-from app.modules.settings.service import load_settings
 from app.modules.tours.browse import TourBrowser
 from app.modules.tours.images import TourImageService
 from app.modules.tours.models import TourStatus
@@ -68,7 +67,7 @@ async def get_tour(tour_id: uuid.UUID, session: SessionDep, media: MediaDep) -> 
 @public_router.get("/{tour_id}/dates", response_model=list[PublicTourDateOut])
 async def list_tour_dates(tour_id: uuid.UUID, session: SessionDep) -> list[PublicTourDateOut]:
     tour, items = await TourBrowser(session).upcoming_dates(tour_id)
-    hours = (await load_settings(session)).cancellation_cutoff_hours
+    terms = tour.cancellation_terms
     return [
         PublicTourDateOut(
             id=i.id,
@@ -78,7 +77,7 @@ async def list_tour_dates(tour_id: uuid.UUID, session: SessionDep) -> list[Publi
             ends_at=i.ends_at,
             time_zone=tour.time_zone or "UTC",
             available_capacity=i.available_capacity,
-            cancellation_deadline=cancellation_deadline(i.starts_at, hours),
+            cancellation_deadline=free_until(terms, i.starts_at),
         )
         for i in items
     ]

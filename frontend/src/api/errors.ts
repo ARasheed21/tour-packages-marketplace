@@ -140,7 +140,9 @@ const MESSAGES: Record<string, string> = {
   TOO_MANY_BLOCKS: "The block list is full. Remove old entries first.",
   DB_UNAVAILABLE: "The service is starting up. Try again in a few seconds.",
   INVALID_STATE_TRANSITION: "This has changed in the meantime. Here is how it stands now.",
-  CANCELLATION_WINDOW_CLOSED: "It is too late to cancel this booking.",
+  CANCELLATION_WINDOW_CLOSED: "The tour has started, so this can't be cancelled any more.",
+  CANCELLATION_PENALTY_CHANGED:
+    "The penalty has changed since you opened this. Check the new amount before you cancel.",
   REVIEW_NOT_ALLOWED: "You can review a tour once the provider marks it as completed.",
   REVIEW_ALREADY_EXISTS: "You have already reviewed this booking.",
   PROVIDER_NOT_APPROVED: "Your business has to be approved before you can do this.",

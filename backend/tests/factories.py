@@ -9,6 +9,7 @@ from app.core.clock import utc_today
 from app.core.security import hash_password
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.bookings.states import counts_as_booking, holds_places
+from app.modules.cancellation.service import default_policy, policy_terms
 from app.modules.catalog.models import Category, Destination
 from app.modules.media.models import Media
 from app.modules.reviews.models import Review, ReviewStatus
@@ -103,6 +104,8 @@ async def make_tour(
         "time_zone": "UTC",
         "published_at": datetime.now(UTC) if status is TourStatus.published else None,
     }
+    if "cancellation_policy_id" not in fields:
+        values["cancellation_policy_id"] = (await default_policy(session)).id
     values.update(fields)
     tour = Tour(
         provider_id=provider.provider_profile.id,
@@ -207,11 +210,15 @@ async def make_booking(
         "contact_email": "mona@example.com",
         "contact_phone": "+201000000",
         "cancelled_at": datetime.now(UTC) if status is BookingStatus.cancelled else None,
+        "cancelled_by": "traveler" if status is BookingStatus.cancelled else None,
         "expired_reason": "no_answer" if status is BookingStatus.expired else None,
     }
     if status in (BookingStatus.completed, BookingStatus.no_show):
         values["completed_at"] = datetime.now(UTC)
         values["completed_by"] = "provider"
+    if status in (BookingStatus.pending, BookingStatus.accepted):
+        terms = await policy_terms(session, tour.cancellation_policy_id)
+        values["cancellation_terms"] = terms.model_dump(mode="json")
     values.update(fields)
     booking = Booking(
         tour_id=tour.id,

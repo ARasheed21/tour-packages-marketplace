@@ -11,6 +11,7 @@ from app.core.db import violated_constraint
 from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.core.slugs import MAX_SLUG_LENGTH, slugify
+from app.modules.cancellation.service import default_policy
 from app.modules.catalog.service import CatalogService
 from app.modules.media import api as media_api
 from app.modules.media.api import MediaContext
@@ -66,7 +67,12 @@ class TourService:
         if values["time_zone"] is not None:
             validate_zone(values["time_zone"])
         slug = await self._free_slug(data.title)
-        tour = Tour(provider_id=provider_id_of(user), slug=slug, **values)
+        tour = Tour(
+            provider_id=provider_id_of(user),
+            slug=slug,
+            cancellation_policy_id=(await default_policy(self.session)).id,
+            **values,
+        )
         self.session.add(tour)
         await self.session.commit()
         return await self._reload(tour)
@@ -143,6 +149,8 @@ class TourService:
         await self._check_catalog(
             {"category_id": tour.category_id, "destination_id": tour.destination_id}
         )
+        if tour.cancellation_policy_id is None:  # made by the version before policies existed
+            tour.cancellation_policy_id = (await default_policy(self.session)).id
         return await self._act(tour, TourAction.submit, user, request)
 
     async def unpublish(self, user: User, tour_id: uuid.UUID, request: Request) -> Tour:

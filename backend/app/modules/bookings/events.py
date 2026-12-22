@@ -28,7 +28,6 @@ from app.modules.providers.events import recipient_of
 from app.modules.tours.models import Tour, TourDate
 from app.modules.users.models import ProviderProfile, User
 
-CancelledBy = Literal["traveler", "provider", "admin", "system"]
 # no_answer is not used any more: unanswered requests expire (BookingExpired).
 RejectCause = Literal["provider", "provider_unavailable"]
 
@@ -83,7 +82,6 @@ async def publish_booking_change(
     *,
     actor_id: uuid.UUID | None,
     cause: RejectCause | None = None,
-    cancelled_by: CancelledBy | None = None,
     expired_reason: ExpiredReason | None = None,
     seats_before: int | None = None,
 ) -> None:
@@ -124,19 +122,12 @@ async def publish_booking_change(
             provider=provider,
         )
     elif target is S.cancelled:
-        if cancelled_by is None:
-            if actor_id is None:
-                cancelled_by = "system"
-            elif actor_id == traveler_user.id:
-                cancelled_by = "traveler"
-            elif actor_id == provider_user.id:
-                cancelled_by = "provider"
-            else:
-                cancelled_by = "admin"
         data = BookingCancelledData(
             booking=summary,
             reason=booking.cancellation_reason,
-            cancelled_by=cancelled_by,
+            cancelled_by=booking.cancelled_by,  # checked by the database
+            penalty_percent=booking.penalty_percent,
+            penalty_amount=booking.penalty_amount,
             traveler=traveler,
             provider=provider,
         )
@@ -144,6 +135,8 @@ async def publish_booking_change(
         data = BookingNoShowData(
             booking=summary,
             marked_by="admin" if booking.completed_by == "admin" else "provider",
+            penalty_percent=booking.penalty_percent,
+            penalty_amount=booking.penalty_amount,
             traveler=traveler,
             provider=provider,
         )

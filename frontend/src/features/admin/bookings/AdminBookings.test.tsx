@@ -107,6 +107,19 @@ describe("Bookings for admins", () => {
     expect(sent).toEqual([{ status: "cancelled", reason: "The boat broke down." }]);
   });
 
+  it("shows a cancellation without a penalty as such", async () => {
+    serveBooking({
+      status: "cancelled",
+      cancelled_by: "admin",
+      penalty_percent: 0,
+      penalty_amount: "0.00",
+    });
+    renderApp(PATH);
+    const details = await screen.findByRole("region", { name: "Details" });
+    expect(details).toHaveTextContent("Cancelled byOur team");
+    expect(details).toHaveTextContent("PenaltyNone");
+  });
+
   it("completes a trip that took place", async () => {
     const sent = serveBooking({
       status: "accepted",

@@ -1293,7 +1293,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancel My Booking */
+        /**
+         * Cancel My Booking
+         * @description A pending request is always free to cancel. An accepted booking can be cancelled until the
+         *     tour starts, for the penalty in `cancellation_now`: send its amount as `confirmed_penalty`.
+         */
         post: operations["cancel_my_booking_api_v1_bookings__booking_id__cancel_post"];
         delete?: never;
         options?: never;
@@ -2071,7 +2075,7 @@ export interface components {
         };
         /**
          * AdminBookingCancel
-         * @description Cancel a pending or accepted booking. The cancellation deadline does not apply to admins.
+         * @description Cancel a pending or accepted booking. It costs the traveler nothing, at any time.
          */
         AdminBookingCancel: {
             /** Reason */
@@ -2114,8 +2118,12 @@ export interface components {
             auto_complete_at?: string | null;
             /** Cancellation Reason */
             cancellation_reason: string | null;
+            /** @description The tour's cancellation policy when the booking was made. Null for bookings that were over before there were policies. */
+            cancellation_terms?: components["schemas"]["CancellationTermsOut"] | null;
             /** Cancelled At */
             cancelled_at: string | null;
+            /** @description Null when nobody cancelled, or when it isn't known any more. */
+            cancelled_by?: components["schemas"]["CancelledBy"] | null;
             /**
              * Completed At
              * @description When the booking was closed after its tour, as completed or as a no-show.
@@ -2161,12 +2169,25 @@ export interface components {
             /** @description Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time) or date_passed (the tour started first). */
             expired_reason: components["schemas"]["ExpiredReason"] | null;
             /**
+             * Free Cancellation
+             * @description Our team moved the start after the booking was made, so the traveler can cancel for free until the new start.
+             * @default false
+             */
+            free_cancellation: boolean;
+            /**
              * Id
              * Format: uuid
              */
             id: string;
             /** Number Of Travelers */
             number_of_travelers: number;
+            /** Penalty Amount */
+            penalty_amount?: string | null;
+            /**
+             * Penalty Percent
+             * @description What the cancellation or the no-show costs under the policy. Nothing is charged. Null when nothing is due or it isn't known, 0 for a free cancellation.
+             */
+            penalty_percent?: number | null;
             provider: components["schemas"]["BookingProviderRef"];
             /** Provider Note */
             provider_note: string | null;
@@ -2546,8 +2567,13 @@ export interface components {
             average_rating: string;
             /** Booking Count */
             booking_count: number;
-            /** Cancellation Policy */
+            /**
+             * Cancellation Policy
+             * @description What the provider wrote before there were policies. Travelers don't see it.
+             */
             cancellation_policy: string | null;
+            /** @description The cancellation policy that new bookings get. */
+            cancellation_terms?: components["schemas"]["CancellationTermsOut"] | null;
             category: components["schemas"]["CategoryRef"] | null;
             /**
              * Created At
@@ -2902,6 +2928,12 @@ export interface components {
         };
         /** BookingCancel */
         BookingCancel: {
+            /**
+             * Confirmed Penalty
+             * @description The `penalty_amount` the traveler agreed to. If another amount is due by now, nothing is cancelled and the answer is 409 CANCELLATION_PENALTY_CHANGED.
+             * @default 0
+             */
+            confirmed_penalty: number | string;
             /** Reason */
             reason?: string | null;
         };
@@ -2951,13 +2983,19 @@ export interface components {
             auto_complete_at?: string | null;
             /**
              * Cancellation Deadline
-             * @description The last moment the traveler can cancel once the booking is accepted. While it is pending it can be cancelled at any time. Null when it is over.
+             * @description The last moment the traveler can cancel for free once the booking is accepted. Use `cancellation_now` and `cancellation_terms`. Null when there is none.
              */
             cancellation_deadline?: string | null;
+            /** @description What cancelling costs at this moment. Null when it can't be cancelled. */
+            cancellation_now?: components["schemas"]["CancellationNow"] | null;
             /** Cancellation Reason */
             cancellation_reason: string | null;
+            /** @description The tour's cancellation policy when the booking was made. Null for bookings that were over before there were policies. */
+            cancellation_terms?: components["schemas"]["CancellationTermsOut"] | null;
             /** Cancelled At */
             cancelled_at: string | null;
+            /** @description Null when nobody cancelled, or when it isn't known any more. */
+            cancelled_by?: components["schemas"]["CancelledBy"] | null;
             /**
              * Completed At
              * @description When the booking was closed after its tour, as completed or as a no-show.
@@ -3003,12 +3041,25 @@ export interface components {
             /** @description Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time) or date_passed (the tour started first). */
             expired_reason: components["schemas"]["ExpiredReason"] | null;
             /**
+             * Free Cancellation
+             * @description Our team moved the start after the booking was made, so the traveler can cancel for free until the new start.
+             * @default false
+             */
+            free_cancellation: boolean;
+            /**
              * Id
              * Format: uuid
              */
             id: string;
             /** Number Of Travelers */
             number_of_travelers: number;
+            /** Penalty Amount */
+            penalty_amount?: string | null;
+            /**
+             * Penalty Percent
+             * @description What the cancellation or the no-show costs under the policy. Nothing is charged. Null when nothing is due or it isn't known, 0 for a free cancellation.
+             */
+            penalty_percent?: number | null;
             provider: components["schemas"]["TravelerProviderRef"];
             /** Provider Note */
             provider_note: string | null;
@@ -3101,6 +3152,53 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * CancellationNow
+         * @description What it costs the traveler to cancel at this moment.
+         */
+        CancellationNow: {
+            /**
+             * Applies Until
+             * @description The last moment of this penalty. Null when it stays until the start, or until a pending request is answered.
+             */
+            applies_until: string | null;
+            /** Penalty Amount */
+            penalty_amount: string;
+            /** Penalty Percent */
+            penalty_percent: number;
+        };
+        /** CancellationRuleOut */
+        CancellationRuleOut: {
+            /**
+             * Min Hours Before
+             * @description The rule applies from this many hours before the start, until the next rule.
+             */
+            min_hours_before: number;
+            /**
+             * Penalty Percent
+             * @description The share of the booking's total price.
+             */
+            penalty_percent: number;
+        };
+        /**
+         * CancellationTermsOut
+         * @description A cancellation policy. The rules have the most hours first; the last one is at 0 hours.
+         */
+        CancellationTermsOut: {
+            /** Description */
+            description: string;
+            /** Name */
+            name: string;
+            /** Policy Id */
+            policy_id: string | null;
+            /** Rules */
+            rules: components["schemas"]["CancellationRuleOut"][];
+        };
+        /**
+         * CancelledBy
+         * @enum {string}
+         */
+        CancelledBy: "traveler" | "provider" | "admin" | "system";
         /**
          * CatalogStatus
          * @enum {string}
@@ -3821,12 +3919,6 @@ export interface components {
              */
             auto_complete_after_days: number;
             /**
-             * Cancellation Cutoff Hours
-             * @description How many hours before the tour date a traveler can still cancel an accepted booking.
-             * @default 24
-             */
-            cancellation_cutoff_hours: number;
-            /**
              * Max Images Per Tour
              * @default 10
              */
@@ -3860,11 +3952,6 @@ export interface components {
              * @description An accepted booking completes by itself this many days after its tour ended, unless the provider marks a no-show or the traveler reports a problem.
              */
             auto_complete_after_days?: number;
-            /**
-             * Cancellation Cutoff Hours
-             * @description How many hours before the tour date a traveler can still cancel an accepted booking.
-             */
-            cancellation_cutoff_hours?: number;
             /** Max Images Per Tour */
             max_images_per_tour?: number;
             /**
@@ -3935,8 +4022,12 @@ export interface components {
             auto_complete_at?: string | null;
             /** Cancellation Reason */
             cancellation_reason: string | null;
+            /** @description The tour's cancellation policy when the booking was made. Null for bookings that were over before there were policies. */
+            cancellation_terms?: components["schemas"]["CancellationTermsOut"] | null;
             /** Cancelled At */
             cancelled_at: string | null;
+            /** @description Null when nobody cancelled, or when it isn't known any more. */
+            cancelled_by?: components["schemas"]["CancelledBy"] | null;
             /**
              * Completed At
              * @description When the booking was closed after its tour, as completed or as a no-show.
@@ -3977,12 +4068,25 @@ export interface components {
             /** @description Why the platform closed the request, when the status is expired: no_answer (the provider did not answer in time) or date_passed (the tour started first). */
             expired_reason: components["schemas"]["ExpiredReason"] | null;
             /**
+             * Free Cancellation
+             * @description Our team moved the start after the booking was made, so the traveler can cancel for free until the new start.
+             * @default false
+             */
+            free_cancellation: boolean;
+            /**
              * Id
              * Format: uuid
              */
             id: string;
             /** Number Of Travelers */
             number_of_travelers: number;
+            /** Penalty Amount */
+            penalty_amount?: string | null;
+            /**
+             * Penalty Percent
+             * @description What the cancellation or the no-show costs under the policy. Nothing is charged. Null when nothing is due or it isn't known, 0 for a free cancellation.
+             */
+            penalty_percent?: number | null;
             /** Provider Note */
             provider_note: string | null;
             /**
@@ -4175,7 +4279,7 @@ export interface components {
             available_capacity: number;
             /**
              * Cancellation Deadline
-             * @description The last moment a traveler can cancel an accepted booking for this date. It can be in the past for a date that is close.
+             * @description The last moment a traveler can cancel an accepted booking for this date for free, null if there is none. The tour's `cancellation_terms` say what follows. It can be in the past for a date that is close.
              */
             cancellation_deadline?: string | null;
             /**
@@ -4214,8 +4318,13 @@ export interface components {
         PublicTourOut: {
             /** Average Rating */
             average_rating: string;
-            /** Cancellation Policy */
+            /**
+             * Cancellation Policy
+             * @description Always null. See `cancellation_terms`.
+             */
             cancellation_policy: string | null;
+            /** @description The cancellation policy that a booking made now gets. */
+            cancellation_terms?: components["schemas"]["CancellationTermsOut"] | null;
             category: components["schemas"]["CategoryRef"];
             /** Currency */
             currency: string;
@@ -4573,7 +4682,10 @@ export interface components {
          * @description Only `title` is needed for a draft. Everything else can be filled in before submitting.
          */
         TourCreate: {
-            /** Cancellation Policy */
+            /**
+             * Cancellation Policy
+             * @deprecated
+             */
             cancellation_policy?: string | null;
             /** Category Id */
             category_id?: string | null;
@@ -4749,8 +4861,13 @@ export interface components {
             average_rating: string;
             /** Booking Count */
             booking_count: number;
-            /** Cancellation Policy */
+            /**
+             * Cancellation Policy
+             * @description What the provider wrote before there were policies. Travelers don't see it.
+             */
             cancellation_policy: string | null;
+            /** @description The cancellation policy that new bookings get. */
+            cancellation_terms?: components["schemas"]["CancellationTermsOut"] | null;
             category: components["schemas"]["CategoryRef"] | null;
             /**
              * Created At
@@ -4828,7 +4945,10 @@ export interface components {
         TourStatus: "draft" | "pending_review" | "published" | "rejected" | "unpublished" | "hidden" | "archived";
         /** TourUpdate */
         TourUpdate: {
-            /** Cancellation Policy */
+            /**
+             * Cancellation Policy
+             * @deprecated
+             */
             cancellation_policy?: string | null;
             /** Category Id */
             category_id?: string | null;
@@ -11602,7 +11722,8 @@ export interface operations {
                 };
             };
             /**
-             * @description - `CANCELLATION_WINDOW_CLOSED`: It is too late to cancel an accepted booking.
+             * @description - `CANCELLATION_WINDOW_CLOSED`: The tour has started, so it is too late.
+             *     - `CANCELLATION_PENALTY_CHANGED`: Cancelling costs another amount than the one confirmed. `details` has the present one.
              *     - `INVALID_STATE_TRANSITION`: The current status does not allow this action.
              */
             409: {

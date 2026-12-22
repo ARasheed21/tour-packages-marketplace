@@ -1,5 +1,7 @@
 import type { components } from "@/api/schema";
 
+import { FLEXIBLE } from "./cancellation";
+
 type Booking = components["schemas"]["BookingOut"];
 
 export const BOOKING_ID = "01a26999-1111-7222-8333-444455556666";
@@ -41,7 +43,17 @@ export function makeBooking(overrides: Partial<Booking> = {}): Booking {
     updated_at: "2026-12-13T10:00:00Z",
     provider: { id: "p1", business_name: "Nile Adventures", contact_email: null, phone: null },
     review: null,
-    cancellation_deadline: "2099-12-19T00:00:00Z",
+    cancellation_terms: FLEXIBLE,
+    free_cancellation: false,
+    cancelled_by: null,
+    penalty_percent: null,
+    penalty_amount: null,
+    cancellation_now: {
+      penalty_percent: 0,
+      penalty_amount: "0.00",
+      applies_until: "2099-12-19T07:00:00Z",
+    },
+    cancellation_deadline: "2099-12-19T07:00:00Z",
     answer_due_at: "2026-12-15T10:00:00Z",
     ...overrides,
   };
