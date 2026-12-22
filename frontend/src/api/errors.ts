@@ -184,6 +184,11 @@ const MESSAGES: Record<string, string> = {
   UPLOAD_REFUSED: "The storage refused the file. Try again.",
   IMAGE_TOO_LARGE: "This photo has too many pixels. Make it smaller first.",
   UNSUPPORTED_MEDIA_TYPE: "This isn't a JPEG, PNG or WebP photo.",
+  NOTHING_TO_REFUND: "Nothing is left to refund.",
+  REFUND_LEFT_CHANGED:
+    "Another refund was made meanwhile. Look at what is left before you refund more.",
+  REFUND_TOO_LARGE: "That is more than what is left.",
+  REFUND_NOT_STUCK: "This refund doesn't need a decision any more. Here is how it stands now.",
   NOTHING_TO_RETRY: "There is no failed email left to send again.",
   PREFERENCE_LOCKED: "Emails of this kind can't be turned on or off.",
   NETWORK_ERROR: "We couldn't reach the server. Check your connection and try again.",

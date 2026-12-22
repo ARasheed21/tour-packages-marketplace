@@ -118,10 +118,33 @@ class BookingCancelledData(BaseModel):
     penalty_amount: Decimal | None = None
     # The slug of the tour's destination, to look for another tour there. None in older events.
     destination: str | None = None
-    # It was paid online, so money goes back to the traveler.
+    # It was paid online. Since payments PY2, with what goes back to the traveler: none when the
+    # penalty takes all of it, and in events queued before.
     paid_online: bool = False
+    refund_amount: Decimal | None = None
+    refund_currency: str | None = None
     traveler: Recipient
     provider: Recipient
+
+
+class BookingRefundStartedData(BaseModel):
+    """Money goes back to the traveler. Not for a cancellation: BookingCancelled says it."""
+
+    booking: BookingSummary
+    refund_amount: Decimal
+    refund_currency: str
+    refund_reason: Literal["cancelled", "paid_late", "paid_twice", "admin"]
+    traveler: Recipient
+
+
+class BookingRefundedData(BaseModel):
+    """The payment company has sent the money back."""
+
+    booking: BookingSummary
+    refund_amount: Decimal
+    refund_currency: str
+    refund_reason: Literal["cancelled", "paid_late", "paid_twice", "admin"]
+    traveler: Recipient
 
 
 class BookingCompletedData(BaseModel):
@@ -221,6 +244,8 @@ EVENT_TYPES: dict[str, type[BaseModel]] = {
     "BookingRejected": BookingRejectedData,
     "BookingExpired": BookingExpiredData,
     "BookingCancelled": BookingCancelledData,
+    "BookingRefundStarted": BookingRefundStartedData,
+    "BookingRefunded": BookingRefundedData,
     "BookingCompleted": BookingCompletedData,
     "BookingNoShow": BookingNoShowData,
     "BookingCompletionDue": BookingCompletionDueData,

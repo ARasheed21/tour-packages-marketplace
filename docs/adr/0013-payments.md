@@ -29,8 +29,8 @@ On Paymob's page no card number ever reaches us.
   After that, Paymob is asked about it before a new one is made.
 - Before an unpaid booking expires, Paymob is asked as well, 15 minutes after the deadline. While there
   is no clear answer the booking waits, for a day at most.
-- Money that arrives for a closed booking (`paid_late`), or twice (`paid_twice`), is marked on the booking
-  and emailed to our team, who return it in Paymob's dashboard until refunds are built (PY2).
+- Money that arrives for a closed booking (`paid_late`), or twice (`paid_twice`), goes back by itself,
+  all of it (since PY2).
 
 **Consequences.**
 
@@ -55,5 +55,42 @@ On Paymob's page no card number ever reaches us.
   traveler already read that they were accepted. Paid ones stay for an admin, as accepted ones did.
 - How Paymob writes an empty value in what it signs isn't documented. Three ways are accepted; each
   still needs the secret. The first real test payment shows which one it is.
-- Refunds and voids that somebody makes in the dashboard are kept as messages, and change nothing yet.
-- Emails about a paid booking say that our team returns the money.
+- Refunds and voids that somebody makes in the dashboard are kept as messages, and change nothing by
+  themselves. The next refund of that payment sees them.
+
+## Refunds (PY2)
+
+**Decision.** What a cancellation returns is decided and saved together with the cancellation, and a
+worker sends it right afterwards. The traveler gets the paid amount minus the penalty, in pounds, with
+the penalty's share rounded once (`split.py`). An admin can give back more, up to what is left.
+
+**Never twice, although Paymob has no key against it.** Before every try we ask Paymob how much of the
+transaction went back. Our own finished refunds of it add up to a known total:
+
+| Paymob says | We do |
+| --- | --- |
+| The same total | Send it |
+| More, by exactly this refund | It is done: an answer got lost, or somebody did it in the dashboard |
+| Anything else | Nothing. An admin decides |
+
+An answer of 200 doesn't count as proof. The refund is done once the payment itself shows it. For each
+transaction only the oldest open refund is handled, so two can't be mixed up.
+
+**What goes wrong, and what happens then.** No answer: ask again after 30 minutes. A refusal: once a day,
+five times in all, with an email to our team about the first. After that, or when it stays unclear for
+five days, the payment **needs attention**. An admin tries it again, or says that they solved it.
+
+**Where PY2 differs from the plan, or says more:**
+
+- A payment stays `paid` when money goes back. How much did is read from its refunds. The version before,
+  which runs beside this one during a deploy, knows no other state.
+- `needs_attention` now only means that a person has to act. Late and double payments no longer do.
+- An admin's refund names what they saw as left. After any other refund it is refused, so a double click
+  can't send it twice.
+- What our team gave back before counts when the booking is cancelled later: in all, the traveler gets
+  what the policy says, or what they already have if that is more.
+- The migration makes refunds for what PY1 left to be done by hand: late and double payments, and paid
+  bookings that were cancelled. The worker sends them after the deploy. One that somebody has already
+  refunded in full in the dashboard is recognised and not sent again.
+- The traveler's payment no longer has the field `attention`. It has `refunds`, and
+  `refund_if_cancelled` for the cancel window.

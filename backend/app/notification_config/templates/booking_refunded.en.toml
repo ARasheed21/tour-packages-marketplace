@@ -1,0 +1,20 @@
+# To the traveler: the payment company has sent the money back.
+category = "bookings"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "Refund sent"
+body = "{{ refund_amount | money(refund_currency) }} for {{ tour_title }} went back to the card or wallet you paid with. Your bank decides when you see it."
+link = "/account/bookings/{{ booking_id }}"
+
+[email]
+subject = "Your refund was sent"
+body = """
+Your refund was sent to the card or wallet you paid with. How long it takes until you see it depends on your bank.
+
+Tour: {{ tour_title }}
+Starts: {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}
+Refund: {{ refund_amount | money(refund_currency) }}
+
+See your booking: {{ site_url }}{{ link }}
+"""

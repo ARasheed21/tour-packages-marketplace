@@ -6,7 +6,15 @@ from typing import Annotated, Any, Literal, Self
 
 from pydantic import Discriminator, EmailStr, Field, StringConstraints, Tag
 
-from app.contracts.payments import Attention, PaymentMode, PaymentState, PaymentView
+from app.contracts.payments import (
+    Money,
+    PaymentMode,
+    PaymentState,
+    PaymentView,
+    RefundReason,
+    RefundStatus,
+    RefundView,
+)
 from app.core.clock import utc_now
 from app.core.schemas import LocalTime, Name, Phone, RequestModel, ResponseModel
 from app.modules.bookings.models import (
@@ -223,6 +231,42 @@ class BookingPaymentLink(ResponseModel):
     url: str = Field(description="The payment company's page. Send the traveler there.")
 
 
+class BookingRefundOut(ResponseModel):
+    """Money that goes back to the traveler's card or wallet."""
+
+    amount: Decimal
+    reason: RefundReason = Field(
+        description="cancelled, paid_late (it came after the booking had closed), paid_twice, or "
+        "admin (our team gives back more than the policy says)."
+    )
+    state: Literal["on_its_way", "returned", "returned_otherwise"] = Field(
+        description="returned: the payment company sent it, and the bank decides when it shows. "
+        "returned_otherwise: our team returned it in another way."
+    )
+    asked_at: datetime
+    returned_at: datetime | None
+
+    @classmethod
+    def build(cls, refund: RefundView) -> Self:
+        state: Literal["on_its_way", "returned", "returned_otherwise"] = "on_its_way"
+        if refund.status is RefundStatus.done:
+            state = "returned"
+        elif refund.status is RefundStatus.closed:
+            state = "returned_otherwise"
+        return cls(
+            amount=refund.amount.amount_minor * Decimal("0.01"),
+            reason=refund.reason,
+            state=state,
+            asked_at=refund.asked_at,
+            returned_at=refund.done_at,
+        )
+
+
+class RefundIfCancelled(ResponseModel):
+    penalty_amount: Decimal = Field(description="The same as in `cancellation_now`.")
+    amount: Decimal = Field(description="In the payment's `currency`.")
+
+
 class BookingPaymentOut(ResponseModel):
     """What a booking costs and whether it is paid. Until the first try to pay, the charged
     amount is today's; from then on it is fixed."""
@@ -248,13 +292,19 @@ class BookingPaymentOut(ResponseModel):
     )
     declined: bool = Field(description="The last try failed. Another one can be made.")
     paid_at: datetime | None
-    attention: Attention | None = Field(
-        description="paid_late or paid_twice: the money came but wasn't needed, and our team "
-        "returns it."
+    refunds: list[BookingRefundOut] = Field(
+        default_factory=list, description="Oldest first, in `currency`."
+    )
+    refund_if_cancelled: RefundIfCancelled | None = Field(
+        default=None,
+        description="What goes back when the traveler cancels now. Null when they can't, or when "
+        "nothing is paid.",
     )
 
     @classmethod
-    def build(cls, booking: Booking, view: PaymentView) -> Self:
+    def build(
+        cls, booking: Booking, view: PaymentView, if_cancelled: tuple[Decimal, Money] | None
+    ) -> Self:
         cents = Decimal("0.01")
         waits = booking.status is BookingStatus.awaiting_payment
         due_at = booking.payment_due_at
@@ -279,7 +329,12 @@ class BookingPaymentOut(ResponseModel):
             waiting=view.waiting,
             declined=view.declined,
             paid_at=view.paid_at,
-            attention=view.attention,
+            refunds=[BookingRefundOut.build(refund) for refund in view.refunds],
+            refund_if_cancelled=RefundIfCancelled(
+                penalty_amount=if_cancelled[0], amount=if_cancelled[1].amount_minor * cents
+            )
+            if if_cancelled
+            else None,
         )
 
 

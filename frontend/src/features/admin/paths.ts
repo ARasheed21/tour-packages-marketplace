@@ -2,6 +2,7 @@ export type AdminListName =
   | "providers"
   | "tours"
   | "bookings"
+  | "payments"
   | "reviews"
   | "users"
   | "categories"

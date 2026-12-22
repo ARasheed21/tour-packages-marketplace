@@ -35,9 +35,9 @@ import {
 } from "./api";
 import { BookingLoader } from "./components/BookingLoader";
 import { DateLeaf } from "./components/DateLeaf";
-import { TestMode } from "./components/PaymentReceipt";
+import { Refunds, TestMode } from "./components/PaymentReceipt";
 import { bookingPath } from "./paths";
-import { amountText, attentionText, rateText } from "./payment";
+import { amountText, rateText } from "./payment";
 import { statusText } from "./status";
 
 /** The API allows ten questions a minute. After about a minute the payer is told to come back. */
@@ -159,8 +159,9 @@ function Payment({ booking, payment }: { booking: Booking; payment: BookingPayme
 }
 
 function Paid({ payment }: { payment: BookingPayment }) {
-  const attention = attentionText(payment);
-  const confirmed = payment.attention !== "paid_late";
+  const { refunds = [] } = payment;
+  const late = refunds.some((refund) => refund.reason === "paid_late");
+  const confirmed = !late && payment.booking_status !== "cancelled";
   return (
     <Card className="p-5 sm:p-6">
       <div role="status" className="flex items-start gap-3">
@@ -169,15 +170,23 @@ function Paid({ payment }: { payment: BookingPayment }) {
         ) : null}
         <div>
           <p className="text-lg font-semibold">
-            {confirmed ? "Paid. Your booking is confirmed." : "Your payment came too late."}
+            {confirmed
+              ? "Paid. Your booking is confirmed."
+              : late
+                ? "Your payment came too late."
+                : "This booking was cancelled."}
           </p>
           <p className="mt-1">
             You paid {amountText(payment)}
             {payment.paid_at ? ` on ${formatMoment(payment.paid_at)}` : ""}.
           </p>
-          {attention ? <p className="mt-1 max-w-prose">{attention}</p> : null}
         </div>
       </div>
+      {refunds.length ? (
+        <div className="mt-4">
+          <Refunds payment={payment} />
+        </div>
+      ) : null}
     </Card>
   );
 }

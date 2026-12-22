@@ -20,7 +20,7 @@ from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.states import BookingAction
 from app.modules.bookings.workflow import apply_action
 from app.modules.payments import service
-from app.modules.payments.models import ExchangeRate, Payment, PaymentAttempt
+from app.modules.payments.models import ExchangeRate, Payment, PaymentAttempt, PaymentRefund
 from app.modules.payments.ports import GatewayUnavailable, RateQuote
 from app.modules.payments.rates import refresh_rate
 from app.modules.tours.models import Tour, TourDate, TourStatus
@@ -157,7 +157,10 @@ async def test_a_payment_and_a_cancellation_at_once(world: World) -> None:
     assert payment.state == "paid"
     assert cancelled == "cancelled" and status == (S.cancelled, 0, 0)
     # Cancelled first: the money came too late. Paid first: a paid booking was cancelled.
-    assert (told, payment.needs_attention) in (("paid_late", "paid_late"), ("paid", None))
+    async with world.sessions() as s:
+        [refund] = (await s.execute(select(PaymentRefund))).scalars()
+    assert (told, refund.reason) in (("paid_late", "paid_late"), ("paid", "cancelled"))
+    assert refund.amount_minor == payment.amount_minor
 
 
 # --- the job -----------------------------------------------------------------------------------

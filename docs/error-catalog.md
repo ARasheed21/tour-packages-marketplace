@@ -36,12 +36,15 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 409 | `MEDIA_NOT_UPLOADED` | Complete was called before the file arrived. |
 | 409 | `MEDIA_QUOTA_EXCEEDED` | The owner has no storage left for this kind of upload. |
 | 409 | `NAME_TAKEN` | Another category or cancellation policy has this name. |
+| 409 | `NOTHING_TO_REFUND` | Nothing was paid, or all of it went back already. |
 | 409 | `NOTHING_TO_RETRY` | The notification has no failed email to send again. |
 | 409 | `PAYMENT_DEADLINE_PASSED` | The time to pay this booking is over. |
 | 409 | `PAYMENT_NOT_DUE` | The booking isn't waiting for a payment, or is paid already. |
 | 409 | `PAYMENT_STARTING` | Another tab is preparing the payment page. Try again shortly. |
 | 409 | `PAYMENT_UNAVAILABLE` | Paying online isn't possible right now: it is off, there is no exchange rate, or the payment company doesn't answer. |
 | 409 | `PROVIDER_NOT_APPROVED` | The provider of this tour is not approved. |
+| 409 | `REFUND_LEFT_CHANGED` | Another refund was made after the admin opened the payment. |
+| 409 | `REFUND_NOT_STUCK` | The refund doesn't need an admin's decision any more. |
 | 409 | `REVIEW_ALREADY_EXISTS` | This booking already has a review. |
 | 409 | `REVIEW_NOT_ALLOWED` | Only completed bookings can be reviewed. |
 | 409 | `SLUG_TAKEN` | Another item has this slug. |
@@ -80,6 +83,7 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 422 | `PREFERENCE_LOCKED` | Emails of this category cannot be turned on or off. |
 | 422 | `TEMPLATE_DATA_INVALID` | `data` does not fit the notification type. `details.missing` lists absent variables, or `details.part` names the text that could not be written. |
 | 422 | `TIME_NOT_IN_ZONE` | That start time doesn't exist that day (clocks go forward). |
+| 422 | `REFUND_TOO_LARGE` | The refund is more than what is left of the payment. |
 | 422 | `TOUR_INCOMPLETE` | Required fields are missing. `details.missing` lists them. |
 | 422 | `UNKNOWN_TEMPLATE` | There is no notification type with this name. |
 | 422 | `VALIDATION_ERROR` | Fields are missing or wrong. `details` lists them. |

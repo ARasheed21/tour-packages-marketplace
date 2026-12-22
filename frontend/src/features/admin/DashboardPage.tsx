@@ -11,6 +11,7 @@ import { DashboardShell } from "@/pages/DashboardShell";
 import {
   type AdminPage,
   bookingCountQuery,
+  paymentsToSolveQuery,
   providersQuery,
   tourCountQuery,
   toursQuery,
@@ -154,6 +155,11 @@ const TOTALS = [
     query: bookingCountQuery("accepted"),
     text: "accepted bookings",
     to: listPath("bookings", { status: "accepted" }),
+  },
+  {
+    query: paymentsToSolveQuery,
+    text: "payments that need attention",
+    to: listPath("payments", { show: "attention" }),
   },
   { query: userCountQuery, text: "users", to: listPath("users") },
 ];

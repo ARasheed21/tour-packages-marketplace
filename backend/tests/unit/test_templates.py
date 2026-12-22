@@ -85,6 +85,34 @@ def test_the_penalty_is_named_when_it_is_known(type_: str) -> None:
     assert "Penalty" not in body()  # queued by the version before
 
 
+@pytest.mark.parametrize("type_", ["booking_cancelled", "booking_cancelled_confirmation"])
+def test_a_cancellation_says_what_goes_back(type_: str) -> None:
+    def body(**data: Any) -> str:
+        data = SAMPLES[type_] | {"recipient_role": "traveler"} | data | SITE
+        rendered = REGISTRY.render(type_, "en", data)
+        assert rendered.email_body and "\n\n\n" not in rendered.email_body
+        return rendered.email_body
+
+    half = {"penalty_percent": 50, "penalty_amount": "65.00", "paid_online": True}
+    text = body(**half, refund_amount="3250.00", refund_currency="EGP")
+    assert "We return EGP 3,250.00 to the card or wallet you paid with." in text
+    all_kept = half | {"penalty_percent": 100}
+    assert "nothing goes back" in body(**all_kept, refund_amount=None, refund_currency=None)
+    # Queued by the version before, which didn't know the amount.
+    assert "What is left of your payment goes back to you." in body(**half)
+    assert "goes back" not in body(paid_online=False)
+
+
+@pytest.mark.parametrize(
+    ("reason", "words"),
+    [("paid_late", "already closed"), ("paid_twice", "paid twice"), ("admin", "Our team gives")],
+)
+def test_a_refund_says_why(reason: str, words: str) -> None:
+    data = SAMPLES["booking_refund_started"] | {"refund_reason": reason} | SITE
+    rendered = REGISTRY.render("booking_refund_started", "en", data)
+    assert words in (rendered.email_body or "") and "EGP 6,500.00" in (rendered.email_body or "")
+
+
 @pytest.mark.parametrize(
     ("cause", "words"),
     [

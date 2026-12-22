@@ -158,6 +158,8 @@ test("pages for admins", async ({ page, context }) => {
     "/admin/users",
     "/admin/tours",
     "/admin/bookings",
+    "/admin/payments",
+    "/admin/payments?show=attention",
     "/admin/reviews",
     "/admin/categories",
     "/admin/destinations",

@@ -39,7 +39,7 @@ from app.modules.bookings.models import BookingStatus
 from app.modules.cancellation.models import CancellationPolicy, CancellationPolicyRule
 from app.modules.gateway_admin.models import ApiKey, GatewayBlock
 from app.modules.notifications.models import Notification
-from app.modules.payments.models import ExchangeRate
+from app.modules.payments.models import ExchangeRate, Payment, PaymentAttempt, PaymentRefund
 from app.modules.tours.models import TourStatus
 from app.modules.users.models import UserRole
 from scripts.access_matrix import ACCESS, Access
@@ -126,8 +126,42 @@ async def _rows(session: AsyncSession) -> tuple[dict[Access, dict[str, str]], di
         base="USD", quote="EGP", day=date_type(2026, 12, 1), rate=Decimal(90), status="held"
     )
     session.add_all([signed_in, key, policy, rate])
+    assert spare.provider_profile is not None and provider.provider_profile is not None
+    now = datetime.now(UTC)
+    payment = Payment(
+        reference_type="booking",
+        reference_id=done.id,
+        payer_id=traveler.id,
+        payee_id=provider.provider_profile.id,
+        mode="test",
+        price_minor=10_000,
+        price_currency="USD",
+        rate=Decimal(50),
+        rate_day=date_type(2026, 12, 1),
+        amount_minor=500_000,
+        currency="EGP",
+        commission_percent=10,
+        state="paid",
+        paid_at=now,
+        needs_attention="refund_failed",
+    )
+    session.add(payment)
+    await session.flush()
+    paid = {"payment_id": payment.id, "gateway": "fake"}
+    attempt = PaymentAttempt(
+        **paid,
+        mode="test",
+        status="paid",
+        gateway_order_id="fuzz-order",
+        gateway_transaction_id="fuzz",
+        expires_at=now,
+        finished_at=now,
+    )
+    refund = PaymentRefund(
+        **paid, transaction_id="fuzz", amount_minor=100, reason="admin", status="needs_attention"
+    )
+    session.add_all([attempt, refund])
     await session.commit()
-    assert spare.provider_profile is not None
     p = auth_headers(provider)
     accounts = {
         Access.public: {},
@@ -158,6 +192,8 @@ async def _rows(session: AsyncSession) -> tuple[dict[Access, dict[str, str]], di
         "key_id": key.id,
         "policy_id": policy.id,
         "rate_id": rate.id,
+        "payment_id": payment.id,
+        "refund_id": refund.id,
     }
     return accounts, {name: str(value) for name, value in ids.items()}
 

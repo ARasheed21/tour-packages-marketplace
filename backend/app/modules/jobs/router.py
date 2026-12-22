@@ -102,7 +102,7 @@ def tick_jobs(
             "events": done.get("outbox", 0),
             "deliveries": done.get("deliveries", 0),
             "media_processed": done.get("media", 0),
-        }
+        } | ({"refunds_handled": done.get("refunds", 0)} if payments.on else {})
 
     async def retention(_: float) -> int:
         return await purge(sessions, utc_now())

@@ -141,6 +141,10 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `POST /api/v1/admin/notifications` | Admin |  |
 | `GET /api/v1/admin/notifications/{notification_id}` | Admin |  |
 | `POST /api/v1/admin/notifications/{notification_id}/retry` | Admin |  |
+| `GET /api/v1/admin/payments` | Admin |  |
+| `POST /api/v1/admin/payments/{payment_id}/refunds` | Admin |  |
+| `POST /api/v1/admin/payments/refunds/{refund_id}/retry` | Admin |  |
+| `POST /api/v1/admin/payments/refunds/{refund_id}/finish` | Admin |  |
 | `GET /api/v1/admin/providers` | Admin |  |
 | `GET /api/v1/admin/providers/{provider_id}` | Admin |  |
 | `POST /api/v1/admin/providers/{provider_id}/approve` | Admin |  |

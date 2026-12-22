@@ -33,6 +33,8 @@ export type Channel = Schemas["Channel"];
 export type AdminNotification = Schemas["AdminNotificationOut"];
 export type Attempt = Schemas["AttemptOut"];
 export type AdminPayment = Schemas["AdminPaymentOut"];
+export type AdminPaymentRow = Schemas["AdminPaymentRow"];
+export type AdminRefund = Schemas["AdminRefundOut"];
 export type ExchangeRates = Schemas["ExchangeRatesOut"];
 export type DeadEvent = Schemas["AdminEventOut"];
 export type AnnouncementInput = Schemas["AnnouncementCreate"];
@@ -361,6 +363,74 @@ export function updateBooking(
       body,
     }),
   );
+}
+
+// --- payments -----------------------------------------------------------------------
+
+export type PaymentShow = "paid" | "attention" | "on_its_way" | "refunded";
+
+const PAYMENT_QUERY = {
+  paid: { state: "paid" },
+  attention: { needs_attention: true },
+  on_its_way: { refund: "on_its_way" },
+  refunded: { refund: "done" },
+} as const;
+
+function loadPayments(show: PaymentShow | null): LoadPage<AdminPaymentRow> {
+  return (page, signal) =>
+    unwrap(
+      api.GET("/api/v1/admin/payments", {
+        params: { query: { ...(show ? PAYMENT_QUERY[show] : {}), ...page } },
+        signal,
+      }),
+    );
+}
+
+export function paymentsQuery(show: PaymentShow | null) {
+  return listQuery("payments", { show }, loadPayments(show));
+}
+
+export const paymentsToSolveQuery = countQuery(
+  "payments",
+  { show: "attention" },
+  loadPayments("attention"),
+);
+
+/** `left` is what the page shows as left. The API refuses when it isn't right any more. */
+export function refundPayment(id: string, body: Schemas["RefundRequest"]): Promise<AdminPayment> {
+  return unwrap(
+    api.POST("/api/v1/admin/payments/{payment_id}/refunds", {
+      params: { path: { payment_id: id } },
+      body,
+    }),
+  );
+}
+
+export function retryRefund(id: string): Promise<AdminPayment> {
+  return unwrap(
+    api.POST("/api/v1/admin/payments/refunds/{refund_id}/retry", {
+      params: { path: { refund_id: id } },
+    }),
+  );
+}
+
+export function finishRefund(id: string): Promise<AdminPayment> {
+  return unwrap(
+    api.POST("/api/v1/admin/payments/refunds/{refund_id}/finish", {
+      params: { path: { refund_id: id } },
+    }),
+  );
+}
+
+export function keepBookingPayment(
+  queryClient: QueryClient,
+  bookingId: string,
+  payment: AdminPayment,
+): void {
+  const { queryKey } = bookingPaymentQuery(bookingId);
+  stopLoading(queryClient, queryKey);
+  queryClient.setQueryData<AdminPayment>(queryKey, payment);
+  forgetAll(queryClient);
 }
 
 // --- reviews ------------------------------------------------------------------------

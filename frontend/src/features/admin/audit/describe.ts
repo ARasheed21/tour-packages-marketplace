@@ -1,5 +1,5 @@
 import { CANCELLED_BY } from "@/features/cancellation/terms";
-import { countryName, formatTravelers } from "@/lib/format";
+import { countryName, formatPrice, formatTravelers } from "@/lib/format";
 
 import type { AuditEvent } from "../api";
 import { listPath, onePath } from "../paths";
@@ -63,6 +63,10 @@ const ACTIONS: Record<string, string> = {
   "destination.updated": "changed a destination",
   "cancellation_policy.created": "added a cancellation policy",
   "cancellation_policy.updated": "changed a cancellation policy",
+  "payment.refund_requested": "gave money back for a booking",
+  "payment.refunded": "returned a payment",
+  "payment.refund_retried": "had a refund tried again",
+  "payment.refund_closed": "marked a refund as returned another way",
   "exchange_rate.confirmed": "allowed an exchange rate",
   "settings.updated": "changed the platform settings",
   "announcement.published": "sent an announcement",
@@ -135,6 +139,7 @@ export function eventTitle({ action, actor, changes, reason }: AuditEvent): stri
   if (!actor && action === "booking.completed")
     return "A booking completed automatically after the trip";
   if (!actor && action === "booking.accepted") return "A booking was confirmed by its payment";
+  if (!actor && action === "payment.refunded") return "A refund was sent";
   if (!actor && action === "booking.expired")
     return reason === "payment_timeout"
       ? "A booking expired because nobody paid"
@@ -161,6 +166,7 @@ export function eventLines(event: AuditEvent): string[] {
     event.metadata ?? {};
   const { base, quote, rate } = event.metadata ?? {};
   const { cancelled_by, rules, penalty_percent, penalty_amount } = event.metadata ?? {};
+  const { refund_amount, refund_currency } = event.metadata ?? {};
   const lines = describeChanges(event.entity_type, event.changes);
   if (reason) lines.push(REASONS[reason] ?? `Reason: ${reason}`);
   if (note) lines.push(`Reason (admins only): ${note}`);
@@ -176,6 +182,8 @@ export function eventLines(event: AuditEvent): string[] {
     lines.push(
       penalty_percent === 0 ? "Penalty: none" : `Penalty: ${penalty_amount} (${penalty_percent}%)`,
     );
+  if (typeof refund_amount === "string")
+    lines.push(`Refund: ${formatPrice(refund_amount, String(refund_currency))}`);
   const closed = [
     count(unpublished_tour_ids, "tour went offline", "tours went offline"),
     count(rejected_booking_ids, "request was closed", "requests were closed"),

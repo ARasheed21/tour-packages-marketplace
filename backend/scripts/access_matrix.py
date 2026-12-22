@@ -178,6 +178,10 @@ _OPERATIONS: dict[Access, str] = {
         POST /api/v1/admin/notifications
         GET /api/v1/admin/notifications/{notification_id}
         POST /api/v1/admin/notifications/{notification_id}/retry
+        GET /api/v1/admin/payments
+        POST /api/v1/admin/payments/{payment_id}/refunds
+        POST /api/v1/admin/payments/refunds/{refund_id}/retry
+        POST /api/v1/admin/payments/refunds/{refund_id}/finish
         GET /api/v1/admin/providers
         GET /api/v1/admin/providers/{provider_id}
         POST /api/v1/admin/providers/{provider_id}/approve

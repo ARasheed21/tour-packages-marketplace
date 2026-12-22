@@ -72,7 +72,7 @@ export function penaltyText(penalty: Penalty, currency: string, paidOnline = fal
     ? "Nothing is charged on this website."
     : penalty.penalty_percent === 100
       ? "It is kept from your payment."
-      : "It is kept from your payment, and our team returns the rest to you.";
+      : "It is kept from your payment, and the rest goes back to you.";
   return `Penalty under this policy: ${formatPenalty(penalty, currency)}. ${money}`;
 }
 

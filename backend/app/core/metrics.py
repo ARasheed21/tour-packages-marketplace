@@ -57,7 +57,8 @@ class Metrics(GatewayMetrics):
 
         self._payments = Counter(
             "payment_results",
-            "What the payment company said, by source (start, callback, check, job) and outcome.",
+            "What the payment company said, by source (start, callback, check, job, refund) and "
+            "outcome.",
             ("source", "outcome"),
             registry=self.registry,
         )

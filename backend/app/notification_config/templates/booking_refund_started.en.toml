@@ -1,0 +1,29 @@
+# To the traveler: money goes back, for another reason than a cancellation (that email says it).
+# refund_reason: paid_late | paid_twice | admin.
+category = "bookings"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "Money is on its way back to you"
+body = "We return {{ refund_amount | money(refund_currency) }} for {{ tour_title }}{% if refund_reason == 'paid_late' %}, because your payment arrived after the booking had closed{% elif refund_reason == 'paid_twice' %}, because it was paid twice{% endif %}."
+link = "/account/bookings/{{ booking_id }}"
+
+[email]
+subject = "Money is on its way back to you"
+body = """
+{% if refund_reason == 'paid_late' %}
+Your payment arrived when this booking was already closed, so all of it goes back to you. The booking stays closed.
+{% elif refund_reason == 'paid_twice' %}
+This booking was paid twice, so the second payment goes back to you.
+{% else %}
+Our team gives you money back for this booking.
+{% endif %}
+
+Tour: {{ tour_title }}
+Starts: {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}
+Refund: {{ refund_amount | money(refund_currency) }}
+
+It goes to the card or wallet you paid with. You don't have to do anything, and you get another email once it is sent.
+
+See your booking: {{ site_url }}{{ link }}
+"""

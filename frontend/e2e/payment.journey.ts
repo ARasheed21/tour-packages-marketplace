@@ -120,4 +120,48 @@ test("a traveler pays for a booking, and only then it is confirmed", async ({
     await expect(admin.getByRole("main")).toContainText(/EGP\s6,500/);
     await looksRight(admin);
   });
+
+  const online = admin.getByRole("region", { name: "Online payment" });
+  const receipt = traveler.getByRole("region", { name: "Payment", exact: true });
+
+  await test.step("the admin gives a part back, which the policy wouldn't", async () => {
+    await online.getByRole("button", { name: "Refund" }).click();
+    const dialog = admin.getByRole("dialog");
+    await dialog.getByLabel("Amount in EGP").fill("500");
+    await dialog.getByLabel("Reason").fill("The boat was late last time.");
+    await looksRight(admin);
+    await dialog.getByRole("button", { name: "Send refund" }).click();
+    await expect(dialog).toBeHidden();
+    // The page looks again by itself.
+    await expect(online).toContainText(/EGP\s500\. Sent/, { timeout: 20_000 });
+    await expect(online).toContainText(/Left to refundEGP\s6,000/);
+    await looksRight(admin);
+
+    await traveler.reload();
+    await expect(receipt).toContainText(/EGP\s500 went back to the card or wallet/);
+    await expect(receipt).not.toContainText("late last time");
+    await looksRight(traveler);
+  });
+
+  await test.step("the traveler cancels, and the rest goes back as they were told", async () => {
+    await traveler.getByRole("button", { name: "Cancel booking" }).click();
+    const dialog = traveler.getByRole("dialog");
+    await expect(dialog).toContainText("Cancelling is free now.");
+    await expect(dialog).toContainText(/EGP\s6,000 goes back to the card or wallet/);
+    await looksRight(traveler);
+    await dialog.getByRole("button", { name: "Cancel booking" }).click();
+    await expect(receipt).toContainText(/EGP\s6,000 went back/, { timeout: 20_000 });
+    await looksRight(traveler);
+  });
+
+  await test.step("the admin finds it under the refunded payments", async () => {
+    await admin.goto("/admin/payments?show=refunded");
+    const row = admin.getByRole("article").filter({ hasText: `Nour ${run}` });
+    await expect(row).toContainText(/EGP\s6,500 went back/);
+    await looksRight(admin);
+    await row.getByRole("link").click();
+    await expect(online).toContainText(/Left to refundEGP\s0/);
+    await expect(online.getByRole("button", { name: "Refund" })).toBeHidden();
+    await looksRight(admin);
+  });
 });

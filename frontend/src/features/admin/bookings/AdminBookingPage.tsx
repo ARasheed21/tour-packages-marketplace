@@ -97,7 +97,7 @@ function Booking({ booking }: { booking: AdminBooking }) {
                 danger
                 offered={open}
                 title="Cancel this booking?"
-                description="The places become free again. This can't be undone. The traveler owes no penalty. The traveler and the provider get an email with your reason."
+                description={`The places become free again. This can't be undone. The traveler owes no penalty${booking.payment_required ? ", and what they paid online goes back to them" : ""}. The traveler and the provider get an email with your reason.`}
                 field={{
                   name: "reason",
                   label: "Reason",

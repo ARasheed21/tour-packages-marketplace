@@ -352,6 +352,13 @@ export const routes: RouteObject[] = [
                 },
               },
               {
+                path: "payments",
+                lazy: async () => {
+                  const { PaymentsPage } = await import("@/features/admin/payments/PaymentsPage");
+                  return { element: <PaymentsPage /> };
+                },
+              },
+              {
                 path: "reviews",
                 lazy: async () => {
                   const { ReviewsPage } = await import("@/features/admin/reviews/ReviewsPage");

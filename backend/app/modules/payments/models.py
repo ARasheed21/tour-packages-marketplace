@@ -18,7 +18,13 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.contracts.payments import Attention, PaymentMode, PaymentState
+from app.contracts.payments import (
+    Attention,
+    PaymentMode,
+    PaymentState,
+    RefundReason,
+    RefundStatus,
+)
 from app.core.db import Base, CreatedAtMixin, TimestampMixin, UUIDPkMixin
 
 
@@ -124,6 +130,54 @@ class PaymentAttempt(UUIDPkMixin, TimestampMixin, Base):
             "payment_id",
             unique=True,
             postgresql_where=text("status IN ('creating', 'open')"),
+        ),
+    )
+
+
+class PaymentRefund(UUIDPkMixin, TimestampMixin, Base):
+    """Money that goes back, saved together with its cause and sent afterwards
+    (refund_step.py).
+
+    It names the gateway's transaction, not only the payment: what was paid twice has two."""
+
+    __tablename__ = "payment_refunds"
+
+    payment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("payments.id", ondelete="CASCADE"))
+    gateway: Mapped[str] = mapped_column(String(20))
+    transaction_id: Mapped[str] = mapped_column(String(64))
+    amount_minor: Mapped[int] = mapped_column(BigInteger)  # in the payment's currency
+    reason: Mapped[str] = mapped_column(String(20))
+    note: Mapped[str | None] = mapped_column(Text)  # an admin's words, only for admins
+    requested_by: Mapped[uuid.UUID | None]  # none: the system
+    status: Mapped[str] = mapped_column(
+        String(20), default=RefundStatus.due.value, server_default=RefundStatus.due.value
+    )
+    tries: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")  # times sent
+    next_try_at: Mapped[dt.datetime] = mapped_column(server_default=text("now()"))
+    # The refund's own transaction, once the gateway has answered.
+    gateway_refund_id: Mapped[str | None] = mapped_column(String(64))
+    problem: Mapped[str | None] = mapped_column(String(40))  # a code, for the last failed try
+    done_at: Mapped[dt.datetime | None]
+
+    __table_args__ = (
+        CheckConstraint("amount_minor > 0", name="amount_positive"),
+        CheckConstraint(_known("reason", RefundReason), name="reason_known"),
+        CheckConstraint(_known("status", RefundStatus), name="status_known"),
+        CheckConstraint("(status = 'done') = (done_at IS NOT NULL)", name="done_has_date"),
+        Index("ix_payment_refunds_payment_id_id", "payment_id", "id"),
+        Index("ix_payment_refunds_transaction", "gateway", "transaction_id"),
+        Index(
+            "ix_payment_refunds_next_try_at",
+            "next_try_at",
+            postgresql_where=text("status IN ('due', 'sending')"),
+        ),
+        # Two refunds of one transaction at the same time couldn't be told apart.
+        Index(
+            "uq_payment_refunds_sending",
+            "gateway",
+            "transaction_id",
+            unique=True,
+            postgresql_where=text("status = 'sending'"),
         ),
     )
 
