@@ -22,8 +22,4 @@ Neon can go back 6 hours on the free plan.
 
 Everything people did after that moment is lost, and images are not restored: deleted ones stay deleted. For anything smaller, create a branch from the past moment, and copy the missing rows from it.
 
-For more than 6 hours, make your own copies:
-
-```bash
-pg_dump --format=custom --file=backup.dump '<Neon address>'
-```
+For more than 6 hours, or when Neon itself is the problem, use [the daily copy](backups.md#restoring).

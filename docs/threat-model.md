@@ -308,6 +308,16 @@ No. The subscriber writes in a savepoint of its own and every error ends there, 
 the same event still go out (`integration/test_analytics.py` breaks it in three ways). Its scheduled
 jobs run last. `ANALYTICS=off` stops all collecting.
 
+### Can the backups leak what the database protects?
+
+The daily copy holds everything: emails, phone numbers, password hashes. It is encrypted (AES-256)
+before it leaves the machine that makes it, and kept in a private repository, never in this public one,
+whose run files anyone signed in to GitHub can download. The account it reads with cannot change
+anything. Whoever controls the owner's GitHub account can read the copies, because the passphrase is a
+secret of the same repository: two-factor sign-in there matters. A deleted account or booking stays in
+the copies for up to 30 days. Each copy is restored and compared before it is kept
+([backups](runbooks/backups.md)).
+
 ## Known gaps
 
 | Gap | What it means | Plan |
@@ -322,6 +332,7 @@ jobs run last. `ANALYTICS=off` stops all collecting.
 | Old sessions and reset codes stay in the database | The tables grow slowly. They hold hashes only | Delete expired rows on a schedule after the MVP |
 | Google sign-in depends on Google's keys being reachable | If Google's key endpoint is down and the cached keys are stale, Google sign-in fails; password sign-in still works | The keys are cached as Google says and fetched through a circuit breaker |
 | Admins sign in with a password only | A stolen admin password is enough | Second factor after the MVP |
+| Photos have no second copy | A photo deleted by mistake, or a lost Neon account, loses it. The database copy only holds their addresses | Providers can upload again. Copy the bucket too before there are many |
 | Documents are not scanned for viruses | A PDF passes if it starts with `%PDF-` | Served only as downloads, privately. A scanner needs ~1 GB of memory |
 | A traveler can report a problem to stop a booking from completing | Someone could hold their bookings to annoy a provider | 5 reports an hour per traveler. Only on their own bookings, only after the start and until it completes (14 days after a no-show). Admins see every held booking under **Needs attention** and decide; the note is kept out of the audit log and away from the provider |
 | A provider can mark a traveler as a no-show who came | The traveler loses the review, and later perhaps a refund | The traveler is emailed at once and can report a problem for 14 days. An admin can correct it (no-show ↔ completed), and the audit log keeps who did what |
