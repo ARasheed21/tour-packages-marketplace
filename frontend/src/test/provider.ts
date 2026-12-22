@@ -2,6 +2,7 @@ import { http, HttpResponse } from "msw";
 
 import type { components } from "@/api/schema";
 
+import { FLEXIBLE } from "./cancellation";
 import { API, makeUser, page, signedInAs } from "./handlers";
 
 type Schemas = components["schemas"];
@@ -56,6 +57,7 @@ export function makeOwnTour(overrides: Partial<OwnTour> = {}): OwnTour {
     included_items: ["Lunch"],
     excluded_items: [],
     cancellation_policy: null,
+    cancellation_terms: FLEXIBLE,
     images: [makePhoto("a")],
     average_rating: "0.00",
     review_count: 0,
@@ -116,6 +118,11 @@ export function makeProviderBooking(overrides: Partial<ProviderBooking> = {}): P
     provider_note: null,
     cancelled_at: null,
     cancellation_reason: null,
+    cancellation_terms: FLEXIBLE,
+    free_cancellation: false,
+    cancelled_by: null,
+    penalty_percent: null,
+    penalty_amount: null,
     created_at: "2026-12-13T10:00:00Z",
     updated_at: "2026-12-13T10:00:00Z",
     answer_due_at: "2099-12-15T10:00:00Z",

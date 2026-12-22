@@ -8,6 +8,7 @@ import { ApiError } from "@/api/errors";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { LoadError, Skeleton } from "@/components/ui/states";
+import { CancellationTerms } from "@/features/cancellation/CancellationTerms";
 import { cn } from "@/lib/cn";
 import { countryName, formatDays, formatPrice } from "@/lib/format";
 import { SAME_PAGE } from "@/lib/same-page";
@@ -135,9 +136,9 @@ function TourDetails({ tour }: { tour: Tour }) {
             <LongText text={tour.description} />
           </Block>
           <Included tour={tour} />
-          {tour.cancellation_policy ? (
+          {tour.cancellation_terms ? (
             <Block title="Cancellation">
-              <LongText text={tour.cancellation_policy} />
+              <CancellationTerms terms={tour.cancellation_terms} />
             </Block>
           ) : null}
           <Block title="Reviews">

@@ -69,6 +69,7 @@ CI runs all of these on every pull request against a fresh Postgres 16, then bui
 - Places are reserved when a traveler sends the request, and released when it is rejected or cancelled. A row lock on the tour date makes overselling impossible, and `tests/integration/test_booking_races.py` proves it with simultaneous requests.
 - Allowed status changes live in `app/modules/bookings/states.py`. `workflow.py` applies them.
 - Locks are always taken in this order: provider, tour, tour date, booking, review.
+- A traveler can cancel until the tour starts. What it costs comes from the tour's cancellation policy as it was when they booked ([ADR 12](../docs/adr/0012-cancellation-policies.md)): `cancellation_now` has the amount, and `POST /bookings/{booking_id}/cancel` wants it back as `confirmed_penalty`. It is recorded, not charged. The rules live in `app/modules/cancellation/terms.py`, and what they mean for a booking in `app/modules/bookings/penalty.py`.
 - Send an `Idempotency-Key` header with `POST /bookings`, so a double click or a retry can't book twice.
 - Suspending a provider rejects their pending bookings. Accepted ones stay for an admin to resolve.
 - A request nobody answers is closed after 48 hours, and its places are free again. `closing.py` checks every 5 minutes while the API runs (`BOOKING_EXPIRY_INTERVAL_SECONDS`, 0 turns it off); when hosted, the 2-hourly `POST /internal/tick` does it instead.
@@ -81,7 +82,7 @@ CI runs all of these on every pull request against a fresh Postgres 16, then bui
 
 ## Administration in short
 
-- `GET` and `PATCH /admin/settings`: cancellation cutoff, hours until an unanswered request closes, open requests per traveler, images per tour, and whether travelers see a provider's contact details. Changes work at once.
+- `GET` and `PATCH /admin/settings`: hours until an unanswered request closes, open requests per traveler, images per tour, and whether travelers see a provider's contact details. Changes work at once.
 - `PATCH /admin/users/{user_id}/status` suspends or reactivates an account. Suspending signs the person out everywhere, closes their open requests, and takes a provider's tours offline. Reactivating a provider's account does not approve the provider again: do that separately.
 - `GET /admin/audit-events` shows who did what and when, and what changed. The log is append-only, and old entries are removed: [`docs/audit`](../docs/audit/README.md).
 - Admin lists have a `total`.

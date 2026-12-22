@@ -144,7 +144,6 @@ class BookingOut(_BookingBase):
     review: ReviewOut | None
     cancellation_deadline: datetime | None = Field(
         default=None,
-        deprecated=True,
         description="The last moment the traveler can cancel for free once the booking is "
         "accepted. Use `cancellation_now` and `cancellation_terms`. Null when there is none.",
     )

@@ -187,6 +187,22 @@ describe("Provider bookings", () => {
     expect(await screen.findByText(/The traveler didn't come/)).toBeInTheDocument();
   });
 
+  it("shows who cancelled, the saved penalty and the terms", async () => {
+    serveBooking({
+      status: "cancelled",
+      cancelled_by: "traveler",
+      penalty_percent: 50,
+      penalty_amount: "65.00",
+    });
+    renderApp(PATH);
+    const details = await screen.findByRole("region", { name: "Details" });
+    expect(details).toHaveTextContent("Cancelled byThe traveler");
+    expect(details).toHaveTextContent("Penalty$65 (50%)");
+    expect(screen.getByRole("region", { name: "Cancellation policy" })).toHaveTextContent(
+      "Flexible",
+    );
+  });
+
   it("waits for our team when the traveler reported a problem", async () => {
     serveBooking({
       status: "accepted",

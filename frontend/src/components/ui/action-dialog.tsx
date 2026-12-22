@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { type ComponentProps, type ReactElement, useRef, useState } from "react";
+import { type ComponentProps, type ReactElement, type ReactNode, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
@@ -37,6 +37,8 @@ interface ActionDialogProps<T> {
   keepLabel?: string;
   /** The same button once the API has refused, when there is nothing left to keep. */
   backLabel?: string;
+  /** What the person has to know before they confirm, such as the price of it. */
+  notice?: ReactNode;
   field?: DialogField<T>;
   /** Whether the action is possible now. Without it only an open window stays. */
   offered?: boolean;
@@ -44,6 +46,8 @@ interface ActionDialogProps<T> {
   run: (value: T) => Promise<unknown>;
   /** What an error code of the API means for this action, when the usual text doesn't fit. */
   explain?: Readonly<Record<string, string>>;
+  /** Refusals after which the same window can try again, because the page then shows what is new. */
+  onRetry?: Readonly<Record<string, (error: ApiError) => void>>;
   /** The API said that things have changed. Time to load them again. */
   onRefused?: () => void;
   /** Takes the keyboard focus when something changed, so the button is gone or going. */
@@ -108,9 +112,11 @@ function ActionForm<T>({
   danger = false,
   keepLabel = "Not now",
   backLabel = "Back",
+  notice,
   field,
   run,
   explain,
+  onRetry,
   onRefused,
   onSending,
   onChanged,
@@ -148,7 +154,11 @@ function ActionForm<T>({
             field ? [field.name] : [],
           ),
       );
-      if (error instanceof ApiError && [403, 404, 409].includes(error.status)) {
+      const retry = error instanceof ApiError ? onRetry?.[error.code] : undefined;
+      if (error instanceof ApiError && retry) {
+        retry(error);
+        onRefused?.();
+      } else if (error instanceof ApiError && [403, 404, 409].includes(error.status)) {
         // With a question to answer differently, such as fewer places, another try can work.
         if (error.code !== "CAPACITY_BELOW_RESERVED") setRefused(true);
         onChanged();
@@ -162,6 +172,7 @@ function ActionForm<T>({
   return (
     <form onSubmit={onSubmit} noValidate className="grid gap-4">
       {problem ? <Alert tone="danger">{problem}</Alert> : null}
+      {refused ? null : notice}
       {refused || !field ? null : (
         <FormField
           label={field.label}

@@ -1,5 +1,7 @@
 import type { components } from "@/api/schema";
 
+import { FLEXIBLE } from "./cancellation";
+
 type Schemas = components["schemas"];
 
 export const LUXOR = { id: "d1", name: "Luxor", slug: "luxor", country_code: "EG" };
@@ -69,7 +71,8 @@ export function makeTour(
     meeting_point: "Luxor main square",
     included_items: ["Local guide"],
     excluded_items: ["Tips"],
-    cancellation_policy: "Free up to 24 hours before.",
+    cancellation_policy: null,
+    cancellation_terms: FLEXIBLE,
     ...overrides,
   };
 }

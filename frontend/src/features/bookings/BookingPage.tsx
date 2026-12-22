@@ -11,6 +11,7 @@ import { mailto } from "@/lib/mail";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
 import type { Booking } from "./api";
+import { BookingCancellation } from "./components/BookingCancellation";
 import { BackToBookings, BookingLoader } from "./components/BookingLoader";
 import { CancelBooking } from "./components/CancelBooking";
 import { ReportProblem } from "./components/ReportProblem";
@@ -100,6 +101,8 @@ function BookingDetails({ booking }: { booking: Booking }) {
             <ReviewBooking booking={booking} onSent={() => status.current?.focus()} />
           </Section>
         ) : null}
+
+        <BookingCancellation booking={booking} />
 
         <ProviderContact provider={booking.provider} />
 

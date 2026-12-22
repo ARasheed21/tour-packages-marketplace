@@ -202,7 +202,8 @@ none, and when hosted they must be `https`.
 
 Booking emails only go to the address of an account, never to the contact address typed into a
 booking. The provider's email does not contain the traveler's name or contact details. That also goes
-for the emails about a booking that an admin cancelled or a suspension ended. Both sides then read the
+for the emails about a booking that an admin cancelled or a suspension ended. A traveler who cancels
+gets a receipt at the address of their account. When an admin cancels, both sides then read the
 reason the admin typed for the cancellation. A person can cause at most 50 booking emails a day, and
 get at most 50, so nobody can flood an inbox or use up the emails that password resets need.
 
@@ -218,6 +219,14 @@ Bookings, cancellations and the automatic closing lock the tour date, and the da
 result. A review needs a completed booking of one's own, and there is one per booking. Both are
 tested with simultaneous requests (`integration/test_booking_races.py`,
 `integration/test_review_races.py`).
+
+### Can a traveler be charged a penalty they never saw?
+
+The terms are copied onto the booking when it is made, so changing a policy or a tour later changes
+nothing for it. To cancel, the traveler sends the amount they were shown, and any other amount than the
+present one is refused (`integration/test_cancellation_penalty.py`). Only the server computes it, from
+its own clock. Percentage and amount are saved, and are in the audit log with who cancelled. The
+website charges nothing yet.
 
 ### Can errors, logs or metrics reveal something?
 

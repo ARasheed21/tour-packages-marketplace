@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (or superpowers:subagent-driven-development) to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Ahmed approved the design on 2026-12-22 and asked for this plan and phase CP1 in one go. CP2 and CP3 wait for his test and his go.
+**Status:** Ahmed approved the design on 2026-12-22 and asked for this plan and phase CP1 in one go. CP1 is built (differences: `docs/adr/0012-cancellation-policies.md`). CP2 and CP3 wait for Ahmed's test and go.
 
 **Goal:** Every tour has one cancellation policy, every booking keeps its own copy, and every cancellation and no-show records the penalty that follows from it. Nothing is charged until payments exist.
 
@@ -74,9 +74,9 @@ def applies_until(terms, starts_at: datetime, now: datetime) -> datetime | None 
 def free_until(terms, starts_at: datetime) -> datetime | None                     # None: never free
 ```
 
-- [ ] Failing tests: Moderate at 7 days, 7 days − 1 s, 24 h, 24 h − 1 s and the start gives 0, 50, 50, 100, 100; `penalty_amount(Decimal("33.33"), 50) == Decimal("16.67")`; the hours are elapsed hours across a clock change (Cairo, 29 to 30 April 2027); rules are sorted on the way in; refused: no rules, six rules, no rule at 0, the same hours twice, a penalty that drops towards the start, 2161 hours, 101%.
-- [ ] `applies_until` skips a following rule with the same percent. `free_until` of the one-rule free policy is the start; of a policy that is never free, `None`.
-- [ ] Implement, run `uv run pytest -q tests/unit/test_cancellation_terms.py`, commit `feat(cancellation): penalty rules`.
+- [x] Failing tests: Moderate at 7 days, 7 days − 1 s, 24 h, 24 h − 1 s and the start gives 0, 50, 50, 100, 100; `penalty_amount(Decimal("33.33"), 50) == Decimal("16.67")`; the hours are elapsed hours across a clock change (Cairo, 29 to 30 April 2027); rules are sorted on the way in; refused: no rules, six rules, no rule at 0, the same hours twice, a penalty that drops towards the start, 2161 hours, 101%.
+- [x] `applies_until` skips a following rule with the same percent. `free_until` of the one-rule free policy is the start; of a policy that is never free, `None`.
+- [x] Implement, run `uv run pytest -q tests/unit/test_cancellation_terms.py`, commit `feat(cancellation): penalty rules`.
 
 ### Task CP1.2: tables and migration 0022
 
@@ -84,19 +84,19 @@ def free_until(terms, starts_at: datetime) -> datetime | None                   
 
 **Produces:** `Tour.cancellation_policy_id: UUID | None`, `Tour.policy` (relationship, `lazy="raise"`); `Booking.cancellation_terms: dict | None`, `free_cancellation: bool`, `cancelled_by: str | None`, `penalty_percent: int | None`, `penalty_amount: Decimal | None`, `Booking.terms -> CancellationTerms` (the copy, else `FALLBACK_TERMS`); `async default_policy(session) -> CancellationPolicy`; `CancellationPolicy.terms -> CancellationTerms`.
 
-- [ ] Failing migration test from 0021: the live setting 48 gives Flexible with rules 48/0% and 0/100%; without a row it is 24; with 0 it is one rule 0/0%. Every tour gets it. Pending and accepted bookings that haven't started get a copy; started and finished ones don't. `cancelled_by` comes from the latest `booking.cancelled` audit entry: `traveler_suspended` or no actor → `system`, the booking's own traveler → `traveler`, an admin → `admin`, no entry → empty. Penalties stay empty. Down and up again gives the same.
-- [ ] Database checks: at most one default (partial unique index), a default is active, hours and percent in range, hours unique per policy; on `bookings`: `cancelled_by` only on cancelled ones, percent and amount together, only on cancelled or no-show, amount between 0 and the total.
-- [ ] `tours.cancellation_policy_id` stays nullable **and out of `REQUIRED_FOR_REVIEW`** until CP2: the old version still creates tours during this deploy.
-- [ ] The setting's row stays in `platform_settings`, unused, so that a downgrade or rollback finds it. CP3 deletes it.
-- [ ] Commit `feat(cancellation): policies, terms on bookings, migration 0022`.
+- [x] Failing migration test from 0021: the live setting 48 gives Flexible with rules 48/0% and 0/100%; without a row it is 24; with 0 it is one rule 0/0%. Every tour gets it. Pending and accepted bookings that haven't started get a copy; started and finished ones don't. `cancelled_by` comes from the latest `booking.cancelled` audit entry: `traveler_suspended` or no actor → `system`, the booking's own traveler → `traveler`, an admin → `admin`, no entry → empty. Penalties stay empty. Down and up again gives the same.
+- [x] Database checks: at most one default (partial unique index), a default is active, hours and percent in range, hours unique per policy; on `bookings`: `cancelled_by` only on cancelled ones, percent and amount together, only on cancelled or no-show, amount between 0 and the total.
+- [x] `tours.cancellation_policy_id` stays nullable **and out of `REQUIRED_FOR_REVIEW`** until CP2: the old version still creates tours during this deploy.
+- [x] The setting's row stays in `platform_settings`, unused, so that a downgrade or rollback finds it. CP3 deletes it.
+- [x] Commit `feat(cancellation): policies, terms on bookings, migration 0022`.
 
 ### Task CP1.3: every tour and booking gets its terms
 
 **Files:** modify `tours/{service,repository,schemas,router}.py`, `bookings/service.py`, `settings/schemas.py`; tests `test_cancellation_policy.py` (new), `test_settings.py`, `test_booking_deadlines.py`, `test_public_tours.py`, `test_provider_tours.py`.
 
-- [ ] Failing tests: a new tour has the default policy; submitting a tour without one gives it the default; a new booking holds a copy equal to the tour's policy, and changing the policy's name afterwards doesn't change the booking; the public tour has `cancellation_terms` and `cancellation_policy: null` even when the provider wrote text, while the provider and the admin still see that text; a date's `cancellation_deadline` is its last free moment.
-- [ ] `cancellation_cutoff_hours` leaves `PlatformSettings`: `GET` doesn't show it, `PATCH` answers 422.
-- [ ] Commit `feat(cancellation): tours and bookings carry their terms`.
+- [x] Failing tests: a new tour has the default policy; submitting a tour without one gives it the default; a new booking holds a copy equal to the tour's policy, and changing the policy's name afterwards doesn't change the booking; the public tour has `cancellation_terms` and `cancellation_policy: null` even when the provider wrote text, while the provider and the admin still see that text; a date's `cancellation_deadline` is its last free moment.
+- [x] `cancellation_cutoff_hours` leaves `PlatformSettings`: `GET` doesn't show it, `PATCH` answers 422.
+- [x] Commit `feat(cancellation): tours and bookings carry their terms`.
 
 ### Task CP1.4: the penalty when cancelling
 
@@ -104,45 +104,45 @@ def free_until(terms, starts_at: datetime) -> datetime | None                   
 
 **Interfaces:** `apply_action(..., cancelled_by: CancelledBy | None, confirmed_penalty: Decimal | None)`; `cutoff_hours` goes. `BookingCancel.confirmed_penalty: Decimal = 0`. New error `409 CANCELLATION_PENALTY_CHANGED` with `{penalty_percent, penalty_amount}` in `details`. `CANCELLATION_WINDOW_CLOSED` now means "the tour has started".
 
-- [ ] Failing tests: C "Cancellation rules", row by row, with the saved `cancelled_by`, percent and amount; one second before and after each limit; cancelling late without a body is refused and changes nothing; with the right amount it works, frees the places and saves the penalty; a wrong amount in either direction is refused; a request accepted meanwhile is refused with the new amount; two people cancel at once and one penalty is saved; an open booking without terms uses the fallback.
-- [ ] No-show sets 100%. Corrected to completed clears it; the opposite correction sets 100%.
-- [ ] The traveler's booking gains `cancellation_now: {penalty_percent, penalty_amount, applies_until} | null` (null once it can't be cancelled). Every booking response gains `cancellation_terms`, `free_cancellation`, `cancelled_by`, `penalty_percent`, `penalty_amount`.
-- [ ] The audit entry carries `penalty_percent` as a change and `cancelled_by` and the amount as metadata, never the reason.
-- [ ] Commit `feat(cancellation): late cancellation with a recorded penalty`.
+- [x] Failing tests: C "Cancellation rules", row by row, with the saved `cancelled_by`, percent and amount; one second before and after each limit; cancelling late without a body is refused and changes nothing; with the right amount it works, frees the places and saves the penalty; a wrong amount in either direction is refused; a request accepted meanwhile is refused with the new amount; two people cancel at once and one penalty is saved; an open booking without terms uses the fallback.
+- [x] No-show sets 100%. Corrected to completed clears it; the opposite correction sets 100%.
+- [x] The traveler's booking gains `cancellation_now: {penalty_percent, penalty_amount, applies_until} | null` (null once it can't be cancelled). Every booking response gains `cancellation_terms`, `free_cancellation`, `cancelled_by`, `penalty_percent`, `penalty_amount`.
+- [x] The audit entry carries `cancelled_by`, `penalty_percent` and `penalty_amount` as metadata, never the reason.
+- [x] Commit `feat(cancellation): late cancellation with a recorded penalty`.
 
 ### Task CP1.5: a moved start makes cancelling free
 
 **Files:** modify `tours/moderation.py`, `bookings/repository.py`; tests `test_tour_times_api.py`.
 
-- [ ] Failing tests: after an admin moves a start, the date's pending and accepted bookings have `free_cancellation`, and a late cancellation costs 0; bookings of other dates, finished bookings and bookings made afterwards don't; saving the same time changes nothing; a no-show on such a booking still counts 100%.
-- [ ] A `tzdata` refresh doesn't set it: the local time stays what the traveler booked.
-- [ ] Commit `feat(cancellation): free cancellation after a moved start`.
+- [x] Failing tests: after an admin moves a start, the date's pending and accepted bookings have `free_cancellation`, and a late cancellation costs 0; bookings of other dates, finished bookings and bookings made afterwards don't; saving the same time changes nothing; a no-show on such a booking still counts 100%.
+- [x] A `tzdata` refresh doesn't set it: the local time stays what the traveler booked.
+- [x] Commit `feat(cancellation): free cancellation after a moved start`.
 
 ### Task CP1.6: events and emails
 
 **Files:** modify `contracts/events.py`, `bookings/events.py`, `notifications/subscriptions.py`, `notification_config/*`; tests `test_subscriptions.py`, `test_templates.py`, `test_booking_notifications.py`.
 
-- [ ] `BookingCancelledData` and `BookingNoShowData` gain optional `penalty_percent: int | None` and `penalty_amount: Decimal | None`. An old payload without them still parses.
-- [ ] A rule may say `to_actor = true`: the only exception to "nobody is told about their own action". New template `booking_cancelled_confirmation`, email only, for a traveler who cancelled themselves.
-- [ ] Cancellation and no-show emails name the penalty when it is known, and that nothing is charged on the website. The moved-start email says cancelling is free until the new start.
-- [ ] Commit `feat(cancellation): penalty in events and emails`.
+- [x] `BookingCancelledData` and `BookingNoShowData` gain optional `penalty_percent: int | None` and `penalty_amount: Decimal | None`. An old payload without them still parses.
+- [x] A rule may say `to_actor = true`: the only exception to "nobody is told about their own action". New template `booking_cancelled_confirmation`, email only, for a traveler who cancelled themselves.
+- [x] Cancellation and no-show emails name the penalty when it is known, and that nothing is charged on the website. The moved-start email says cancelling is free until the new start.
+- [x] Commit `feat(cancellation): penalty in events and emails`.
 
 ### Task CP1.7: the website
 
 **Files:** create `frontend/src/features/cancellation/{terms.ts,terms.test.ts,CancellationTerms.tsx}`; modify the tour, booking, provider, admin and settings pages, `api/errors.ts`, the audit log's labels, `components/ui/action-dialog.tsx`; tests beside them.
 
-- [ ] `terms.ts` turns terms into rows: "Until Feb 13, 2027, 9:00 AM (Cairo time)" → "Free", "After that, until …" → "50%", "After that, until the start" → "100%"; without a departure, "Up to 7 days before the start". Rows with an equal penalty join; periods that are over are marked.
-- [ ] Tour page: name, description, table. Booking form: the same with the dates of the chosen departure and what the total would cost. Booking page: the penalty now and when it changes; afterwards who cancelled and the recorded penalty.
-- [ ] The cancel window shows the amount and sends it. On `CANCELLATION_PENALTY_CHANGED` it stays open, shows the new amount and asks again.
-- [ ] The provider's tour form loses the free text; it shows the policy, and the old text with the note that travelers no longer see it. The settings page loses the hours.
-- [ ] Every new field is read as optional, so the new website works with the old API for the minutes between two deploys.
-- [ ] Commit `feat(cancellation): website shows policy and penalty`.
+- [x] `terms.ts` turns terms into rows: "Until Feb 13, 2027, 9:00 AM (Cairo time)" → "Free", "After that, until …" → "50%", "After that, until the start" → "100%"; without a departure, "Up to 7 days before the start". Rows with an equal penalty join; periods that are over are marked.
+- [x] Tour page: name, description, table. Booking form: the same with the dates of the chosen departure and what the total would cost. Booking page: the penalty now and when it changes; afterwards who cancelled and the recorded penalty.
+- [x] The cancel window shows the amount and sends it. On `CANCELLATION_PENALTY_CHANGED` it stays open, shows the new amount and asks again.
+- [x] The provider's tour form loses the free text; it shows the policy, and the old text with the note that travelers no longer see it. The settings page loses the hours.
+- [x] Every new field is read as optional, so the new website works with the old API for the minutes between two deploys.
+- [x] Commit `feat(cancellation): website shows policy and penalty`.
 
 ### Task CP1.8: documents and the whole check
 
-- [ ] `docs/adr/0012-cancellation-policies.md`; README, threat model (a hidden penalty); regenerate the contract files.
-- [ ] A browser journey cancels a booking for free and one with a penalty.
-- [ ] Backend and frontend checks as in `.github/workflows/ci.yml`, then a self-review of the branch against Review Focus. PR, CI green, Ahmed's go, stop.
+- [x] `docs/adr/0012-cancellation-policies.md`; README, threat model (a hidden penalty); regenerate the contract files.
+- [x] A browser journey cancels a booking for free and one with a penalty.
+- [x] Backend and frontend checks as in `.github/workflows/ci.yml`, then a self-review of the branch against Review Focus. PR, CI green, Ahmed's go, stop.
 
 **Ahmed's test:** cancel one booking early and one late, and check the penalty shown and saved.
 

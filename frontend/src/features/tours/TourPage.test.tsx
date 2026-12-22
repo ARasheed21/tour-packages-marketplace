@@ -51,7 +51,7 @@ describe("Tour page", () => {
       "Luxor main square",
       "Local guide",
       "Tips",
-      "Free up to 24 hours before.",
+      "Free cancellation until 24 hours before the start.",
       "Nile Adventures",
     ])
       expect(main).toHaveTextContent(text);
@@ -61,6 +61,16 @@ describe("Tour page", () => {
     const reviews = screen.getByRole("region", { name: "Reviews" });
     expect(await within(reviews).findByText("Comment 1")).toBeInTheDocument();
     expect(reviews).toHaveTextContent("Mona H.");
+  });
+
+  it("shows the cancellation policy, and never the provider's old text", async () => {
+    serveTour({ tour: makeTour({ cancellation_policy: "No refunds ever." }) });
+    renderApp(PATH);
+    const policy = await screen.findByRole("region", { name: "Cancellation" });
+    expect(policy).toHaveTextContent("Flexible. Free cancellation until 24 hours");
+    expect(policy).toHaveTextContent("Up to 24 hours before the startFree");
+    expect(policy).toHaveTextContent("After that, until the start100%");
+    expect(screen.queryByText("No refunds ever.")).not.toBeInTheDocument();
   });
 
   it("marks full dates and folds a long list", async () => {
@@ -97,7 +107,7 @@ describe("Tour page", () => {
         images: [],
         review_count: 0,
         average_rating: "0.00",
-        cancellation_policy: null,
+        cancellation_terms: null,
         included_items: [],
         excluded_items: [],
       }),

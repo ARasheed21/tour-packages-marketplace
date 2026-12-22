@@ -8,7 +8,6 @@ import { renderApp } from "@/test/render";
 import { server } from "@/test/server";
 
 const SETTINGS: Settings = {
-  cancellation_cutoff_hours: 24,
   pending_booking_expiry_hours: 48,
   max_open_requests_per_traveler: 10,
   auto_complete_after_days: 3,

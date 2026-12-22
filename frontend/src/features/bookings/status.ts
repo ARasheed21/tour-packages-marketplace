@@ -1,4 +1,5 @@
-import { formatMoment } from "@/lib/format";
+import { penaltyText, recordedPenalty } from "@/features/cancellation/terms";
+import { formatMoment, formatTourStart } from "@/lib/format";
 
 import type { Booking, BookingStatus } from "./api";
 
@@ -26,38 +27,62 @@ export function readStatus(value: string | null): BookingStatus | null {
   return STATUSES.find((status) => status === value) ?? null;
 }
 
-type Limits = Pick<Booking, "status" | "cancellation_deadline" | "provider">;
+type Limits = Pick<
+  Booking,
+  "status" | "starts_at" | "time_zone" | "currency" | "cancellation_now" | "cancellation_deadline"
+>;
 
 /** The API decides in the end. This only avoids offering what it would refuse. */
 export function canCancel(booking: Limits, now: Date): boolean {
   if (booking.status === "pending") return true;
   if (booking.status !== "accepted") return false;
+  if (booking.cancellation_now !== undefined)
+    return booking.cancellation_now !== null && now < new Date(booking.starts_at);
+  // The API from before there were policies: nothing after the deadline.
   const deadline = booking.cancellation_deadline;
   return deadline == null || now <= new Date(deadline);
 }
 
-/** What accepting means for cancelling. Dates that are close can have their deadline behind them. */
-export function cancelOnceAccepted(deadline: string, now: Date): string {
-  return now <= new Date(deadline)
-    ? `Once it is accepted, you can cancel until ${formatMoment(deadline)}.`
-    : "Once it is accepted, you can't cancel it any more, because the date is so close.";
+/** What cancelling costs now and until when, in words. Null when it isn't possible. */
+export function cancelRule(booking: Limits, now: Date): string | null {
+  if (!canCancel(booking, now)) return null;
+  if (booking.status === "pending") return "You can cancel for free while the request is waiting.";
+  const cost = booking.cancellation_now;
+  if (!cost) {
+    const deadline = booking.cancellation_deadline;
+    return deadline ? `You can cancel until ${formatMoment(deadline)}.` : null;
+  }
+  const until = cost.applies_until && formatTourStart(cost.applies_until, booking.time_zone);
+  if (cost.penalty_percent === 0)
+    return `You can cancel for free until ${until ?? "the tour starts"}.`;
+  const later = until ? ` It goes up after ${until}.` : "";
+  return `You can cancel until the tour starts. ${penaltyText(cost, booking.currency)}${later}`;
 }
 
-/** Until when this booking can be cancelled, in words. Null when it is over. */
-export function cancelRule(booking: Limits, now: Date): string | null {
-  const deadline = booking.cancellation_deadline;
-  const open = deadline != null && now <= new Date(deadline);
-  if (booking.status === "pending") {
-    const later = deadline ? ` ${cancelOnceAccepted(deadline, now)}` : "";
-    return `You can cancel at any time while the request is waiting.${later}`;
-  }
-  if (booking.status !== "accepted" || deadline == null) return null;
-  // The platform decides whether travelers see the contact details, so there may be none.
-  const reachable = booking.provider.contact_email ?? booking.provider.phone;
-  const advice = reachable ? " Contact the provider if your plans changed." : "";
-  return open
-    ? `You can cancel until ${formatMoment(deadline)}.`
-    : `The time to cancel ended on ${formatMoment(deadline)}.${advice}`;
+/** Who ended it and what is due. Bookings from before there were policies don't say. */
+function cancelledText(booking: Booking): string {
+  const provider = booking.provider.business_name;
+  const who = {
+    traveler: "You cancelled this booking.",
+    provider: `${provider} cancelled this booking.`,
+    admin: "Our team cancelled this booking.",
+    system: "This booking was cancelled automatically.",
+  };
+  return [
+    booking.cancelled_by ? who[booking.cancelled_by] : null,
+    "Your places were released.",
+    dueText(booking),
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+function dueText(booking: Booking): string | null {
+  const penalty = recordedPenalty(booking);
+  if (!penalty) return null;
+  return penalty.penalty_percent === 0
+    ? "There is no penalty."
+    : penaltyText(penalty, booking.currency);
 }
 
 /** What the status means for the traveler, and what comes next. */
@@ -80,10 +105,12 @@ export function statusText(booking: Booking, now: Date): string {
       return booking.review
         ? "Thank you for your review."
         : "How was it? Your review helps other travelers choose.";
-    case "no_show":
+    case "no_show": {
+      const missed = dueText(booking);
       return booking.completion_held
         ? "You reported a problem. Our team is looking at it and will contact you."
-        : `${provider} says you didn't come to this tour. If you were there, or something went wrong, report a problem within 14 days.`;
+        : `${provider} says you didn't come to this tour. If you were there, or something went wrong, report a problem within 14 days.${missed ? ` ${missed}` : ""}`;
+    }
     case "rejected":
       return "Your places were released. You can ask for another date or look for a similar tour.";
     case "expired":
@@ -91,7 +118,7 @@ export function statusText(booking: Booking, now: Date): string {
         ? `The tour started before ${provider} answered, so the request expired. Your places were released.`
         : `${provider} didn't answer in time, so the request expired. Your places were released. You can ask for another date or look for a similar tour.`;
     case "cancelled":
-      return "Your places were released.";
+      return cancelledText(booking);
   }
 }
 

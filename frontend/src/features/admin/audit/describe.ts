@@ -1,3 +1,4 @@
+import { CANCELLED_BY } from "@/features/cancellation/terms";
 import { countryName, formatTravelers } from "@/lib/format";
 
 import type { AuditEvent } from "../api";
@@ -74,6 +75,8 @@ const REASONS: Record<string, string> = {
 
 const FIELDS: Record<string, string> = {
   ...SETTING_LABEL,
+  // A setting until there were cancellation policies. Its history stays.
+  cancellation_cutoff_hours: "Hours before a trip when cancelling ends",
   business_name: "Business name",
   contact_email: "Contact email",
   country_code: "Country",
@@ -140,6 +143,7 @@ export function eventLines(event: AuditEvent): string[] {
   const { action, reason, note } = event;
   const { name, role, travelers, unpublished_tour_ids, rejected_booking_ids } =
     event.metadata ?? {};
+  const { cancelled_by, penalty_percent, penalty_amount } = event.metadata ?? {};
   const lines = describeChanges(event.entity_type, event.changes);
   if (reason) lines.push(REASONS[reason] ?? `Reason: ${reason}`);
   if (note) lines.push(`Reason (admins only): ${note}`);
@@ -147,6 +151,12 @@ export function eventLines(event: AuditEvent): string[] {
   if (action === "user.registered" && typeof role === "string") lines.push(`As a ${role}`);
   if (action === "booking.created" && typeof travelers === "number")
     lines.push(formatTravelers(travelers));
+  if (typeof cancelled_by === "string")
+    lines.push(`Cancelled by: ${(CANCELLED_BY[cancelled_by] ?? cancelled_by).toLowerCase()}`);
+  if (typeof penalty_percent === "number" && typeof penalty_amount === "string")
+    lines.push(
+      penalty_percent === 0 ? "Penalty: none" : `Penalty: ${penalty_amount} (${penalty_percent}%)`,
+    );
   const closed = [
     count(unpublished_tour_ids, "tour went offline", "tours went offline"),
     count(rejected_booking_ids, "request was closed", "requests were closed"),

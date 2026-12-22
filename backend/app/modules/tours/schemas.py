@@ -186,7 +186,6 @@ class TourOut(ResponseModel):
     included_items: list[str]
     excluded_items: list[str]
     cancellation_policy: str | None = Field(
-        deprecated=True,
         description="What the provider wrote before there were policies. Travelers don't see it.",
     )
     cancellation_terms: CancellationTermsOut | None = Field(
@@ -386,9 +385,7 @@ class PublicTourOut(ResponseModel):
     meeting_point: str
     included_items: list[str]
     excluded_items: list[str]
-    cancellation_policy: str | None = Field(
-        deprecated=True, description="Always null. See `cancellation_terms`."
-    )
+    cancellation_policy: str | None = Field(description="Always null. See `cancellation_terms`.")
     cancellation_terms: CancellationTermsOut | None = Field(
         default=None, description="The cancellation policy that a booking made now gets."
     )
@@ -415,7 +412,6 @@ class PublicTourDateOut(ResponseModel):
     available_capacity: int
     cancellation_deadline: dt.datetime | None = Field(
         default=None,
-        deprecated=True,
         description="The last moment a traveler can cancel an accepted booking for this date for "
         "free, null if there is none. The tour's `cancellation_terms` say what follows. "
         "It can be in the past for a date that is close.",

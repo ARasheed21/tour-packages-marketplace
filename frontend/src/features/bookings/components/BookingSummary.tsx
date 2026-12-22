@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Card } from "@/components/ui/card";
+import { CancellationTerms } from "@/features/cancellation/CancellationTerms";
 import type { Tour, TourDate } from "@/features/tours/api";
 import { PHOTO_SIZES } from "@/features/tours/components/photo-sizes";
 import { TourPhoto } from "@/features/tours/components/TourPhoto";
@@ -8,7 +9,6 @@ import { TourStart } from "@/components/time/tour-start";
 import { formatPrice, formatTravelers, totalPrice } from "@/lib/format";
 
 import { TRAVELER_COUNT } from "../schemas";
-import { cancelOnceAccepted } from "../status";
 
 /** What is being asked for and what it costs, with the button that sends it. */
 export function BookingSummary({
@@ -60,20 +60,24 @@ export function BookingSummary({
           <p className="text-sm text-muted-foreground">
             You don't pay here, and nothing is booked until the provider accepts.
           </p>
-          {date?.cancellation_deadline ? (
-            <p className="text-sm text-muted-foreground">
-              {cancelOnceAccepted(date.cancellation_deadline, new Date())}
-            </p>
-          ) : null}
-          {tour.cancellation_policy ? (
-            <details className="text-sm">
-              <summary className="cursor-pointer rounded-control font-medium text-primary">
-                Cancellation
-              </summary>
-              <p className="mt-2 max-h-60 overflow-y-auto leading-relaxed wrap-anywhere whitespace-pre-line">
-                {tour.cancellation_policy}
+          {tour.cancellation_terms ? (
+            <section aria-label="Cancellation" className="border-t border-border pt-4 text-sm">
+              <h2 className="mb-2 text-base font-semibold">Cancellation</h2>
+              <CancellationTerms
+                terms={tour.cancellation_terms}
+                departure={
+                  date ? { startsAt: date.starts_at, timeZone: date.time_zone } : undefined
+                }
+                price={
+                  count
+                    ? { total: totalPrice(tour.price_per_person, count), currency: tour.currency }
+                    : undefined
+                }
+              />
+              <p className="mt-3 text-muted-foreground">
+                You can always cancel for free until the provider accepts.
               </p>
-            </details>
+            </section>
           ) : null}
         </div>
       </Card>

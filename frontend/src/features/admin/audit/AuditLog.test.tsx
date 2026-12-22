@@ -7,7 +7,30 @@ import { TOUR_ID } from "@/test/provider";
 import { renderApp } from "@/test/render";
 
 import type { AuditVerdict } from "../api";
+import { eventLines } from "./describe";
 import { server } from "@/test/server";
+
+it("tells who cancelled a booking and the penalty, and still names the old setting", () => {
+  const lines = eventLines(
+    makeEvent({
+      action: "booking.cancelled",
+      entity_type: "booking",
+      changes: { status: ["accepted", "cancelled"] },
+      metadata: { cancelled_by: "traveler", penalty_percent: 50, penalty_amount: "65.00" },
+    }),
+  );
+  expect(lines).toEqual([
+    "Status: accepted → cancelled",
+    "Cancelled by: the traveler",
+    "Penalty: 65.00 (50%)",
+  ]);
+  const old = makeEvent({
+    action: "settings.updated",
+    entity_type: "settings",
+    changes: { cancellation_cutoff_hours: [24, 48] },
+  });
+  expect(eventLines(old)).toEqual(["Hours before a trip when cancelling ends: 24 → 48"]);
+});
 
 describe("Audit log", () => {
   beforeEach(() => server.use(...asAdmin));

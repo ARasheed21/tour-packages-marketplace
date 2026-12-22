@@ -73,7 +73,6 @@ export const tourSchema = z.object({
     .transform((value) => value || null),
   included_items: lines,
   excluded_items: lines,
-  cancellation_policy: optionalText(2000),
 });
 
 export type TourFormInput = z.input<typeof tourSchema>;
@@ -97,7 +96,6 @@ export function toForm(tour: OwnTour): TourFormInput {
     price_per_person: tour.price_per_person ?? "",
     included_items: tour.included_items.join("\n"),
     excluded_items: tour.excluded_items.join("\n"),
-    cancellation_policy: tour.cancellation_policy ?? "",
   };
 }
 

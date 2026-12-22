@@ -3,6 +3,7 @@ import { Details } from "@/features/bookings/components/Details";
 import { formatDays, formatPrice, zoneLabel } from "@/lib/format";
 
 import type { OwnTour } from "../api";
+import { OLD_TEXT_NOTE } from "./TourCancellation";
 
 /** Everything a provider wrote about a tour, without a form. */
 export function TourFacts({ tour }: { tour: OwnTour }) {
@@ -27,7 +28,16 @@ export function TourFacts({ tour }: { tour: OwnTour }) {
           ],
           ["Included", tour.included_items.join("\n")],
           ["Not included", tour.excluded_items.join("\n")],
-          ["Cancellation", tour.cancellation_policy],
+          [
+            "Cancellation policy",
+            tour.cancellation_terms
+              ? `${tour.cancellation_terms.name}. ${tour.cancellation_terms.description}`
+              : null,
+          ],
+          [
+            "Old cancellation text",
+            tour.cancellation_policy ? `${tour.cancellation_policy}\n\n${OLD_TEXT_NOTE}` : null,
+          ],
         ]}
       />
     </Section>

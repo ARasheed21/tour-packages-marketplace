@@ -1284,7 +1284,6 @@
                 "type": "null"
               }
             ],
-            "deprecated": true,
             "description": "What the provider wrote before there were policies. Travelers don't see it.",
             "title": "Cancellation Policy"
           },
@@ -2467,7 +2466,6 @@
                 "type": "null"
               }
             ],
-            "deprecated": true,
             "description": "The last moment the traveler can cancel for free once the booking is accepted. Use `cancellation_now` and `cancellation_terms`. Null when there is none.",
             "title": "Cancellation Deadline"
           },
@@ -5622,7 +5620,6 @@
                 "type": "null"
               }
             ],
-            "deprecated": true,
             "description": "The last moment a traveler can cancel an accepted booking for this date for free, null if there is none. The tour's `cancellation_terms` say what follows. It can be in the past for a date that is close.",
             "title": "Cancellation Deadline"
           },
@@ -5688,7 +5685,6 @@
                 "type": "null"
               }
             ],
-            "deprecated": true,
             "description": "Always null. See `cancellation_terms`.",
             "title": "Cancellation Policy"
           },
@@ -6895,7 +6891,6 @@
                 "type": "null"
               }
             ],
-            "deprecated": true,
             "description": "What the provider wrote before there were policies. Travelers don't see it.",
             "title": "Cancellation Policy"
           },
