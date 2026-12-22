@@ -230,7 +230,36 @@ of a live tour, so the website sends the policy it showed with the booking reque
 when the tour has another one by now (`integration/test_cancellation_choice.py`). Only an admin makes
 policies, and nobody can change their rules afterwards. Only the server computes it, from
 its own clock. Percentage and amount are saved, and are in the audit log with who cancelled. The
-website charges nothing yet.
+website charges no penalties yet.
+
+### Can someone make a booking look paid?
+
+Not without Paymob's secret. Only two things confirm a booking: a message signed with HMAC-SHA512,
+compared in constant time, and Paymob's own answer when we ask it. The address a traveler comes back
+to is open to everybody, so what it says is ignored. A message is matched by the order number, which
+is signed, and never by our own reference, which isn't. Its amount, currency, integration and mode
+have to be the ones we asked for, so a payment of one pound, or a test card on a live platform,
+confirms nothing. Each message counts once, and the same one again changes nothing
+(`unit/test_paymob.py`, `integration/test_payments.py`, `integration/test_payment_races.py`). The amount
+is computed on the server, from the booking's price and a stored rate.
+
+The callback address is open, without the limits per address and the block list, because Paymob's
+messages must always arrive. It takes at most 64 KB, and does no database work before the signature is
+checked. The app's limit of 64 requests at once still protects the rest. A fake gateway exists for
+tests, and a hosted API refuses to start with it (`unit/test_config.py`).
+
+### Can a payment be lost, or taken twice?
+
+A message can be late or never come. So Paymob is asked when the traveler comes back, before a second
+link is made, and before an unpaid booking expires. One link is open at a time. If money still arrives
+twice, or for a booking that has closed, the booking is marked and our team gets an email.
+
+### What does the payment data say about people?
+
+We never see a card number: it is typed on Paymob's page. Paymob gets the traveler's name, email, phone
+number and what they pay for, which the privacy page says. Of a message we keep the order, the
+transaction, the amount and the signature, and none of the rest. Keys, links to payment pages and
+message bodies are never logged. A link is deleted once its payment is over, and admins don't see it.
 
 ### Can errors, logs or metrics reveal something?
 
@@ -336,5 +365,7 @@ the copies for up to 30 days. Each copy is restored and compared before it is ke
 | Documents are not scanned for viruses | A PDF passes if it starts with `%PDF-` | Served only as downloads, privately. A scanner needs ~1 GB of memory |
 | A traveler can report a problem to stop a booking from completing | Someone could hold their bookings to annoy a provider | 5 reports an hour per traveler. Only on their own bookings, only after the start and until it completes (14 days after a no-show). Admins see every held booking under **Needs attention** and decide; the note is kept out of the audit log and away from the provider |
 | A provider can mark a traveler as a no-show who came | The traveler loses the review, and later perhaps a refund | The traveler is emailed at once and can report a problem for 14 days. An admin can correct it (no-show ↔ completed), and the audit log keeps who did what |
+| Refunds are made by hand | Money that came late or twice, or belongs to a cancelled booking, goes back only when an admin does it in Paymob's dashboard | The booking says so and an email is sent for late and double payments. PY2 builds refunds. Before that, only test mode |
+| The exchange rate comes from one free service | A wrong rate would charge too little or too much | A change of more than 20% waits for an admin, and the rate is shown before paying |
 | Tour times depend on the server's clock and the `tzdata` package | A wrong clock opens or closes bookings at the wrong moment; an old `tzdata` shows the wrong hour after a country changes its clocks. No trust boundary changes | Hosts keep their clocks synced. `tzdata` is pinned and updated with the other dependencies; the `tour_times_refresh` job then moves dates that haven't started ([ADR 9](adr/0009-booking-time-model.md)) |
 | A file left in a bucket after a crash | The worker saves versions before it records them; a crash in between leaves files no row names | The next run makes the same keys again. A weekly orphan report comes in M2 |

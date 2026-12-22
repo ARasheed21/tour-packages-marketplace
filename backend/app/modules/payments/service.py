@@ -282,7 +282,7 @@ async def apply(session: AsyncSession, ctx: PaymentsContext, found: GatewayTrans
             "mismatch",
             payment.id,
             (
-                "payment_mismatch",
+                f"payment_mismatch_{payment.id}",
                 "A payment message doesn't fit its payment",
                 f"Payment {payment.id}: another {' and '.join(wrong)} than we asked for. It was "
                 "saved and not applied. Look at the order in the payment company's dashboard.",

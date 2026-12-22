@@ -449,7 +449,7 @@ async def test_a_payment_that_does_not_fit_is_not_applied(
     assert (await world.reload(booking)).status is S.awaiting_payment
     assert (await world.payment(booking)).state == "unpaid"
     [(kind, _, _)] = world.pay.alerts
-    assert kind == "payment_mismatch"
+    assert kind.startswith("payment_mismatch_")
 
 
 async def test_messages_that_mean_nothing_yet(world: World) -> None:
