@@ -388,6 +388,26 @@ export function updateDestination(id: string, body: Schemas["DestinationUpdate"]
   );
 }
 
+// --- cancellation policies ------------------------------------------------------------
+
+export const policiesQuery = queryOptions({
+  queryKey: ["admin", "cancellation-policies"],
+  queryFn: ({ signal }) => unwrap(api.GET("/api/v1/admin/cancellation-policies", { signal })),
+});
+
+export function createPolicy(body: Schemas["CancellationPolicyCreate"]) {
+  return unwrap(api.POST("/api/v1/admin/cancellation-policies", { body }));
+}
+
+export function updatePolicy(id: string, body: Schemas["CancellationPolicyUpdate"]) {
+  return unwrap(
+    api.PATCH("/api/v1/admin/cancellation-policies/{policy_id}", {
+      params: { path: { policy_id: id } },
+      body,
+    }),
+  );
+}
+
 // --- settings -----------------------------------------------------------------------
 
 export const settingsQuery = queryOptions({

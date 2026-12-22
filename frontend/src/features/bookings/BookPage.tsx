@@ -18,6 +18,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { EmptyState, LoadError, Skeleton } from "@/components/ui/states";
 import { Stepper } from "@/components/ui/stepper";
+import type { CancellationTerms } from "@/features/cancellation/terms";
 import { type Tour, type TourDate, tourDatesQuery, tourQuery } from "@/features/tours/api";
 import { TourGone } from "@/features/tours/components/TourGone";
 import { tourPath } from "@/features/tours/paths";
@@ -78,8 +79,19 @@ function BookTour({ tour, dates, user }: { tour: Tour; dates: TourDate[]; user: 
   useDocumentTitle(`Request to book ${tour.title}`);
   // The dates a request was sent with. They stay until there is a clear answer: a request that
   // arrived holds places itself, so newer numbers would stop the traveler from sending it again.
-  const [asked, setAsked] = useState<TourDate[] | null>(null);
-  const shown = asked ?? dates;
+  // So does the policy, because the same request has to name the same one.
+  const [asked, setAsked] = useState<{ tour: Tour; dates: TourDate[] } | null>(null);
+  // The policy the API named when it refused. The page's own data can be a minute old, so asking
+  // for the tour again could bring the old one back.
+  const [newer, setNewer] = useState<{ than: string | null; terms: CancellationTerms } | null>(
+    null,
+  );
+  const loaded = tour.cancellation_terms;
+  const current =
+    newer && loaded && newer.than === loaded.policy_id
+      ? { ...tour, cancellation_terms: newer.terms }
+      : tour;
+  const shown = asked ?? { tour: current, dates };
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
       <Link
@@ -93,13 +105,14 @@ function BookTour({ tour, dates, user }: { tour: Tour; dates: TourDate[]; user: 
         Request to book
       </h1>
       <div className="mt-6">
-        {shown.some((date) => date.available_capacity > 0) ? (
+        {shown.dates.some((date) => date.available_capacity > 0) ? (
           <BookingForm
-            tour={tour}
-            dates={shown}
+            tour={shown.tour}
+            dates={shown.dates}
             user={user}
             onSend={() => setAsked(shown)}
             onRefused={() => setAsked(null)}
+            onPolicyChanged={(terms) => setNewer({ than: loaded?.policy_id ?? null, terms })}
           />
         ) : (
           <EmptyState
@@ -162,6 +175,7 @@ function BookingForm({
   user,
   onSend,
   onRefused,
+  onPolicyChanged,
 }: {
   tour: Tour;
   dates: TourDate[];
@@ -169,6 +183,8 @@ function BookingForm({
   onSend: () => void;
   /** The API said no, so the places that are left now count again. */
   onRefused: () => void;
+  /** The provider chose another policy meanwhile. It is shown before the traveler asks again. */
+  onPolicyChanged: (terms: CancellationTerms) => void;
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -217,6 +233,7 @@ function BookingForm({
     const details = (error instanceof ApiError ? error.details : null) as {
       available?: number;
       max_group_size?: number;
+      cancellation_terms?: CancellationTerms;
     } | null;
     const refuse = (field: "tour_date_id" | "number_of_travelers", message: string) => {
       form.setError(field, { type: "server", message });
@@ -251,6 +268,15 @@ function BookingForm({
       case "NOT_FOUND":
         refuse("tour_date_id", "This date can't be booked any more. Choose another one.");
         return;
+      case "CANCELLATION_POLICY_CHANGED": {
+        const terms = details?.cancellation_terms;
+        if (terms) onPolicyChanged(terms);
+        setProblem({
+          text: `Your request was not sent, because the provider has changed the cancellation policy${terms ? ` to "${terms.name}"` : ""}. Read it below, then send your request again.`,
+        });
+        void queryClient.invalidateQueries({ queryKey: ["tours"] });
+        return;
+      }
       case "TOO_MANY_OPEN_REQUESTS":
         setProblem({
           text: "You have too many requests waiting for an answer. Wait for an answer, or cancel one first.",
@@ -269,7 +295,11 @@ function BookingForm({
 
   const onSubmit = form.handleSubmit(async (values) => {
     setProblem(null);
-    const body: BookingInput = { tour_id: tour.id, ...values };
+    const body: BookingInput = {
+      tour_id: tour.id,
+      ...values,
+      cancellation_policy_id: tour.cancellation_terms?.policy_id,
+    };
     onSend();
     const choice = { item_id: values.tour_date_id, group: values.number_of_travelers };
     quoteSeen(choice.item_id, choice.group);

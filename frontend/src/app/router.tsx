@@ -361,6 +361,13 @@ export const routes: RouteObject[] = [
                 },
               },
               {
+                path: "cancellation-policies",
+                lazy: async () => {
+                  const { PoliciesPage } = await import("@/features/admin/policies/PoliciesPage");
+                  return { element: <PoliciesPage /> };
+                },
+              },
+              {
                 path: "notifications",
                 lazy: async () => {
                   const { NotificationsAdminPage } =

@@ -2,6 +2,8 @@ import type { components } from "@/api/schema";
 import { formatPrice, formatTourStart } from "@/lib/format";
 
 export type CancellationTerms = components["schemas"]["CancellationTermsOut"];
+/** The policy itself, as admins keep it and providers choose it. */
+export type CancellationPolicy = components["schemas"]["CancellationPolicyOut"];
 
 /** When a tour starts, and on which clock people read it. */
 export interface Departure {
@@ -25,7 +27,11 @@ function hoursText(hours: number): string {
 }
 
 /** The rules as a traveler reads them, from the earliest to the start of the tour. */
-export function periods({ rules }: CancellationTerms, departure?: Departure, now?: Date): Period[] {
+export function periods(
+  { rules }: Pick<CancellationTerms, "rules">,
+  departure?: Departure,
+  now?: Date,
+): Period[] {
   return [...rules]
     .sort((a, b) => b.min_hours_before - a.min_hours_before)
     .filter((rule, index, all) => rule.penalty_percent !== all[index + 1]?.penalty_percent)

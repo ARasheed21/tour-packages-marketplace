@@ -161,6 +161,7 @@ test("pages for admins", async ({ page, context }) => {
     "/admin/reviews",
     "/admin/categories",
     "/admin/destinations",
+    "/admin/cancellation-policies",
     "/admin/notifications",
     "/admin/notifications?tab=events",
     "/admin/notifications?tab=announcement",
@@ -205,6 +206,11 @@ test("windows over a page", async ({ page, context }, { project }) => {
   await page.keyboard.press("Escape");
   await page.getByRole("main").getByRole("button", { name: "Announcement" }).first().click();
   await expect(page.getByRole("dialog")).toContainText("Holiday hours");
+  await check(page);
+
+  await page.goto("/admin/cancellation-policies");
+  await page.getByRole("button", { name: "Add a policy" }).click();
+  await expect(page.getByRole("dialog")).toContainText("What travelers will read");
   await check(page);
 
   await page.goto("/tours");

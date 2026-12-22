@@ -3,6 +3,7 @@ import { http, HttpResponse } from "msw";
 
 import type { components } from "@/api/schema";
 import { BOOKING_ID, makeBooking } from "@/test/bookings";
+import { FLEXIBLE, MODERATE } from "@/test/cancellation";
 import { API, apiError, makeUser, page, signedInAs, tokenFor } from "@/test/handlers";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/server";
@@ -108,6 +109,7 @@ describe("Booking form", () => {
       contact_email: "mona@example.com",
       contact_phone: "+20100",
       traveler_note: "One vegetarian",
+      cancellation_policy_id: FLEXIBLE.policy_id,
     });
     expect(router.state.location.pathname).toBe(`/account/bookings/${BOOKING_ID}/confirmation`);
     // Back leads to the tour, not to the form.
@@ -201,6 +203,69 @@ describe("Booking form", () => {
     await user.click(send());
     expect(await screen.findByText(/Your earlier request did arrive/)).toBeInTheDocument();
     expect(new Set(sent.map(({ key }) => key)).size).toBe(1);
+  });
+
+  it("shows a policy that changed meanwhile before asking again", async () => {
+    const sent = answer(
+      () => apiError(409, "CANCELLATION_POLICY_CHANGED", { cancellation_terms: MODERATE }),
+      booked,
+    );
+    const { user, queryClient } = renderApp(`${PATH}?date=b`);
+    await screen.findByLabelText("Date");
+    await user.type(screen.getByLabelText(/Note for the provider/), "One vegetarian");
+    await user.click(send());
+    expect(await screen.findByRole("alert")).toHaveTextContent('policy to "Moderate"');
+    const terms = screen.getByRole("region", { name: "Cancellation" });
+    expect(terms).toHaveTextContent("Moderate. Free until a week before.");
+    expect(terms).toHaveTextContent("$32.50 (50%)");
+    // The page's own data is a minute old, and still has the policy from before.
+    await queryClient.refetchQueries({ queryKey: ["tours"] });
+    expect(terms).toHaveTextContent("Moderate.");
+    expect(sent).toHaveLength(1);
+
+    await user.click(send());
+    await screen.findByRole("heading", { name: "Your request is sent" });
+    expect(sent.map(({ body }) => body.cancellation_policy_id)).toEqual([
+      FLEXIBLE.policy_id,
+      MODERATE.policy_id,
+    ]);
+    expect(sent[1]?.body.traveler_note).toBe("One vegetarian");
+    expect(sent[1]?.key).not.toBe(sent[0]?.key);
+  });
+
+  it("sends the same policy again while it is unclear whether the first request arrived", async () => {
+    const sent = answer(() => {
+      server.use(
+        http.get(`${API}/tours/${TOUR.id}`, () =>
+          HttpResponse.json({ ...TOUR, cancellation_terms: MODERATE }),
+        ),
+      );
+      return HttpResponse.error() as HttpResponse<null>;
+    }, booked);
+    const { user, queryClient } = renderApp(`${PATH}?date=b`);
+    await screen.findByLabelText("Date");
+    await user.click(send());
+    await screen.findByText(/We don't know if your request arrived/);
+    await queryClient.refetchQueries({ queryKey: ["tours"] });
+    await user.click(send());
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toEqual(sent[0]);
+  });
+
+  it("still books with an API from before policies could be chosen", async () => {
+    const sent = answer(
+      () =>
+        apiError(422, "VALIDATION_ERROR", [
+          { field: "cancellation_policy_id", reason: "Extra inputs are not permitted" },
+        ]),
+      booked,
+    );
+    const { user } = renderApp(`${PATH}?date=b`);
+    await screen.findByLabelText("Date");
+    await user.click(send());
+    await screen.findByRole("heading", { name: "Your request is sent" });
+    expect(sent[1]?.body).not.toHaveProperty("cancellation_policy_id");
+    expect(sent[1]?.key).toBe(sent[0]?.key);
   });
 
   it("moves to a field that only the API refuses", async () => {

@@ -29,6 +29,11 @@ export function isEditable(tour: Pick<OwnTour, "status">): boolean {
   return ["draft", "rejected", "unpublished"].includes(tour.status);
 }
 
+/** Our team wrote every policy, so choosing another one needs no new approval. */
+export function canChoosePolicy(tour: Pick<OwnTour, "status">): boolean {
+  return isEditable(tour) || tour.status === "published";
+}
+
 /** Dates can still change while a tour is live or in review. */
 export function datesLocked(tour: Pick<OwnTour, "status">): boolean {
   return tour.status === "hidden" || tour.status === "archived";
@@ -42,7 +47,7 @@ export function tourStatusText(status: TourStatus): string {
     case "pending_review":
       return "Our team is checking this tour, so it can't be changed now. You can already add dates.";
     case "published":
-      return "Travelers can find and book this tour. To change its text, price or photos, take it offline first. Dates can change at any time.";
+      return "Travelers can find and book this tour. To change its text, price or photos, take it offline first. Dates and the cancellation policy can change at any time.";
     case "rejected":
       return "Our team asked for changes. Make them, then send the tour for review again.";
     case "unpublished":
