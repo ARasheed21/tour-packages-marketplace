@@ -93,7 +93,7 @@ CI runs all of these on every pull request against a fresh Postgres 16, then bui
 - `GET` and `PUT /me/notification-preferences`: people can turn off optional emails. Account and security emails cannot be turned off.
 - Travelers get a reminder the day before a tour, and one to review it 3 days after. The scheduled tick looks for them, so nothing is sent locally unless you call `POST /internal/tick`.
 - `POST /admin/announcements` writes to everyone, travelers or providers, inside the website only.
-- `POST /analytics/events` takes anonymous events from the website, and booking events are counted from the outbox. The scheduled jobs turn them into daily totals and keep the history of every offer: [`docs/analytics`](../docs/analytics/README.md).
+- `POST /analytics/events` takes anonymous events from the website, and booking events are counted from the outbox. The scheduled jobs turn them into daily totals and keep the history of every offer. `GET /admin/analytics/health` says whether counting works: [`docs/analytics`](../docs/analytics/README.md).
 - `/admin/notifications` lists, shows, retries and sends notifications. Sending and retrying are in the audit log, without the text.
 - Processed events and email addresses are removed after 30 days, and notifications after 180 (`retention.py`).
 

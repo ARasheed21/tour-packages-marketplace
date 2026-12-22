@@ -263,7 +263,13 @@ counted with a code made from the address, the browser and a secret of that day.
 deleted by the first scheduled run more than an hour after the day ends. Until then, someone with
 the whole database could test guesses against the codes, and Neon's restore window can hold the
 secret for 6 hours more. A booking's event has the time it happened, so someone who can read the
-bookings as well could match the two; they would learn nothing the booking doesn't say.
+bookings as well could match the two; they would learn nothing the booking doesn't say. The browser's
+`booking_sent` is a stronger link: whoever can read the whole database could find the booking made in the
+same second for the same date and group, and from its visit code what else that browser looked at on that
+one day. The code never does this, no report shows single events, and after 90 days they are gone.
+
+The website sends events without the access token or a cookie (`src/analytics/website.test.tsx`), and nothing
+once somebody switched counting off or the browser asks for it (`src/analytics/core/core.test.ts`).
 
 ### Can someone fake visits, or use them to fill the database?
 
@@ -273,7 +279,8 @@ day, each at most 20 events and 16 KB. Unknown events, tours that are not public
 are dropped, the server's own price and places replace what the browser says, and a visit with more
 than 300 events in a day is left out of the totals. Over 600,000 raw events the oldest go early; the
 totals stay. Someone who uses up the daily limit stops the counting of visits for that day, and
-nothing else: bookings are counted on the server.
+nothing else: bookings are counted on the server. The country is believed only from the edge, which
+removes what a visitor sends (`frontend/worker/index.test.ts`).
 
 ### Can analytics break a booking or its emails?
 

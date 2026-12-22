@@ -34,4 +34,16 @@ it. The outbox, the tick, the rate limits and the roles were already here.
   with two currencies would have counted twice.
 - A total can also leave out events by any shown value (`current=("price",)`), not only the price.
 
+**Where AN2 differs:**
+
+- The number of dropped events is kept in a small table, `analytics_drops` (migration 0021). The health
+  report was to show drops by reason, but the metrics start at 0 whenever the server wakes up.
+- The health report takes `days` (up to 90) instead of `from` and `to`: it counts raw events, and those
+  are gone after 90 days.
+- A date and group also count as chosen when the request is sent within the 2 seconds. Otherwise the
+  funnel would show more requests than choices.
+- The browser package has `setOptedOut(true or false)` instead of `optOut()`, because the switch goes both
+  ways, and `refusedByBrowser()`, so that the privacy page can say why the switch is off.
+- Coming from a mail or sign-in page of Google or Yahoo is no longer a visit from a search.
+
 ([spec](../superpowers/specs/2026-12-22-analytics-service-design.md))
