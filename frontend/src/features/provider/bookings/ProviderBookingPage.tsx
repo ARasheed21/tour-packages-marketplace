@@ -47,7 +47,7 @@ import {
   canCancelTrip,
   canComplete,
   canMarkNoShow,
-  PROVIDER_STATUS_LABEL,
+  providerStatusLabel,
   providerStatusText,
 } from "./status";
 
@@ -125,7 +125,7 @@ function BookingDetails({ booking }: { booking: ProviderBooking }) {
         <Card className="p-5 sm:p-6">
           {/* Takes the keyboard focus after an answer, when the buttons are gone. */}
           <div ref={status} tabIndex={-1} className="focus:outline-none">
-            <StatusBadge status={booking.status} label={PROVIDER_STATUS_LABEL[booking.status]} />
+            <StatusBadge status={booking.status} label={providerStatusLabel(booking)} />
             <p className="mt-3 max-w-prose wrap-anywhere">{providerStatusText(booking, now)}</p>
           </div>
           {booking.traveler_note ? (
@@ -171,6 +171,7 @@ function BookingDetails({ booking }: { booking: ProviderBooking }) {
               ["Cancelled", booking.cancelled_at ? formatMoment(booking.cancelled_at) : null],
               ["Cancelled by", booking.cancelled_by ? CANCELLED_BY[booking.cancelled_by] : null],
               ["Penalty", penaltyDetail(booking)],
+              ["Payment", booking.payment_required ? "Online, on this website" : null],
             ]}
           />
         </Section>
@@ -208,7 +209,11 @@ function Answers({
         button={{ variant: "primary" }}
         offered={waiting && canAccept(booking, now)}
         title="Accept this request?"
-        description={`${what} You then see their email and phone, and expect them on that day.`}
+        description={
+          booking.payment_required
+            ? `${what} The traveler then pays online. Once they have, the booking is confirmed and you see their email and phone.`
+            : `${what} You then see their email and phone, and expect them on that day.`
+        }
         field={{
           name: "note",
           label: "Message to the traveler",
@@ -264,7 +269,7 @@ function Answers({
   );
 }
 
-/** The API gives these only once the booking is accepted. */
+/** The API gives these only once the booking is accepted, and paid if it is paid online. */
 function TravelerContact({ booking, now }: { booking: ProviderBooking; now: Date }) {
   const canSell = useCanSell();
   const { contact_email: email, contact_phone: phone } = booking;

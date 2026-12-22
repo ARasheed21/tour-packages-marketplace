@@ -72,6 +72,14 @@ export function PrivacyPage() {
           number for you. We never see your Google password, and we ask for nothing else.
         </p>
       </Part>
+      <Part title="Paying online">
+        <p>
+          Some bookings are paid online. You then pay on the page of Paymob, a payment company in
+          Egypt. We send it your name, email address, phone number, the name of the tour and the
+          amount. We never see or keep your card number. We keep what was paid, when, and
+          Paymob&apos;s number for the payment.
+        </p>
+      </Part>
       <Part title="Security records">
         <p>
           When you sign in, we note the kind of device and browser (such as &ldquo;Chrome on

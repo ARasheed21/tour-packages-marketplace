@@ -1,0 +1,28 @@
+# To the traveler: the provider accepted, and the booking is certain once it is paid.
+category = "bookings"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "Accepted: pay to confirm"
+body = "{{ tour_title }} on {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }} is accepted. Pay until {{ pay_until | local_time(time_zone or 'UTC') }}, or your places are released."
+link = "/account/bookings/{{ booking_id }}/payment"
+
+[email]
+subject = "Your booking was accepted: please pay now"
+body = """
+The provider accepted your booking request. Pay online to confirm it.
+
+Tour: {{ tour_title }}
+Starts: {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}
+Travelers: {{ travelers }}
+Price: {{ total_price | money }}
+Pay until: {{ pay_until | local_time(time_zone or 'UTC') }}
+{% if note %}
+
+Message: {{ note }}
+{% endif %}
+
+If it isn't paid by then, the booking expires and your places are released.
+
+Pay now: {{ site_url }}{{ link }}
+"""

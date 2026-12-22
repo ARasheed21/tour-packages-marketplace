@@ -17,6 +17,7 @@ export const ENTITIES = [
   ["destination", "Destinations"],
   ["cancellation_policy", "Cancellation policies"],
   ["settings", "Settings"],
+  ["exchange_rate", "Exchange rates"],
   ["media", "Uploads"],
 ] as const;
 
@@ -32,6 +33,7 @@ const ACTIONS: Record<string, string> = {
   "provider.suspended": "suspended a provider",
   "provider.resubmitted": "applied again as a provider",
   "provider.profile_updated": "changed a business profile",
+  "provider.online_payments_changed": "switched online payments of a provider",
   "tour.submitted": "sent a tour for review",
   "tour.approved": "approved a tour",
   "tour.rejected": "asked for changes to a tour",
@@ -43,6 +45,7 @@ const ACTIONS: Record<string, string> = {
   "tour.unfeatured": "stopped featuring a tour",
   "tour.policy_changed": "chose another cancellation policy for a tour",
   "booking.created": "asked for places on a tour",
+  "booking.awaiting_payment": "accepted a booking request, which now waits for its payment",
   "booking.accepted": "accepted a booking request",
   "booking.rejected": "declined a booking request",
   "booking.expired": "expired a booking request",
@@ -60,6 +63,7 @@ const ACTIONS: Record<string, string> = {
   "destination.updated": "changed a destination",
   "cancellation_policy.created": "added a cancellation policy",
   "cancellation_policy.updated": "changed a cancellation policy",
+  "exchange_rate.confirmed": "allowed an exchange rate",
   "settings.updated": "changed the platform settings",
   "announcement.published": "sent an announcement",
   "notification.sent": "sent somebody a notification",
@@ -72,6 +76,8 @@ const ACTIONS: Record<string, string> = {
 const REASONS: Record<string, string> = {
   no_answer: "Nobody answered in time.",
   provider_suspended: "The provider was suspended.",
+  payment_received: "The payment arrived.",
+  payment_timeout: "It was not paid in time.",
   traveler_suspended: "The traveler's account was suspended.",
   provider_unavailable: "The provider is no longer available.",
   ...REMOVAL_REASONS,
@@ -87,6 +93,7 @@ const FIELDS: Record<string, string> = {
   logo_url: "Logo address",
   slug: "Web address",
   is_active: "In use",
+  online_payments: "Online payments",
   is_default: "New tours start with it",
 };
 
@@ -123,12 +130,15 @@ function describeChanges(type: string, changes: AuditEvent["changes"]): string[]
 }
 
 /** Who did what, such as "Ahmed approved a tour". */
-export function eventTitle({ action, actor, changes }: AuditEvent): string {
+export function eventTitle({ action, actor, changes, reason }: AuditEvent): string {
   if (!actor && action === "booking.rejected") return "A booking request was closed automatically";
   if (!actor && action === "booking.completed")
     return "A booking completed automatically after the trip";
+  if (!actor && action === "booking.accepted") return "A booking was confirmed by its payment";
   if (!actor && action === "booking.expired")
-    return "A booking request expired because nobody answered";
+    return reason === "payment_timeout"
+      ? "A booking expired because nobody paid"
+      : "A booking request expired because nobody answered";
   const text =
     action === "provider.approved" && changes?.status?.[0] === "suspended"
       ? "lifted the suspension of a provider"
@@ -149,12 +159,14 @@ export function eventLines(event: AuditEvent): string[] {
   const { action, reason, note } = event;
   const { name, role, travelers, unpublished_tour_ids, rejected_booking_ids } =
     event.metadata ?? {};
+  const { base, quote, rate } = event.metadata ?? {};
   const { cancelled_by, rules, penalty_percent, penalty_amount } = event.metadata ?? {};
   const lines = describeChanges(event.entity_type, event.changes);
   if (reason) lines.push(REASONS[reason] ?? `Reason: ${reason}`);
   if (note) lines.push(`Reason (admins only): ${note}`);
   if (typeof name === "string") lines.push(`Name: ${name}`);
   if (Array.isArray(rules)) lines.push(`Penalty from hours before the start: ${rules.join(", ")}`);
+  if (typeof rate === "string") lines.push(`1 ${String(base)} = ${rate} ${String(quote)}`);
   if (action === "user.registered" && typeof role === "string") lines.push(`As a ${role}`);
   if (action === "booking.created" && typeof travelers === "number")
     lines.push(formatTravelers(travelers));
@@ -178,6 +190,7 @@ export function eventLink({
   entity_id: id,
 }: AuditEvent): readonly [to: string, text: string] | null {
   if (type === "settings") return [listPath("settings"), "Open the settings"];
+  if (type === "exchange_rate") return [listPath("settings"), "Open the settings"];
   if (type === "category") return [listPath("categories"), "Open the categories"];
   if (type === "destination") return [listPath("destinations"), "Open the destinations"];
   if (type === "cancellation_policy")

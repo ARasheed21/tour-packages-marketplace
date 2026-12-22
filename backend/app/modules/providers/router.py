@@ -10,6 +10,7 @@ from app.core.schemas import SearchText
 from app.modules.providers.repository import ProviderFilters
 from app.modules.providers.schemas import (
     AdminProviderOut,
+    OnlinePaymentsChange,
     ProviderProfileOut,
     ProviderProfileUpdate,
     RejectRequest,
@@ -116,4 +117,17 @@ async def suspend_provider(
     """Takes the provider's tours offline and closes requests still waiting for an answer.
     The travelers are notified."""
     profile = await ProviderService(session).suspend(provider_id, admin, request)
+    return AdminProviderOut.model_validate(profile)
+
+
+@admin_router.put("/{provider_id}/online-payments", response_model=AdminProviderOut)
+async def set_online_payments(
+    provider_id: uuid.UUID,
+    body: OnlinePaymentsChange,
+    admin: AdminUser,
+    session: SessionDep,
+) -> AdminProviderOut:
+    """Whether travelers pay this provider's new bookings online. Bookings that were made before
+    keep the way they were made."""
+    profile = await ProviderService(session).set_online_payments(provider_id, body.enabled, admin)
     return AdminProviderOut.model_validate(profile)

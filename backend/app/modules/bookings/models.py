@@ -31,6 +31,7 @@ IDEMPOTENCY_CONSTRAINT = "uq_bookings_traveler_id_idempotency_key"
 
 class BookingStatus(StrEnum):
     pending = "pending"
+    awaiting_payment = "awaiting_payment"  # accepted: the traveler has to pay online first
     accepted = "accepted"
     rejected = "rejected"
     cancelled = "cancelled"
@@ -42,6 +43,7 @@ class BookingStatus(StrEnum):
 class ExpiredReason(StrEnum):
     no_answer = "no_answer"  # the provider did not answer within the platform's limit
     date_passed = "date_passed"  # the tour started before anyone answered (phase B2)
+    payment_timeout = "payment_timeout"  # accepted, but not paid in time
 
 
 class CompletedBy(StrEnum):
@@ -96,6 +98,11 @@ class Booking(UUIDPkMixin, TimestampMixin, Base):
     penalty_percent: Mapped[int | None] = mapped_column(SmallInteger)
     penalty_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     expired_reason: Mapped[str | None] = mapped_column(String(20))
+    # Decided when the booking is made, and never changed: the traveler pays online once the
+    # provider has accepted. The commission is the one of that moment.
+    payment_required: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    payment_due_at: Mapped[dt.datetime | None]
+    commission_percent: Mapped[int | None] = mapped_column(SmallInteger)
     # When and by whom the booking was closed after its tour (completed or no_show).
     completed_at: Mapped[dt.datetime | None]
     completed_by: Mapped[str | None] = mapped_column(String(10))
@@ -157,8 +164,14 @@ class Booking(UUIDPkMixin, TimestampMixin, Base):
             "(status = 'expired') = (expired_reason IS NOT NULL)", name="expired_has_reason"
         ),
         CheckConstraint(
-            "expired_reason IN ('no_answer', 'date_passed')", name="expired_reason_known"
+            "expired_reason IN ('no_answer', 'date_passed', 'payment_timeout')",
+            name="expired_reason_known",
         ),
+        CheckConstraint(
+            "status <> 'awaiting_payment' OR (payment_required AND payment_due_at IS NOT NULL)",
+            name="awaiting_has_deadline",
+        ),
+        CheckConstraint("commission_percent BETWEEN 0 AND 100", name="commission_in_range"),
         CheckConstraint(
             "(status IN ('completed', 'no_show')) = (completed_at IS NOT NULL)",
             name="closed_has_date",
@@ -194,5 +207,10 @@ class Booking(UUIDPkMixin, TimestampMixin, Base):
             "ix_bookings_accepted_tour_date",
             "tour_date_id",
             postgresql_where=text("status = 'accepted'"),
+        ),
+        Index(
+            "ix_bookings_awaiting_payment_due_at",
+            "payment_due_at",
+            postgresql_where=text("status = 'awaiting_payment'"),
         ),
     )

@@ -35,6 +35,7 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `POST /api/v1/auth/logout` | Anyone |  |
 | `POST /api/v1/auth/forgot-password` | Anyone |  |
 | `POST /api/v1/auth/reset-password` | Anyone |  |
+| `POST /api/v1/payments/callbacks/paymob` | Anyone |  |
 | `GET /api/v1/auth/google/nonce` | Anyone |  |
 | `POST /api/v1/auth/google` | Anyone |  |
 | `GET /api/v1/categories` | Anyone |  |
@@ -69,6 +70,9 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `GET /api/v1/bookings/{booking_id}` | Traveler | yes |
 | `POST /api/v1/bookings/{booking_id}/cancel` | Traveler | yes |
 | `POST /api/v1/bookings/{booking_id}/report-problem` | Traveler | yes |
+| `GET /api/v1/bookings/{booking_id}/payment` | Traveler | yes |
+| `POST /api/v1/bookings/{booking_id}/payment` | Traveler | yes |
+| `POST /api/v1/bookings/{booking_id}/payment/check` | Traveler | yes |
 | `POST /api/v1/bookings/{booking_id}/reviews` | Traveler | yes |
 | `GET /api/v1/cancellation-policies` | Any provider |  |
 | `GET /api/v1/provider/profile` | Any provider |  |
@@ -116,6 +120,7 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `GET /api/v1/admin/bookings` | Admin |  |
 | `GET /api/v1/admin/bookings/{booking_id}` | Admin |  |
 | `PATCH /api/v1/admin/bookings/{booking_id}` | Admin |  |
+| `GET /api/v1/admin/bookings/{booking_id}/payment` | Admin |  |
 | `GET /api/v1/admin/cancellation-policies` | Admin |  |
 | `POST /api/v1/admin/cancellation-policies` | Admin |  |
 | `PATCH /api/v1/admin/cancellation-policies/{policy_id}` | Admin |  |
@@ -130,6 +135,8 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `GET /api/v1/admin/media/usage` | Admin |  |
 | `DELETE /api/v1/admin/media/{media_id}` | Admin |  |
 | `POST /api/v1/admin/events/{event_id}/retry` | Admin |  |
+| `GET /api/v1/admin/exchange-rates` | Admin |  |
+| `POST /api/v1/admin/exchange-rates/{rate_id}/confirm` | Admin |  |
 | `GET /api/v1/admin/notifications` | Admin |  |
 | `POST /api/v1/admin/notifications` | Admin |  |
 | `GET /api/v1/admin/notifications/{notification_id}` | Admin |  |
@@ -139,6 +146,7 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `POST /api/v1/admin/providers/{provider_id}/approve` | Admin |  |
 | `POST /api/v1/admin/providers/{provider_id}/reject` | Admin |  |
 | `POST /api/v1/admin/providers/{provider_id}/suspend` | Admin |  |
+| `PUT /api/v1/admin/providers/{provider_id}/online-payments` | Admin |  |
 | `GET /api/v1/admin/reviews` | Admin |  |
 | `POST /api/v1/admin/reviews/{review_id}/hide` | Admin |  |
 | `POST /api/v1/admin/reviews/{review_id}/restore` | Admin |  |

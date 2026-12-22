@@ -14,6 +14,10 @@ export function bookingPath(id: string): string {
   return `/account/bookings/${id}`;
 }
 
+export function paymentPath(id: string): string {
+  return `${bookingPath(id)}/payment`;
+}
+
 export function confirmationPath(id: string): string {
   return `${bookingPath(id)}/confirmation`;
 }

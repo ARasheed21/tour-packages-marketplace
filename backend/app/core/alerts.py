@@ -41,6 +41,11 @@ class ErrorAlerts:
             "For the next hour, further ones are only logged.",
         )
 
+    async def payments(self, kind: str, subject: str, body: str) -> None:
+        """A payment or an exchange rate that a person has to look at. Each is also in the log,
+        and stays marked on the booking, whatever the cooldown hides."""
+        await self._send(kind, subject, body)
+
     async def _send(self, kind: str, subject: str, body: str) -> None:
         now = time.monotonic()
         if self.to is None or now < self._quiet_until.get(kind, 0.0):

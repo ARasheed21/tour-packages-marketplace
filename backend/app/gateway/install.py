@@ -147,7 +147,12 @@ def install_gateway(
     )
     for step in reversed(after_client):
         app.add_middleware(step)
-    app.add_middleware(BlockListGuard, blocks=blocks, metrics=metrics, exempt=config.shed_exempt)
+    app.add_middleware(
+        BlockListGuard,
+        blocks=blocks,
+        metrics=metrics,
+        exempt=(*config.shed_exempt, *config.block_exempt),
+    )
     app.add_middleware(
         OriginLock,
         mode=config.origin_lock,

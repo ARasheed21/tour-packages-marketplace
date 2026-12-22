@@ -2,13 +2,14 @@ import datetime as dt
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import Select, or_, select, update
+from sqlalchemy import Select, case, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.interfaces import ORMOption
 
 from app.core.db import count_rows
 from app.modules.bookings.models import Booking, BookingStatus, CancelledBy, ExpiredReason
+from app.modules.bookings.states import OPEN_STATUSES, UNCERTAIN_STATUSES
 from app.modules.tours.models import Tour, TourDate, TourStatus
 from app.modules.users.models import ApprovalStatus, ProviderProfile, User, UserStatus
 
@@ -68,6 +69,18 @@ class BookingRepository:
         stmt = select(User.status).where(User.id == traveler_id).with_for_update(key_share=True)
         return (await self.session.execute(stmt)).scalar_one()
 
+    async def provider_takes_payments(self, provider_id: uuid.UUID) -> bool:
+        stmt = select(ProviderProfile.online_payments).where(ProviderProfile.id == provider_id)
+        return (await self.session.execute(stmt)).scalar_one()
+
+    async def set_phone(self, booking_id: uuid.UUID, phone: str) -> None:
+        """Only for a booking without one: the traveler's own number is never replaced."""
+        await self.session.execute(
+            update(Booking)
+            .where(Booking.id == booking_id, Booking.contact_phone.is_(None))
+            .values(contact_phone=phone)
+        )
+
     async def get(
         self,
         booking_id: uuid.UUID,
@@ -118,10 +131,11 @@ class BookingRepository:
     async def count(self, filters: BookingFilters) -> int:
         return await count_rows(self.session, _filtered(filters))
 
-    async def pending_of_traveler(self, traveler_id: uuid.UUID) -> list[uuid.UUID]:
+    async def uncertain_of_traveler(self, traveler_id: uuid.UUID) -> list[uuid.UUID]:
+        """Their requests that wait for an answer or for a payment."""
         stmt = (
             select(Booking.id)
-            .where(Booking.traveler_id == traveler_id, Booking.status == BookingStatus.pending)
+            .where(Booking.traveler_id == traveler_id, Booking.status.in_(UNCERTAIN_STATUSES))
             .order_by(Booking.id)
         )
         return list((await self.session.execute(stmt)).scalars())
@@ -147,6 +161,22 @@ class BookingRepository:
             for booking_id, passed in (await self.session.execute(stmt)).all()
         ]
 
+    async def payment_due(
+        self, due_before: dt.datetime, limit: int
+    ) -> list[tuple[uuid.UUID, dt.datetime]]:
+        """Bookings that should have been paid by then, with their deadline, oldest first."""
+        stmt = (
+            select(Booking.id, Booking.payment_due_at)
+            .where(
+                Booking.status == BookingStatus.awaiting_payment,
+                Booking.payment_due_at <= due_before,
+            )
+            .order_by(Booking.payment_due_at, Booking.id)
+            .limit(limit)
+        )
+        rows = (await self.session.execute(stmt)).all()
+        return [(booking_id, due_at) for booking_id, due_at in rows if due_at is not None]
+
     async def completion_due(
         self, now: dt.datetime, after_days: int, limit: int
     ) -> list[uuid.UUID]:
@@ -165,16 +195,26 @@ class BookingRepository:
         )
         return list((await self.session.execute(stmt)).scalars())
 
-    async def free_cancellation_on(self, date_id: uuid.UUID) -> None:
-        """The date's start moved: its open bookings may be cancelled for free from now on.
+    async def start_moved(self, date_id: uuid.UUID, starts_at: dt.datetime) -> None:
+        """The date's start moved: its open bookings may be cancelled for free from now on, and
+        nobody has longer to pay than until the new start.
         The caller holds the date's lock, so none of them can change meanwhile."""
         await self.session.execute(
             update(Booking)
             .where(
                 Booking.tour_date_id == date_id,
-                Booking.status.in_((BookingStatus.pending, BookingStatus.accepted)),
+                Booking.status.in_(OPEN_STATUSES),
             )
-            .values(free_cancellation=True)
+            .values(
+                free_cancellation=True,
+                # Stays empty when there is no deadline: LEAST would give the start instead.
+                payment_due_at=case(
+                    (
+                        Booking.payment_due_at.is_not(None),
+                        func.least(Booking.payment_due_at, starts_at),
+                    ),
+                ),
+            )
         )
 
     # --- locks: always provider, then tour, then date, then booking ------------------
@@ -229,14 +269,15 @@ class BookingRepository:
         ).scalar_one()
         return tour, date, fresh
 
-    async def lock_pending_of_provider(
+    async def lock_uncertain_of_provider(
         self, provider_id: uuid.UUID
     ) -> tuple[dict[uuid.UUID, TourDate], list[Booking]]:
-        """Lock every pending booking on a provider's tours, after the dates they are on."""
+        """Lock every booking on a provider's tours that waits for an answer or a payment, after
+        the dates they are on."""
         waiting = (
             select(Booking.tour_date_id)
             .join(Tour, Tour.id == Booking.tour_id)
-            .where(Tour.provider_id == provider_id, Booking.status == BookingStatus.pending)
+            .where(Tour.provider_id == provider_id, Booking.status.in_(UNCERTAIN_STATUSES))
         )
         dates = (
             await self.session.execute(
@@ -251,7 +292,7 @@ class BookingRepository:
         bookings = (
             await self.session.execute(
                 select(Booking)
-                .where(Booking.tour_date_id.in_(by_id), Booking.status == BookingStatus.pending)
+                .where(Booking.tour_date_id.in_(by_id), Booking.status.in_(UNCERTAIN_STATUSES))
                 .order_by(Booking.id)
                 .with_for_update()
                 .execution_options(populate_existing=True)

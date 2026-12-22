@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import Enum, ForeignKey, Index, String, Text, func
+from sqlalchemy import Enum, ForeignKey, Index, String, Text, false, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base, TimestampMixin, UUIDPkMixin
@@ -70,5 +70,7 @@ class ProviderProfile(UUIDPkMixin, TimestampMixin, Base):
         _pg_enum(ApprovalStatus, "approval_status"), default=ApprovalStatus.pending
     )
     rejection_reason: Mapped[str | None] = mapped_column(Text)
+    # Set by an admin: travelers pay this provider's new bookings online.
+    online_payments: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     user: Mapped[User] = relationship(back_populates="provider_profile")

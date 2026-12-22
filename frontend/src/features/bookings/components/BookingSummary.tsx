@@ -58,7 +58,7 @@ export function BookingSummary({
           ) : null}
           {children}
           <p className="text-sm text-muted-foreground">
-            You don't pay here, and nothing is booked until the provider accepts.
+            You don't pay now, and nothing is booked until the provider accepts.
           </p>
           {tour.cancellation_terms ? (
             <section aria-label="Cancellation" className="border-t border-border pt-4 text-sm">

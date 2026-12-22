@@ -124,6 +124,8 @@ export function makeProviderBooking(overrides: Partial<ProviderBooking> = {}): P
     penalty_amount: null,
     created_at: "2026-12-13T10:00:00Z",
     updated_at: "2026-12-13T10:00:00Z",
+    payment_required: false,
+    payment_due_at: null,
     answer_due_at: "2099-12-15T10:00:00Z",
     ...overrides,
   };

@@ -110,7 +110,7 @@
       "type": "object"
     }
   },
-  "description": "The system closed a request nobody answered in time. Its places are free again.",
+  "description": "The system closed a request nobody answered, or an accepted booking nobody paid\n(payment_timeout), in time. Its places are free again.",
   "properties": {
     "booking": {
       "$ref": "#/$defs/BookingSummary"
@@ -121,7 +121,8 @@
     "reason": {
       "enum": [
         "no_answer",
-        "date_passed"
+        "date_passed",
+        "payment_timeout"
       ],
       "title": "Reason",
       "type": "string"

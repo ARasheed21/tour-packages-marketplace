@@ -17,12 +17,15 @@ import shutil
 import sys
 import tempfile
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 import asyncpg
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.ext.asyncio import AsyncSession
+
+if TYPE_CHECKING:
+    from app.core.storage import Storage
 
 DEFAULT_URL = "postgresql+asyncpg://tpm:tpm@localhost:5433/tpm_e2e"
 ADMIN_EMAIL = "e2e-admin@example.com"
@@ -124,6 +127,35 @@ async def seed_visits(session: AsyncSession) -> None:
     await session.commit()
 
 
+async def seed_paid(session: AsyncSession, storage: "Storage") -> None:
+    """A provider with one tour for each size of e2e/payment.journey.ts, which switches online
+    payments on. The other journeys book with a provider who gets the money on the day."""
+    from sqlalchemy import select
+
+    from app.core.security import hash_password
+    from app.modules.catalog.models import Category, Destination
+    from app.modules.users.models import ApprovalStatus, UserRole
+    from scripts import seed
+
+    categories = {row.name: row for row in await session.scalars(select(Category))}
+    destinations = {row.name: row for row in await session.scalars(select(Destination))}
+    for index, size in enumerate(("Desktop", "Phone"), len(seed.TOURS)):
+        user, _ = await seed.add_account(
+            session,
+            f"e2e-paid-{size.lower()}@example.com",
+            f"Paid {size}",
+            UserRole.provider,
+            hash_password(PASSWORD),
+            (f"Paid Trails {size}", ApprovalStatus.approved),
+        )
+        assert user.provider_profile is not None
+        sample = seed.Sample(f"Luxor Felucca {size}", "City Tours", "Luxor", 1, "65.00")
+        await seed.add_tour(
+            session, storage, user.provider_profile.id, index, sample, categories, destinations
+        )
+    await session.commit()
+
+
 async def fill() -> None:
     from app.core.config import get_settings
     from app.core.db import create_engine_from_settings, create_sessionmaker
@@ -138,6 +170,7 @@ async def fill() -> None:
             await create_admin(session, ADMIN_EMAIL, PASSWORD, "Journey Admin")
             storage = LocalStorage(settings.media_root, settings.media_base_url)
             await seed(session, storage, PASSWORD)
+            await seed_paid(session, storage)
             await seed_visits(session)
     finally:
         await engine.dispose()
@@ -167,6 +200,10 @@ def main() -> int:
         "EDGE_SECRETS": "only-for-browser-tests-on-this-machine",
         "ORIGIN_LOCK": "enforce",
         "LOG_LEVEL": "WARNING",
+        # A payment page of our own, without money. Payers come back to the website.
+        "SITE_URL": "http://localhost:8788",
+        "PAYMENTS": "test",
+        "PAYMENTS_GATEWAY": "fake",
         "MEDIA_ROOT": str(folder / "media"),
         "MEDIA_LOCAL_PRIVATE_ROOT": str(folder / "media-private"),
         # The website's security headers allow photos from https only. The tests answer

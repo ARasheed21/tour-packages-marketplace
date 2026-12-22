@@ -66,6 +66,9 @@ class GatewayConfig:
 
     # Load and time (GW§6.6).
     max_in_flight: int = 64
+    # Not checked against the block list: machines that must always get through. They have
+    # their own proof, such as a signature.
+    block_exempt: tuple[str, ...] = ()
     shed_exempt: tuple[str, ...] = ALWAYS_OPEN
     request_budget_seconds: float = 15.0
 

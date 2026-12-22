@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
-import { formatPrice, formatStartTime, formatTravelers } from "@/lib/format";
+import { formatMoment, formatPrice, formatStartTime, formatTravelers } from "@/lib/format";
 
 import type { Booking } from "../api";
 import { bookingPath } from "../paths";
+import { statusLabel } from "../status";
 import { DateLeaf } from "./DateLeaf";
 import { StatusBadge } from "./StatusBadge";
 
@@ -72,7 +73,17 @@ export function BookingRow({
 
 export function BookingCard({ booking }: { booking: Booking }) {
   return (
-    <BookingRow booking={booking} to={bookingPath(booking.id)} who={booking.provider.business_name}>
+    <BookingRow
+      booking={booking}
+      to={bookingPath(booking.id)}
+      who={booking.provider.business_name}
+      statusLabel={statusLabel(booking)}
+    >
+      {booking.status === "awaiting_payment" && booking.payment_due_at ? (
+        <span className="text-sm font-semibold text-primary">
+          Pay by {formatMoment(booking.payment_due_at)}
+        </span>
+      ) : null}
       {booking.status === "completed" && !booking.review ? (
         <span className="text-sm font-semibold text-primary">Write a review</span>
       ) : null}

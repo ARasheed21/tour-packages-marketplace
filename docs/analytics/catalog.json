@@ -70,6 +70,76 @@
       "source": "server",
       "subject": true
     },
+    "booking_awaiting_payment": {
+      "props": {
+        "additionalProperties": false,
+        "description": "A booking when something happened to it. Not which booking, nor whose.",
+        "properties": {
+          "days_ahead": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Days Ahead"
+          },
+          "group": {
+            "minimum": 1,
+            "title": "Group",
+            "type": "integer"
+          },
+          "places_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Places Left"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Price"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "group",
+          "price",
+          "value"
+        ],
+        "title": "BookingFacts",
+        "type": "object"
+      },
+      "source": "server",
+      "subject": true
+    },
     "booking_cancelled": {
       "props": {
         "additionalProperties": false,

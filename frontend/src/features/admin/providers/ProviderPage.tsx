@@ -20,6 +20,7 @@ import { listPath, onePath } from "../paths";
 import { useDecision } from "../use-decision";
 import { UserStatusBadge } from "../users/UserStatusBadge";
 import { ApprovalBadge } from "./ApprovalBadge";
+import { OnlinePayments } from "./OnlinePayments";
 import { approvalText } from "./status";
 
 export function ProviderPage() {
@@ -94,7 +95,7 @@ function Provider({ provider }: { provider: AdminProvider }) {
                 danger
                 offered={approval === "approved"}
                 title="Suspend this provider?"
-                description={`All live tours of ${name} go offline, and requests still waiting for an answer are closed. We email those travelers, up to 50 a day. Accepted bookings stay, so check them afterwards.`}
+                description={`All live tours of ${name} go offline, and requests still waiting for an answer are closed. We email those travelers, up to 50 a day. Accepted bookings that wait for a payment are cancelled. The others stay, so check them afterwards.`}
                 run={async () => keep(await suspendProvider(id))}
               />
               <ActionDialog
@@ -120,6 +121,10 @@ function Provider({ provider }: { provider: AdminProvider }) {
             <Quote title="Reason the provider got">{provider.rejection_reason}</Quote>
           ) : null}
         </StatusCard>
+
+        <Section title="Online payments">
+          <OnlinePayments provider={provider} keep={keep} />
+        </Section>
 
         <Section title="Business">
           <Details

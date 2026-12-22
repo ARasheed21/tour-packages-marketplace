@@ -97,13 +97,14 @@ def format_local_time(value: Any, time_zone: Any) -> str:
     return f"{local:%a} {local.day} {local:%b %Y, %H:%M} ({label} time)"
 
 
-def format_money(value: Any) -> str:
-    """USD 150.00. Every price on the platform is in US dollars."""
+def format_money(value: Any, currency: str = "USD") -> str:
+    """USD 150.00. Every price on the platform is in US dollars; what was charged online can be
+    in another currency."""
     try:
         amount = Decimal(str(value))
     except InvalidOperation as exc:
         raise ValueError("not an amount") from exc
-    return f"USD {amount:,.2f}"
+    return f"{currency} {amount:,.2f}"
 
 
 def _environment() -> SandboxedEnvironment:

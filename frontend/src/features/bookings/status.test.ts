@@ -1,6 +1,6 @@
 import { ADMIN_STATUS_LABEL, adminBookingText } from "@/features/admin/bookings/status";
 import { eventTitle } from "@/features/admin/audit/describe";
-import { PROVIDER_STATUS_LABEL, providerStatusText } from "@/features/provider/bookings/status";
+import { providerStatusLabel, providerStatusText } from "@/features/provider/bookings/status";
 import { makeBooking } from "@/test/bookings";
 
 import type { BookingStatus } from "./api";
@@ -11,6 +11,7 @@ import {
   canReportProblem,
   readStatus,
   STATUS_LABEL,
+  statusLabel,
   STATUSES,
   statusText,
 } from "./status";
@@ -141,8 +142,17 @@ describe("expired requests", () => {
   it("are a status of their own, in every list and filter", () => {
     expect(STATUSES).toContain("expired");
     expect(readStatus("expired")).toBe("expired");
-    expect(STATUS_LABEL.expired).toBe("No answer in time");
-    expect(PROVIDER_STATUS_LABEL.expired).toBe("Expired: no answer");
+    expect(STATUS_LABEL.expired).toBe("Expired");
+    const unanswered = makeBooking({ status: "expired", expired_reason: "no_answer" });
+    const unpaid = makeBooking({ status: "expired", expired_reason: "payment_timeout" });
+    expect([unanswered, unpaid].map(statusLabel)).toEqual([
+      "No answer in time",
+      "Not paid in time",
+    ]);
+    expect([unanswered, unpaid].map(providerStatusLabel)).toEqual([
+      "Expired: no answer",
+      "Expired: not paid",
+    ]);
     expect(ADMIN_STATUS_LABEL.expired).toBe("Expired");
     expect(STATUS_LABEL.rejected).toBe("Not accepted");
   });

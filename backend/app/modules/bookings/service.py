@@ -77,8 +77,13 @@ class BookingService:
         data: BookingCreate,
         request: Request | None,
         idempotency_key: str | None = None,
+        *,
+        payments_on: bool = False,
     ) -> Booking:
         """Check and reserve under the date's row lock, so a date can never be oversold.
+
+        payments_on: whether the platform takes payments now. Then the traveler pays this booking
+        online, if its provider takes part and it costs anything. That never changes later.
 
         Repeating a request with the same key returns the booking it made the first time."""
         traveler_id = user.id
@@ -109,17 +114,24 @@ class BookingService:
                 "This tour has another cancellation policy now. Read it before you book.",
                 {"cancellation_terms": terms.model_dump(mode="json")},
             )
-        await self._check_open_requests(traveler_id)
+        settings = await load_settings(self.session)
+        await self._check_open_requests(traveler_id, settings.max_open_requests_per_traveler)
         assert tour.price_per_person is not None
         seats_before = date.available_capacity
         date.reserved_capacity += data.number_of_travelers
+        total = tour.price_per_person * data.number_of_travelers
+        pay_online = (
+            payments_on and total > 0 and await self.repo.provider_takes_payments(tour.provider_id)
+        )
         booking = Booking(
             **data.model_dump(exclude={"cancellation_policy_id"}),
             traveler_id=traveler_id,
             idempotency_key=idempotency_key,
             unit_price=tour.price_per_person,
-            total_price=tour.price_per_person * data.number_of_travelers,
+            total_price=total,
             cancellation_terms=terms.model_dump(mode="json"),
+            payment_required=pay_online,
+            commission_percent=settings.commission_percent if pay_online else None,
         )
         self.session.add(booking)
         try:
@@ -152,14 +164,13 @@ class BookingService:
         await self.session.commit()
         return await self._get(booking.id)
 
-    async def _check_open_requests(self, traveler_id: uuid.UUID) -> None:
+    async def _check_open_requests(self, traveler_id: uuid.UUID, limit: int) -> None:
         """Requests hold places, so nobody may pile them up. Needs the traveler's lock."""
-        limit = (await load_settings(self.session)).max_open_requests_per_traveler
-        if len(await self.repo.pending_of_traveler(traveler_id)) >= limit:
+        if len(await self.repo.uncertain_of_traveler(traveler_id)) >= limit:
             raise ConflictError(
                 "TOO_MANY_OPEN_REQUESTS",
-                "You have too many requests waiting for an answer. "
-                "Wait for an answer or cancel one first.",
+                "You have too many requests waiting for an answer or a payment. "
+                "Wait for an answer, pay or cancel one first.",
                 {"limit": limit},
             )
 

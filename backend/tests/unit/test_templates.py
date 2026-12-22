@@ -78,6 +78,8 @@ def test_the_penalty_is_named_when_it_is_known(type_: str) -> None:
         "Penalty under the cancellation policy: USD 1,200.50 (50%)."
         " Nothing is charged on the website." in due
     )
+    paid = body(penalty_percent=50, penalty_amount="1200.50", paid_online=True)
+    assert "USD 1,200.50 (50%)." in paid and "Nothing is charged" not in paid
     assert "cancellation policy: none." in body(penalty_percent=0, penalty_amount="0.00")
     assert "Penalty" not in body(penalty_percent=None, penalty_amount=None)
     assert "Penalty" not in body()  # queued by the version before

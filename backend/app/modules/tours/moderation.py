@@ -155,7 +155,7 @@ class TourModerationService:
                     },
                 ),
             )
-            await BookingRepository(self.session).free_cancellation_on(item.id)
+            await BookingRepository(self.session).start_moved(item.id, item.starts_at)
             await publish_tour_time_changed(self.session, item, old_starts_at, actor_id=admin.id)
         await self.session.commit()
         await self.session.refresh(item)

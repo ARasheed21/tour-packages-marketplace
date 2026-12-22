@@ -1,0 +1,26 @@
+# To the traveler: the receipt for an online payment. The booking is certain now.
+category = "bookings"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "Payment received"
+body = "You paid {{ paid_amount | money(paid_currency) }}. {{ tour_title }} on {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }} is confirmed for {{ travelers }} {{ 'traveler' if travelers == 1 else 'travelers' }}."
+link = "/account/bookings/{{ booking_id }}"
+
+[email]
+subject = "Payment received: your booking is confirmed"
+body = """
+We received your payment, and your booking is confirmed.
+
+Tour: {{ tour_title }}
+Starts: {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}
+Travelers: {{ travelers }}
+Paid: {{ paid_amount | money(paid_currency) }}
+Price: {{ total_price | money }}
+{% if note %}
+
+Message: {{ note }}
+{% endif %}
+
+See your booking: {{ site_url }}{{ link }}
+"""

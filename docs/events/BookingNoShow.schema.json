@@ -123,6 +123,11 @@
       "title": "Marked By",
       "type": "string"
     },
+    "paid_online": {
+      "default": false,
+      "title": "Paid Online",
+      "type": "boolean"
+    },
     "penalty_amount": {
       "anyOf": [
         {

@@ -108,7 +108,7 @@ async def test_from_the_start_it_is_too_late(
     assert (await db_session.get_one(Booking, booking.id)).status is S.accepted
 
 
-@pytest.mark.parametrize("status", [s for s in S if s is not S.accepted])
+@pytest.mark.parametrize("status", [s for s in S if s not in (S.accepted, S.awaiting_payment)])
 async def test_only_an_accepted_booking(
     client: AsyncClient, db_session: AsyncSession, traveler: User, provider: User, status: S
 ) -> None:
@@ -116,6 +116,16 @@ async def test_only_an_accepted_booking(
     booking, _ = await _booking(db_session, traveler, provider, status)
     r = await _cancel(client, provider, booking)
     assert (r.status_code, r.json()["error"]["code"]) == (409, "INVALID_STATE_TRANSITION")
+
+
+async def test_an_accepted_booking_that_is_not_paid_yet(
+    client: AsyncClient, db_session: AsyncSession, traveler: User, provider: User
+) -> None:
+    booking, date = await _booking(db_session, traveler, provider, S.awaiting_payment)
+    r = await _cancel(client, provider, booking)
+    assert (r.status_code, r.json()["status"]) == (200, "cancelled")
+    await db_session.refresh(date)
+    assert date.reserved_capacity == 0
 
 
 @pytest.mark.parametrize(

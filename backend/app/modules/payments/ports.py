@@ -1,0 +1,118 @@
+"""What the payments module needs from the host and from a payment gateway."""
+
+import datetime as dt
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any, Protocol
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.contracts.audit import AuditEntry
+from app.contracts.payments import Money, Payable, Payer
+
+
+class BadSignature(Exception):
+    """The message is not from the gateway, or somebody changed it."""
+
+
+class GatewayUnavailable(Exception):
+    """No answer, or one that says nothing. Whatever was asked may have happened."""
+
+
+class GatewayRefused(Exception):
+    """A clear no, such as for a wrong key. Nothing happened."""
+
+    def __init__(self, status: int) -> None:
+        super().__init__(f"the gateway answered {status}")
+        self.status = status
+
+
+@dataclass(frozen=True)
+class CheckoutRequest:
+    reference: str  # unique for each attempt
+    amount: Money
+    payer: Payer
+    description: str
+    expires_in: int  # seconds
+    callback_url: str  # for the gateway's signed messages
+    return_url: str  # where the payer goes afterwards
+
+
+@dataclass(frozen=True)
+class Checkout:
+    order_id: str
+    url: str
+
+
+@dataclass(frozen=True)
+class GatewayTransaction:
+    id: str
+    order_id: str
+    amount_minor: int
+    currency: str
+    integration_id: str
+    success: bool
+    pending: bool
+    child: bool = False  # a refund or a void of another transaction, not a payment
+    reversed: bool = False  # it was paid, and then refunded or voided
+    live: bool | None = None  # none: the message doesn't say
+
+
+@dataclass(frozen=True)
+class Callback:
+    signature: str
+    transaction: GatewayTransaction
+
+
+class PaymentGateway(Protocol):
+    name: str
+    integrations: frozenset[str]  # the only ones whose messages count
+
+    async def create_checkout(self, attempt: CheckoutRequest) -> Checkout: ...
+
+    def read_callback(self, body: bytes, query: Mapping[str, str]) -> Callback: ...
+
+    async def find_by_order(self, order_id: str) -> GatewayTransaction | None: ...
+
+    async def get_transaction(self, transaction_id: str) -> GatewayTransaction: ...
+
+    async def refund(self, transaction_id: str, amount_minor: int) -> GatewayTransaction: ...
+
+
+class PayableSource(Protocol):
+    """The host's side: what is paid for, and what happens once it is."""
+
+    async def find(
+        self, session: AsyncSession, reference_type: str, reference_id: UUID
+    ) -> Payable | None: ...
+
+    async def lock(
+        self, session: AsyncSession, reference_type: str, reference_id: UUID
+    ) -> Payable | None:
+        """The same, read again under the host's own locks. The payment's lock comes after."""
+        ...
+
+    async def confirm(self, session: AsyncSession, payable: Payable, paid: Money) -> None:
+        """It is paid: move it on, in this transaction. The caller commits."""
+        ...
+
+
+@dataclass(frozen=True)
+class RateQuote:
+    rate: Decimal
+    day: dt.date
+
+
+class RateSource(Protocol):
+    async def fetch(self, base: str, quote: str) -> RateQuote: ...
+
+
+class PaymentMetrics(Protocol):
+    def payment(self, source: str, outcome: str) -> None: ...
+
+
+# (kind, subject, text). Kinds have their own cooldown. Never a key, a link or a person in it.
+Alert = Callable[[str, str, str], Awaitable[None]]
+AuditRecorder = Callable[[AsyncSession, AuditEntry], Awaitable[Any]]

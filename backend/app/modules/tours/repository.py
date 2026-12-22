@@ -142,8 +142,9 @@ class TourRepository:
         return list((await self.session.execute(stmt)).scalars())
 
     async def dates_with_open_bookings(self, date_ids: list[uuid.UUID]) -> list[uuid.UUID]:
-        """Those of the dates that have pending or accepted bookings."""
-        from app.modules.bookings.models import Booking, BookingStatus
+        """Those of the dates that have bookings which can still take place."""
+        from app.modules.bookings.models import Booking
+        from app.modules.bookings.states import OPEN_STATUSES
 
         if not date_ids:
             return []
@@ -151,7 +152,7 @@ class TourRepository:
             select(Booking.tour_date_id)
             .where(
                 Booking.tour_date_id.in_(date_ids),
-                Booking.status.in_((BookingStatus.pending, BookingStatus.accepted)),
+                Booking.status.in_(OPEN_STATUSES),
             )
             .distinct()
         )

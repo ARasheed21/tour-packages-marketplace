@@ -107,6 +107,7 @@ class CancellationFacts(BookingFacts):
 
 BOOKING_EVENT_NAMES = (
     "booking_requested",
+    "booking_awaiting_payment",
     "booking_accepted",
     "booking_rejected",
     "booking_expired",

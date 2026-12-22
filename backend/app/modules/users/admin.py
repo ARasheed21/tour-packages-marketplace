@@ -113,7 +113,7 @@ class UserAdminService:
             # After the commit: creating a booking locks the account, so none can follow.
             self.closed_requests += await apply_many(
                 self.session,
-                await BookingRepository(self.session).pending_of_traveler(user_id),
+                await BookingRepository(self.session).uncertain_of_traveler(user_id),
                 BookingAction.cancel,
                 actor_id=admin_id,
                 request=request,

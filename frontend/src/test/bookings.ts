@@ -53,6 +53,8 @@ export function makeBooking(overrides: Partial<Booking> = {}): Booking {
       penalty_amount: "0.00",
       applies_until: "2099-12-19T07:00:00Z",
     },
+    payment_required: false,
+    payment_due_at: null,
     answer_due_at: "2026-12-15T10:00:00Z",
     ...overrides,
   };

@@ -9,8 +9,17 @@ export const PROVIDER_STATUS_LABEL: Record<BookingStatus, string> = {
   ...STATUS_LABEL,
   pending: "Waiting for your answer",
   no_show: "No-show",
-  expired: "Expired: no answer",
+  awaiting_payment: "Waiting for the payment",
+  expired: "Expired",
 };
+
+/** The same, and why a booking expired. */
+export function providerStatusLabel(
+  booking: Pick<ProviderBooking, "status" | "expired_reason">,
+): string {
+  if (booking.status !== "expired") return PROVIDER_STATUS_LABEL[booking.status];
+  return booking.expired_reason === "payment_timeout" ? "Expired: not paid" : "Expired: no answer";
+}
 
 /** Today's calendar day in UTC, for filters on tour dates. */
 export function utcToday(now: Date): string {
@@ -18,7 +27,12 @@ export function utcToday(now: Date): string {
 }
 
 type Trip = Pick<ProviderBooking, "status" | "starts_at" | "answer_due_at"> &
-  Partial<Pick<ProviderBooking, "expired_reason" | "completion_held" | "auto_complete_at">>;
+  Partial<
+    Pick<
+      ProviderBooking,
+      "expired_reason" | "completion_held" | "auto_complete_at" | "payment_due_at"
+    >
+  >;
 
 /**
  * The API completes a booking, or marks a no-show, once the tour has started on the tour's own
@@ -33,9 +47,12 @@ export function canComplete(
   );
 }
 
-/** An accepted booking, until the tour starts. A waiting request is declined instead. */
+/** An accepted booking, paid or not, until the tour starts. A request is declined instead. */
 export function canCancelTrip(booking: Pick<Trip, "status" | "starts_at">, now: Date): boolean {
-  return booking.status === "accepted" && now < new Date(booking.starts_at);
+  return (
+    (booking.status === "accepted" || booking.status === "awaiting_payment") &&
+    now < new Date(booking.starts_at)
+  );
 }
 
 /** A no-show can be marked while a problem report waits, too: our team decides then. */
@@ -65,6 +82,8 @@ export function providerStatusText(booking: Trip, now: Date): string {
         ? `The places are held until ${formatMoment(due)}. Without an answer, the request then expires by itself.`
         : "The time to answer is over, so this request can't be accepted any more. Decline it, or let it expire by itself.";
     }
+    case "awaiting_payment":
+      return `You accepted. The traveler pays online${booking.payment_due_at ? ` by ${formatMoment(booking.payment_due_at)}` : ""}, and then the booking is confirmed and you see their contact details. Without a payment it expires, and the places are free again.`;
     case "accepted":
       if (booking.completion_held)
         return "The traveler reported a problem, so this booking doesn't complete until our team has looked at it. We may contact you.";
@@ -82,6 +101,8 @@ export function providerStatusText(booking: Trip, now: Date): string {
     case "rejected":
       return "The places are free again for other travelers.";
     case "expired":
+      if (booking.expired_reason === "payment_timeout")
+        return "The traveler didn't pay in time, so the booking expired. The places are free again.";
       return booking.expired_reason === "date_passed"
         ? "The tour started before you answered, so the request expired. The places are free again."
         : "You didn't answer in time, so the request expired. The places are free again. Answer requests soon, so travelers can count on you.";

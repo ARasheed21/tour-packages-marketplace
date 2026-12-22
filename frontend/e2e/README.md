@@ -9,6 +9,7 @@ API, and a database of their own.
 | `analytics.journey.ts` | One visit from the search to the booking request: exactly the expected events, without an account or a typed word, nothing more once it is switched off, all of it in the admin's report, and what a provider sees          |
 | `cancel.journey.ts`    | A traveler cancels one accepted booking early, for free, and one a few hours before the start, with the penalty they were shown. The provider reads both                                                                    |
 | `policy.journey.ts`    | An admin adds a cancellation policy and a provider chooses it for a live tour. A traveler who has the form open reads it before their request is sent, and their older booking keeps its terms                              |
+| `payment.journey.ts`   | An admin switches on online payments for a provider. A traveler pays for an accepted booking on the fake payment page: the first card is declined, the second payment works although its message gets lost                  |
 | `pages.journey.ts`     | Every kind of page: accessibility with [axe](https://github.com/dequelabs/axe-core) (WCAG 2.2 A and AA), and nothing wider than a screen of 320 or 375 pixels                                                               |
 | `site.journey.ts`      | Security headers, the size of the first download, the keyboard, staying signed in                                                                                                                                           |
 

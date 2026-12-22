@@ -1,0 +1,20 @@
+# To the provider: the traveler paid online. Their contact details are on the page, not here.
+category = "bookings"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "Booking paid and confirmed"
+body = "{{ tour_title }} on {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}, {{ travelers }} {{ 'traveler' if travelers == 1 else 'travelers' }}. The traveler has paid online."
+link = "/provider/bookings/{{ booking_id }}"
+
+[email]
+subject = "A booking is paid and confirmed"
+body = """
+The traveler paid online, so this booking is confirmed.
+
+Tour: {{ tour_title }}
+Starts: {{ starts_at | local_time(time_zone) if starts_at else tour_date | date }}
+Travelers: {{ travelers }}
+
+You can see the traveler's contact details now: {{ site_url }}{{ link }}
+"""

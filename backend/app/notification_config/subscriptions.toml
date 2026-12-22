@@ -28,10 +28,30 @@ event = "BookingCreated"
 template = "booking_created"
 recipient = "provider"
 
+# Accepted, but it has to be paid first: the traveler gets the link and the deadline.
+[[rule]]
+event = "BookingAwaitingPayment"
+template = "booking_awaiting_payment"
+recipient = "traveler"
+
 [[rule]]
 event = "BookingAccepted"
 template = "booking_accepted"
 recipient = "traveler"
+unless = { paid_online = ["True"] }
+
+# Paid online: a receipt for the traveler, and the go-ahead for the provider.
+[[rule]]
+event = "BookingAccepted"
+template = "booking_paid"
+recipient = "traveler"
+unless = { paid_online = ["False"] }
+
+[[rule]]
+event = "BookingAccepted"
+template = "booking_paid_provider"
+recipient = "provider"
+unless = { paid_online = ["False"] }
 
 [[rule]]
 event = "BookingRejected"
@@ -42,11 +62,25 @@ recipient = "traveler"
 event = "BookingExpired"
 template = "booking_expired"
 recipient = "traveler"
+unless = { reason = ["payment_timeout"] }
 
 [[rule]]
 event = "BookingExpired"
 template = "booking_expired_provider"
 recipient = "provider"
+unless = { reason = ["payment_timeout"] }
+
+[[rule]]
+event = "BookingExpired"
+template = "booking_unpaid"
+recipient = "traveler"
+unless = { reason = ["no_answer", "date_passed"] }
+
+[[rule]]
+event = "BookingExpired"
+template = "booking_unpaid_provider"
+recipient = "provider"
+unless = { reason = ["no_answer", "date_passed"] }
 
 # A suspended traveler's open requests are cancelled by the platform: only the provider hears.
 [[rule]]

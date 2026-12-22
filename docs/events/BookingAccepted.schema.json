@@ -110,6 +110,7 @@
       "type": "object"
     }
   },
+  "description": "The booking is certain: accepted, and paid if it is paid online.",
   "properties": {
     "booking": {
       "$ref": "#/$defs/BookingSummary"
@@ -124,6 +125,35 @@
         }
       ],
       "title": "Note"
+    },
+    "paid_amount": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Paid Amount"
+    },
+    "paid_currency": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Paid Currency"
+    },
+    "paid_online": {
+      "default": false,
+      "title": "Paid Online",
+      "type": "boolean"
     },
     "provider": {
       "$ref": "#/$defs/Recipient"

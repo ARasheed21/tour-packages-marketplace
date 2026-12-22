@@ -55,6 +55,16 @@ class Metrics(GatewayMetrics):
             registry=self.registry,
         )
 
+        self._payments = Counter(
+            "payment_results",
+            "What the payment company said, by source (start, callback, check, job) and outcome.",
+            ("source", "outcome"),
+            registry=self.registry,
+        )
+
+    def payment(self, source: str, outcome: str) -> None:
+        self._payments.labels(source, outcome).inc()
+
     def delivery(self, channel: str, provider: str, outcome: str) -> None:
         self._deliveries.labels(channel, provider, outcome).inc()
 

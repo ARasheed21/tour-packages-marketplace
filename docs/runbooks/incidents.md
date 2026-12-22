@@ -19,6 +19,9 @@ Every answer has an `X-Request-ID` header, and errors repeat it as `request_id`.
 | Requests are not closed after 48 hours | The tick did not run, or `booking_close_failed` in the logs | Cloudflare → the Worker → Settings → **Trigger Events** → View events: did the last run succeed? Its error is in **Observability** ([setup](deploy.md#the-scheduled-tick)). Then read the traceback in Railway |
 | The scheduled jobs fail with `404` | The API key in `JOBS_API_KEY` (one in Cloudflare, another in GitHub) was revoked or expired, or may not run jobs | Make a new one ([how](deploy.md#the-scheduled-tick)) |
 | Accepted trips don't complete by themselves | The tick did not run, or a traveler reported a problem (the booking is held) | As above. Held bookings: Admin → Bookings → **Needs attention**: read the note, then complete it, mark a no-show, cancel it or release the hold |
+| "Paying online is paused" on the payment page | There is no exchange rate from the last 3 days | Admin → **Settings** → Exchange rate. If a rate waits there because it moved by more than 20%, check it elsewhere and confirm it. Otherwise look for `exchange_rate_failed` in the logs: the free service is down |
+| Nobody can open Paymob's page (`409 PAYMENT_UNAVAILABLE`) | Paymob is down, or refuses our keys (then there is an email too) | `payment_results_total{source="start"}` in `/metrics` says `unavailable` or `refused`. For `refused`, compare the keys and the integration numbers with [the list](../payments/README.md#switch-on-paymobs-test-mode) |
+| Somebody paid and the booking still waits | Paymob's message is late, or its signature is refused | The traveler opens the payment page from the email again: it asks Paymob. The scheduled job asks too, after the deadline. Many `payment_callback_refused` in the logs mean that `PAYMOB_HMAC_SECRET` is wrong |
 | Data is gone or wrong | A bug or a mistake | Under 6 hours ago: [Neon's own restore](rollback.md#the-data-is-broken). Longer: [the daily copy](backups.md#restoring) |
 | GitHub emails that **Backup** failed | The step that failed says why | [When it fails](backups.md#when-it-fails) |
 | Notifications stopped arriving | An event or email is `dead` | See [dead events and emails](#dead-events-and-emails) |
@@ -31,8 +34,19 @@ Every change publishes an event; the worker turns it into notifications, and eac
 - **An email is dead**: `delivery_dead` in the logs, with the delivery id, provider and error code. `bad_address` or a Mailjet `4xx` will not get better. A run of `http_401`, `wrong_key` or `no_script` means the provider's settings are wrong: fix them in Railway. On the website, Admin → Notifications with the status "Gave up" lists them, and a click on one shows every try. Once the cause is fixed, **Retry** sends one again. The same in the API: `GET /api/v1/admin/notifications?status=dead`, `GET /api/v1/admin/notifications/{id}` and `POST /api/v1/admin/notifications/{id}/retry`. After 30 days the address is removed and it can no longer be retried.
 - **Both providers are out of quota**: emails wait until after midnight UTC and are then sent. They do not go dead for that.
 
+## A payment needs a person
+
+The email names the booking. Admin → **Bookings** → the booking shows the payment, each try, and Paymob's order and transaction numbers.
+
+- **Paid after it had closed, or paid twice:** the money has to go back. In Paymob's dashboard, find the transaction and refund it. The mark on the booking stays: refunds here come with PY2.
+- **A payment message doesn't fit its payment:** its amount, currency, integration or mode is another one than we asked for. Nothing was applied. Look at the order in Paymob's dashboard. If the money is there and right, the numbers in `PAYMOB_INTEGRATION_IDS` are probably incomplete: add the missing one, and let the traveler open the payment page again. Otherwise refund it.
+- **An exchange rate needs your confirmation:** compare it with another source, then confirm it under Admin → **Settings**.
+
+Kinds of email that are about everybody, such as the exchange rate, come at most once an hour. Those about one payment come once each.
+
 ## A secret leaked
 
+- **A Paymob key or the HMAC secret:** make a new one in Paymob's dashboard, then update Railway. With the HMAC secret alone, somebody who also knows an order's number could make a booking look paid: compare Paymob's list of transactions with the paid bookings since then. With the secret key they could refund payments, so do that one first.
 - **Database password:** Neon → Roles → reset it, then update `DATABASE_URL` in Railway.
 - **The backup's password (`backup_reader`):** Neon → SQL Editor: `ALTER ROLE backup_reader PASSWORD '…';`, then update `BACKUP_DATABASE_PASSWORD` in the backups repository.
 - **`BACKUP_PASSPHRASE`:** set a new one in the backups repository. Copies made before still need the old one: delete those runs, or keep the old one until they expire.
@@ -47,10 +61,11 @@ Every change publishes an event; the worker turns it into notifications, and eac
 
 ## Watching it
 
-`/metrics` has request counts and timings for Prometheus, and the state of the notifications: `notifications_queue_depth` by status, `outbox_oldest_pending_seconds` and `outbox_events_total` by type and outcome. The two gauges are from the last time the worker ran. Three things report problems by themselves:
+`/metrics` has request counts and timings for Prometheus, and the state of the notifications: `notifications_queue_depth` by status, `outbox_oldest_pending_seconds` and `outbox_events_total` by type and outcome. The two gauges are from the last time the worker ran. Four things report problems by themselves:
 
 - **The API or its database is down:** the [Jobs](../../.github/workflows/jobs.yml) workflow asks `/ready` a few times a day, and GitHub emails the person who last changed its schedule when that fails. It is not more often because each check wakes the free server and uses Neon's hours. GitHub turns the schedule off after 60 days without activity in the repository: turn it on again under **Actions → Jobs**.
 - **A request ended in an unexpected error:** the API emails `ALERT_EMAIL` with the request id, at most once an hour. This needs [emails](deploy.md#turning-on-emails) to be on. The hour starts again when the server restarts.
+- **A payment or the exchange rate needs a person:** see [above](#a-payment-needs-a-person). `payment_results_total` in `/metrics` counts what Paymob said, by source and outcome.
 - **Notification emails could not be delivered:** the API emails `ALERT_EMAIL` how many, also at most once an hour, and separately from the errors above. See [dead events and emails](#dead-events-and-emails). When every email provider is down, this email cannot arrive either: the log and `/metrics` still say it.
 
 Before real customers arrive, use a monitoring service that checks every minute, on a plan that does not sleep.

@@ -168,9 +168,9 @@ describe("Booking form", () => {
     await user.click(send());
     expect(await screen.findByRole("alert")).toHaveTextContent("you won't be booked twice");
     await user.click(send());
-    expect(await screen.findByRole("link", { name: "See my waiting requests" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "See my bookings" })).toHaveAttribute(
       "href",
-      "/account/bookings?status=pending",
+      "/account/bookings",
     );
     await user.click(screen.getByRole("button", { name: "One more traveler" }));
     await user.click(send());

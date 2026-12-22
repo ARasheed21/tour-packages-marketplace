@@ -39,6 +39,11 @@ function Confirmation({ booking }: { booking: Booking }) {
       : `${provider} answers your request. Your places are held until then.`,
     // Answers go to the account's address, whatever contact address was typed.
     `We email the answer to ${user?.email ?? "you"}. You also see it in My bookings.`,
+    ...(booking.payment_required
+      ? [
+          "Once they accept, you pay online to confirm the booking. The email has the link and says until when.",
+        ]
+      : []),
     `Changed your mind? ${cancelRule(booking, new Date()) ?? ""}`,
   ];
   return (
@@ -48,7 +53,10 @@ function Confirmation({ booking }: { booking: Booking }) {
         <h1 className="mt-3 text-[clamp(1.5rem,3vw,2rem)] leading-tight font-bold">
           Your request is sent
         </h1>
-        <p className="mt-2 text-muted-foreground">Nothing is booked until the provider accepts.</p>
+        <p className="mt-2 text-muted-foreground">
+          Nothing is booked until the provider accepts
+          {booking.payment_required ? " and you have paid" : ""}.
+        </p>
       </div>
 
       <Card className="mt-6 flex items-center gap-4 p-5">

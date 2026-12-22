@@ -207,6 +207,47 @@ def test_the_analytics_checks_see_the_difference() -> None:
     assert not _into_analytics_internals("app.modules.analytics.api")
 
 
+# --- payments (P§5) -----------------------------------------------------------------
+
+
+def _outside_payments(target: str) -> bool:
+    """What the payments module may not import, so that another project can copy it."""
+    own = ("app.core", "app.contracts", "app.gateway", "app.modules.payments")
+    return _is(target, "app") and not any(_is(target, prefix) for prefix in own)
+
+
+def _into_payments_internals(target: str) -> bool:
+    return _is(target, "app.modules.payments") and not _is(target, "app.modules.payments.api")
+
+
+def test_payments_imports_only_core_and_contracts() -> None:
+    root = APP / "modules" / "payments"
+    assert root.is_dir()
+    bad = [(p.name, t) for p, t in _imports(root) if _outside_payments(t)]
+    assert not bad, bad
+
+
+def test_other_modules_use_only_the_payments_facade() -> None:
+    payments = APP / "modules" / "payments"
+    # The host wires the module together: it builds the context and includes the routes.
+    host = {APP / "main.py", APP / "models_registry.py", APP / "integrations" / "payments.py"}
+    bad = [
+        (str(p.relative_to(APP)), t)
+        for p, t in _imports(APP)
+        if not p.is_relative_to(payments) and p not in host and _into_payments_internals(t)
+    ]
+    assert not bad, bad
+
+
+def test_the_payments_checks_see_the_difference() -> None:
+    package = "app.modules.payments"
+    assert _outside_payments("app.modules.bookings.models.Booking")
+    assert _outside_payments("app.integrations.payments")
+    assert not any(_outside_payments(t) for t in _targets("from .models import X", package))
+    assert _into_payments_internals("app.modules.payments.models")
+    assert not _into_payments_internals("app.modules.payments.api")
+
+
 # --- API gateway (GW§5) -------------------------------------------------------------
 
 GATEWAY_ALLOWED = {

@@ -4,6 +4,7 @@ cancellation itself always agree."""
 from datetime import datetime
 
 from app.modules.bookings.models import Booking, BookingStatus
+from app.modules.bookings.states import UNCERTAIN_STATUSES
 from app.modules.cancellation.schemas import CancellationNow
 from app.modules.cancellation.terms import applies_until, penalty_amount, percent_at
 
@@ -11,8 +12,8 @@ NO_SHOW_PERCENT = 100
 
 
 def _is_free(booking: Booking) -> bool:
-    """A request nobody accepted yet, or a booking whose start our team moved."""
-    return booking.status is BookingStatus.pending or booking.free_cancellation
+    """A request nobody accepted or paid yet, or a booking whose start our team moved."""
+    return booking.status in UNCERTAIN_STATUSES or booking.free_cancellation
 
 
 def percent_for_traveler(booking: Booking, starts_at: datetime, now: datetime) -> int:
@@ -32,7 +33,7 @@ def cancellation_now(booking: Booking, now: datetime) -> CancellationNow | None:
     if booking.status is BookingStatus.accepted:
         if now >= booking.starts_at:
             return None
-    elif booking.status is not BookingStatus.pending:
+    elif booking.status not in UNCERTAIN_STATUSES:
         return None
     percent = percent_for_traveler(booking, booking.starts_at, now)
     return CancellationNow(

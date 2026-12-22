@@ -14,6 +14,7 @@ class ErrorInfo(NamedTuple):
 CATALOG = (
     ErrorInfo(400, "BAD_REQUEST", "The body could not be read, for example a broken file upload."),
     ErrorInfo(401, "INVALID_CREDENTIALS", "The email or the password is wrong."),
+    ErrorInfo(401, "INVALID_SIGNATURE", "The message is not signed by the payment company."),
     ErrorInfo(401, "REFRESH_TOKEN_REUSED", "An old refresh token came back. Log in again."),
     ErrorInfo(401, "TOKEN_EXPIRED", "The access token has expired. Refresh it and try again."),
     ErrorInfo(401, "UNAUTHENTICATED", "There is no valid access token or refresh cookie."),
@@ -56,6 +57,19 @@ CATALOG = (
     ),
     ErrorInfo(409, "NAME_TAKEN", "Another category or cancellation policy has this name."),
     ErrorInfo(409, "NOTHING_TO_RETRY", "The notification has no failed email to send again."),
+    ErrorInfo(409, "PAYMENT_DEADLINE_PASSED", "The time to pay this booking is over."),
+    ErrorInfo(
+        409, "PAYMENT_NOT_DUE", "The booking isn't waiting for a payment, or is paid already."
+    ),
+    ErrorInfo(
+        409, "PAYMENT_STARTING", "Another tab is preparing the payment page. Try again shortly."
+    ),
+    ErrorInfo(
+        409,
+        "PAYMENT_UNAVAILABLE",
+        "Paying online isn't possible right now: it is off, there is no exchange rate, or the "
+        "payment company doesn't answer.",
+    ),
     ErrorInfo(409, "PROVIDER_NOT_APPROVED", "The provider of this tour is not approved."),
     ErrorInfo(409, "REVIEW_ALREADY_EXISTS", "This booking already has a review."),
     ErrorInfo(409, "REVIEW_NOT_ALLOWED", "Only completed bookings can be reviewed."),
@@ -101,6 +115,7 @@ CATALOG = (
     ErrorInfo(422, "INVALID_TIME_ZONE", "Not a time zone we know. Use an IANA name."),
     ErrorInfo(422, "MEDIA_SIZE_MISMATCH", "The file that arrived is not the announced size."),
     ErrorInfo(422, "MEDIA_WRONG_PURPOSE", "No such upload purpose, or the file is for another."),
+    ErrorInfo(422, "PHONE_REQUIRED", "A phone number is needed to pay online."),
     ErrorInfo(422, "PREFERENCE_LOCKED", "Emails of this category cannot be turned on or off."),
     ErrorInfo(
         422,

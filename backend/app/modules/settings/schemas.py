@@ -33,6 +33,26 @@ AutoCompleteDays = Annotated[
     ),
 ]
 MaxImages = Annotated[int, Field(strict=True, ge=1, le=30)]
+CommissionPercent = Annotated[
+    int,
+    Field(
+        strict=True,
+        ge=0,
+        le=50,
+        description="The platform's share of a booking that is paid online, in percent. Each "
+        "booking keeps the one it was made with.",
+    ),
+]
+PaymentWindowHours = Annotated[
+    int,
+    Field(
+        strict=True,
+        ge=1,
+        le=168,
+        description="A traveler has this many hours to pay online once the provider has "
+        "accepted, and never longer than until the tour starts.",
+    ),
+]
 ShowContact = Annotated[
     bool,
     Field(
@@ -53,6 +73,8 @@ class PlatformSettings(BaseModel):
     auto_complete_after_days: AutoCompleteDays = 3
     max_images_per_tour: MaxImages = 10
     show_provider_contact_to_travelers: ShowContact = False
+    commission_percent: CommissionPercent = 10
+    payment_window_hours: PaymentWindowHours = 24
 
 
 class PlatformSettingsUpdate(PatchModel):
@@ -63,3 +85,5 @@ class PlatformSettingsUpdate(PatchModel):
     auto_complete_after_days: AutoCompleteDays | None = None
     max_images_per_tour: MaxImages | None = None
     show_provider_contact_to_travelers: ShowContact | None = None
+    commission_percent: CommissionPercent | None = None
+    payment_window_hours: PaymentWindowHours | None = None

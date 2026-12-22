@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import EmailStr, HttpUrl, StringConstraints, UrlConstraints
+from pydantic import EmailStr, Field, HttpUrl, StringConstraints, UrlConstraints
 
 from app.core.schemas import PatchModel, Phone, RequestModel, ResponseModel
 from app.modules.users.models import ApprovalStatus, UserStatus
@@ -49,6 +49,15 @@ class ProviderUserOut(ResponseModel):
 
 class AdminProviderOut(ProviderProfileOut):
     user: ProviderUserOut
+    online_payments: bool = Field(
+        default=False,
+        description="Travelers pay this provider's new bookings online, while the platform takes "
+        "payments. Bookings that exist already stay as they are.",
+    )
+
+
+class OnlinePaymentsChange(RequestModel):
+    enabled: bool
 
 
 class RejectRequest(RequestModel):
