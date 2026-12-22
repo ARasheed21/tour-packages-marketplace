@@ -35,7 +35,17 @@ export function headersForApi({ request, env, address, requestId }: Context): He
   headers.set("X-Request-ID", requestId);
   const colo = coloOf(request);
   if (colo) headers.set("X-Edge-Colo", colo);
+  const country = countryOf(request);
+  if (country) headers.set("X-Edge-Country", country);
   return headers;
+}
+
+/** Where Cloudflare thinks the visitor is, such as "EG". It says "XX" or "T1" when it can't. */
+function countryOf(request: Request): string | undefined {
+  const country = (request as { cf?: { country?: unknown } }).cf?.country;
+  return typeof country === "string" && /^[A-Z]{2}$/.test(country) && country !== "XX"
+    ? country
+    : undefined;
 }
 
 /** Cloudflare's location that answers, such as "FRA". */

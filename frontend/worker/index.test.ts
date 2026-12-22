@@ -146,6 +146,7 @@ describe("headers", () => {
     "X-Visitor-IP": "6.6.6.6",
     "X-Proxy-Secret": "guess",
     "X-Edge-Colo": "XXX",
+    "X-Edge-Country": "FR",
     "X-Real-IP": "6.6.6.6",
     "X-Forwarded-For": "6.6.6.6",
     "X-Forwarded-Host": "evil.example",
@@ -160,6 +161,7 @@ describe("headers", () => {
     expect(headers?.get("X-Proxy-Secret")).toBe(env.EDGE_SECRET);
     for (const name of [
       "X-Edge-Colo",
+      "X-Edge-Country",
       "X-Real-IP",
       "X-Forwarded-For",
       "X-Forwarded-Host",
@@ -179,6 +181,22 @@ describe("headers", () => {
     const seen = api();
     await makeEdge()("/api/v1/me", {}, { env: { EDGE_SECRET: undefined, PROXY_SECRET: "old" } });
     expect(seen[0]?.request.headers.get("X-Proxy-Secret")).toBe("old");
+  });
+
+  it.each([
+    ["EG", "EG"],
+    ["XX", null], // Cloudflare doesn't know
+    ["T1", null], // Tor
+    [undefined, null],
+  ])("tells the API the country %s as %s, whatever the visitor says", async (country, told) => {
+    const seen = api();
+    const request = new Request(`${SITE}/api/v1/me`, { headers: { "X-Edge-Country": "FR" } });
+    Object.assign(request, { cf: { country, colo: "FRA" } });
+    const after = background();
+    await createEdge(() => undefined)(request, env, after);
+    await after.done();
+    expect(seen[0]?.request.headers.get("X-Edge-Country")).toBe(told);
+    expect(seen[0]?.request.headers.get("X-Edge-Colo")).toBe("FRA");
   });
 
   it("gives every request an id, and keeps a proper one", async () => {
