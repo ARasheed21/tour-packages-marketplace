@@ -136,6 +136,7 @@ _OPERATIONS: dict[Access, str] = {
         GET /api/v1/admin/api-keys
         POST /api/v1/admin/api-keys
         DELETE /api/v1/admin/api-keys/{key_id}
+        GET /api/v1/admin/analytics/health
         GET /api/v1/admin/audit-events
         GET /api/v1/admin/audit-events/verify
         GET /api/v1/admin/bookings

@@ -2,6 +2,8 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { RouterProvider } from "react-router";
 
+import { AnalyticsProvider } from "@/analytics/AnalyticsProvider";
+import { siteAnalytics } from "@/analytics/site";
 import { AuthProvider } from "@/auth/AuthProvider";
 
 import { createQueryClient } from "./queryClient";
@@ -13,7 +15,9 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <RouterProvider router={router} />
+        <AnalyticsProvider analytics={siteAnalytics}>
+          <RouterProvider router={router} />
+        </AnalyticsProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

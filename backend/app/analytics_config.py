@@ -1,7 +1,7 @@
 """What the marketplace counts (N§6.1, N§8): its events, buckets and daily totals.
 
 `docs/analytics/catalog.json` is written from this (scripts/export_events.py). The website's
-events are declared here already; the website starts sending them in phase AN2."""
+events are sent by frontend/src/analytics, whose tests compare theirs with the catalog."""
 
 from typing import Annotated, Literal
 from uuid import UUID
@@ -11,6 +11,7 @@ from pydantic import Field
 from app.contracts.analytics import (
     AnalyticsConfig,
     Buckets,
+    CrossCheck,
     EventProps,
     EventSpec,
     Price,
@@ -127,6 +128,7 @@ ANALYTICS = AnalyticsConfig(
         "seats": Buckets("places_left", (0, 1, 4, 10)),
         "group": Buckets("group", (1, 2, 3, 5, 9)),
     },
+    cross_checks=(CrossCheck(web="booking_sent", server="booking_requested"),),
     rollups=(
         RollupSpec("site", events=tuple(spec.name for spec in EVENTS), detailed=False),
         RollupSpec(

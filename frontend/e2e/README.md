@@ -3,11 +3,12 @@
 Tests in a real browser, with nothing pretended: the built website behind the Cloudflare Worker, the
 API, and a database of their own.
 
-| File               | What it checks                                                                                                                                                                                                              |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `story.journey.ts` | One story with all three roles: a provider registers and is approved, makes a tour that is approved, a traveler books it, the provider accepts and completes it, the traveler reviews it. Each hears about it from the bell |
-| `pages.journey.ts` | Every kind of page: accessibility with [axe](https://github.com/dequelabs/axe-core) (WCAG 2.2 A and AA), and nothing wider than a screen of 320 or 375 pixels                                                               |
-| `site.journey.ts`  | Security headers, the size of the first download, the keyboard, staying signed in                                                                                                                                           |
+| File                   | What it checks                                                                                                                                                                                                              |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `story.journey.ts`     | One story with all three roles: a provider registers and is approved, makes a tour that is approved, a traveler books it, the provider accepts and completes it, the traveler reviews it. Each hears about it from the bell |
+| `analytics.journey.ts` | One visit from the search to the booking request: exactly the expected events, without an account or a typed word, nothing more once it is switched off, and all of it in the admin's report                                |
+| `pages.journey.ts`     | Every kind of page: accessibility with [axe](https://github.com/dequelabs/axe-core) (WCAG 2.2 A and AA), and nothing wider than a screen of 320 or 375 pixels                                                               |
+| `site.journey.ts`      | Security headers, the size of the first download, the keyboard, staying signed in                                                                                                                                           |
 
 Each runs twice, as a desktop and as a phone. Every test also fails when a script breaks, when the
 security headers refuse something, or when the API answers with a 5xx.

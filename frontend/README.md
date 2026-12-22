@@ -63,6 +63,7 @@ API change that breaks the website is caught before it merges.
 
 ```text
 src/
+  analytics/    counting visits: core/ (sends events, can be copied), our events, page views
   api/          API client, generated types, error handling
   auth/         session: tokens, refresh, the signed-in person, page guards
   app/          providers and routes
@@ -71,7 +72,7 @@ src/
                 bookings/ (travelers), provider/ (dashboard, own tours, dates, answers),
                 notifications/ (the bell, the inbox, email settings),
                 admin/ (approvals, every tour, booking, review and user, catalog,
-                notifications, settings, audit log)
+                notifications, analytics, settings, audit log)
   pages/        simple pages: home, errors
   styles/       design tokens
   test/         pretend API and render helpers

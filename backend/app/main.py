@@ -46,6 +46,7 @@ from app.integrations.gateway import (
 from app.integrations.media import MarketplaceMediaAccess
 from app.integrations.notifications import AdminProblemFanout, AnnouncementFanout, UserDirectory
 from app.media_config import PURPOSES, STORAGE_BUDGET_BYTES
+from app.modules.analytics.router import admin_router as analytics_admin_router
 from app.modules.analytics.router import router as analytics_router
 from app.modules.analytics.subscriber import AnalyticsSubscriber
 from app.modules.announcements.router import admin_router as announcements_admin_router
@@ -211,6 +212,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(media_router)
     api.include_router(media_admin_router)
     api.include_router(analytics_router)
+    api.include_router(analytics_admin_router)
     app.include_router(api)
     app.include_router(jobs_router)
     app.include_router(edge_router)

@@ -106,3 +106,14 @@ class AnalyticsCursor(Base):
 
     kind: Mapped[str] = mapped_column(String(40), primary_key=True)
     after: Mapped[uuid.UUID]
+
+
+class AnalyticsDrop(Base):
+    """How many events of a day were not stored, by reason. `day` is when they arrived."""
+
+    __tablename__ = "analytics_drops"
+
+    day: Mapped[date] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(6), primary_key=True)
+    reason: Mapped[str] = mapped_column(String(20), primary_key=True)
+    events: Mapped[int]

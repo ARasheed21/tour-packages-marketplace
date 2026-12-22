@@ -5,10 +5,9 @@ was on offer at which price. The module is built to be copied into another proje
 its reasons are in the [spec](../superpowers/specs/2026-12-22-analytics-service-design.md), the
 decision in [ADR 11](../adr/0011-analytics.md).
 
-Phases: **AN1** (this one: collecting, booking events, daily totals, offer history), AN2 (the website
+Phases: AN1 (collecting, booking events, daily totals, offer history), **AN2** (this one: the website
 sends its events, the privacy page, a health report) and AN3 (reports for providers and admins, and
-reading functions for the pricing engine). Until AN2 the website sends nothing, so only bookings and
-offers are recorded.
+reading functions for the pricing engine).
 
 ## What is recorded
 
@@ -46,6 +45,39 @@ POST /api/v1/analytics/events
   public, `late` (over an hour old), `bot`, `off`; else `stored`, or `duplicate` for a repeated id.
 - The server fills in or replaces the currency, days ahead, places left and owner. The price the page
   showed stays, with `price_current: false` if it was no longer right.
+
+## The website's part
+
+`frontend/src/analytics/core` collects events in memory and sends them 2 seconds after the last one,
+at 20 events, or when the page is hidden. It sends them once more after a 502, 503 or 504, which a server that is
+waking up answers. It never throws, never shows an error and imports nothing (a lint rule), so it can be
+copied. `events.ts` next to it has this website's events; a test compares them with `catalog.json`.
+
+- Requests carry no access token and no cookie, so the API can't know whose they are.
+- Providers and admins are not counted. Until it is known who is signed in, events wait.
+- Nothing is sent when the browser asks for it (Global Privacy Control), when it is automated, or
+  after someone switched it off on the privacy page. That choice is the only thing ever kept in the browser
+  (`localStorage`, `analytics-opt-out`), and only once it is made.
+- `setAllowed` is the place to connect a consent banner, should one be needed.
+- A page counts when it names itself (`useDocumentTitle`), so an address that only leads to the login
+  doesn't. A tour, a list or the booking form counts once while it is on screen.
+- A date and group count as chosen after 2 seconds, or at once when the request is sent.
+- The country comes from Cloudflare: the edge adds `X-Edge-Country`, and the API believes it only from the
+  edge.
+
+## The health report
+
+`GET /api/v1/admin/analytics/health?days=7`, shown in Admin → Analytics: the events of the last days,
+what was dropped and why, how many of the booking requests the browsers reported too (`cross_checks` in
+the configuration), and the storage used. It counts the raw events when it is asked, so a visit of a
+minute ago is in it.
+
+Drops are also kept in `analytics_drops`, one row per day, source and reason, because the metric starts
+at 0 each time the server does. Repeated events and those that came while `ANALYTICS=off` are not in it,
+nor are calls that a rate limit refused.
+
+To try it yourself, use a normal window and stay signed out or sign in as a traveler. Your own visits as
+an admin don't count.
 
 ## The visit code
 
@@ -85,7 +117,7 @@ At the end of `POST /internal/tick`:
 - `analytics_history`: compares up to 5,000 offers with the history and writes what changed. The
   answer is how many offers appeared, changed or went, so 0 is normal on a quiet day.
 - `analytics_cleanup`: deletes old secrets, raw events of closed days after 90 days (or earlier over
-  600,000 rows), and detailed totals and ended history after 25 months. Runs for about 5 seconds at most.
+  600,000 rows), and detailed totals, drops and ended history after 25 months. Runs for about 5 seconds at most.
 
 ## Settings
 
@@ -111,16 +143,18 @@ FROM analytics_history WHERE subject_id = '<tour id>' ORDER BY starts, valid_fro
 
 Copy `app/contracts/analytics.py` and `app/modules/analytics/`. It uses `app.core` (database base,
 clock, error catalog, request model), `app.gateway` (rate limits, `network_of`) and the `Envelope` of
-`app/contracts/events.py`. Create the tables from [`schema.sql`](schema.sql) or the migration
-`0020_analytics.py`. Then:
+`app/contracts/events.py`. Create the tables from [`schema.sql`](schema.sql) or the migrations
+`0020_analytics.py` and `0021_analytics_drops.py`. Then:
 
 1. Declare the events, facts, buckets and totals, like `app/analytics_config.py`. A property that
    could hold typed text, or a total that doesn't fit its events, stops the start.
 2. Write the ports (`app/modules/analytics/ports.py`): a `SubjectResolver`, a `HistorySource` for each
    kind of thing on offer (or none), and a function that gives a request's address and browser.
-3. In the app: an `AnalyticsContext` on `app.state.analytics`, the router, a body limit of 16 KB for
+3. In the app: an `AnalyticsContext` on `app.state.analytics`, the two routers, a body limit of 16 KB for
    it, and an `AnalyticsSubscriber` with a function from your events to `ServerEvent`.
 4. In the scheduler, in this order: `roll_up_days`, `compare_offers`, `clean_up_analytics`.
+5. In the website: copy `frontend/src/analytics/core`, call `createAnalytics({ endpoint })` once, then
+   `setAllowed(true)` for those who may be counted, and `track({ name, subjectId, props })`.
 
 `backend/tests/fixtures/shop_analytics.py` is a complete small example, a shop with products, and
 `tests/integration/test_analytics_module.py` runs the module with it.

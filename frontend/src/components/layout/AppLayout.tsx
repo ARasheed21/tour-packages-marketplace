@@ -1,5 +1,6 @@
 import { type Location, Outlet, ScrollRestoration } from "react-router";
 
+import { PageViews } from "@/analytics/PageViews";
 import { useLogoutOnArrival } from "@/auth/use-logout";
 
 import { PageChange } from "./PageChange";
@@ -18,6 +19,7 @@ export function AppLayout() {
   useLogoutOnArrival();
   return (
     <div className="flex min-h-dvh flex-col">
+      <PageViews />
       <a
         href="#main"
         className="sr-only z-50 rounded-button bg-primary px-4 py-2 text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3"

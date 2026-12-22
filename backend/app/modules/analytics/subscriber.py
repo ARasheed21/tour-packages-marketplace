@@ -1,11 +1,13 @@
 """Business events from the outbox (N§6.3)."""
 
+from datetime import UTC
+
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.events import Envelope
 from app.modules.analytics.context import AnalyticsContext
-from app.modules.analytics.ingest import Ingest
+from app.modules.analytics.ingest import KEPT, Ingest, count_drops
 from app.modules.analytics.ports import EventMapper
 
 log = structlog.get_logger()
@@ -34,5 +36,14 @@ class AnalyticsSubscriber:
                 "analytics_event_failed", event_type=envelope.type, error_type=type(exc).__name__
             )
             outcome = "failed"
-        if outcome is not None:
-            self._ctx.count("server", outcome)
+        if outcome is None:
+            return
+        self._ctx.count("server", outcome)
+        if outcome in KEPT:
+            return
+        try:
+            async with session.begin_nested():
+                today = self._ctx.clock().astimezone(UTC).date()
+                await count_drops(session, today, "server", {outcome: 1})
+        except Exception as exc:
+            log.warning("analytics_drop_not_counted", error_type=type(exc).__name__)

@@ -3,6 +3,7 @@ import { Check, ChevronLeft, Clock, MapPin, Shapes, Users, X } from "lucide-reac
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
+import { useSeen } from "@/analytics/AnalyticsContext";
 import { ApiError } from "@/api/errors";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -78,6 +79,11 @@ function useCorrectAddress(tour: Tour) {
 function TourDetails({ tour }: { tour: Tour }) {
   useDocumentTitle(tour.title);
   useCorrectAddress(tour);
+  useSeen(tour.id, () => ({
+    name: "tour_viewed",
+    subjectId: tour.id,
+    props: { price: tour.price_per_person },
+  }));
 
   return (
     <div className="mx-auto max-w-page px-4 py-6 sm:px-6 sm:py-8">

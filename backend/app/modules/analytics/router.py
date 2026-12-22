@@ -1,18 +1,21 @@
-"""POST /analytics/events: what the website reports (N§6.2)."""
+"""What the website reports (N§6.2), and the health report for admins (N§9)."""
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
+from app.core.deps import AdminUser, SessionDep
 from app.core.error_catalog import documents
 from app.gateway import Key, RatePolicy, rate_limit
 from app.modules.analytics.context import AnalyticsDep
 from app.modules.analytics.ingest import Ingest
-from app.modules.analytics.schemas import EventBatch
+from app.modules.analytics.reports import health
+from app.modules.analytics.schemas import EventBatch, HealthOut
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
+admin_router = APIRouter(prefix="/admin/analytics", tags=["admin: analytics"])
 
 ANALYTICS = RatePolicy("analytics", "60/minute")  # per address
 ANALYTICS_ALL = RatePolicy("analytics-all", "6000/day", key=Key.global_)  # everyone together
@@ -39,3 +42,16 @@ async def collect_events(
     await Ingest(session, analytics).web(
         body.events, analytics.request_context(request), body.referrer
     )
+
+
+@admin_router.get("/health", response_model=HealthOut)
+async def analytics_health(
+    _: AdminUser,
+    session: SessionDep,
+    analytics: AnalyticsDep,
+    days: Annotated[int, Query(ge=1, le=90, description="How many UTC days, today included.")] = 7,
+) -> HealthOut:
+    """Whether counting works: the events that arrived, what was dropped and why, how much of what
+    the server knows the browsers reported too, and the storage used. Counted now, not from the
+    daily totals."""
+    return await health(session, analytics, days)

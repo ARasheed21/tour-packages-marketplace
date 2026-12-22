@@ -1,5 +1,7 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useId, useState } from "react";
 
+import { useAnalytics } from "@/analytics/AnalyticsContext";
+import { Switch } from "@/components/ui/switch";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
@@ -8,6 +10,40 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="text-lg font-semibold">{title}</h2>
       <div className="grid gap-2 text-sm leading-relaxed text-muted-foreground">{children}</div>
     </section>
+  );
+}
+
+/** Turns counting off in this browser. That choice is all that is saved, and only once made. */
+function CountingSwitch() {
+  const analytics = useAnalytics();
+  const [on, setOn] = useState(() => !analytics.optedOut());
+  const refused = analytics.refusedByBrowser();
+  const id = useId();
+  return (
+    <div className="mt-1 flex items-start gap-3 rounded-card border border-border bg-surface p-4">
+      <Switch
+        id={id}
+        aria-describedby={`${id}-hint`}
+        checked={on && !refused}
+        disabled={refused}
+        onChange={(event) => {
+          analytics.setOptedOut(!event.target.checked);
+          setOn(event.target.checked);
+        }}
+      />
+      <div>
+        <label htmlFor={id} className="font-medium text-foreground">
+          Count my visits
+        </label>
+        <p id={`${id}-hint`}>
+          {refused
+            ? "Your browser asks websites not to follow you (Global Privacy Control), so we don't count you."
+            : on
+              ? "Turn this off and nothing more is counted in this browser."
+              : "Nothing is counted in this browser. We saved this choice in it, and nothing else."}
+        </p>
+      </div>
+    </div>
   );
 }
 
@@ -49,6 +85,21 @@ export function PrivacyPage() {
           Only the ones needed to keep you signed in, and a short-lived one while you sign in with
           Google. No advertising or tracking cookies.
         </p>
+      </Part>
+      <Part title="Counting visits">
+        <p>
+          We count which pages and tours are looked at, which filters are used and where a booking
+          stops, so that we and our providers can make the tours better and set fair prices. With
+          each count we keep the time, your country, the kind of device and the kind of website you
+          came from. The words you search for are not kept.
+        </p>
+        <p>
+          We count visits, not people. There is no cookie, and we don&apos;t link a visit to your
+          account. Your address and browser are turned into a code that changes every day, and the
+          key to it is deleted after the day ends, so nobody can turn it back. Single counts are
+          deleted after about 90 days; daily totals stay longer.
+        </p>
+        <CountingSwitch />
       </Part>
       <Part title="Who sees it">
         <p>

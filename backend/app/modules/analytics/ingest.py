@@ -1,7 +1,7 @@
 """Checking and storing events (N§6.2). What doesn't fit is dropped and counted by reason."""
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -21,7 +21,7 @@ from app.contracts.analytics import (
     VisitContext,
 )
 from app.modules.analytics.context import AnalyticsContext
-from app.modules.analytics.models import AnalyticsEvent
+from app.modules.analytics.models import AnalyticsDrop, AnalyticsEvent
 from app.modules.analytics.schemas import EventIn
 from app.modules.analytics.visits import (
     MAX_AGE,
@@ -33,6 +33,8 @@ from app.modules.analytics.visits import (
 )
 
 MAX_AGE_MS = int(MAX_AGE.total_seconds() * 1000)
+# Not drops: a duplicate is there already, from the browser's first try.
+KEPT = frozenset({"stored", "duplicate"})
 
 
 @dataclass(frozen=True)
@@ -86,11 +88,13 @@ class Ingest:
         if not ctx.enabled:
             ctx.count("web", "off", len(events))
             return
+        now = ctx.clock().astimezone(UTC)
         if is_bot(visitor.user_agent):
+            await count_drops(self.session, now.date(), "web", {"bot": len(events)})
+            await self.session.commit()
             ctx.count("web", "bot", len(events))
             return
         outcomes: Counter[str] = Counter()
-        now = ctx.clock().astimezone(UTC)
         checked = []
         for event in events:
             result = self._check(event, now)
@@ -123,6 +127,7 @@ class Ingest:
                 }
             )
         stored = await self._insert(rows)
+        await count_drops(self.session, now.date(), "web", outcomes)
         await self.session.commit()
         ctx.salts.remember(salts)
         outcomes["stored"] = stored
@@ -184,6 +189,26 @@ class Ingest:
             return 0
         stmt = insert(AnalyticsEvent).values(rows).on_conflict_do_nothing(index_elements=["id"])
         return len((await self.session.execute(stmt.returning(AnalyticsEvent.id))).all())
+
+
+async def count_drops(
+    session: AsyncSession, day: date, source: str, outcomes: Mapping[str, int]
+) -> None:
+    """Remember for the health report what was not stored: the metrics start at 0 each time the
+    server does. Last in a transaction, because everyone writes to the same few rows. In one
+    order, so that two calls never wait for each other."""
+    dropped = sorted((why, n) for why, n in outcomes.items() if n and why not in KEPT)
+    if not dropped:
+        return
+    stmt = insert(AnalyticsDrop).values(
+        [{"day": day, "source": source, "reason": why, "events": n} for why, n in dropped]
+    )
+    await session.execute(
+        stmt.on_conflict_do_update(
+            index_elements=["day", "source", "reason"],
+            set_={"events": AnalyticsDrop.events + stmt.excluded.events},
+        )
+    )
 
 
 def _row(

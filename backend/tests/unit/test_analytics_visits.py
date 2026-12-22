@@ -80,6 +80,8 @@ def test_robots(agent: str) -> None:
         ("www.google.com.eg", "search"),
         ("google.co.uk", "search"),
         ("duckduckgo.com", "search"),
+        ("accounts.google.com", "other"),  # back from signing in
+        ("mail.yahoo.com", "other"),
         ("m.facebook.com", "social"),
         ("t.co", "social"),
         ("x.com", "social"),

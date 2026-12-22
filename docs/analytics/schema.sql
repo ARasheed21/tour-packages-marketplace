@@ -1,5 +1,5 @@
 -- The analytics service for a fresh project: its tables and indexes.
--- The same as migration 0020 (backend/tests/integration/test_analytics_module.py compares them).
+-- The same as migrations 0020 and 0021 (backend/tests/integration/test_analytics_module.py compares them).
 
 -- Raw events. Deleted after 90 days, once their day's totals are final.
 CREATE TABLE analytics_events (
@@ -74,4 +74,13 @@ CREATE TABLE analytics_cursors (
     kind character varying(40) NOT NULL,
     after uuid NOT NULL,
     CONSTRAINT pk_analytics_cursors PRIMARY KEY (kind)
+);
+
+-- How many events were not stored, by the day they arrived and the reason.
+CREATE TABLE analytics_drops (
+    day date NOT NULL,
+    source character varying(6) NOT NULL,
+    reason character varying(20) NOT NULL,
+    events integer NOT NULL,
+    CONSTRAINT pk_analytics_drops PRIMARY KEY (day, source, reason)
 );

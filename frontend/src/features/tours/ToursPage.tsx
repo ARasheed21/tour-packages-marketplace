@@ -4,6 +4,7 @@ import { Compass, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 
+import { useSeen } from "@/analytics/AnalyticsContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -216,6 +217,11 @@ function Announced({
   );
 }
 
+function resultSize(count: number): "0" | "1-5" | "6+" {
+  if (count === 0) return "0";
+  return count <= 5 ? "1-5" : "6+";
+}
+
 function Results({ filters, onShowAll }: { filters: TourFilters; onShowAll: () => void }) {
   const search = useInfiniteQuery({
     ...tourSearchQuery(filters),
@@ -223,6 +229,20 @@ function Results({ filters, onShowAll }: { filters: TourFilters; onShowAll: () =
     placeholderData: keepPreviousData,
   });
   const tours = search.data?.pages.flatMap((page) => page.items) ?? [];
+
+  const [firstPage] = search.data?.pages ?? [];
+  useSeen(firstPage && !search.isPlaceholderData ? writeFilters(filters).toString() : null, () => ({
+    name: "tours_searched",
+    props: {
+      destination: filters.destination ?? undefined,
+      category: filters.category ?? undefined,
+      sort: filters.sort,
+      has_words: filters.q !== null,
+      min_price: filters.minPrice ?? undefined,
+      max_price: filters.maxPrice ?? undefined,
+      results: resultSize(firstPage?.items.length ?? 0),
+    },
+  }));
 
   // After "Load more" the button moves or disappears. The keyboard carries on at the new tours.
   const list = useRef<HTMLUListElement>(null);

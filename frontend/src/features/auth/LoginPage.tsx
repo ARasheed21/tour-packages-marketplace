@@ -1,10 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { Link, useSearchParams } from "react-router";
+import { Link, matchPath, useSearchParams } from "react-router";
 import type { z } from "zod";
 
+import { useSeen } from "@/analytics/AnalyticsContext";
 import { login } from "@/auth/api";
+import { safeNext } from "@/auth/roles";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
@@ -12,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { applyApiError } from "@/lib/form-errors";
 import { useDocumentTitle } from "@/lib/use-document-title";
+import { isUuid } from "@/lib/uuid";
 
 import { AuthCard } from "./AuthCard";
 import { ContinueWithGoogle } from "./google/ContinueWithGoogle";
@@ -19,9 +22,18 @@ import { loginSchema } from "./schemas";
 
 type Values = z.infer<typeof loginSchema>;
 
+/** The tour whose booking form sent the person here, or null. */
+function tourToBook(next: string | null): string | null {
+  const [path = ""] = (safeNext(next) ?? "").split("?");
+  const tourId = matchPath("/tours/:tourId/:slug/book", path)?.params.tourId ?? "";
+  return isUuid(tourId) ? tourId : null;
+}
+
 export function LoginPage() {
   useDocumentTitle("Log in");
   const [params] = useSearchParams();
+  const tourId = tourToBook(params.get("next"));
+  useSeen(tourId, () => ({ name: "sign_in_asked", subjectId: tourId ?? "" }));
   const [formError, setFormError] = useState<string | null>(null);
   const form = useForm<Values>({
     resolver: zodResolver(loginSchema),

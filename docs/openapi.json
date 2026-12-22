@@ -2922,6 +2922,64 @@
         "title": "CompletedBy",
         "type": "string"
       },
+      "CrossCheckOut": {
+        "description": "The same moment, counted by both. Browsers that block counting make `web` smaller.",
+        "properties": {
+          "server": {
+            "title": "Server",
+            "type": "integer"
+          },
+          "server_event": {
+            "title": "Server Event",
+            "type": "string"
+          },
+          "web": {
+            "title": "Web",
+            "type": "integer"
+          },
+          "web_event": {
+            "title": "Web Event",
+            "type": "string"
+          }
+        },
+        "required": [
+          "web_event",
+          "server_event",
+          "web",
+          "server"
+        ],
+        "title": "CrossCheckOut",
+        "type": "object"
+      },
+      "DayCount": {
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "dropped": {
+            "title": "Dropped",
+            "type": "integer"
+          },
+          "server": {
+            "title": "Server",
+            "type": "integer"
+          },
+          "web": {
+            "title": "Web",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "web",
+          "server",
+          "dropped"
+        ],
+        "title": "DayCount",
+        "type": "object"
+      },
       "DeliveryStatus": {
         "enum": [
           "pending",
@@ -3180,6 +3238,34 @@
         "title": "DirectNotificationOut",
         "type": "object"
       },
+      "DropCount": {
+        "properties": {
+          "events": {
+            "title": "Events",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "`unknown` name, `invalid` properties, `subject` unknown or not public, `late`, `bot`, or `failed` by an error.",
+            "title": "Reason",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "web",
+              "server"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "reason",
+          "events"
+        ],
+        "title": "DropCount",
+        "type": "object"
+      },
       "EndedResponse": {
         "properties": {
           "ended": {
@@ -3281,6 +3367,39 @@
           "events"
         ],
         "title": "EventBatch",
+        "type": "object"
+      },
+      "EventCount": {
+        "properties": {
+          "events": {
+            "title": "Events",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "web",
+              "server"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "visits": {
+            "description": "0 for the server's events, which belong to no visit.",
+            "title": "Visits",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "source",
+          "events",
+          "visits"
+        ],
+        "title": "EventCount",
         "type": "object"
       },
       "EventIn": {
@@ -3404,6 +3523,105 @@
           "last_used_at"
         ],
         "title": "GoogleIdentityOut",
+        "type": "object"
+      },
+      "HealthOut": {
+        "properties": {
+          "collecting": {
+            "description": "False while the setting `ANALYTICS` is `off`.",
+            "title": "Collecting",
+            "type": "boolean"
+          },
+          "cross_checks": {
+            "items": {
+              "$ref": "#/components/schemas/CrossCheckOut"
+            },
+            "title": "Cross Checks",
+            "type": "array"
+          },
+          "days": {
+            "description": "Every day of the period, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/DayCount"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "drops": {
+            "items": {
+              "$ref": "#/components/schemas/DropCount"
+            },
+            "title": "Drops",
+            "type": "array"
+          },
+          "events": {
+            "description": "Every event there is, also those with 0.",
+            "items": {
+              "$ref": "#/components/schemas/EventCount"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "first_day": {
+            "format": "date",
+            "title": "First Day",
+            "type": "string"
+          },
+          "last_day": {
+            "description": "Today. All days are UTC.",
+            "format": "date",
+            "title": "Last Day",
+            "type": "string"
+          },
+          "max_stored_events": {
+            "description": "Above this the oldest go early.",
+            "title": "Max Stored Events",
+            "type": "integer"
+          },
+          "storage_bytes": {
+            "description": "All tables of the service, with their indexes.",
+            "title": "Storage Bytes",
+            "type": "integer"
+          },
+          "stored_events": {
+            "description": "All raw events there are now.",
+            "title": "Stored Events",
+            "type": "integer"
+          },
+          "totals_updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the scheduled jobs last computed the daily totals.",
+            "title": "Totals Updated At"
+          },
+          "web_events_with_country": {
+            "description": "Of the website's events.",
+            "title": "Web Events With Country",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "collecting",
+          "first_day",
+          "last_day",
+          "events",
+          "days",
+          "drops",
+          "cross_checks",
+          "web_events_with_country",
+          "stored_events",
+          "max_stored_events",
+          "storage_bytes",
+          "totals_updated_at"
+        ],
+        "title": "HealthOut",
         "type": "object"
       },
       "IdentitiesOut": {
@@ -6641,6 +6859,114 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/analytics/health": {
+      "get": {
+        "description": "Whether counting works: the events that arrived, what was dropped and why, how much of what\nthe server knows the browsers reported too, and the storage used. Counted now, not from the\ndaily totals.",
+        "operationId": "analytics_health_api_v1_admin_analytics_health_get",
+        "parameters": [
+          {
+            "description": "How many UTC days, today included.",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "description": "How many UTC days, today included.",
+              "maximum": 90,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Analytics Health",
+        "tags": [
+          "admin: analytics"
+        ]
+      }
+    },
     "/api/v1/admin/announcements": {
       "post": {
         "description": "Tell everyone in the audience something, in their inbox on the site. It arrives within\nseconds and cannot be taken back.",

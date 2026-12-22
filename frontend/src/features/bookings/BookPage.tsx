@@ -6,6 +6,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import type { z } from "zod";
 
+import { useSeen, useTrack } from "@/analytics/AnalyticsContext";
 import { ApiError } from "@/api/errors";
 import { useAuth } from "@/auth/AuthContext";
 import type { User } from "@/auth/session";
@@ -27,8 +28,9 @@ import { useDocumentTitle } from "@/lib/use-document-title";
 
 import { type BookingInput, createBooking, keepBooking } from "./api";
 import { BookingSummary } from "./components/BookingSummary";
+import { refusalReason, useQuoteSeen } from "./counting";
 import { bookingsPath, confirmationPath } from "./paths";
-import { bookingSchema, groupMessage, placesMessage } from "./schemas";
+import { bookingSchema, groupMessage, placesMessage, TRAVELER_COUNT } from "./schemas";
 
 type Schema = ReturnType<typeof bookingSchema>;
 type FormInput = z.input<Schema>;
@@ -198,6 +200,15 @@ function BookingForm({
   const date = dates.find(({ id }) => id === dateId);
   const most = Math.min(tour.max_group_size, date?.available_capacity ?? Infinity);
 
+  const track = useTrack();
+  useSeen(tour.id, () => ({
+    name: "booking_form_opened",
+    subjectId: tour.id,
+    props: { price: tour.price_per_person },
+  }));
+  const count = TRAVELER_COUNT.test(typedCount.trim()) ? Number(typedCount) : null;
+  const quoteSeen = useQuoteSeen(tour, date?.id ?? null, count && count <= most ? count : null);
+
   /** Explains a refusal next to the field it is about, and loads the places that are left now. */
   const explain = (error: unknown) => {
     // The fields are still locked by the sending button's state in this moment.
@@ -260,12 +271,22 @@ function BookingForm({
     setProblem(null);
     const body: BookingInput = { tour_id: tour.id, ...values };
     onSend();
+    const choice = { item_id: values.tour_date_id, group: values.number_of_travelers };
+    quoteSeen(choice.item_id, choice.group);
     try {
       const booking = await createBooking(body, attemptKey);
+      track({
+        name: "booking_sent",
+        subjectId: tour.id,
+        props: { ...choice, price: tour.price_per_person },
+      });
       keepBooking(queryClient, booking);
       // Going back from the confirmation leads to the tour, not to a form that was already sent.
       await navigate(confirmationPath(booking.id), { replace: true });
     } catch (error) {
+      const reason = refusalReason(error);
+      if (reason)
+        track({ name: "booking_refused", subjectId: tour.id, props: { ...choice, reason } });
       if (isClearRefusal(error)) {
         setAttemptKey(crypto.randomUUID());
         // The form stays to explain an earlier request that took the last places itself.
