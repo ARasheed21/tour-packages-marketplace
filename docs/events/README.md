@@ -47,6 +47,10 @@ Consumers accept the versions they know and dead-letter the rest
   subscriber). `BookingCompleted` gains an optional `completed_by` (`system` when it completed
   by itself). Review reminders now count from the booking's `completed_at`.
 
+- **2026-12-22, analytics AN1:** `BookingCreated` gains an optional `seats_before`: the places left
+  on the date just before the request. Analytics counts the seven booking events
+  ([docs/analytics](../analytics/README.md)); nothing else about them changed.
+
 ## Audit entries
 
 `AuditEntry.schema.json` (from `backend/app/contracts/audit.py`) is not an event. It is what

@@ -38,6 +38,7 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `GET /api/v1/auth/google/nonce` | Anyone |  |
 | `POST /api/v1/auth/google` | Anyone |  |
 | `GET /api/v1/categories` | Anyone |  |
+| `POST /api/v1/analytics/events` | Anyone |  |
 | `GET /api/v1/destinations` | Anyone |  |
 | `GET /api/v1/tours` | Anyone |  |
 | `GET /api/v1/tours/{tour_id}` | Anyone |  |

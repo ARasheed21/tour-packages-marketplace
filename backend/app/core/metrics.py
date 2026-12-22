@@ -36,6 +36,13 @@ class Metrics(GatewayMetrics):
             "Age of the oldest event still waiting, when the worker last finished.",
             registry=self.registry,
         )
+        self._analytics = Counter(
+            "analytics_events",
+            "Analytics events, by source (web, server) and outcome: stored, duplicate, failed, "
+            "or why it was dropped.",
+            ("source", "outcome"),
+            registry=self.registry,
+        )
         self._media = Counter(
             "media_processed",
             "Uploads the worker handled, by result: ready, failed, retry or stale.",
@@ -54,6 +61,9 @@ class Metrics(GatewayMetrics):
     def media(self, result: str, seconds: float) -> None:
         self._media.labels(result).inc()
         self._media_seconds.observe(seconds)
+
+    def analytics(self, source: str, outcome: str, count: int = 1) -> None:
+        self._analytics.labels(source, outcome).inc(count)
 
     def event(self, event_type: str, outcome: str) -> None:
         self._events.labels(event_type, outcome).inc()

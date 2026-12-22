@@ -37,6 +37,9 @@ API_PREFIX = "/api/v1"
 # The proxy upload route takes a file as its body: the largest any purpose allows, plus a margin.
 MEDIA_CONTENT_PATH = r"^/api/v1/media/[^/]+/content$"
 MEDIA_MAX_BODY = MAX_UPLOAD_BYTES + 65_536
+# A batch of analytics events. Anyone may send them, so they are small.
+ANALYTICS_PATH = rf"^{API_PREFIX}/analytics/events$"
+ANALYTICS_MAX_BODY = 16_384
 
 
 def gateway_config(settings: Settings) -> GatewayConfig:
@@ -47,7 +50,10 @@ def gateway_config(settings: Settings) -> GatewayConfig:
         allowed_hosts=tuple(settings.allowed_hosts),
         origin_lock=settings.origin_lock_in_use,
         cors_origins=tuple(settings.cors_origins),
-        body_limits=((MEDIA_CONTENT_PATH, MEDIA_MAX_BODY),),
+        body_limits=(
+            (MEDIA_CONTENT_PATH, MEDIA_MAX_BODY),
+            (ANALYTICS_PATH, ANALYTICS_MAX_BODY),
+        ),
         max_in_flight=settings.max_in_flight,
         request_budget_seconds=settings.request_budget_seconds,
         default_limits=DefaultLimits(),

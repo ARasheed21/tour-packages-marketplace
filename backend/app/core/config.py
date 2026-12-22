@@ -102,6 +102,14 @@ class Settings(BaseSettings):
     audit_session_retention_days: int = Field(default=90, ge=1)
     audit_retention_days: int = Field(default=730, ge=1)
 
+    # Counting visits and bookings (docs/analytics). "off" collects nothing new.
+    analytics: Literal["on", "off"] = "on"
+    # Days raw events are kept, months detailed totals and the offer history are, and how many
+    # raw events there may be before the oldest go early.
+    analytics_raw_days: int = Field(default=90, ge=3)
+    analytics_detail_months: int = Field(default=25, ge=1)
+    analytics_max_rows: int = Field(default=600_000, ge=1000)
+
     # Uploaded images: a public S3-compatible bucket if one is named, else local disk at /media.
     s3_bucket: str | None = None
     s3_endpoint_url: str | None = None

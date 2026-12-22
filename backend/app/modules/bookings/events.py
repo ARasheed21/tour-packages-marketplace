@@ -85,6 +85,7 @@ async def publish_booking_change(
     cause: RejectCause | None = None,
     cancelled_by: CancelledBy | None = None,
     expired_reason: ExpiredReason | None = None,
+    seats_before: int | None = None,
 ) -> None:
     """Queue the event for a booking that just reached `target`. Call it after every check
     that can fail and before the commit."""
@@ -102,7 +103,7 @@ async def publish_booking_change(
         | BookingNoShowData
     )
     if target is S.pending:
-        data = BookingCreatedData(booking=summary, provider=provider)
+        data = BookingCreatedData(booking=summary, provider=provider, seats_before=seats_before)
     elif target is S.accepted:
         data = BookingAcceptedData(
             booking=summary, note=booking.provider_note, traveler=traveler, provider=provider

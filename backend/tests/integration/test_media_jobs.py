@@ -16,6 +16,7 @@ from app.core.clock import utc_now
 from app.core.images import make_variants
 from app.core.storage import LocalStorage
 from app.media_config import LARGE
+from app.modules.media import lifecycle
 from app.modules.media.lifecycle import backfill, reconcile, reconcile_due
 from app.modules.media.models import Media
 from tests.factories import make_media, make_provider
@@ -148,7 +149,10 @@ async def test_an_item_removed_meanwhile_keeps_nothing(
 
 
 async def test_reconcile_logs_unknown_keys_and_old_raw_uploads(
-    db_session: AsyncSession, worker_sessions: Sessions, stores: Any
+    db_session: AsyncSession,
+    worker_sessions: Sessions,
+    stores: Any,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     public, private = stores
     owner = await make_provider(db_session)
@@ -165,10 +169,13 @@ async def test_reconcile_logs_unknown_keys_and_old_raw_uploads(
     old = (now - timedelta(days=2)).timestamp()
     os.utime(private.root / stale.raw_key, (old, old))
 
-    with structlog.testing.capture_logs() as logs:
-        counts = await reconcile(worker_sessions, media_context(public, private), now)
+    # Not capture_logs(): a logger that was used before keeps the settings of that moment, so it
+    # sees nothing once an earlier test made this module log.
+    capture = structlog.testing.LogCapture()
+    monkeypatch.setattr(lifecycle, "log", structlog.wrap_logger(None, processors=[capture]))
+    counts = await reconcile(worker_sessions, media_context(public, private), now)
     assert counts == {"media_keys_checked": 5, "media_orphans": 3}
-    found = {(e["key"], e["reason"]) for e in logs if e["event"] == "media_orphan_found"}
+    found = {(e["key"], e["reason"]) for e in capture.entries if e["event"] == "media_orphan_found"}
     assert found == {
         ("tours/legacy/unknown.webp", "unknown"),
         ("raw/nobody", "unknown"),

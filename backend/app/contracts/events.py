@@ -62,6 +62,8 @@ class TourRejectedData(BaseModel):
 class BookingCreatedData(BaseModel):
     booking: BookingSummary
     provider: Recipient
+    # Places left on the date just before this request. None in events queued before analytics.
+    seats_before: int | None = None
 
 
 class BookingAcceptedData(BaseModel):

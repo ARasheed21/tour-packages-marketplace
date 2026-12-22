@@ -33,6 +33,14 @@ from app.core.db import get_session  # noqa: E402
 from app.core.email import FailoverEmailSender, ProviderHealth  # noqa: E402
 from app.core.outbox import OutboxEvent  # noqa: E402
 from app.main import create_app  # noqa: E402
+from app.modules.analytics.models import (  # noqa: E402
+    AnalyticsCursor,
+    AnalyticsDay,
+    AnalyticsEvent,
+    AnalyticsHistory,
+    AnalyticsRollup,
+    AnalyticsSalt,
+)
 from app.modules.announcements.models import Announcement  # noqa: E402
 from app.modules.audit.models import AuditChain, AuditEvent  # noqa: E402
 from app.modules.bookings.models import Booking  # noqa: E402
@@ -110,6 +118,12 @@ async def delete_everything(session: AsyncSession) -> None:
         Announcement,
         GatewayBlock,
         ApiKey,
+        AnalyticsEvent,
+        AnalyticsRollup,
+        AnalyticsHistory,
+        AnalyticsDay,
+        AnalyticsSalt,
+        AnalyticsCursor,
         User,
     ):
         await session.execute(delete(model))

@@ -116,6 +116,18 @@
     },
     "provider": {
       "$ref": "#/$defs/Recipient"
+    },
+    "seats_before": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Seats Before"
     }
   },
   "required": [

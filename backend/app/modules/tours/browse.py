@@ -65,7 +65,8 @@ _ORDERS = {
 }
 
 
-def _visible(stmt: Select[Any]) -> Select[Any]:
+def visible[S: Select[*tuple[Any, ...]]](stmt: S) -> S:
+    """Only the tours anyone may see."""
     return stmt.join(ProviderProfile, ProviderProfile.id == Tour.provider_id).where(
         Tour.status == TourStatus.published,
         ProviderProfile.approval_status == ApprovalStatus.approved,
@@ -79,7 +80,7 @@ class TourBrowser:
     async def search(self, params: TourSearch) -> tuple[list[Tour], str | None]:
         order = _ORDERS[params.sort]
         key = tuple_(order.column, Tour.id)
-        stmt = self._filter(_visible(select(Tour)), params).options(*WITH_RELATIONS)
+        stmt = self._filter(visible(select(Tour)), params).options(*WITH_RELATIONS)
         if params.cursor:
             value, last_id = self._read_cursor(params.cursor, params.sort, order)
             last = tuple_(literal(value, order.column.type), literal(last_id, Tour.id.type))
@@ -96,7 +97,7 @@ class TourBrowser:
         return items, encode_cursor({"s": params.sort.value, "v": value, "id": str(tail.id)})
 
     async def get(self, tour_id: uuid.UUID) -> Tour:
-        stmt = _visible(select(Tour)).where(Tour.id == tour_id).options(*WITH_RELATIONS)
+        stmt = visible(select(Tour)).where(Tour.id == tour_id).options(*WITH_RELATIONS)
         tour: Tour | None = (await self.session.execute(stmt)).scalar_one_or_none()
         if tour is None:
             raise NotFoundError("Tour not found.")

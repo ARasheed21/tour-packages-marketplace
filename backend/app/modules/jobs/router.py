@@ -20,6 +20,12 @@ from app.gateway import GatewayError, RateLimiter, budget
 from app.gateway.identity import authenticator_of, credentials_of
 from app.integrations.gateway import cleanup_gateway_tables
 from app.integrations.notifications import purge, scan_reminders
+from app.modules.analytics.api import (
+    AnalyticsContext,
+    clean_up_analytics,
+    compare_offers,
+    roll_up_days,
+)
 from app.modules.audit.retention import purge as purge_audit
 from app.modules.audit.seal import head as audit_head
 from app.modules.audit.seal import seal as seal_audit
@@ -63,7 +69,9 @@ async def _authorised(request: Request, settings: Settings) -> bool:
     return secrets.compare_digest(given.encode(), expected.encode())
 
 
-def tick_jobs(sessions: Sessions, worker: Worker, media: MediaContext) -> list[Job]:
+def tick_jobs(
+    sessions: Sessions, worker: Worker, media: MediaContext, analytics: AnalyticsContext
+) -> list[Job]:
     async def expire_bookings(_: float) -> int:
         return len(await close_unanswered(sessions))
 
@@ -113,6 +121,15 @@ def tick_jobs(sessions: Sessions, worker: Worker, media: MediaContext) -> list[J
         wiped = await forget_session_details(sessions, utc_now(), days)
         return {"session_details_wiped": wiped} if wiped else {}
 
+    async def analytics_rollup(_: float) -> int:
+        return await roll_up_days(sessions, analytics, utc_now())
+
+    async def analytics_history(_: float) -> int:
+        return await compare_offers(sessions, analytics, utc_now())
+
+    async def analytics_cleanup(_: float) -> int:
+        return await clean_up_analytics(sessions, analytics, utc_now())
+
     return [
         Job("expire_bookings", expire_bookings),
         Job("complete_bookings", complete_bookings),
@@ -127,6 +144,10 @@ def tick_jobs(sessions: Sessions, worker: Worker, media: MediaContext) -> list[J
         Job("tour_times_refresh", tour_times_refresh),  # rare, and cheap when nothing changed
         Job("idempotency_cleanup", gateway_cleanup),
         Job("session_details", session_details),
+        # Last, so they never take the time of the bookings and emails above.
+        Job("analytics_rollup", analytics_rollup),
+        Job("analytics_history", analytics_history),
+        Job("analytics_cleanup", analytics_cleanup),
     ]
 
 
@@ -139,7 +160,7 @@ async def tick(request: Request) -> dict[str, Any]:
     await limiter.hit(rate_policies.TICK, request=request)
     worker: Worker = request.app.state.worker
     # The worker's sessions: the background work's own connections, never a request's.
-    jobs = tick_jobs(worker.sessions, worker, request.app.state.media)
+    jobs = tick_jobs(worker.sessions, worker, request.app.state.media, request.app.state.analytics)
     done = await run_jobs(jobs, TICK_BUDGET)
     # Published in the GitHub Actions log: if the database's history is rewritten later, it no
     # longer leads to the heads printed there (A§10).

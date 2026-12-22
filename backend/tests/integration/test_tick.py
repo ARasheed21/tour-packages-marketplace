@@ -37,6 +37,8 @@ NO_MEDIA = {
     "media_backfilled": 0,
     "media_backfill_left": 0,
 }
+# The totals of today are always computed. History and cleanup count what they changed.
+ANALYTICS = {"analytics_rollup": 1, "analytics_history": 0, "analytics_cleanup": 0}
 NO_HEAD = {"audit_head": {"seq": 0, "hash": None}}
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 
@@ -101,6 +103,8 @@ async def test_a_tick_expires_requests_and_sends_their_emails(
             }
             | NO_AUDIT
             | NO_MEDIA
+            | ANALYTICS
+            | {"analytics_history": 1}  # the tour's date is on offer
         }
         | NO_HEAD
     )
@@ -132,6 +136,7 @@ async def test_a_failing_job_does_not_stop_the_others(
             }
             | NO_AUDIT
             | NO_MEDIA
+            | ANALYTICS
         }
         | NO_HEAD
     )
