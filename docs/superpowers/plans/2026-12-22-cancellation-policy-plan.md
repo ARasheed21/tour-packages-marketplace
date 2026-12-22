@@ -1,8 +1,8 @@
 # Cancellation Policy Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (or superpowers:subagent-driven-development) to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (or superpowers:subagent-driven-development) to implement this plan task by task. Steps use checkbox (`- [x]`) syntax for tracking.
 
-**Status:** Ahmed approved the design on 2026-12-22 and asked for this plan and phase CP1 in one go. CP1 is built (differences: `docs/adr/0012-cancellation-policies.md`). Ahmed gave the go for CP2 on 2026-12-22, and it is built (differences: the same ADR). He gave the go for CP3 the same day. Its code is built (differences: the same ADR); migration 0024 follows in a second deploy.
+**Status:** Ahmed approved the design on 2026-12-22 and asked for this plan and phase CP1 in one go. CP1 is built (differences: `docs/adr/0012-cancellation-policies.md`). Ahmed gave the go for CP2 on 2026-12-22, and it is built (differences: the same ADR). He gave the go for CP3 the same day. It is built, in two pull requests (differences: the same ADR).
 
 **Goal:** Every tour has one cancellation policy, every booking keeps its own copy, and every cancellation and no-show records the penalty that follows from it. Nothing is charged until payments exist.
 
@@ -205,8 +205,8 @@ def free_until(terms, starts_at: datetime) -> datetime | None                   
 
 ### Task CP3.4: the old fields go
 
-- [ ] Migration 0024 drops `tours.cancellation_policy` and deletes the `cancellation_cutoff_hours` row. The API loses the text field and `cancellation_deadline`. The CP2 version still selects the column while CP3 starts, so CP3 ships in **two deploys**: first the code that stops using the text column, then the migration that drops it.
-- [ ] Downgrade adds the column back, empty; the PR says that the old texts are gone for good. Export them first and give Ahmed the file.
-- [ ] Journey, docs, review, PR, stop. Payments can start after this.
+- [x] Migration 0024 drops `tours.cancellation_policy` and deletes the `cancellation_cutoff_hours` row. The API loses the text field and `cancellation_deadline`. The CP2 version still selects the column while CP3 starts, so CP3 ships in **two deploys**: first the code that stops using the text column, then the migration that drops it.
+- [x] Downgrade adds the column back, empty; the PR says that the old texts are gone for good. Export them first and give Ahmed the file.
+- [x] Journey, docs, review, PR, stop. Payments can start after this.
 
 **Ahmed's test:** cancel an accepted booking as a provider, and check the traveler's email.
