@@ -547,6 +547,12 @@ async def test_a_copied_row_or_another_key_opens_nothing(world: Earnings) -> Non
     assert _code(await reveal(own)) == (409, "PAYOUT_DETAILS_UNAVAILABLE")
     world.pay.context.vault = Vault([new, old])  # how a key is replaced
     assert (await reveal(own)).status_code == 200
+    changed_at = row.changed_at
+    await _put(world)  # the same account again, which moves it to the new key
+    world.pay.context.vault = Vault([new])
+    assert (await reveal(own)).status_code == 200
+    await world.session.refresh(row)
+    assert row.changed_at == changed_at
 
 
 async def test_without_a_key_nothing_is_saved(world: Earnings) -> None:

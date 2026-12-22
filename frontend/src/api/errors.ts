@@ -189,6 +189,8 @@ const MESSAGES: Record<string, string> = {
     "Another refund was made meanwhile. Look at what is left before you refund more.",
   REFUND_TOO_LARGE: "That is more than what is left.",
   REFUND_NOT_STUCK: "This refund doesn't need a decision any more. Here is how it stands now.",
+  PAYOUT_DETAILS_UNAVAILABLE: "Bank accounts can't be saved or read right now. Try again later.",
+  PAYOUT_WAIT_TOO_SHORT: "With real payments, payouts wait at least 14 days.",
   NOTHING_TO_RETRY: "There is no failed email left to send again.",
   PREFERENCE_LOCKED: "Emails of this kind can't be turned on or off.",
   NETWORK_ERROR: "We couldn't reach the server. Check your connection and try again.",

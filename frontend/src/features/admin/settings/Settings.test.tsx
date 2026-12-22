@@ -14,6 +14,7 @@ const SETTINGS: Settings = {
   auto_complete_after_days: 3,
   payment_window_hours: 24,
   commission_percent: 10,
+  payout_wait_days: 14,
   max_images_per_tour: 10,
   show_provider_contact_to_travelers: false,
 };

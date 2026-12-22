@@ -20,6 +20,7 @@ import { listPath, onePath } from "../paths";
 import { useDecision } from "../use-decision";
 import { UserStatusBadge } from "../users/UserStatusBadge";
 import { ApprovalBadge } from "./ApprovalBadge";
+import { OnlineEarnings } from "./OnlineEarnings";
 import { OnlinePayments } from "./OnlinePayments";
 import { approvalText } from "./status";
 
@@ -124,6 +125,10 @@ function Provider({ provider }: { provider: AdminProvider }) {
 
         <Section title="Online payments">
           <OnlinePayments provider={provider} keep={keep} />
+        </Section>
+
+        <Section title="Online earnings">
+          <OnlineEarnings providerId={id} />
         </Section>
 
         <Section title="Business">

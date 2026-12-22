@@ -204,6 +204,7 @@ def main() -> int:
         "SITE_URL": "http://localhost:8788",
         "PAYMENTS": "test",
         "PAYMENTS_GATEWAY": "fake",
+        "PAYOUT_DETAILS_KEY": "only-for-browser-tests-on-this-machine",
         "MEDIA_ROOT": str(folder / "media"),
         "MEDIA_LOCAL_PRIVATE_ROOT": str(folder / "media-private"),
         # The website's security headers allow photos from https only. The tests answer

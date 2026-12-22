@@ -94,3 +94,45 @@ five days, the payment **needs attention**. An admin tries it again, or says tha
   refunded in full in the dashboard is recognised and not sent again.
 - The traveler's payment no longer has the field `attention`. It has `refunds`, and
   `refund_if_cancelled` for the cancel window.
+
+## Provider balance (PY3)
+
+**Decision.** Every movement of money is a row in `ledger_transfers` with where it came from and where it
+went. Rows are only added: a trigger refuses changes, as in the audit log. A balance is a sum of rows, never
+a number somebody edits.
+
+| When | From | To |
+| --- | --- | --- |
+| A booking is paid | `gateway` | `held` |
+| It ends and money stays | `held` | `payee` (the provider), `commission` |
+| A refund is sent | `held` | `gateway` |
+| Our team returned it another way | `held` | `platform` |
+| A refund after the end | `payee`, `commission` | `held`, and on to `gateway` once it is sent |
+
+**One function, safe to repeat.** `update_ledger` compares a payment with its rows and adds what is missing.
+Each row has a unique key for its cause, so running it twice adds nothing. A job runs it for whatever was
+missed: payments from PY1 and PY2, and those the version before handles during a deploy.
+
+**The wait.** Closing a booking makes one row in `payment_earnings` with what is kept, both shares, and the
+moment it is ready. Whether it is ready is decided when somebody reads it, so a late job delays nothing.
+
+**Checked every day.** Between 01:00 and 02:00 UTC the ledger is compared with the payments, refunds and
+earnings. A difference sends an email and names the payments.
+
+**Bank accounts** are encrypted with a key that is only in the environment, together with the provider's id:
+a row that is copied to another provider can't be opened. The first key encrypts and all of them read, so a
+key can be replaced.
+
+**Where PY3 differs from the plan, or says more:**
+
+- The migration posts nothing. The job above does it a few minutes after the deploy, with the same code as
+  everything else.
+- An admin's refund lowers the provider's share when it is decided, not when it arrives. Otherwise it could be
+  paid out in between.
+- A payment that came late or twice is nobody's earning. A second payment isn't in the ledger at all.
+- If a refund that was marked as returned another way is sent once more through Paymob, both count as given
+  back, and the difference comes from `platform`.
+- The first bank account also pauses payouts for 3 days, like every later one. The same account again changes
+  nothing.
+- A refund after a payout can't happen yet. PY4 has to add the negative earning from the plan, because
+  `share_minor` can't go below what was paid out.

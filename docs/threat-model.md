@@ -347,6 +347,21 @@ secret of the same repository: two-factor sign-in there matters. A deleted accou
 the copies for up to 30 days. Each copy is restored and compared before it is kept
 ([backups](runbooks/backups.md)).
 
+### Can someone redirect a provider's payouts, or read their bank account?
+
+Bank accounts are encrypted before they reach the database, with a key that is only in the server's
+settings. So a copy of the database or a backup shows the last four characters
+(`unit/test_payout_vault.py`). The provider's own page never shows the rest either, so a stolen sign-in
+can't read it. It could enter another account: then the provider gets an email they can't turn off, and
+nothing is paid out for 3 days. An admin can read the whole account to send the money, and each look is
+in the audit log before the answer leaves (`integration/test_earnings.py`). No account is ever logged.
+
+### Can somebody change what a provider is owed?
+
+Only through a booking or a refund. Every movement of money is a row that the database refuses to change
+or delete, balances are sums of these rows, and a daily check compares them with the payments. An admin
+can shorten the wait before a payout, but with real payments never below 14 days.
+
 ## Known gaps
 
 | Gap | What it means | Plan |

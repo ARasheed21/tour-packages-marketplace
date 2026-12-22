@@ -42,6 +42,7 @@ async def save_details(
     if details is not None:
         try:
             if ctx.vault.open(payee_id, details.secret) == account:
+                details.secret = secret  # with the newest key
                 await session.commit()
                 return
         except Unreadable:  # from a key that is gone: replaced now

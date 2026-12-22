@@ -3,6 +3,7 @@ import { http, HttpResponse } from "msw";
 
 import { adminPage, asAdmin, makeAdminProvider, PROVIDER_ID, serveList } from "@/test/admin";
 import { API, apiError } from "@/test/handlers";
+import { makeBalance } from "@/test/provider";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/server";
 
@@ -140,5 +141,43 @@ describe("Providers", () => {
     expect(
       await screen.findByRole("heading", { name: "We couldn't find this provider" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows the whole bank account only when somebody asks", async () => {
+    serveProvider({ approval_status: "approved" });
+    const details = {
+      last4: "0002",
+      changed_at: "2026-12-22T10:00:00Z",
+      paused_until: "2026-12-25T10:00:00Z",
+    };
+    let looks = 0;
+    server.use(
+      http.get(`${PROVIDER_API}/balance`, () =>
+        HttpResponse.json(makeBalance({ ready: "4500.00", payout_details: details })),
+      ),
+      http.post(`${PROVIDER_API}/payout-details/reveal`, () => {
+        looks += 1;
+        return looks === 1
+          ? apiError(409, "PAYOUT_DETAILS_UNAVAILABLE")
+          : HttpResponse.json({
+              account_holder: "Nile Trips LLC",
+              bank_name: "Banque Misr",
+              iban: "EG380019000500000000263180002",
+            });
+      }),
+    );
+    const { user } = renderApp(PATH);
+    const section = await screen.findByRole("region", { name: "Online earnings" });
+    expect(await within(section).findByText(/EGP\s4,500/)).toBeInTheDocument();
+    expect(section).toHaveTextContent("ending in 0002");
+    expect(looks).toBe(0);
+    const show = within(section).getByRole("button", { name: "Show the whole account" });
+    await user.click(show);
+    expect(await within(section).findByRole("alert")).toHaveTextContent("right now");
+    await user.click(show);
+    expect(await within(section).findByText("EG380019000500000000263180002")).toBeInTheDocument();
+    await user.click(within(section).getByRole("button", { name: "Hide the account" }));
+    expect(section).not.toHaveTextContent("EG38");
+    expect(looks).toBe(2);
   });
 });

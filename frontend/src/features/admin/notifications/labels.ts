@@ -56,6 +56,7 @@ export const TYPES = [
   "booking_rejected",
   "booking_unpaid",
   "booking_unpaid_provider",
+  "payout_details_changed",
   "provider_approved",
   "provider_rejected",
   "review_reminder",
