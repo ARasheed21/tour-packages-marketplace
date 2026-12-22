@@ -250,8 +250,4 @@ async def test_models_match_the_migrations(engine: AsyncEngine) -> None:
         return list(compare_metadata(ctx, Base.metadata))
 
     async with engine.connect() as conn:
-        found = await conn.run_sync(diff)
-    # tours.cancellation_policy isn't read any more. The next release drops it: the version
-    # before this one still selects it while this one starts.
-    [(what, _, table, column)] = found
-    assert (what, table, column.name) == ("remove_column", "tours", "cancellation_policy")
+        assert await conn.run_sync(diff) == []

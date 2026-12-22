@@ -36,8 +36,8 @@ somebody agreed to can't.
   it is a fact about the cancellation, and `changes` is what the page shows as "before → after".
 - A lower penalty than the confirmed one is refused as well, so the traveler always confirms the amount
   that is saved.
-- The setting `cancellation_cutoff_hours` is gone from the API and the website. Its row stays until CP3,
-  because the version before reads it while a deploy is under way.
+- The setting `cancellation_cutoff_hours` is gone from the API and the website. Its row stayed until CP3,
+  because the version before read it while a deploy was under way.
 - A traveler who cancels gets a receipt by email, with the penalty. It isn't in their inbox on the
   website: they were just there.
 
@@ -64,9 +64,9 @@ somebody agreed to can't.
 - A provider can cancel 10 bookings a minute. One account can still cause at most 50 emails a day; the
   travelers of later cancellations read it in their inbox on the website.
 - `BookingCancelled` gains an optional `destination` (its slug), for the link to similar tours.
-- `tours.cancellation_policy` is out of the code, but still in the database: the CP2 version selects it
-  while CP3 starts. The next release drops it with migration 0024, together with the unused row
-  `cancellation_cutoff_hours`. That deletes the old texts for good, so they are exported first:
+- The old texts went in two deploys, because the CP2 version selected `tours.cancellation_policy` while
+  CP3 started: first the code stopped using it, then migration 0024 dropped it, together with the
+  unused row `cancellation_cutoff_hours`. The texts are gone for good, so they were read first:
   `SELECT id, title, cancellation_policy FROM tours WHERE cancellation_policy IS NOT NULL`.
 - The website no longer sends a booking a second time without the policy, and no longer falls back to
   `cancellation_deadline`: every version of the API that can still answer knows the new fields.
