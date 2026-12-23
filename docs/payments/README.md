@@ -5,7 +5,7 @@ design is in the [spec](../superpowers/specs/2026-12-22-payments-design.md), and
 [ADR 13](../adr/0013-payments.md).
 
 Built in phases: PY1 (paying, **built**), PY2 (refunds, **built**), PY3 (what each provider is owed, **built**), PY4 (payouts
-and receipts), PY5 (real money). Until PY5 only test mode is meant to be used.
+and receipts, **built**), PY5 (real money). Until PY5 only test mode is meant to be used.
 
 ## How it goes
 
@@ -23,14 +23,17 @@ request ──> pending ──accept──> awaiting_payment ──paid──> a
 | `app/modules/payments/refund_step.py` | Sending them, once |
 | `app/modules/payments/ledger.py` | Whose money it is: every movement is a row. Closing a booking, and the daily check |
 | `app/modules/payments/balance.py` | What a provider has earned, and what of it is ready |
+| `app/modules/payments/payouts.py` | Payouts and their receipts, from the draft to the provider's answer |
 | `app/modules/payments/vault.py`, `payout_details.py` | Bank accounts: encrypted, changed, looked at |
 | `app/modules/payments/rates.py` | The daily exchange rate |
 | `app/modules/payments/gateways/` | Paymob, and the fake one |
 | `app/integrations/payments.py` | Bookings as something to pay for, their routes, and the job for unpaid ones |
+| `app/integrations/payouts.py` | The routes of payouts, and who may open the bank's confirmation |
 
 Tables: `payments` (one per booking), `payment_attempts` (one per page we asked for), `payment_refunds`, `payment_callbacks`
 (every signed message once, without personal data), `exchange_rates`, `ledger_transfers` (never changed),
-`payment_earnings` (one per closed booking) and `payout_details` (encrypted).
+`payment_earnings` (one per closed booking) `payout_details` (encrypted),
+`payouts`, `payout_lines` (the copies on a receipt) and `payout_counters` (the last number of each year).
 
 ## Refunds
 
@@ -61,7 +64,7 @@ commission of the booking is ours, the rest is the provider's. Their share then 
 | Waiting | Over, inside the wait. Each booking shows its date |
 | On hold | The traveler reported a problem that nobody has decided yet, or the provider is suspended |
 | Ready for payout | The wait is over |
-| Paid out | Always 0 until PY4 |
+| Paid out | In payouts with a receipt that counts |
 
 - The date is fixed when the booking ends. Another number of days is only for bookings that end later.
 - A refund from our team after the end lowers the share and our commission.
@@ -77,6 +80,31 @@ the whole account, and every look is in the audit log.
 **To test it** (test mode): under Admin → **Settings** set the days before a payout to 0. Pay for two
 bookings on a date that starts soon, and once it has started, complete one and mark the other as a no-show:
 both are ready. Set it back to 14 and end a third: it waits, with its date.
+
+## Paying a provider
+
+1. Admin → **Payouts** lists who can be paid, and how much. Open one and choose the bookings. **Prepare payout**
+   reserves them, and nobody else can pay them meanwhile.
+2. The draft shows the bank account. Make the transfer in your bank.
+3. Enter its day and the bank's reference, add the bank's confirmation if you like (a PDF or a picture), and
+   make the receipt. The provider gets an email.
+4. The provider opens it under **Payouts** and says that the money arrived, or that something is wrong. A problem
+   sends you an email and is under **Needs attention**. Answer it, or cancel the receipt.
+
+| What happens | What the site does |
+| --- | --- |
+| A refund after the payout | The balance goes down, below zero if needed, and the next payout has a correction |
+| A refund or a report while it is a draft | The draft says so. Bring it up to date, or say that the money was sent already |
+| The transfer came back | Cancel the receipt with a reason. It stays readable, and its bookings are ready again |
+| No answer for 7 days | One reminder by email. It doesn't hold up the next payout |
+| A draft is older than 7 days | It is under **Needs attention** |
+
+A payout has at most 200 bookings; the rest can go into the next one. Both sides print the receipt or save it
+as a PDF from its page.
+
+**To test it** (test mode, no bank account needed): have two bookings ready, as above. Pay both in one payout with any
+reference. Open and print the receipt as the admin and as the provider, and confirm it as the provider. Then
+do it with another booking, cancel that receipt, and see the booking under **Ready to pay** again.
 
 ## Try it without Paymob
 

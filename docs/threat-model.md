@@ -362,6 +362,15 @@ Only through a booking or a refund. Every movement of money is a row that the da
 or delete, balances are sums of these rows, and a daily check compares them with the payments. An admin
 can shorten the wait before a payout, but with real payments never below 14 days.
 
+### Can a payout be paid twice, faked or read by others?
+
+A booking can be in one open payout at a time, under a lock and a unique key, also with two admins at once
+(`integration/test_payout_races.py`). Every step is in the audit log. A receipt can't be edited, and its numbers
+have no gaps, so a missing one shows. A provider reads only their own receipts; drafts and others' answer 404. A
+receipt shows the last four characters of the account and no traveler. The bank's confirmation is a private
+file with links that last 10 minutes, for admins and that provider (`integration/test_payouts.py`). An admin who
+records a transfer that never happened isn't stopped by the site: the provider's answer is the check.
+
 ## Known gaps
 
 | Gap | What it means | Plan |
