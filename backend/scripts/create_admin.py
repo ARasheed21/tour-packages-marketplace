@@ -1,7 +1,8 @@
 """Create the platform admin from ADMIN_EMAIL / ADMIN_PASSWORD / ADMIN_NAME. Idempotent.
 
 An existing admin is left untouched unless `--reset-password` is passed, which sets the
-password from ADMIN_PASSWORD and signs that admin out everywhere."""
+password from ADMIN_PASSWORD, signs that admin out everywhere, disconnects Google and ends
+reset codes that were not used."""
 
 import sys as _sys
 from pathlib import Path as _Path
@@ -42,8 +43,12 @@ async def create_admin(
         if reset_password:
             if existing.role is not UserRole.admin:
                 raise ValueError(f"{existing.email} exists but is not an admin; not changing it.")
+            now = datetime.now(UTC)
+            await repo.lock_user(existing.id)
             existing.password_hash = hash_password(password)
-            await repo.revoke_all_for_user(existing.id, datetime.now(UTC))
+            await repo.use_reset_tokens(existing.id, now)
+            await repo.revoke_all_for_user(existing.id, now)
+            removed = await repo.remove_identities(existing.id)
             await record(
                 session,
                 AuditEntry(
@@ -51,7 +56,7 @@ async def create_admin(
                     action="user.password_reset",
                     entity_type="user",
                     entity_id=existing.id,
-                    metadata={"by": "create_admin.py"},
+                    metadata={"by": "create_admin.py", "google_removed": bool(removed)},
                 ),
             )
             await session.commit()

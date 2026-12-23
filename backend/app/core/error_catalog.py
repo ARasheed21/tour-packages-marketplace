@@ -163,6 +163,8 @@ CATALOG = (
     ErrorInfo(503, "DB_UNAVAILABLE", "The database cannot be reached."),
     ErrorInfo(503, "SERVER_BUSY", "Too many requests at once. Try again after `Retry-After`."),
     ErrorInfo(403, "PASSWORD_SIGN_IN_REQUIRED", "Sign in with the password to connect Google."),
+    ErrorInfo(403, "WRONG_PASSWORD", "The password sent to confirm this change is wrong."),
+    ErrorInfo(403, "ADMIN_PASSWORD_ONLY", "Admins sign in with their password, not with Google."),
     ErrorInfo(
         409,
         "ACCOUNT_EXISTS_LINK_REQUIRED",

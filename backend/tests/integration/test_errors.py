@@ -1,9 +1,13 @@
+import time
+
 import pytest
 import structlog
 from fastapi import FastAPI
 from httpx import AsyncClient
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
+
+from app.core.errors import MAX_REPORTED_ERRORS
 
 
 async def test_unknown_route_uses_envelope(client: AsyncClient) -> None:
@@ -84,3 +88,14 @@ async def test_database_errors_are_logged_without_personal_data(
     out = capsys.readouterr().out
     assert "NotNullViolation" in out and "INSERT INTO users" in out  # still useful
     assert "victim" not in out and "Secret" not in out and "Name" not in out
+
+
+async def test_a_body_with_many_mistakes_is_answered_quickly(client: AsyncClient) -> None:
+    body = {f"k{i}": 1 for i in range(40_000)} | {"account_type": "traveler"}
+    started = time.perf_counter()
+    r = await client.post("/api/v1/auth/register", json=body)
+    took = time.perf_counter() - started
+    details = r.json()["error"]["details"]
+    assert r.status_code == 422 and len(details) == MAX_REPORTED_ERRORS
+    assert not any(d["field"].startswith("traveler") for d in details)
+    assert took < 5  # a search per mistake took 17 seconds

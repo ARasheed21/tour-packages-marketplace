@@ -14,7 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.audit import AuditEntry, JsonScalar
 from app.core.config import Settings
-from app.core.errors import ConflictError, ForbiddenError, NotFoundError
+from app.core.email import Email
+from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnauthenticatedError
+from app.core.security import verify_password_async
 from app.gateway.identity import GoogleIdentity, GoogleVerifier, Principal
 from app.modules.audit.service import record
 from app.modules.auth.models import UserIdentity
@@ -44,6 +46,25 @@ def _suspended() -> ForbiddenError:
     return ForbiddenError("ACCOUNT_SUSPENDED", "This account is suspended.")
 
 
+def _password_only() -> ForbiddenError:
+    return ForbiddenError("ADMIN_PASSWORD_ONLY", "Admins sign in with their password.")
+
+
+def _wrong_password() -> ForbiddenError:
+    return ForbiddenError("WRONG_PASSWORD", "The password is incorrect.")
+
+
+def _linked_email(user: User, google_email: str) -> Email:
+    return Email(
+        to=user.email,
+        subject="Google was connected to your account",
+        body=f"The Google account {google_email} can now be used to sign in to your account.\n\n"
+        "If this was not you, reset your password now. That signs out every device and "
+        "disconnects a Google account with a different email. Then check the sign-in methods in "
+        "your profile.",
+    )
+
+
 def _name_for(identity: GoogleIdentity) -> str:
     name = (identity.name or "").strip() or identity.email.split("@", 1)[0]
     return name[:NAME_MAX]
@@ -68,8 +89,13 @@ class GoogleSignIn:
             user = await self.repo.lock_user(linked.user_id)
             if user is None:
                 raise _link_required()  # pragma: no cover - the identity goes with the user
+            # Again under the lock: a password reset may have disconnected it meanwhile.
+            if not await self.repo.identity_exists(linked.id):
+                raise _link_required()
             if user.status is UserStatus.suspended:
                 raise _suspended()
+            if user.role is UserRole.admin:
+                raise _password_only()
             linked.last_used_at = now
             pair = await self.auth.start_session(user, GOOGLE, request)
             await self._audit(user.id, user.id, "user.logged_in", method=GOOGLE)
@@ -114,33 +140,41 @@ class GoogleSignIn:
         return pair
 
     async def link(
-        self, user: User, principal: Principal, credential: str, nonce: str | None
-    ) -> UserIdentity:
-        """Only from a session that began with the password: proof the account is theirs."""
+        self, user: User, principal: Principal, credential: str, nonce: str | None, password: str
+    ) -> Email | None:
+        """Only from a session that began with the password, and with the password again: proof
+        the account is theirs. Returns the email that tells the owner, if this connected it."""
+        if user.role is UserRole.admin:
+            raise _password_only()
         if principal.auth_method != "password":
             raise ForbiddenError(
                 "PASSWORD_SIGN_IN_REQUIRED",
                 "Sign in with your password to connect Google to this account.",
             )
         assert self.verifier is not None
-        await self.session.commit()  # give the connection back while Google's keys load
+        checked = user.password_hash
+        # Give the connection back while hashing, and while Google's keys load.
+        await self.session.commit()
+        if checked is None or not await verify_password_async(password, checked):
+            raise _wrong_password()
         identity = await self.verifier.verify(credential, nonce)
-        await self.repo.lock_user(user.id)
+        await self._still_signed_in(user.id, principal, checked)
         linked = await self.repo.identity_by_subject(GOOGLE, identity.subject)
         if linked is not None:
             if linked.user_id == user.id:
                 await self.session.commit()
-                return linked
+                return None
             raise _already_linked()
         if any(i.provider == GOOGLE for i in await self.repo.identities_of(user.id)):
             raise _already_linked()
-        created = UserIdentity(
-            user_id=user.id,
-            provider=GOOGLE,
-            subject=identity.subject,
-            email_at_link=identity.email,
+        self.repo.add(
+            UserIdentity(
+                user_id=user.id,
+                provider=GOOGLE,
+                subject=identity.subject,
+                email_at_link=identity.email,
+            )
         )
-        self.repo.add(created)
         try:
             await self.session.flush()
         except IntegrityError as exc:
@@ -148,9 +182,28 @@ class GoogleSignIn:
             raise _already_linked() from exc
         await self._audit(user.id, user.id, "user.identity_linked", provider=GOOGLE)
         await self.session.commit()
-        return created
+        return _linked_email(user, identity.email)
 
-    async def unlink(self, user: User) -> None:
+    async def _still_signed_in(
+        self, user_id: uuid.UUID, principal: Principal, password_hash: str
+    ) -> None:
+        """Lock the account, and check that it was not suspended, given a new password or signed
+        out while Google was answering."""
+        locked = await self.repo.lock_user(user_id)
+        if locked is None or locked.status is UserStatus.suspended:
+            raise _suspended()
+        if locked.password_hash != password_hash:
+            raise _wrong_password()
+        current = (
+            await self.repo.get_session_for_update(principal.session_id)
+            if principal.session_id
+            else None
+        )
+        if current is None or current.revoked_at is not None:
+            raise UnauthenticatedError("SESSION_ENDED", "This sign-in was ended. Sign in again.")
+
+    async def unlink(self, user: User, principal: Principal) -> None:
+        """Also ends the sessions that Google began, except the one asking."""
         locked = await self.repo.lock_user(user.id)
         assert locked is not None
         found = [i for i in await self.repo.identities_of(user.id) if i.provider == GOOGLE]
@@ -163,7 +216,12 @@ class GoogleSignIn:
                 '(use "Forgot password").',
             )
         await self.session.delete(found[0])
-        await self._audit(user.id, user.id, "user.identity_unlinked", provider=GOOGLE)
+        ended = await self.repo.revoke_sessions_by_method(
+            user.id, GOOGLE, datetime.now(UTC), keep=principal.session_id
+        )
+        await self._audit(
+            user.id, user.id, "user.identity_unlinked", provider=GOOGLE, sessions_ended=ended
+        )
         await self.session.commit()
 
     async def _audit(

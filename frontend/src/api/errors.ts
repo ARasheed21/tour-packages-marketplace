@@ -118,6 +118,8 @@ const MESSAGES: Record<string, string> = {
     'Google is the only way into your account. Set a password first with "Forgot password".',
   PASSWORD_SIGN_IN_REQUIRED:
     "To connect Google, log out and log in with your email and password first.",
+  WRONG_PASSWORD: "The password is wrong.",
+  ADMIN_PASSWORD_ONLY: "Admins log in with their email and password, not with Google.",
   INSUFFICIENT_SCOPE: "This key may not do that.",
   FORBIDDEN: "Your account can't open this page.",
   NOT_FOUND: "We couldn't find that.",

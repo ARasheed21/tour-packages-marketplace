@@ -293,7 +293,8 @@ class AuthService:
 
     async def reset_password(
         self, token: str, new_password: str, request: Request | None = None
-    ) -> None:
+    ) -> Email | None:
+        """Returns the email to send when this also disconnected a Google account."""
         now = datetime.now(UTC)
         digest = hash_opaque_token(token)
         if (user_id := await self.repo.owner_of_usable_reset(digest, now)) is None:
@@ -313,5 +314,26 @@ class AuthService:
         # All of them: a code from an earlier email must not work after this.
         await self.repo.use_reset_tokens(user.id, now)
         await self.repo.revoke_all_for_user(user.id, now)
+        # Whoever had the account before may have connected their own Google account to it. One
+        # with the account's own email stays: Google checked that it belongs to that address.
+        # Admins sign in with the password only.
+        removed = await self.repo.remove_identities(
+            user.id, keep_email=None if user.role is UserRole.admin else user.email
+        )
         await self._audit(user, "user.password_reset")
+        if removed:
+            await self._audit(
+                user, "user.identity_unlinked", provider="google", reason="password_reset"
+            )
         await self.session.commit()
+        if not removed:
+            return None
+        return Email(
+            to=user.email,
+            subject="Google was disconnected from your account",
+            body="Your password was reset, so we disconnected the Google account "
+            f"{removed[0]} from your account. It can no longer be used to sign in.\n\n"
+            "If it is yours, sign in with your new password and connect it again from your "
+            "profile. If you do not know it, someone else had access to your account: check "
+            "your profile and your recent activity.",
+        )

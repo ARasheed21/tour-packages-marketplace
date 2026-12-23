@@ -5197,6 +5197,29 @@
         "title": "GoogleIdentityOut",
         "type": "object"
       },
+      "GoogleLink": {
+        "additionalProperties": false,
+        "properties": {
+          "credential": {
+            "maxLength": 4096,
+            "minLength": 20,
+            "title": "Credential",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "credential",
+          "password"
+        ],
+        "title": "GoogleLink",
+        "type": "object"
+      },
       "HealthOut": {
         "properties": {
           "collecting": {
@@ -21400,9 +21423,10 @@
                 }
               }
             },
-            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.",
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `ADMIN_PASSWORD_ONLY`: Admins sign in with their password, not with Google.",
             "x-error-codes": [
-              "ACCOUNT_SUSPENDED"
+              "ACCOUNT_SUSPENDED",
+              "ADMIN_PASSWORD_ONLY"
             ]
           },
           "404": {
@@ -21626,7 +21650,7 @@
     },
     "/api/v1/auth/identities/google": {
       "delete": {
-        "description": "Disconnect Google. Refused while it is the only way in (no password yet).",
+        "description": "Disconnect Google, and sign out the devices that used it, except this one. Refused while\nit is the only way in (no password yet).",
         "operationId": "unlink_google_api_v1_auth_identities_google_delete",
         "responses": {
           "200": {
@@ -21716,13 +21740,13 @@
         ]
       },
       "post": {
-        "description": "Connect a Google account, from a session that began with the password.",
+        "description": "Connect a Google account, from a session that began with the password and with the\npassword sent again. The owner gets an email. Not for admins.",
         "operationId": "link_google_api_v1_auth_identities_google_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/GoogleCredential"
+                "$ref": "#/components/schemas/GoogleLink"
               }
             }
           },
@@ -21776,11 +21800,13 @@
                 }
               }
             },
-            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.\n- `PASSWORD_SIGN_IN_REQUIRED`: Sign in with the password to connect Google.",
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.\n- `PASSWORD_SIGN_IN_REQUIRED`: Sign in with the password to connect Google.\n- `WRONG_PASSWORD`: The password sent to confirm this change is wrong.\n- `ADMIN_PASSWORD_ONLY`: Admins sign in with their password, not with Google.",
             "x-error-codes": [
               "ACCOUNT_SUSPENDED",
               "FORBIDDEN",
-              "PASSWORD_SIGN_IN_REQUIRED"
+              "PASSWORD_SIGN_IN_REQUIRED",
+              "WRONG_PASSWORD",
+              "ADMIN_PASSWORD_ONLY"
             ]
           },
           "404": {
@@ -21859,6 +21885,19 @@
             "description": "- `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds.",
             "x-error-codes": [
               "RATE_LIMITED"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `SERVER_BUSY`: Too many requests at once. Try again after `Retry-After`.",
+            "x-error-codes": [
+              "SERVER_BUSY"
             ]
           },
           "default": {
@@ -22327,6 +22366,7 @@
     },
     "/api/v1/auth/reset-password": {
       "post": {
+        "description": "Set a new password with the emailed code. Signs out every device, and disconnects a\nGoogle account whose email is not the account's own (any Google account, for admins).",
         "operationId": "reset_password_api_v1_auth_reset_password_post",
         "requestBody": {
           "content": {

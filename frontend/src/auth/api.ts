@@ -90,8 +90,8 @@ export function getIdentities() {
   return unwrap(api.GET("/api/v1/auth/identities"));
 }
 
-export function linkGoogle(credential: string) {
-  return unwrap(api.POST("/api/v1/auth/identities/google", { body: { credential } }));
+export function linkGoogle(input: Schemas["GoogleLink"]) {
+  return unwrap(api.POST("/api/v1/auth/identities/google", { body: input }));
 }
 
 export function unlinkGoogle() {

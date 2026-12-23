@@ -99,6 +99,8 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 503 | `DB_UNAVAILABLE` | The database cannot be reached. |
 | 503 | `SERVER_BUSY` | Too many requests at once. Try again after `Retry-After`. |
 | 403 | `PASSWORD_SIGN_IN_REQUIRED` | Sign in with the password to connect Google. |
+| 403 | `WRONG_PASSWORD` | The password sent to confirm this change is wrong. |
+| 403 | `ADMIN_PASSWORD_ONLY` | Admins sign in with their password, not with Google. |
 | 409 | `ACCOUNT_EXISTS_LINK_REQUIRED` | The Google account's email has an account. Sign in with its password, then connect. |
 | 409 | `IDENTITY_ALREADY_LINKED` | That Google account is connected to an account. |
 | 409 | `LAST_SIGN_IN_METHOD` | Google is the only way in. Set a password first. |
