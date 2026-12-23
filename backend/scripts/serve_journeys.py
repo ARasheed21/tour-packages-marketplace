@@ -172,7 +172,7 @@ async def seed_ended(session: AsyncSession, title: str) -> None:
     from app.modules.bookings.models import Booking, BookingStatus
     from app.modules.cancellation.service import policy_terms
     from app.modules.payments.models import Payment
-    from app.modules.tours.models import Tour, TourDate
+    from app.modules.tours.models import Tour, TourDate, TourStatus
     from app.modules.tours.times import place, start_of
     from app.modules.users.models import User
 
@@ -181,6 +181,7 @@ async def seed_ended(session: AsyncSession, title: str) -> None:
         await session.scalars(select(User).where(User.email == "seed-traveler@example.com"))
     ).one()
     assert tour.price_per_person is not None and tour.cancellation_policy_id is not None
+    tour.status = TourStatus.archived  # the public list stays as the other journeys expect it
     for days, people in ((30, 1), (25, 2)):
         date = TourDate(
             tour_id=tour.id,
