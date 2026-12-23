@@ -27,6 +27,9 @@ export const POLL_LIMIT_MS = 30_000;
 /** Sending is this part of the progress bar. Processing is the rest. */
 const SENDING_SHARE = 0.9;
 
+/** Not photos, so they are never made smaller. */
+const AS_IT_IS: ReadonlySet<Purpose> = new Set(["document", "payout_proof"]);
+
 /** Why processing failed (MediaView.error_code), in words. */
 const FAILURES: Record<string, string> = {
   unsupported_content: "This isn't a JPEG, PNG or WebP photo the server can read.",
@@ -175,7 +178,7 @@ export async function uploadMedia(
   purpose: Purpose,
   { onProgress, signal }: UploadOptions = {},
 ): Promise<MediaView> {
-  const fitting = purpose === "document" ? file : await fitForUpload(file);
+  const fitting = AS_IT_IS.has(purpose) ? file : await fitForUpload(file);
   const key = crypto.randomUUID();
   const body = {
     purpose,

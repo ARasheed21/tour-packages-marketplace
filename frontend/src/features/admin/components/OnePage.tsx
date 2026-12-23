@@ -27,7 +27,7 @@ interface OnePageProps<T> {
 export function OnePage<T>(props: OnePageProps<T>) {
   const { id = "" } = useParams();
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8 print:p-0">
       {isUuid(id) ? (
         <Loaded key={id} id={id} {...props} />
       ) : (

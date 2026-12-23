@@ -31,7 +31,7 @@ const COLUMNS: { title: string; links: { to: string; label: string }[] }[] = [
 
 export function SiteFooter() {
   return (
-    <footer className="mt-auto bg-footer px-6 py-11 text-white sm:px-10">
+    <footer className="mt-auto bg-footer px-6 py-11 text-white sm:px-10 print:hidden">
       <div className="mx-auto grid max-w-[1200px] gap-10 sm:grid-cols-2 lg:grid-cols-[220px_1fr_1fr_1fr]">
         <div className="grid content-start gap-3">
           <Logo tone="light" />

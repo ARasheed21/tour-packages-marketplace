@@ -39,7 +39,7 @@ export function SiteHeader() {
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border-strong bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/85">
+    <header className="sticky top-0 z-40 border-b border-border-strong bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/85 print:hidden">
       <div className="mx-auto flex h-16 max-w-nav items-center justify-between gap-4 px-4 sm:px-8">
         <Logo />
 

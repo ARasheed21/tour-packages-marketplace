@@ -16,6 +16,7 @@ export const ENTITIES = [
   ["category", "Categories"],
   ["destination", "Destinations"],
   ["cancellation_policy", "Cancellation policies"],
+  ["payout", "Payouts"],
   ["settings", "Settings"],
   ["exchange_rate", "Exchange rates"],
   ["media", "Uploads"],
@@ -67,6 +68,13 @@ const ACTIONS: Record<string, string> = {
   "payment.refunded": "returned a payment",
   "payment.refund_retried": "had a refund tried again",
   "payment.refund_closed": "marked a refund as returned another way",
+  "payout.prepared": "prepared a payout",
+  "payout.refreshed": "brought a draft payout up to date",
+  "payout.issued": "sent a payout and made its receipt",
+  "payout.cancelled": "cancelled a payout",
+  "payout.confirmed": "confirmed that a payout arrived",
+  "payout.problem_reported": "reported a problem with a payout",
+  "payout.problem_solved": "answered a problem with a payout",
   "payout_details.changed": "changed the bank account for payouts",
   "payout_details.viewed": "looked at a provider's bank account",
   "exchange_rate.confirmed": "allowed an exchange rate",
@@ -169,6 +177,7 @@ export function eventLines(event: AuditEvent): string[] {
   const { base, quote, rate } = event.metadata ?? {};
   const { cancelled_by, rules, penalty_percent, penalty_amount } = event.metadata ?? {};
   const { refund_amount, refund_currency } = event.metadata ?? {};
+  const { payout_number, payout_total, payout_currency } = event.metadata ?? {};
   const lines = describeChanges(event.entity_type, event.changes);
   if (reason) lines.push(REASONS[reason] ?? `Reason: ${reason}`);
   if (note) lines.push(`Reason (admins only): ${note}`);
@@ -186,6 +195,9 @@ export function eventLines(event: AuditEvent): string[] {
     );
   if (typeof refund_amount === "string")
     lines.push(`Refund: ${formatPrice(refund_amount, String(refund_currency))}`);
+  if (typeof payout_number === "string") lines.push(`Receipt: ${payout_number}`);
+  if (typeof payout_total === "string")
+    lines.push(`Total: ${formatPrice(payout_total, String(payout_currency))}`);
   const closed = [
     count(unpublished_tour_ids, "tour went offline", "tours went offline"),
     count(rejected_booking_ids, "request was closed", "requests were closed"),
@@ -209,6 +221,7 @@ export function eventLink({
   if (type === "user") return [onePath("users", id), "Open the account"];
   if (type === "provider") return [onePath("providers", id), "Open the provider"];
   if (type === "tour") return [onePath("tours", id), "Open the tour"];
+  if (type === "payout") return [onePath("payouts", id), "Open the payout"];
   if (type === "booking") return [onePath("bookings", id), "Open the booking"];
   return null;
 }

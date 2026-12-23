@@ -24,6 +24,8 @@ export function EarningRow({ earning }: { earning: Earning }) {
   const money = (amount: string) => formatPrice(amount, earning.currency);
   const back = Number(earning.kept) < Number(earning.paid);
   const next = whenReady(earning);
+  const left = Number(earning.left);
+  const partly = left !== 0 && left !== Number(earning.share);
   return (
     <article className="relative flex flex-col gap-3 rounded-card border border-border bg-surface p-4 shadow-card transition-shadow hover:shadow-raised sm:flex-row sm:items-center sm:justify-between sm:p-5">
       <div className="min-w-0">
@@ -43,6 +45,13 @@ export function EarningRow({ earning }: { earning: Earning }) {
           Paid {money(earning.paid)}
           {back ? `, kept ${money(earning.kept)}` : ""}, commission {money(earning.commission)}
         </p>
+        {partly ? (
+          <p className="mt-1 text-sm">
+            {left < 0
+              ? `You were paid ${money(String(-left))} more before the refund. It comes off your next payout.`
+              : `${money(earning.left)} of your share is still to be paid out.`}
+          </p>
+        ) : null}
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 sm:flex-col sm:items-end">
         <p className="text-lg font-bold text-accent-text">

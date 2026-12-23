@@ -20,6 +20,7 @@ function serveNumbers(waiting: boolean) {
     ).handler,
     serveList("/admin/bookings", () => adminPage([], 3)).handler,
     serveList("/admin/payments", () => adminPage([], 2)).handler,
+    serveList("/admin/payouts", () => adminPage([], 5)).handler,
     serveList("/admin/users", () => adminPage([], 42)).handler,
   );
 }
@@ -44,6 +45,9 @@ describe("Admin dashboard", () => {
       "href",
       "/admin/tours?status=published",
     );
+    expect(
+      await screen.findByRole("link", { name: "5 payouts that need attention" }),
+    ).toHaveAttribute("href", "/admin/payouts?show=attention");
   });
 
   it("says when nothing waits", async () => {

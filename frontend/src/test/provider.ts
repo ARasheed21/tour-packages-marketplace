@@ -206,6 +206,7 @@ export function makeEarning(overrides: Partial<Earning> = {}): Earning {
     kept: "5000.00",
     commission: "500.00",
     share: "4500.00",
+    left: "4500.00",
     currency: "EGP",
     closed_at: "2026-12-20T10:00:00Z",
     ready_at: "2027-01-03T10:00:00Z",

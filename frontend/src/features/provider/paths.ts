@@ -4,7 +4,16 @@ export const DASHBOARD = "/provider";
 export const PROFILE = "/provider/profile";
 export const INSIGHTS = "/provider/insights";
 export const EARNINGS = "/provider/earnings";
+const PAYOUTS = "/provider/payouts";
 export const NEW_TOUR = "/provider/tours/new";
+
+export function ownPayoutsPath(): string {
+  return PAYOUTS;
+}
+
+export function ownPayoutPath(id: string): string {
+  return `${PAYOUTS}/${id}`;
+}
 
 export function ownToursPath(status?: TourStatus | null): string {
   return status ? `/provider/tours?status=${status}` : "/provider/tours";

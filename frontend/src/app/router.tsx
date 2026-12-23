@@ -252,6 +252,22 @@ export const routes: RouteObject[] = [
                     },
                   },
                   {
+                    path: "payouts",
+                    lazy: async () => {
+                      const { ProviderPayoutsPage } =
+                        await import("@/features/provider/payouts/PayoutsPage");
+                      return { element: <ProviderPayoutsPage /> };
+                    },
+                  },
+                  {
+                    path: "payouts/:id",
+                    lazy: async () => {
+                      const { ProviderPayoutPage } =
+                        await import("@/features/provider/payouts/PayoutPage");
+                      return { element: <ProviderPayoutPage /> };
+                    },
+                  },
+                  {
                     path: "insights",
                     lazy: async () => {
                       const { InsightsPage } =
@@ -364,6 +380,28 @@ export const routes: RouteObject[] = [
                 lazy: async () => {
                   const { PaymentsPage } = await import("@/features/admin/payments/PaymentsPage");
                   return { element: <PaymentsPage /> };
+                },
+              },
+              {
+                path: "payouts",
+                lazy: async () => {
+                  const { PayoutsPage } = await import("@/features/admin/payouts/PayoutsPage");
+                  return { element: <PayoutsPage /> };
+                },
+              },
+              {
+                path: "payouts/prepare/:id",
+                lazy: async () => {
+                  const { PreparePayoutPage } =
+                    await import("@/features/admin/payouts/PreparePayoutPage");
+                  return { element: <PreparePayoutPage /> };
+                },
+              },
+              {
+                path: "payouts/:id",
+                lazy: async () => {
+                  const { PayoutPage } = await import("@/features/admin/payouts/PayoutPage");
+                  return { element: <PayoutPage /> };
                 },
               },
               {

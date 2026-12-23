@@ -18,6 +18,7 @@ import {
   userCountQuery,
 } from "./api";
 import { listPath } from "./paths";
+import { payoutsToSolveQuery } from "./payouts/api";
 import { ProviderRow } from "./providers/ProviderRow";
 import { AdminTourRow } from "./tours/AdminTourRow";
 
@@ -160,6 +161,11 @@ const TOTALS = [
     query: paymentsToSolveQuery,
     text: "payments that need attention",
     to: listPath("payments", { show: "attention" }),
+  },
+  {
+    query: payoutsToSolveQuery,
+    text: "payouts that need attention",
+    to: listPath("payouts", { show: "attention" }),
   },
   { query: userCountQuery, text: "users", to: listPath("users") },
 ];

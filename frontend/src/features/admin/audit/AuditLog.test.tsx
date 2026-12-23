@@ -69,6 +69,18 @@ describe("Audit log", () => {
         }),
         makeEvent({ id: "e5", action: "tour.teleported" }),
         makeEvent({
+          id: "e7",
+          action: "payout.issued",
+          entity_type: "payout",
+          entity_id: "po1",
+          changes: { status: ["draft", "issued"] },
+          metadata: {
+            payout_number: "PO-2027-0001",
+            payout_total: "4500.00",
+            payout_currency: "EGP",
+          },
+        }),
+        makeEvent({
           id: "e6",
           action: "announcement.published",
           entity_type: "announcement",
@@ -94,6 +106,12 @@ describe("Audit log", () => {
     expect(screen.getByText("Reason (admins only): No licence.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Ahmed Admin: tour.teleported" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Ahmed Admin sent an announcement" })).toBeVisible();
+    expect(screen.getByText("Receipt: PO-2027-0001")).toBeInTheDocument();
+    expect(screen.getByText(/^Total: EGP\s4,500$/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open the payout" })).toHaveAttribute(
+      "href",
+      "/admin/payouts/po1",
+    );
     expect(screen.getAllByRole("link", { name: "Open the tour" })[0]).toHaveAttribute(
       "href",
       `/admin/tours/${TOUR_ID}`,

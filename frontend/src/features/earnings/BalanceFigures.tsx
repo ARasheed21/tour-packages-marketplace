@@ -12,13 +12,22 @@ export function BalanceFigures({ balance }: { balance: Balance }) {
       {balance.mode === "test" ? (
         <Alert>
           <p>
-            <span className="font-semibold">Test mode.</span> This is no real money, and nothing of
-            it is paid out.
+            <span className="font-semibold">Test mode.</span> This is no real money, and payouts of
+            it are only for practice.
           </p>
         </Alert>
       ) : null}
       <dl className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        <FigureTile name="Ready for payout">{money(balance.ready)}</FigureTile>
+        <FigureTile
+          name="Ready for payout"
+          note={
+            Number(balance.ready) < 0
+              ? "Money went back to travelers after a payout. The next payout is smaller."
+              : undefined
+          }
+        >
+          {money(balance.ready)}
+        </FigureTile>
         <FigureTile
           name="Waiting"
           note={

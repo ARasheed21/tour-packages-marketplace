@@ -3,6 +3,7 @@ export type AdminListName =
   | "tours"
   | "bookings"
   | "payments"
+  | "payouts"
   | "reviews"
   | "users"
   | "categories"
@@ -24,6 +25,13 @@ export function listPath(list: AdminListName, filter: Record<string, string> = {
   return `${ADMIN}/${list}${query ? `?${query}` : ""}`;
 }
 
-export function onePath(list: "providers" | "tours" | "bookings" | "users", id: string): string {
+export function onePath(
+  list: "providers" | "tours" | "bookings" | "users" | "payouts",
+  id: string,
+): string {
   return `${ADMIN}/${list}/${id}`;
+}
+
+export function preparePayoutPath(providerId: string): string {
+  return `${ADMIN}/payouts/prepare/${providerId}`;
 }

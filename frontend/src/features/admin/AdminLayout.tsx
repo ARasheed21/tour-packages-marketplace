@@ -10,6 +10,7 @@ const LINKS = [
   { to: listPath("tours"), label: "Tours" },
   { to: listPath("bookings"), label: "Bookings" },
   { to: listPath("payments"), label: "Payments" },
+  { to: listPath("payouts"), label: "Payouts" },
   { to: listPath("reviews"), label: "Reviews" },
   { to: listPath("users"), label: "Users" },
   { to: listPath("categories"), label: "Categories" },

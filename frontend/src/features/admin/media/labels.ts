@@ -35,6 +35,8 @@ export const PURPOSE_LABEL: Record<string, string> = {
   avatar: "Profile pictures",
   review_photo: "Review photos",
   document: "Documents",
+  payout_proof: "Bank confirmations (PDF)",
+  payout_proof_image: "Bank confirmations (pictures)",
 };
 
 /** Why processing failed (error_code), in words. */

@@ -70,6 +70,22 @@ describe("Earnings", () => {
     expect(asked).toEqual(["all", "on_hold"]);
   });
 
+  it("says when more was paid than is due, or a part is still open", async () => {
+    server.use(...asProvider().handlers);
+    serve(makeBalance({ ready: "-900.00", paid_out: "4500.00" }), [
+      makeEarning({ state: "ready", kept: "4000.00", share: "3600.00", left: "-900.00" }),
+      makeEarning({ id: "e2", state: "ready", left: "250.00" }),
+      makeEarning({ id: "e3", state: "paid_out", left: "0.00" }),
+    ]);
+    renderApp(PATH);
+    const [over, part, done] = await screen.findAllByRole("article");
+    expect(over).toHaveTextContent(/EGP\s900 more before the refund/);
+    expect(part).toHaveTextContent(/EGP\s250 of your share is still to be paid out/);
+    expect(done).toHaveTextContent("Paid out");
+    expect(done).not.toHaveTextContent("still to be");
+    expect(figure("Ready for payout")).toHaveTextContent("The next payout is smaller");
+  });
+
   it("explains an empty page", async () => {
     server.use(...asProvider().handlers);
     serve(makeBalance({ mode: null, wait_days: 0 }), []);

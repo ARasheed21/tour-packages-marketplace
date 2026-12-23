@@ -81,7 +81,8 @@ export function PrivacyPage() {
         </p>
         <p>
           Providers give us a bank account for their payouts. We keep it encrypted. Only our team
-          can read it, to send the money, and every look is recorded.
+          can read it, to send the money, and every look is recorded. The receipt of a payout shows
+          its bookings and the last four characters of the account, never who booked.
         </p>
       </Part>
       <Part title="Security records">

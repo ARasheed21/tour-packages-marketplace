@@ -128,8 +128,9 @@ async def seed_visits(session: AsyncSession) -> None:
 
 
 async def seed_paid(session: AsyncSession, storage: "Storage") -> None:
-    """A provider with one tour for each size of e2e/payment.journey.ts, which switches online
-    payments on. The other journeys book with a provider who gets the money on the day."""
+    """For each size of the browser, a provider with one tour for e2e/payment.journey.ts, which
+    switches online payments on, and one with two paid bookings that are over for
+    e2e/payout.journey.ts. The other journeys book with a provider who gets the money on the day."""
     from sqlalchemy import select
 
     from app.core.security import hash_password
@@ -139,39 +140,123 @@ async def seed_paid(session: AsyncSession, storage: "Storage") -> None:
 
     categories = {row.name: row for row in await session.scalars(select(Category))}
     destinations = {row.name: row for row in await session.scalars(select(Destination))}
-    for index, size in enumerate(("Desktop", "Phone"), len(seed.TOURS)):
-        user, _ = await seed.add_account(
-            session,
-            f"e2e-paid-{size.lower()}@example.com",
-            f"Paid {size}",
-            UserRole.provider,
-            hash_password(PASSWORD),
-            (f"Paid Trails {size}", ApprovalStatus.approved),
-        )
-        assert user.provider_profile is not None
-        sample = seed.Sample(f"Luxor Felucca {size}", "City Tours", "Luxor", 1, "65.00")
-        await seed.add_tour(
-            session, storage, user.provider_profile.id, index, sample, categories, destinations
-        )
+    index = len(seed.TOURS)
+    for kind, name in (("paid", "Luxor Felucca"), ("payout", "Aswan Sunset")):
+        for size in ("Desktop", "Phone"):
+            user, _ = await seed.add_account(
+                session,
+                f"e2e-{kind}-{size.lower()}@example.com",
+                f"{kind.title()} {size}",
+                UserRole.provider,
+                hash_password(PASSWORD),
+                (f"{kind.title()} Trails {size}", ApprovalStatus.approved),
+            )
+            assert user.provider_profile is not None
+            sample = seed.Sample(f"{name} {size}", "City Tours", "Luxor", 1, "65.00")
+            await seed.add_tour(
+                session, storage, user.provider_profile.id, index, sample, categories, destinations
+            )
+            index += 1
+            if kind == "payout":
+                await seed_ended(session, sample.title)
     await session.commit()
+
+
+async def seed_ended(session: AsyncSession, title: str) -> None:
+    """Two bookings of a tour that were paid online and ended before the waiting time of 14 days."""
+    from decimal import Decimal
+
+    from sqlalchemy import select
+
+    from app.core.clock import utc_today
+    from app.modules.bookings.models import Booking, BookingStatus
+    from app.modules.cancellation.service import policy_terms
+    from app.modules.payments.models import Payment
+    from app.modules.tours.models import Tour, TourDate
+    from app.modules.tours.times import place, start_of
+    from app.modules.users.models import User
+
+    tour = (await session.scalars(select(Tour).where(Tour.title == title))).one()
+    traveler = (
+        await session.scalars(select(User).where(User.email == "seed-traveler@example.com"))
+    ).one()
+    assert tour.price_per_person is not None and tour.cancellation_policy_id is not None
+    for days, people in ((30, 1), (25, 2)):
+        date = TourDate(
+            tour_id=tour.id,
+            date=utc_today() - timedelta(days=days),
+            start_time=start_of(tour),
+            capacity=12,
+            reserved_capacity=people,
+        )
+        place(date, tour)
+        session.add(date)
+        await session.flush()
+        price = tour.price_per_person * people
+        booking = Booking(
+            tour_id=tour.id,
+            tour_date_id=date.id,
+            traveler_id=traveler.id,
+            number_of_travelers=people,
+            unit_price=tour.price_per_person,
+            total_price=price,
+            status=BookingStatus.completed,
+            completed_at=date.ends_at,
+            completed_by="provider",
+            contact_name=traveler.name,
+            contact_email=traveler.email,
+            payment_required=True,
+            commission_percent=10,
+            cancellation_terms=(
+                await policy_terms(session, tour.cancellation_policy_id)
+            ).model_dump(mode="json"),
+        )
+        session.add(booking)
+        await session.flush()
+        session.add(
+            Payment(
+                reference_type="booking",
+                reference_id=booking.id,
+                payer_id=traveler.id,
+                payee_id=tour.provider_id,
+                mode="test",
+                price_minor=int(price * 100),
+                price_currency="USD",
+                rate=Decimal(50),
+                rate_day=utc_today() - timedelta(days=days + 5),
+                amount_minor=int(price * 100) * 50,
+                currency="EGP",
+                commission_percent=10,
+                state="paid",
+                paid_at=date.starts_at - timedelta(days=5),
+            )
+        )
 
 
 async def fill() -> None:
     from app.core.config import get_settings
     from app.core.db import create_engine_from_settings, create_sessionmaker
     from app.core.storage import LocalStorage
+    from app.integrations.payments import payments_context
+    from app.modules.payments.api import catch_up
     from scripts.create_admin import create_admin
     from scripts.seed import seed
 
     settings = get_settings()
     engine = create_engine_from_settings(settings)
     try:
-        async with create_sessionmaker(engine)() as session:
+        sessions = create_sessionmaker(engine)
+        async with sessions() as session:
             await create_admin(session, ADMIN_EMAIL, PASSWORD, "Journey Admin")
             storage = LocalStorage(settings.media_root, settings.media_base_url)
             await seed(session, storage, PASSWORD)
             await seed_paid(session, storage)
             await seed_visits(session)
+
+        async def nobody(*_: str) -> None: ...
+
+        # The API does this every few minutes: here the payouts' journey can't wait for it.
+        await catch_up(sessions, payments_context(settings, None, nobody))
     finally:
         await engine.dispose()
 
