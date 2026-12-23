@@ -5,13 +5,14 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid6 import uuid7
 
-from app.core.clock import utc_today
+from app.core.clock import utc_now, utc_today
 from app.core.security import hash_password
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.bookings.states import OPEN_STATUSES, counts_as_booking, holds_places
 from app.modules.cancellation.service import default_policy, policy_terms
 from app.modules.catalog.models import Category, Destination
 from app.modules.media.models import Media
+from app.modules.payments.models import Payout
 from app.modules.reviews.models import Review, ReviewStatus
 from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourImage, TourStatus
 from app.modules.tours.times import place
@@ -266,3 +267,28 @@ async def make_review(
     session.add(review)
     await session.flush()
     return review
+
+
+async def make_payout(session: AsyncSession, provider: User, **fields: Any) -> Payout:
+    """A receipt without bookings, for tests about who may do what."""
+    assert provider.provider_profile is not None
+    values = {
+        "status": "issued",
+        "number": f"TEST-PO-{uuid7().hex[-12:]}",
+        "issued_at": utc_now(),
+        "transfer_date": utc_today(),
+        "bank_reference": "TT-1",
+    } | fields
+    payout = Payout(
+        payee_id=provider.provider_profile.id,
+        mode="test",
+        currency="EGP",
+        total_minor=450_000,
+        payer_name="Tour Packages",
+        payee_name=provider.provider_profile.business_name,
+        prepared_by=uuid7(),
+        **values,
+    )
+    session.add(payout)
+    await session.flush()
+    return payout

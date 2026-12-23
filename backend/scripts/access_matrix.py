@@ -115,6 +115,10 @@ _OPERATIONS: dict[Access, str] = {
         GET /api/v1/provider/bookings/{booking_id}
         GET /api/v1/provider/balance
         GET /api/v1/provider/earnings
+        GET /api/v1/provider/payouts
+        GET /api/v1/provider/payouts/{payout_id}
+        POST /api/v1/provider/payouts/{payout_id}/confirm
+        POST /api/v1/provider/payouts/{payout_id}/report-problem
         GET /api/v1/provider/analytics/overview
         GET /api/v1/provider/analytics/tours
         GET /api/v1/provider/analytics/funnel
@@ -185,6 +189,16 @@ _OPERATIONS: dict[Access, str] = {
         POST /api/v1/admin/payments/{payment_id}/refunds
         POST /api/v1/admin/payments/refunds/{refund_id}/retry
         POST /api/v1/admin/payments/refunds/{refund_id}/finish
+        GET /api/v1/admin/payouts
+        POST /api/v1/admin/payouts
+        GET /api/v1/admin/payouts/ready
+        GET /api/v1/admin/payouts/ready/{provider_id}
+        GET /api/v1/admin/payouts/{payout_id}
+        POST /api/v1/admin/payouts/{payout_id}/refresh
+        POST /api/v1/admin/payouts/{payout_id}/settlement
+        POST /api/v1/admin/payouts/{payout_id}/issue
+        POST /api/v1/admin/payouts/{payout_id}/cancel
+        POST /api/v1/admin/payouts/{payout_id}/solve
         GET /api/v1/admin/providers
         GET /api/v1/admin/providers/{provider_id}
         POST /api/v1/admin/providers/{provider_id}/approve

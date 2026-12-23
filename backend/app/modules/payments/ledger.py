@@ -3,6 +3,7 @@ its rows, never a number somebody edits.
 
     gateway ──paid──> held ──closed──> payee and commission
        ^── refunded ──┘ ^── a refund after the closing takes it back ──┘
+                                      payee ──a payout is sent──> paid_out
 
 `update_ledger` compares a payment with its rows and adds what is missing. So it can run after
 any change, twice as well as once, and `catch_up` can run it for whatever was forgotten: payments
@@ -298,23 +299,39 @@ CROSS JOIN LATERAL (
         coalesce(sum(CASE WHEN t.from_account = 'held' AND t.to_account = 'payee'
                               THEN t.amount_minor
                           WHEN t.from_account = 'payee' AND t.to_account = 'held'
-                              THEN -t.amount_minor END), 0) AS share
+                              THEN -t.amount_minor END), 0) AS share,
+        coalesce(sum(CASE 'paid_out' WHEN t.to_account THEN t.amount_minor
+                                     WHEN t.from_account THEN -t.amount_minor END), 0) AS paid_out
     FROM ledger_transfers t WHERE t.payment_id = p.id
 ) t
+CROSS JOIN LATERAL (
+    SELECT coalesce(sum(l.share_minor), 0) AS sent
+    FROM payout_lines l JOIN payouts o ON o.id = l.payout_id
+    WHERE l.payment_id = p.id AND o.status IN ('issued', 'confirmed', 'problem')
+) o
 WHERE p.state = 'paid' AND (
     t.held <> greatest(0, p.amount_minor - coalesce(e.kept_minor, 0) - r.gone)
     OR t.commission <> coalesce(e.commission_minor, 0)
     OR t.share <> coalesce(e.share_minor, 0)
+    OR t.paid_out <> o.sent
 )
 ORDER BY p.id
 LIMIT 100
 """)
 
 
+_WRONG_TOTAL = text("""
+SELECT o.id FROM payouts o LEFT JOIN payout_lines l ON l.payout_id = o.id
+GROUP BY o.id HAVING o.total_minor <> coalesce(sum(l.share_minor), 0)
+ORDER BY o.id LIMIT 100
+""")
+
+
 async def check_ledger(sessions: Sessions, ctx: PaymentsContext) -> int:
-    """Whether the money adds up. How many payments don't, with an alert."""
+    """Whether the money adds up. How many payments and payouts don't, with an alert."""
     async with sessions() as session:
         wrong = list((await session.execute(_WRONG)).scalars())
+        totals = list((await session.execute(_WRONG_TOTAL)).scalars())
     if wrong:
         log.error("ledger_mismatch", count=len(wrong), payment_ids=[str(i) for i in wrong[:20]])
         await ctx.alert(
@@ -325,4 +342,11 @@ async def check_ledger(sessions: Sessions, ctx: PaymentsContext) -> int:
             f"these providers out before it is clear. First payments: "
             f"{', '.join(str(i) for i in wrong[:5])}.",
         )
-    return len(wrong)
+    if totals:
+        log.error("payout_total_wrong", payout_ids=[str(i) for i in totals[:20]])
+        await ctx.alert(
+            "payout_total_wrong",
+            "The total of a payout isn't the sum of its bookings",
+            f"First payouts: {', '.join(str(i) for i in totals[:5])}.",
+        )
+    return len(wrong) + len(totals)

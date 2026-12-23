@@ -1,0 +1,105 @@
+{
+  "$defs": {
+    "Recipient": {
+      "properties": {
+        "email": {
+          "format": "email",
+          "title": "Email",
+          "type": "string"
+        },
+        "locale": {
+          "default": "en",
+          "title": "Locale",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "user_id": {
+          "format": "uuid",
+          "title": "User Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "user_id",
+        "email",
+        "name"
+      ],
+      "title": "Recipient",
+      "type": "object"
+    }
+  },
+  "description": "The provider says that something is wrong. Without their words: admins read them on the\npayout.",
+  "properties": {
+    "bookings": {
+      "title": "Bookings",
+      "type": "integer"
+    },
+    "business_name": {
+      "title": "Business Name",
+      "type": "string"
+    },
+    "last4": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Last4"
+    },
+    "payout_currency": {
+      "title": "Payout Currency",
+      "type": "string"
+    },
+    "payout_id": {
+      "format": "uuid",
+      "title": "Payout Id",
+      "type": "string"
+    },
+    "payout_number": {
+      "title": "Payout Number",
+      "type": "string"
+    },
+    "payout_total": {
+      "title": "Payout Total",
+      "type": "string"
+    },
+    "provider": {
+      "$ref": "#/$defs/Recipient"
+    },
+    "provider_id": {
+      "format": "uuid",
+      "title": "Provider Id",
+      "type": "string"
+    },
+    "test": {
+      "title": "Test",
+      "type": "boolean"
+    },
+    "transfer_date": {
+      "format": "date",
+      "title": "Transfer Date",
+      "type": "string"
+    }
+  },
+  "required": [
+    "payout_id",
+    "provider_id",
+    "payout_number",
+    "payout_total",
+    "payout_currency",
+    "bookings",
+    "transfer_date",
+    "last4",
+    "test",
+    "provider",
+    "business_name"
+  ],
+  "title": "PayoutProblemReportedData",
+  "type": "object"
+}

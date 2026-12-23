@@ -84,6 +84,10 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `GET /api/v1/provider/bookings/{booking_id}` | Any provider | yes |
 | `GET /api/v1/provider/balance` | Any provider |  |
 | `GET /api/v1/provider/earnings` | Any provider |  |
+| `GET /api/v1/provider/payouts` | Any provider |  |
+| `GET /api/v1/provider/payouts/{payout_id}` | Any provider | yes |
+| `POST /api/v1/provider/payouts/{payout_id}/confirm` | Any provider | yes |
+| `POST /api/v1/provider/payouts/{payout_id}/report-problem` | Any provider | yes |
 | `GET /api/v1/provider/analytics/overview` | Any provider |  |
 | `GET /api/v1/provider/analytics/tours` | Any provider |  |
 | `GET /api/v1/provider/analytics/funnel` | Any provider |  |
@@ -148,6 +152,16 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `POST /api/v1/admin/payments/{payment_id}/refunds` | Admin |  |
 | `POST /api/v1/admin/payments/refunds/{refund_id}/retry` | Admin |  |
 | `POST /api/v1/admin/payments/refunds/{refund_id}/finish` | Admin |  |
+| `GET /api/v1/admin/payouts` | Admin |  |
+| `POST /api/v1/admin/payouts` | Admin |  |
+| `GET /api/v1/admin/payouts/ready` | Admin |  |
+| `GET /api/v1/admin/payouts/ready/{provider_id}` | Admin |  |
+| `GET /api/v1/admin/payouts/{payout_id}` | Admin |  |
+| `POST /api/v1/admin/payouts/{payout_id}/refresh` | Admin |  |
+| `POST /api/v1/admin/payouts/{payout_id}/settlement` | Admin |  |
+| `POST /api/v1/admin/payouts/{payout_id}/issue` | Admin |  |
+| `POST /api/v1/admin/payouts/{payout_id}/cancel` | Admin |  |
+| `POST /api/v1/admin/payouts/{payout_id}/solve` | Admin |  |
 | `GET /api/v1/admin/providers` | Admin |  |
 | `GET /api/v1/admin/providers/{provider_id}` | Admin |  |
 | `POST /api/v1/admin/providers/{provider_id}/approve` | Admin |  |

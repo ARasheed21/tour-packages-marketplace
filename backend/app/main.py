@@ -51,7 +51,12 @@ from app.integrations.gateway import (
     idempotency_store,
 )
 from app.integrations.media import MarketplaceMediaAccess
-from app.integrations.notifications import AdminProblemFanout, AnnouncementFanout, UserDirectory
+from app.integrations.notifications import (
+    AdminPayoutFanout,
+    AdminProblemFanout,
+    AnnouncementFanout,
+    UserDirectory,
+)
 from app.integrations.payments import (
     booking_payments_admin_router,
     booking_payments_router,
@@ -60,6 +65,7 @@ from app.integrations.payments import (
     look_after_payments,
     payments_context,
 )
+from app.integrations.payouts import drop_removed_proof, payouts_admin_router, payouts_router
 from app.media_config import PURPOSES, STORAGE_BUDGET_BYTES
 from app.modules.analytics.router import admin_router as analytics_admin_router
 from app.modules.analytics.router import report_router
@@ -185,7 +191,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         api_prefix=API_PREFIX,
         budget_bytes=STORAGE_BUDGET_BYTES,
         audit=record,
-        removed_hooks={"tour": drop_removed_photo},
+        removed_hooks={"tour": drop_removed_photo, "payout": drop_removed_proof},
     )
     app.state.audit_actors = UserActorDirectory()
     app.state.google = google_verifier(settings, app.state.metrics)  # None: Google is off
@@ -238,6 +244,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(booking_payments_admin_router)
     api.include_router(earnings_router)
     api.include_router(earnings_admin_router)
+    api.include_router(payouts_router)
+    api.include_router(payouts_admin_router)
     api.include_router(payments_admin_router)
     api.include_router(refunds_router)
     api.include_router(reviews_router)
@@ -297,6 +305,7 @@ def _install_notifications(app: FastAPI, settings: Settings) -> None:
         app.state.outbox_relay.subscribe(event_type, consumer)
     app.state.outbox_relay.subscribe("AnnouncementPublished", AnnouncementFanout(service))
     app.state.outbox_relay.subscribe("BookingProblemReported", AdminProblemFanout(service))
+    app.state.outbox_relay.subscribe("PayoutProblemReported", AdminPayoutFanout(service))
     app.state.delivery_step = DeliveryStep(
         app.state.email_sender,
         metrics=app.state.metrics,

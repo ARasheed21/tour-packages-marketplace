@@ -1,0 +1,8 @@
+# To every admin: a provider says that a payout is wrong. Their words are only on the payout.
+category = "account"
+channels = ["in_app"]
+
+[in_app]
+title = "Problem with payout {{ payout_number }}"
+body = "{{ business_name }} says that something is wrong with {{ payout_total | money(payout_currency) }}. Open the payout to answer."
+link = "/admin/payouts/{{ payout_id }}"

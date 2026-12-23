@@ -18,7 +18,10 @@ IMAGE = {
 
 
 def test_the_marketplace_purposes() -> None:
-    assert set(PURPOSES) == {"tour_photo", "provider_logo", "avatar", "review_photo", "document"}
+    assert set(PURPOSES) == {
+        "tour_photo", "provider_logo", "avatar", "review_photo", "document",
+        "payout_proof", "payout_proof_image",
+    }  # fmt: skip
     photo = PURPOSES["tour_photo"]
     assert photo.max_bytes == 10 * MB and photo.owner_quota_bytes == 500 * MB
     assert [(v.name, v.max_side) for v in photo.variants] == [

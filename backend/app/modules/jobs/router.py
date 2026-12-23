@@ -40,7 +40,13 @@ from app.modules.media.api import (
     reconcile_due,
     reconcile_media,
 )
-from app.modules.payments.api import PaymentsContext, catch_up, check_ledger, refresh_rate
+from app.modules.payments.api import (
+    PaymentsContext,
+    catch_up,
+    check_ledger,
+    refresh_rate,
+    remind,
+)
 from app.modules.tours.refresh import refresh_tour_times
 
 log = structlog.get_logger()
@@ -103,6 +109,10 @@ def tick_jobs(
     async def reminders(_: float) -> int:
         return await scan_reminders(sessions, utc_now())
 
+    async def payout_reminders(_: float) -> dict[str, int]:
+        asked = await remind(sessions, payments)
+        return {"payout_reminders": asked} if asked else {}
+
     async def drain(left: float) -> dict[str, int]:
         # Also sends what the jobs above just queued.
         done = await worker.drain(left)
@@ -159,6 +169,7 @@ def tick_jobs(
         Job("payment_timeouts", payment_timeouts),
         Job("ledger", ledger),
         Job("reminders", reminders),
+        Job("payout_reminders", payout_reminders),
         Job("worker", drain),
         Job("retention", retention),
         Job("audit_retention", audit_retention),

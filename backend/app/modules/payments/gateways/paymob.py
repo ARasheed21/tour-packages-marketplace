@@ -116,7 +116,7 @@ def read_transaction(obj: Any, *, refunds: bool = False) -> GatewayTransaction:
         minor = int(str(amount))
     except ValueError:
         raise ValueError("not a transaction") from None
-    live = obj.get("is_live")
+    live, settled = obj.get("is_live"), obj.get("is_settled")
     return GatewayTransaction(
         id=str(transaction_id),
         order_id=str(order_id),
@@ -129,6 +129,7 @@ def read_transaction(obj: Any, *, refunds: bool = False) -> GatewayTransaction:
         reversed=obj.get("is_refunded") is True or obj.get("is_voided") is True,
         live=live if isinstance(live, bool) else None,
         refunded_minor=_refunded(obj, minor) if refunds else 0,
+        settled=settled if isinstance(settled, bool) else None,
     )
 
 

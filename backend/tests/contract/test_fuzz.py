@@ -59,6 +59,7 @@ from tests.factories import (
     make_booking,
     make_catalog,
     make_media,
+    make_payout,
     make_provider,
     make_review,
     make_tour,
@@ -192,6 +193,11 @@ async def _rows(session: AsyncSession) -> tuple[dict[Access, dict[str, str]], di
         changed_at=now,
     )
     session.add_all([attempt, refund, earning, details])
+    receipt = await make_payout(session, provider)
+    prepared = await make_payout(
+        session, spare, status="draft", number=None, issued_at=None, transfer_date=None,
+        bank_reference=None,
+    )  # fmt: skip
     await session.commit()
     p = auth_headers(provider)
     accounts = {
@@ -225,6 +231,8 @@ async def _rows(session: AsyncSession) -> tuple[dict[Access, dict[str, str]], di
         "rate_id": rate.id,
         "payment_id": payment.id,
         "refund_id": refund.id,
+        "payout_id": prepared.id,
+        "receipt_id": receipt.id,
     }
     return accounts, {name: str(value) for name, value in ids.items()}
 
@@ -278,6 +286,8 @@ def test_odd_input_is_handled(server: str, world: Any, operation: str) -> None:
     accounts, ids = world
     if access is Access.approved:
         ids = ids | {"tour_id": ids["draft_id"]}  # the one that can be edited
+    if access is Access.provider:
+        ids = ids | {"payout_id": ids["receipt_id"]}
     target = SCHEMA[path][method]
     cases = target.as_strategy()
     if target.definition.raw.get("parameters") or target.body:
