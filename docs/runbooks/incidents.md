@@ -60,7 +60,7 @@ Kinds of email that are about everybody, such as the exchange rate, come at most
 - **Database password:** Neon → Roles → reset it, then update `DATABASE_URL` in Railway.
 - **The backup's password (`backup_reader`):** Neon → SQL Editor: `ALTER ROLE backup_reader PASSWORD '…';`, then update `BACKUP_DATABASE_PASSWORD` in the backups repository.
 - **`BACKUP_PASSPHRASE`:** set a new one in the backups repository. Copies made before still need the old one: delete those runs, or keep the old one until they expire.
-- **`JWT_SECRET`:** replace it in Railway. All access tokens end at once.
+- **`JWT_SECRET`, or a key in `JWT_KEYS`:** replace it in Railway, and in `JWT_KEYS` remove the leaked key completely instead of leaving it as `accepting`. All its access tokens end with the deploy, and people stay signed in through their refresh cookie.
 - **Image bucket key:** Neon → Connect → Storage → rotate, then update Railway.
 - **The edge secret (`EDGE_SECRET`, `PROXY_SECRET`):** make a new one. In Railway, set `EDGE_SECRETS` to `new,old` and wait for the deploy; set the new one as `EDGE_SECRET` in Cloudflare; then set `EDGE_SECRETS` to the new one alone and remove `PROXY_SECRET`. In another order the website is down in between, because the API refuses calls without a secret it knows.
 - **`TURNSTILE_SECRET`:** Cloudflare → Turnstile → the widget → rotate the secret key, then update Railway.

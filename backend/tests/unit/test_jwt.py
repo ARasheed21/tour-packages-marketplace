@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
+from pydantic import SecretStr
 from uuid6 import uuid7
 
 from app.core.config import get_settings
@@ -37,7 +38,12 @@ def test_expired_token_is_token_expired() -> None:
 
 
 def _encode(payload: dict[str, object], secret: str | None = None) -> str:
-    return jwt.encode(payload, secret or settings.jwt_secret.get_secret_value(), algorithm="HS256")
+    return jwt.encode(
+        payload,
+        secret or settings.jwt_secret.get_secret_value(),
+        algorithm="HS256",
+        headers={"kid": "k0"},
+    )
 
 
 def _payload(**overrides: object) -> dict[str, object]:
@@ -46,12 +52,39 @@ def _payload(**overrides: object) -> dict[str, object]:
         "sub": str(uuid7()),
         "role": "traveler",
         "type": "access",
+        "iss": settings.jwt_issuer,
+        "aud": settings.jwt_audience,
         "iat": now,
         "exp": now + timedelta(minutes=5),
         "jti": uuid7().hex,
     }
     base.update(overrides)
     return base
+
+
+def test_the_payload_of_these_tests_is_a_good_one() -> None:
+    assert decode_access_token(_encode(_payload()), settings).role is UserRole.traveler
+
+
+def test_a_token_without_a_key_id_is_rejected() -> None:
+    secret = settings.jwt_secret.get_secret_value()
+    with pytest.raises(UnauthenticatedError):
+        decode_access_token(jwt.encode(_payload(), secret, algorithm="HS256"), settings)
+
+
+def test_jwt_keys_replace_the_secret_at_once() -> None:
+    """Also right after a start: a leaked JWT_SECRET must open nothing."""
+    keys = json.dumps([{"kid": "k1", "secret": "n" * 40, "status": "current"}])
+    replaced = settings.model_copy(update={"jwt_keys": SecretStr(keys)})
+    fresh = create_access_token(uuid7(), UserRole.admin, settings=replaced)
+    assert decode_access_token(fresh, replaced).role is UserRole.admin
+    secret = settings.jwt_secret.get_secret_value()
+    for token in (
+        _encode(_payload(role="admin")),
+        jwt.encode(_payload(role="admin"), secret, algorithm="HS256"),
+    ):
+        with pytest.raises(UnauthenticatedError):
+            decode_access_token(token, replaced)
 
 
 def test_refresh_type_is_rejected() -> None:

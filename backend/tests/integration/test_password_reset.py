@@ -1,8 +1,8 @@
 from datetime import UTC, datetime, timedelta
 
 from fastapi import FastAPI
-from httpx import AsyncClient
-from sqlalchemy import select
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.auth.models import PasswordResetToken
@@ -139,3 +139,45 @@ async def test_email_service_down_is_not_visible(
     await make_user(db_session, email="sara@example.com")
     r = await client.post(FORGOT, json={"email": "sara@example.com"})
     assert (r.status_code, r.json()) == (202, {"status": "accepted"})
+
+
+async def _ask(app: FastAPI, email: str) -> None:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        r = await client.post(FORGOT, json={"email": email})
+    assert (r.status_code, r.json()) == (202, {"status": "accepted"})
+
+
+async def test_one_account_gets_a_few_reset_emails_a_day(
+    app: FastAPI, db_session: AsyncSession, outbox: list[tuple[str, str, str]]
+) -> None:
+    app.state.settings = app.state.settings.model_copy(update={"reset_email_account_daily_cap": 2})
+    await make_user(db_session, email="sara@example.com")
+    await make_user(db_session, email="omar@example.com")
+    for _ in range(4):
+        await _ask(app, "sara@example.com")
+    await _ask(app, "omar@example.com")
+    assert [to for to, *_ in outbox] == ["sara@example.com"] * 2 + ["omar@example.com"]
+
+
+async def test_everybody_together_cannot_use_up_the_days_emails(
+    app: FastAPI, db_session: AsyncSession, outbox: list[tuple[str, str, str]]
+) -> None:
+    app.state.settings = app.state.settings.model_copy(update={"reset_email_daily_cap": 3})
+    app.state.error_alerts.to = "owner@example.com"
+    for i in range(5):
+        await make_user(db_session, email=f"user{i}@example.com")
+        await _ask(app, f"user{i}@example.com")
+    await _ask(app, "ghost@example.com")  # no account: no email, and not counted
+    # Three codes, then one alert however many more ask.
+    assert [to for to, *_ in outbox] == [
+        *(f"user{i}@example.com" for i in range(3)),
+        "owner@example.com",
+    ]
+    assert "daily limit" in outbox[-1][1]
+
+    await db_session.execute(
+        update(PasswordResetToken).values(created_at=datetime.now(UTC) - timedelta(hours=25))
+    )
+    await db_session.commit()
+    await _ask(app, "user4@example.com")
+    assert outbox[-1][0] == "user4@example.com"

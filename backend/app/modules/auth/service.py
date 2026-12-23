@@ -2,6 +2,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+import structlog
 from fastapi import Request
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,6 +30,8 @@ from app.modules.auth.models import AuthSession, PasswordResetToken, RefreshToke
 from app.modules.auth.repository import AuthRepository
 from app.modules.auth.schemas import ProviderRegister, TravelerRegister
 from app.modules.users.models import ProviderProfile, User, UserRole, UserStatus
+
+log = structlog.get_logger()
 
 # Verified against when the email is unknown, so both failure paths cost one Argon2 check.
 _DUMMY_HASH = hash_password("dummy-password-for-timing")
@@ -61,8 +64,13 @@ def _suspended() -> ForbiddenError:
 
 
 RESET_TOKEN_TTL = timedelta(minutes=30)
+RESET_DAY = timedelta(hours=24)
 # A token rotated this recently is treated as a concurrent refresh (two tabs), not theft.
 REFRESH_REUSE_GRACE = timedelta(seconds=10)
+
+
+class ResetEmailsCapped(Exception):
+    """Everybody together asked for as many reset emails as a day allows."""
 
 
 def _email_taken() -> ConflictError:
@@ -270,10 +278,19 @@ class AuthService:
         await self.repo.revoke_all_for_user(user_id, datetime.now(UTC))
 
     async def forgot_password(self, email: str) -> Email | None:
-        """The email to send, if there is such an account. Never tell the caller which it was."""
+        """The email to send, if there is such an account. Never tell the caller which it was.
+
+        Raises ResetEmailsCapped when everybody together used up the day's emails."""
         user = await self.repo.get_user_by_email(email)
         if user is None or user.status is UserStatus.suspended:
             return None
+        own, everyone = await self.repo.count_resets_since(datetime.now(UTC) - RESET_DAY, user.id)
+        if own >= self.settings.reset_email_account_daily_cap:
+            log.warning("reset_email_capped", user_id=str(user.id))
+            return None
+        if everyone >= self.settings.reset_email_daily_cap:
+            log.warning("reset_emails_capped", sent=everyone)
+            raise ResetEmailsCapped()
         raw, digest = new_opaque_token()
         self.repo.add(
             PasswordResetToken(

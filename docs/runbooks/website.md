@@ -34,6 +34,7 @@ In this order ([frontend/worker/edge](../../frontend/worker/edge)); the API chec
 | Step | Answers itself with |
 | --- | --- |
 | Only `/api/*`, `/docs` and `/openapi.json`, and known methods | `404`, `405` |
+| Calls made by another Cloudflare Worker (`CF-Worker` header), whose visitor address can be made up. Only the payment callback may come from one | `403 FORBIDDEN` |
 | The block list of Admin → **Blocked addresses**. It uses its last copy and fetches a new one at most once a minute, when a request goes to the API anyway. A change takes up to two minutes | `403 BLOCKED` |
 | Bodies over 1 MB (photos through the API: 10 MB) | `413` |
 | 600 requests a minute from one address, 60 on `/api/v1/auth/*`. Approximate, per Cloudflare location (`ratelimits` in [wrangler.jsonc](../../frontend/wrangler.jsonc)) | `429` |

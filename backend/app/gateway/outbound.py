@@ -77,6 +77,10 @@ class CircuitBreaker:
             return True
         return False
 
+    def release(self) -> None:
+        """The trial call ended without an answer about the service: let the next call try."""
+        self._trial_running = False
+
     def success(self) -> None:
         self._recent.clear()
         self._opened_at = None
@@ -162,6 +166,7 @@ class ResilientClient:
         tries = 1 + (self.retry.attempts if safe else 0)
         for attempt in range(tries):
             last = attempt == tries - 1
+            trial = self.breaker.state != "closed"
             if not self.breaker.allow():
                 self._record("open", time.perf_counter())
                 raise UpstreamUnavailable(self.service)
@@ -175,6 +180,12 @@ class ResilientClient:
                     raise
                 await asyncio.sleep(self.retry.delay(attempt))
                 continue
+            except BaseException:
+                # Cancelled, out of time before the call, or a bad request of ours. A trial that
+                # is never handed back would keep the circuit open until the next restart.
+                if trial:
+                    self.breaker.release()
+                raise
             if response.status_code >= 500:
                 self.breaker.failure()
                 self._record("error", started, response.status_code)

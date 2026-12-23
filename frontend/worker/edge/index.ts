@@ -2,7 +2,7 @@ import { allow } from "./allow";
 import { BlockList } from "./blocks";
 import { AnswerCache, type SharedCache } from "./cache";
 import { refuse } from "./errors";
-import { requestId } from "./headers";
+import { fromWorker, requestId } from "./headers";
 import { limits } from "./limits";
 import { log } from "./log";
 import { size } from "./size";
@@ -35,7 +35,7 @@ export function createEdge(shared?: () => SharedCache | undefined) {
       env,
       background,
       requestId: requestId(request),
-      address: request.headers.get("CF-Connecting-IP"),
+      address: fromWorker(request) ? null : request.headers.get("CF-Connecting-IP"),
       notes: {},
     };
     let response: Response;

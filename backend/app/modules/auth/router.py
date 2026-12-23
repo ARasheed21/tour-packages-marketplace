@@ -46,7 +46,7 @@ from app.modules.auth.schemas import (
     SessionOut,
     TokenResponse,
 )
-from app.modules.auth.service import AuthService, TokenPair
+from app.modules.auth.service import AuthService, ResetEmailsCapped, TokenPair
 from app.modules.auth.sessions import SessionService
 from app.modules.users.models import User
 from app.modules.users.schemas import UserOut
@@ -179,10 +179,14 @@ async def logout(
     responses=documents("HUMAN_CHECK_FAILED", "RATE_LIMITED"),
     status_code=status.HTTP_202_ACCEPTED,
     response_model=AcceptedResponse,
-    dependencies=[rate_limit(rate_policies.FORGOT_PASSWORD), human_check()],
+    dependencies=[
+        rate_limit(rate_policies.FORGOT_PASSWORD, rate_policies.FORGOT_PASSWORD_PER_DAY),
+        human_check(),
+    ],
 )
 async def forgot_password(
     body: ForgotPasswordRequest,
+    request: Request,
     session: SessionDep,
     settings: SettingsDep,
     sender: EmailSenderDep,
@@ -193,7 +197,11 @@ async def forgot_password(
         await limiter.hit(rate_policies.FORGOT_PASSWORD_PER_EMAIL, body.email.lower())
     except RateLimitedError:
         return AcceptedResponse()  # nobody's inbox can be flooded, and nobody learns why
-    email = await AuthService(session, settings).forgot_password(body.email)
+    try:
+        email = await AuthService(session, settings).forgot_password(body.email)
+    except ResetEmailsCapped:
+        tasks.add_task(request.app.state.error_alerts.reset_emails_capped)
+        return AcceptedResponse()
     if email is not None:
         # After the response, or its timing would show which accounts exist.
         tasks.add_task(send_quietly, sender, email)

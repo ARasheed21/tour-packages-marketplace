@@ -1,8 +1,9 @@
-import { API_PAGES, API_PREFIX, METHODS } from "./config";
+import { API_PAGES, API_PREFIX, CALLBACK_PATH, METHODS } from "./config";
 import { refuse } from "./errors";
+import { fromWorker } from "./headers";
 import type { Context } from "./types";
 
-/** Only the API's public addresses, and only methods it knows. */
+/** Only the API's public addresses, only methods it knows, and only visitors, not other Workers. */
 export function allow(ctx: Context): Response | undefined {
   const { pathname } = ctx.url;
   if (!pathname.startsWith(API_PREFIX) && !API_PAGES.includes(pathname))
@@ -11,5 +12,7 @@ export function allow(ctx: Context): Response | undefined {
     return refuse(ctx, 405, "METHOD_NOT_ALLOWED", "This method is not supported.", {
       Allow: METHODS.join(", "),
     });
+  if (fromWorker(ctx.request) && pathname !== CALLBACK_PATH)
+    return refuse(ctx, 403, "FORBIDDEN", "Calls from another Worker are not accepted.");
   return undefined;
 }

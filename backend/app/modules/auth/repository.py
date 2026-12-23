@@ -2,7 +2,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import datetime
 
-from sqlalchemy import delete, exists, func, select, update
+from sqlalchemy import delete, exists, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.auth.models import AuthSession, PasswordResetToken, RefreshToken, UserIdentity
@@ -81,6 +81,20 @@ class AuthRepository:
             .where(AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None))
             .values(revoked_at=at)
         )
+
+    async def count_resets_since(self, since: datetime, user_id: uuid.UUID) -> tuple[int, int]:
+        """Reset codes made since then: for this account, and for everybody. Counted from the
+        table, so it holds across restarts. The lock, until the commit, makes two requests count
+        one after the other."""
+        await self.session.execute(text("SELECT pg_advisory_xact_lock(hashtext('reset-emails'))"))
+        row = (
+            await self.session.execute(
+                select(
+                    func.count().filter(PasswordResetToken.user_id == user_id), func.count()
+                ).where(PasswordResetToken.created_at > since)
+            )
+        ).one()
+        return row[0], row[1]
 
     async def use_reset_tokens(self, user_id: uuid.UUID, at: datetime) -> None:
         await self.session.execute(

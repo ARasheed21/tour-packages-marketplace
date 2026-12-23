@@ -8,6 +8,14 @@ export function requestId(request: Request): string {
   return sent && VALID_ID.test(sent) ? sent : `req_${crypto.randomUUID().replaceAll("-", "")}`;
 }
 
+/**
+ * Cloudflare adds this header to every call that a Worker makes. Such a call can carry an address
+ * its Worker chose, so its `CF-Connecting-IP` says nothing about who is there.
+ */
+export function fromWorker(request: Request): boolean {
+  return request.headers.has("CF-Worker");
+}
+
 export function edgeSecret(env: Env): string | undefined {
   return env.EDGE_SECRET || env.PROXY_SECRET || undefined;
 }

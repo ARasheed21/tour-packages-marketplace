@@ -1,7 +1,10 @@
+import asyncio
+
 import httpx
 import pytest
 
 from app.gateway import CircuitBreaker, ResilientClient, RetryPolicy, UpstreamUnavailable
+from app.gateway.outbound import UpstreamTimeout
 from app.gateway.state import deadline_ctx
 
 
@@ -94,8 +97,6 @@ async def test_an_open_breaker_fails_fast() -> None:
 
 
 async def test_no_retry_past_the_callers_deadline() -> None:
-    import asyncio
-
     client, calls = _client([503, 200])
     token = deadline_ctx.set(asyncio.get_running_loop().time() + 0.5)
     try:
@@ -103,3 +104,46 @@ async def test_no_retry_past_the_callers_deadline() -> None:
     finally:
         deadline_ctx.reset(token)
     assert calls == ["GET"]
+
+
+async def _half_open(**kwargs: object) -> tuple[ResilientClient, CircuitBreaker]:
+    clock = Clock()
+    breaker = CircuitBreaker(failures=1, open_for=30, clock=clock)
+    client, _ = _client([500, 200], breaker=breaker, **kwargs)
+    await client.post("http://svc/x")
+    clock.now += 31
+    assert breaker.state == "half_open"
+    return client, breaker
+
+
+async def test_a_trial_without_time_left_does_not_keep_the_circuit_open() -> None:
+    client, breaker = await _half_open()
+    token = deadline_ctx.set(asyncio.get_running_loop().time() - 1)
+    try:
+        with pytest.raises(UpstreamTimeout):
+            await client.post("http://svc/x")
+    finally:
+        deadline_ctx.reset(token)
+    assert (await client.post("http://svc/x")).status_code == 200
+    assert breaker.state == "closed"
+
+
+async def test_a_cancelled_trial_does_not_keep_the_circuit_open() -> None:
+    client, breaker = await _half_open()
+    working = client.transport
+
+    async def hang(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(60)
+        raise AssertionError("unreachable")
+
+    client.transport = httpx.MockTransport(hang)
+    trial = asyncio.create_task(client.post("http://svc/x"))
+    await asyncio.sleep(0.05)
+    with pytest.raises(UpstreamUnavailable):  # still one trial at a time
+        await client.post("http://svc/x")
+    trial.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await trial
+    client.transport = working
+    assert (await client.post("http://svc/x")).status_code == 200
+    assert breaker.state == "closed"

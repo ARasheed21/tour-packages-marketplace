@@ -4,6 +4,7 @@ from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import rate_policies
 from app.core.config import get_settings
 from app.gateway import RateLimiter
 from app.main import create_app
@@ -41,6 +42,18 @@ async def test_forgot_password_limit(client: AsyncClient, enable_rate_limits: No
         assert r.status_code == 202
     r = await client.post("/api/v1/auth/forgot-password", json={"email": "a@x.com"})
     assert r.status_code == 429
+
+
+async def test_one_address_asks_for_few_reset_codes_a_day(
+    app: FastAPI, client: AsyncClient, enable_rate_limits: None
+) -> None:
+    policy = rate_policies.FORGOT_PASSWORD_PER_DAY
+    assert (policy.limits, policy.auto_block) == ("20/day", False)
+    route = "/api/v1/auth/forgot-password"
+    # The limit per minute comes first, so use the day up directly.
+    for _ in range(20):
+        await app.state.rate_limiter.hit(policy, "127.0.0.1")
+    assert (await client.post(route, json={"email": "a@x.com"})).status_code == 429
 
 
 async def test_booking_limit_is_per_user(
