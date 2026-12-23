@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 from typing import Any
 
 import structlog
@@ -74,18 +74,23 @@ class UnprocessableError(AppError):
 _HTTP_CODES = {400: "BAD_REQUEST", 404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED"}
 
 
-def _field_path(loc: Sequence[int | str], body: Any) -> Sequence[int | str]:
+# More than any form has fields. A body can hold far more mistakes than anyone would read.
+MAX_REPORTED_ERRORS = 50
+
+
+def _field_path(loc: Sequence[int | str], body: Any, variants: Set[str]) -> Sequence[int | str]:
     """Where the field is in the request, without "body" or "query" in front.
 
     For a body with several variants, Pydantic puts the variant's name first, as in
-    ("body", "cancelled", "reason") for {"status": "cancelled"}. Clients did not send that."""
+    ("body", "cancelled", "reason") for {"status": "cancelled"}. Clients did not send that.
+    `variants` are the texts in the body that can be such a name."""
     path = loc[1:]
     if (
         len(path) > 1
         and loc[0] == "body"
         and isinstance(body, dict)
         and path[0] not in body
-        and path[0] in body.values()
+        and path[0] in variants
     ):
         return path[1:]
     return path
@@ -93,12 +98,15 @@ def _field_path(loc: Sequence[int | str], body: Any) -> Sequence[int | str]:
 
 async def _validation_error(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, RequestValidationError)
+    body = exc.body
+    # Once per request: with a search per error, a big body would keep the server busy for minutes.
+    variants = {v for v in body.values() if isinstance(v, str)} if isinstance(body, dict) else set()
     details = [
         {
-            "field": ".".join(str(p) for p in _field_path(err.get("loc", ()), exc.body)),
+            "field": ".".join(str(p) for p in _field_path(err.get("loc", ()), body, variants)),
             "reason": err.get("msg", "invalid"),
         }
-        for err in exc.errors()
+        for err in exc.errors()[:MAX_REPORTED_ERRORS]
     ]
     return error_response(422, "VALIDATION_ERROR", "The request is invalid.", details)
 

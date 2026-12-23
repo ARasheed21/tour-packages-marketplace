@@ -2,7 +2,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import datetime
 
-from sqlalchemy import exists, func, select, update
+from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.auth.models import AuthSession, PasswordResetToken, RefreshToken, UserIdentity
@@ -129,6 +129,35 @@ class AuthRepository:
         )
         return (await self.session.scalars(stmt)).first()
 
+    async def identity_exists(self, identity_id: uuid.UUID) -> bool:
+        return (
+            await self.session.execute(select(exists().where(UserIdentity.id == identity_id)))
+        ).scalar_one()
+
     async def identities_of(self, user_id: uuid.UUID) -> Sequence[UserIdentity]:
         stmt = select(UserIdentity).where(UserIdentity.user_id == user_id)
         return (await self.session.scalars(stmt)).all()
+
+    async def remove_identities(
+        self, user_id: uuid.UUID, *, keep_email: str | None = None
+    ) -> Sequence[str]:
+        """Disconnect the other ways in, and return their emails. `keep_email` spares the ones
+        with that email."""
+        stmt = delete(UserIdentity).where(UserIdentity.user_id == user_id)
+        if keep_email is not None:
+            stmt = stmt.where(func.lower(UserIdentity.email_at_link) != keep_email.lower())
+        return (await self.session.scalars(stmt.returning(UserIdentity.email_at_link))).all()
+
+    async def revoke_sessions_by_method(
+        self, user_id: uuid.UUID, method: str, at: datetime, *, keep: uuid.UUID | None
+    ) -> int:
+        """End the sessions that began this way, except `keep`. Returns how many."""
+        stmt = select(AuthSession.id).where(
+            AuthSession.user_id == user_id,
+            AuthSession.auth_method == method,
+            AuthSession.revoked_at.is_(None),
+        )
+        ids = [i for i in (await self.session.scalars(stmt)).all() if i != keep]
+        for session_id in ids:
+            await self.revoke_family(session_id, at)
+        return len(ids)

@@ -17,6 +17,8 @@ FORGOT_PASSWORD = RatePolicy("forgot", "3/minute", algorithm="moving", auto_bloc
 # Any IP; going over it is not reported.
 FORGOT_PASSWORD_PER_EMAIL = RatePolicy("forgot-email", "5/hour", algorithm="moving")
 RESET_PASSWORD = RatePolicy("reset", "10/minute", algorithm="moving", auto_block=True)
+# Each try checks a password, and each success sends an email.
+GOOGLE_LINK = RatePolicy("google-link", "10/hour", key=Key.principal, algorithm="moving")
 REFRESH = RatePolicy("refresh", "30/minute")
 
 BOOKING_CREATE = RatePolicy("booking", "10/minute", key=Key.principal)

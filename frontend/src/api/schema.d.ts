@@ -1519,12 +1519,14 @@ export interface paths {
         put?: never;
         /**
          * Link Google
-         * @description Connect a Google account, from a session that began with the password.
+         * @description Connect a Google account, from a session that began with the password and with the
+         *     password sent again. The owner gets an email. Not for admins.
          */
         post: operations["link_google_api_v1_auth_identities_google_post"];
         /**
          * Unlink Google
-         * @description Disconnect Google. Refused while it is the only way in (no password yet).
+         * @description Disconnect Google, and sign out the devices that used it, except this one. Refused while
+         *     it is the only way in (no password yet).
          */
         delete: operations["unlink_google_api_v1_auth_identities_google_delete"];
         options?: never;
@@ -1609,7 +1611,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reset Password */
+        /**
+         * Reset Password
+         * @description Set a new password with the emailed code. Signs out every device, and disconnects a
+         *     Google account whose email is not the account's own (any Google account, for admins).
+         */
         post: operations["reset_password_api_v1_auth_reset_password_post"];
         delete?: never;
         options?: never;
@@ -4818,6 +4824,13 @@ export interface components {
              * Format: date-time
              */
             linked_at: string;
+        };
+        /** GoogleLink */
+        GoogleLink: {
+            /** Credential */
+            credential: string;
+            /** Password */
+            password: string;
         };
         /** HealthOut */
         HealthOut: {
@@ -14234,7 +14247,10 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `ACCOUNT_SUSPENDED`: An admin suspended this account. */
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `ADMIN_PASSWORD_ONLY`: Admins sign in with their password, not with Google.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14418,7 +14434,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["GoogleCredential"];
+                "application/json": components["schemas"]["GoogleLink"];
             };
         };
         responses: {
@@ -14458,6 +14474,8 @@ export interface operations {
              * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
              *     - `FORBIDDEN`: Accounts with this role may not do this.
              *     - `PASSWORD_SIGN_IN_REQUIRED`: Sign in with the password to connect Google.
+             *     - `WRONG_PASSWORD`: The password sent to confirm this change is wrong.
+             *     - `ADMIN_PASSWORD_ONLY`: Admins sign in with their password, not with Google.
              */
             403: {
                 headers: {
@@ -14514,6 +14532,15 @@ export interface operations {
             };
             /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `SERVER_BUSY`: Too many requests at once. Try again after `Retry-After`. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -64,6 +64,11 @@ class GoogleCredential(RequestModel):
     credential: Annotated[str, Field(min_length=20, max_length=4096)]
 
 
+class GoogleLink(GoogleCredential):
+    # Again, although signed in: a borrowed session must not be able to add a way in.
+    password: Annotated[str, Field(min_length=1, max_length=128)]
+
+
 class NonceResponse(BaseModel):
     nonce: str
 

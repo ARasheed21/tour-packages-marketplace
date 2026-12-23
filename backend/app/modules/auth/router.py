@@ -36,6 +36,7 @@ from app.modules.auth.schemas import (
     ForgotPasswordRequest,
     GoogleCredential,
     GoogleIdentityOut,
+    GoogleLink,
     IdentitiesOut,
     LoginRequest,
     NonceResponse,
@@ -206,9 +207,20 @@ async def forgot_password(
     dependencies=[rate_limit(rate_policies.RESET_PASSWORD)],
 )
 async def reset_password(
-    body: ResetPasswordRequest, request: Request, session: SessionDep, settings: SettingsDep
+    body: ResetPasswordRequest,
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+    sender: EmailSenderDep,
+    tasks: BackgroundTasks,
 ) -> Response:
-    await AuthService(session, settings).reset_password(body.token, body.new_password, request)
+    """Set a new password with the emailed code. Signs out every device, and disconnects a
+    Google account whose email is not the account's own (any Google account, for admins)."""
+    email = await AuthService(session, settings).reset_password(
+        body.token, body.new_password, request
+    )
+    if email is not None:
+        tasks.add_task(send_quietly, sender, email)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -318,6 +330,7 @@ async def google_nonce(_: GoogleDep, response: Response, settings: SettingsDep) 
         "GOOGLE_TOKEN_INVALID",
         "ACCOUNT_EXISTS_LINK_REQUIRED",
         (403, "ACCOUNT_SUSPENDED"),
+        "ADMIN_PASSWORD_ONLY",
         "RATE_LIMITED",
     ),
     response_model=TokenResponse,
@@ -374,28 +387,40 @@ async def list_identities(
         "NOT_FOUND",
         "GOOGLE_TOKEN_INVALID",
         "IDENTITY_ALREADY_LINKED",
-        (403, "PASSWORD_SIGN_IN_REQUIRED"),
+        "PASSWORD_SIGN_IN_REQUIRED",
+        "WRONG_PASSWORD",
+        "ADMIN_PASSWORD_ONLY",
+        "SESSION_ENDED",
         "RATE_LIMITED",
+        "SERVER_BUSY",
     ),
     response_model=IdentitiesOut,
-    dependencies=[rate_limit(rate_policies.LOGIN_PER_IP)],
+    dependencies=[
+        rate_limit(rate_policies.LOGIN_PER_IP),
+        rate_limit(rate_policies.GOOGLE_LINK),
+    ],
 )
 async def link_google(
     user: CurrentUser,
     principal: CurrentPrincipal,
-    body: GoogleCredential,
+    body: GoogleLink,
     verifier: GoogleDep,
     request: Request,
     response: Response,
     session: SessionDep,
     settings: SettingsDep,
+    sender: EmailSenderDep,
+    tasks: BackgroundTasks,
     google_nonce: NonceCookie = None,
 ) -> IdentitiesOut:
-    """Connect a Google account, from a session that began with the password."""
+    """Connect a Google account, from a session that began with the password and with the
+    password sent again. The owner gets an email. Not for admins."""
     _clear_nonce(response, settings)
-    await GoogleSignIn(session, settings, verifier).link(
-        user, principal, body.credential, google_nonce
+    email = await GoogleSignIn(session, settings, verifier).link(
+        user, principal, body.credential, google_nonce, body.password
     )
+    if email is not None:
+        tasks.add_task(send_quietly, sender, email)
     return await _identities(user, session, request)
 
 
@@ -405,9 +430,14 @@ async def link_google(
     response_model=IdentitiesOut,
 )
 async def unlink_google(
-    user: CurrentUser, session: SessionDep, request: Request, settings: SettingsDep
+    user: CurrentUser,
+    principal: CurrentPrincipal,
+    session: SessionDep,
+    request: Request,
+    settings: SettingsDep,
 ) -> IdentitiesOut:
-    """Disconnect Google. Refused while it is the only way in (no password yet)."""
+    """Disconnect Google, and sign out the devices that used it, except this one. Refused while
+    it is the only way in (no password yet)."""
     verifier = request.app.state.google
-    await GoogleSignIn(session, settings, verifier).unlink(user)
+    await GoogleSignIn(session, settings, verifier).unlink(user, principal)
     return await _identities(user, session, request)

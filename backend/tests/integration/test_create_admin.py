@@ -1,6 +1,10 @@
+from datetime import UTC, datetime, timedelta
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import verify_password
+from app.modules.auth.models import PasswordResetToken, UserIdentity
+from app.modules.auth.repository import AuthRepository
 from app.modules.users.models import UserRole
 from scripts.create_admin import create_admin
 
@@ -38,6 +42,22 @@ async def test_reset_password_updates_existing_admin(db_session: AsyncSession) -
     )
     assert not created
     assert verify_password("second-Passw0rd", user.password_hash)
+
+
+async def test_reset_password_leaves_no_other_way_in(db_session: AsyncSession) -> None:
+    user, _ = await create_admin(db_session, "root@example.com", "first-Passw0rd", "Root")
+    now = datetime.now(UTC)
+    db_session.add(
+        UserIdentity(user_id=user.id, provider="google", subject="s", email_at_link=user.email)
+    )
+    db_session.add(
+        PasswordResetToken(user_id=user.id, token_hash="h", expires_at=now + timedelta(minutes=9))
+    )
+    await db_session.flush()
+    await create_admin(db_session, user.email, "second-Passw0rd", "Root", reset_password=True)
+    repo = AuthRepository(db_session)
+    assert await repo.identities_of(user.id) == []
+    assert await repo.owner_of_usable_reset("h", now) is None
 
 
 async def test_reset_password_refuses_non_admin(db_session: AsyncSession) -> None:

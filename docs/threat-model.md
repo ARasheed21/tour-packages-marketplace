@@ -116,9 +116,15 @@ the issuer, the audience (our client id), the expiry, a single-use nonce from an
 and that Google verified the email (`unit/gateway/test_google.py`). A Google account whose email
 matches an existing account is **not** joined to it automatically (`409
 ACCOUNT_EXISTS_LINK_REQUIRED`): the owner must sign in with their password first and link Google
-from the profile page (`403 PASSWORD_SIGN_IN_REQUIRED` otherwise). The last way to sign in can't be
-removed (`409 LAST_SIGN_IN_METHOD`). Google accounts are always travelers
-(`integration/test_google_signin.py`).
+from the profile page (`403 PASSWORD_SIGN_IN_REQUIRED` otherwise). Linking asks for the password
+again and emails the owner. The last way to sign in can't be removed (`409 LAST_SIGN_IN_METHOD`).
+Disconnecting Google signs out the devices that used it.
+
+A password reset disconnects a Google account whose email is not the account's own, and emails the
+owner. One with the same email stays: Google checked that it belongs to that address. Accounts made
+with Google are always travelers. Admins can't connect or use Google (`403 ADMIN_PASSWORD_ONLY`),
+and resetting an admin's password removes any Google account
+(`integration/test_google_signin.py`, `integration/test_create_admin.py`).
 
 ### What if an API key leaks?
 
