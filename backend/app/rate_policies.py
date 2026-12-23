@@ -14,6 +14,8 @@ LOGIN_PER_EMAIL = RatePolicy("login-email", "10/minute", algorithm="moving")  # 
 LOGIN_PER_IP = RatePolicy("login-ip", "30/minute", algorithm="moving", auto_block=True)
 REGISTER = RatePolicy("register", "5/minute", algorithm="moving", auto_block=True)
 FORGOT_PASSWORD = RatePolicy("forgot", "3/minute", algorithm="moving", auto_block=True)
+# Real people on a shared address stay far below it. Refusals here do not block the address.
+FORGOT_PASSWORD_PER_DAY = RatePolicy("forgot-day", "20/day", algorithm="moving")
 # Any IP; going over it is not reported.
 FORGOT_PASSWORD_PER_EMAIL = RatePolicy("forgot-email", "5/hour", algorithm="moving")
 RESET_PASSWORD = RatePolicy("reset", "10/minute", algorithm="moving", auto_block=True)

@@ -41,6 +41,17 @@ class ErrorAlerts:
             "For the next hour, further ones are only logged.",
         )
 
+    async def reset_emails_capped(self) -> None:
+        """Nobody gets a reset code for now, which only a person can judge."""
+        await self._send(
+            "reset_emails",
+            "Password reset emails reached their daily limit",
+            "More people asked for a password reset in the last 24 hours than "
+            "RESET_EMAIL_DAILY_CAP allows, so new requests get no email for now.\n\n"
+            "Many requests at once are usually someone abusing the form: look at the addresses "
+            "in the logs. If they are real people, raise the setting.",
+        )
+
     async def payments(self, kind: str, subject: str, body: str) -> None:
         """A payment or an exchange rate that a person has to look at. Each is also in the log,
         and stays marked on the booking, whatever the cooldown hides."""

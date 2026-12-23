@@ -141,6 +141,31 @@ describe("the allowlist", () => {
   });
 });
 
+describe("calls from other Workers", () => {
+  const headers = { "CF-Worker": "elsewhere.example" };
+
+  it("are refused before they reach the API or count as a visitor", async () => {
+    const seen = api();
+    const limit = vi.fn(() => Promise.resolve({ success: true }));
+    const response = await makeEdge()(
+      "/api/v1/me",
+      { headers },
+      { env: { EDGE_GENERAL: { limit } } },
+    );
+    expect(response.status).toBe(403);
+    expect(await code(response)).toBe("FORBIDDEN");
+    expect(seen).toHaveLength(0);
+    expect(limit).not.toHaveBeenCalled();
+  });
+
+  it("may still report a payment, but their address is not believed", async () => {
+    const seen = api();
+    const response = await makeEdge()(CALLBACK_PATH, { method: "POST", body: "{}", headers });
+    expect(response.status).toBe(200);
+    expect(seen[0]?.request.headers.get("X-Visitor-IP")).toBeNull();
+  });
+});
+
 describe("headers", () => {
   const made = {
     "X-Visitor-IP": "6.6.6.6",

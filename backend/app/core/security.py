@@ -4,7 +4,7 @@ import secrets
 import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from functools import partial
 
 from pwdlib import PasswordHash
@@ -60,27 +60,21 @@ async def verify_password_async(raw: str, hashed: str) -> bool:
 
 
 # --- Access tokens -------------------------------------------------------------
-# Signed and checked by the gateway's key ring (GW§7.2). Tokens from before the ring existed
-# (no kid) are accepted for one token lifetime after this process starts.
-
-_STARTED = datetime.now(UTC)
+# Signed and checked by the gateway's key ring (GW§7.2). JWT_KEYS replaces JWT_SECRET completely:
+# a secret that was taken out of use is never accepted, also not right after a start.
 
 
 def key_ring(settings: Settings) -> KeyRing:
-    ttl = timedelta(minutes=settings.access_token_ttl_minutes)
-    legacy_secret = settings.jwt_secret.get_secret_value()
     keys = (
         parse_keys(settings.jwt_keys.get_secret_value())
         if settings.jwt_keys is not None
-        else [SigningKey("k0", legacy_secret, "current")]
+        else [SigningKey("k0", settings.jwt_secret.get_secret_value(), "current")]
     )
     return KeyRing(
         keys,
         issuer=settings.jwt_issuer,
         audience=settings.jwt_audience,
-        ttl=ttl,
-        legacy_secret=legacy_secret,
-        legacy_until=_STARTED + ttl,
+        ttl=timedelta(minutes=settings.access_token_ttl_minutes),
     )
 
 
