@@ -12,15 +12,20 @@ from uuid import UUID
 
 from fastapi import Depends, Request
 
+from app.gateway.client import client_ip
 from app.gateway.errors import GatewayError
 from app.gateway.identity import api_keys
 from app.gateway.identity.principal import AuthMethod, Principal
 from app.gateway.identity.tokens import Claims, KeyRing, TokenInvalid
 from app.gateway.ports import ApiKeyStore, PrincipalLoader, UserFacts
-from app.gateway.ratelimit import RatePolicy, get_rate_limiter
+from app.gateway.ratelimit import RateLimiter, RatePolicy
 from app.gateway.runtime import gateway_of
 
 TOUCH_EVERY = timedelta(minutes=1)
+# Keys that did not work lately, per address. Each one costs a database lookup.
+UNKNOWN_KEYS = RatePolicy("api-key-unknown", "30/minute")
+KNOWN_FOR = timedelta(minutes=10)
+_CHECKED = "gateway_api_key"  # in the request's state: the key was checked, and its facts
 
 
 class SessionEnded(GatewayError):
@@ -78,6 +83,7 @@ class Authenticator:
         self.key_brand = key_brand
         self.suspended_status = suspended_status
         self._touched: dict[UUID, datetime] = {}
+        self._known: dict[UUID, tuple[str, datetime]] = {}  # keys that worked: hash and when
 
     # --- without a database read: limits and idempotency -----------------------------------
 
@@ -86,8 +92,10 @@ class Authenticator:
         if found is None:
             return None
         if found.scheme == "api_key":
-            prefix = api_keys.prefix_of(found.value, self.key_brand)
-            return f"key:{prefix}" if prefix else None
+            # Only once `check_api_key` accepted it. Before that it is a claim anyone can make up,
+            # and the caller is counted by address.
+            checked: api_keys.ApiKeyFacts | None = request.scope.get("state", {}).get(_CHECKED)
+            return f"key:{checked.id}" if checked else None
         try:
             return str(self.ring.verify(found.value).sub)
         except GatewayError:
@@ -100,12 +108,7 @@ class Authenticator:
         if found is None:
             raise TokenInvalid()
         if found.scheme == "api_key":
-            facts = await self.api_key_facts(found.value)
-            principal = key_principal(facts)
-            if facts.rate_per_minute:
-                limiter = get_rate_limiter(request)
-                policy = RatePolicy("api-key", f"{facts.rate_per_minute}/minute")
-                await limiter.hit(policy, str(facts.id), request=request)
+            principal = key_principal(await self.check_api_key(request, found.value))
         else:
             claims = self.ring.verify(found.value)
             if self.users is None:
@@ -139,6 +142,28 @@ class Authenticator:
             auth_method=method,
         )
 
+    async def check_api_key(self, request: Request, raw: str) -> api_keys.ApiKeyFacts:
+        """The one way in for a key: limits guesses per address, checks the key, applies the
+        key's own limit, and notes the key for the access log. Once per request."""
+        state = request.scope.setdefault("state", {})
+        done: api_keys.ApiKeyFacts | None = state.get(_CHECKED)
+        if done is not None:
+            return done
+        limiter: RateLimiter | None = getattr(request.app.state, "rate_limiter", None)
+        now = datetime.now(UTC)
+        digest = api_keys.hash_key(raw)
+        known = any(h == digest and now - at < KNOWN_FOR for h, at in self._known.values())
+        if limiter is not None and not known:
+            await limiter.hit(UNKNOWN_KEYS, client_ip(request), request=request)
+        facts = await self.api_key_facts(raw, now=now)
+        self._known[facts.id] = (digest, now)
+        state[_CHECKED] = facts
+        remember(request, key_principal(facts))
+        if limiter is not None and facts.rate_per_minute:
+            policy = RatePolicy("api-key", f"{facts.rate_per_minute}/minute")
+            await limiter.hit(policy, str(facts.id), request=request)
+        return facts
+
     async def api_key_facts(self, raw: str, *, now: datetime | None = None) -> api_keys.ApiKeyFacts:
         moment = now or datetime.now(UTC)
         prefix = api_keys.prefix_of(raw, self.key_brand)
@@ -161,7 +186,7 @@ class Authenticator:
         if found is None or found.scheme != "api_key":
             return False
         try:
-            await self.api_key_facts(found.value)
+            await self.check_api_key(request, found.value)
         except GatewayError:
             return False
         return True

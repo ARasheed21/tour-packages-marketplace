@@ -17,7 +17,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import NotFoundError
 from app.core.jobs import Job, run_jobs
 from app.core.worker import Sessions, Worker
-from app.gateway import GatewayError, RateLimiter, budget
+from app.gateway import GatewayError, RateLimitedError, RateLimiter, budget
 from app.gateway.identity import authenticator_of, credentials_of
 from app.integrations.gateway import cleanup_gateway_tables
 from app.integrations.notifications import purge, scan_reminders
@@ -66,11 +66,11 @@ async def _authorised(request: Request, settings: Settings) -> bool:
     found = credentials_of(request)
     if found is not None and found.scheme == "api_key":
         try:
-            facts = await authenticator_of(request).api_key_facts(found.value)
+            facts = await authenticator_of(request).check_api_key(request, found.value)
+        except RateLimitedError:
+            raise
         except GatewayError:
             return False
-        request.state.api_key_id = str(facts.id)
-        request.state.principal_kind = "api_key"
         return JOBS_SCOPE in facts.scopes
     if settings.jobs_token is None:
         return False

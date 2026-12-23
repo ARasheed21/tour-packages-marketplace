@@ -2,6 +2,7 @@
 
 import asyncio
 import math
+import re
 import warnings
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -19,6 +20,12 @@ log = structlog.get_logger()
 MAX_SIDE = 2048
 # Big JPEGs decode at reduced size, so they may have more pixels. PNG and WebP decode in full.
 MAX_PIXELS = {"JPEG": 40_000_000, "PNG": 16_000_000, "WEBP": 16_000_000}
+
+# A progressive JPEG is stored in scans, and can't be decoded at reduced size without keeping all
+# of it in memory. Each scan goes over the whole picture again, and an empty one takes only a few
+# bytes. Real files have about 10.
+MAX_PROGRESSIVE_PIXELS = 24_000_000
+MAX_SCANS = 64
 
 _ORIENTATION_TAG = 0x0112
 _ORIENTATIONS = {
@@ -44,8 +51,42 @@ def _unsupported() -> AppError:
 def _too_large() -> AppError:
     return UnprocessableError(
         "IMAGE_TOO_LARGE",
-        "The image has too many pixels: at most 40 megapixels for JPEG, 16 for PNG and WebP.",
+        "The image has too many pixels: at most 40 megapixels for JPEG (24 if "
+        "progressive), 16 for PNG and WebP.",
     )
+
+
+_MARKER = re.compile(rb"\xff+([^\x00\xff])")
+_SOS, _EOI = 0xDA, 0xD9
+_WITHOUT_LENGTH = frozenset({0x01, *range(0xD0, 0xD9)})  # TEM, RST0 to RST7, SOI
+
+
+def _scans(data: bytes) -> int:
+    """How many scans a JPEG has, up to one past the limit. Follows the segments as a decoder
+    does, so a thumbnail inside the metadata or a video after the end doesn't count."""
+    found, at = 0, 2
+    while found <= MAX_SCANS and (match := _MARKER.search(data, at)) is not None:
+        marker, at = match[1][0], match.end()
+        if marker == _EOI:
+            break
+        if marker in _WITHOUT_LENGTH:
+            continue
+        found += marker == _SOS
+        at += max(2, int.from_bytes(data[at : at + 2], "big"))
+    return found
+
+
+def _check_cost(source: Image.Image, data: bytes) -> None:
+    """Refuse what would take too long or too much memory, before decoding any pixels."""
+    pixels = source.width * source.height
+    if pixels > MAX_PIXELS[source.format or "PNG"]:
+        raise _too_large()
+    if source.format != "JPEG":
+        return
+    if source.info.get("progressive") and pixels > MAX_PROGRESSIVE_PIXELS:
+        raise _too_large()
+    if _scans(data) > MAX_SCANS:
+        raise _unsupported()
 
 
 def _orientation(source: Image.Image) -> Image.Transpose | None:
@@ -58,8 +99,7 @@ def _orientation(source: Image.Image) -> Image.Transpose | None:
 
 def _convert(data: bytes) -> bytes:
     with Image.open(BytesIO(data), formats=tuple(MAX_PIXELS)) as source:
-        if source.width * source.height > MAX_PIXELS[source.format or "PNG"]:
-            raise _too_large()  # known from the header, before decoding any pixels
+        _check_cost(source, data)
         turn = _orientation(source)
         source.draft("RGB", (MAX_SIDE, MAX_SIDE))
         mode = "RGBA" if source.has_transparency_data else "RGB"
@@ -124,8 +164,7 @@ def _working_size(size: tuple[int, int], sizes: Sequence[Size]) -> tuple[int, in
 
 def _make_variants(data: bytes, sizes: Sequence[Size]) -> Variants:
     with Image.open(BytesIO(data), formats=tuple(MAX_PIXELS)) as source:
-        if source.width * source.height > MAX_PIXELS[source.format or "PNG"]:
-            raise _too_large()  # known from the header, before decoding any pixels
+        _check_cost(source, data)
         source_type = _TYPES[source.format or "PNG"]
         turn = _orientation(source)
         box = _working_size(source.size, sizes)

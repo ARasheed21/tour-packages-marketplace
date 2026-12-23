@@ -44,7 +44,7 @@ other (`integration/test_suspension_race.py`, `integration/test_admin_users.py`)
 | Input | Limit |
 | --- | --- |
 | JSON body | 1 MB, counted while it arrives |
-| Image | 5 MB, and 40 megapixels (JPEG) or 16 (PNG, WebP), checked before decoding. One at a time |
+| Image | 5 MB, and 40 megapixels (JPEG; 24 if progressive, with at most 64 scans) or 16 (PNG, WebP), checked before decoding. One at a time |
 | Lists | at most 100 items per page, with keyset cursors |
 | Forgotten passwords, per email | 5 per hour. More are ignored silently |
 | Login, register, reset password | at most 8 wait for the password check, then `503 SERVER_BUSY` |
@@ -54,7 +54,7 @@ other (`integration/test_suspension_race.py`, `integration/test_admin_users.py`)
 | Image uploads | 20 per minute and user |
 | Booking requests | 10 per minute and user, and 10 waiting for an answer at once (platform setting) |
 | Every API route | 300 per minute and address when signed out, 600 per user when signed in, and 120 writes per minute (gateway defaults) |
-| Requests at once | 64 inside the app; more get `503 SERVER_BUSY` with `Retry-After` at once |
+| Requests at once | 64 inside the app, 16 from one address; more get `503 SERVER_BUSY` with `Retry-After` at once |
 | Time | 15 seconds per request (the tick 55), then `504 TIMEOUT` and a rollback; statements stop a second earlier |
 | Address and headers | 32 KB address, 50 query parameters, 16 KB of headers; API bodies must be JSON (`415`) |
 
@@ -190,8 +190,9 @@ blocked for an hour by itself, audited as the system.
 No. Records are kept per caller, scope and key, so the same key from someone else runs as a new
 request (`integration/test_gateway_idempotency.py`). The stored body is the answer that caller already
 received. The same key with another body is refused (`422 IDEMPOTENCY_KEY_REUSED`); a key still
-running answers `409 IDEMPOTENCY_IN_PROGRESS`; a 5xx drops the record so a retry runs again. Records
-expire after 24 hours and the tick deletes them.
+running answers `409 IDEMPOTENCY_IN_PROGRESS`; a 5xx, 401, 403, 422 or 429 drops the record so a retry runs
+again. Each caller keeps their 500 newest records at most. Records expire after 24 hours and the tick
+deletes them. A caller who is not signed in, or whose API key was not checked, gets no record.
 
 ### Can text or a link from a provider run code in a visitor's browser?
 

@@ -102,3 +102,35 @@ def test_quality_is_per_size() -> None:
     low = make_variants(data, [VariantSpec(name="a", max_side=500, quality=10)])
     high = make_variants(data, [VariantSpec(name="a", max_side=500, quality=95)])
     assert len(low.sizes["a"].data) < len(high.sizes["a"].data)
+
+
+def _progressive(size: tuple[int, int], extra_scans: int = 0) -> bytes:
+    buffer = BytesIO()
+    Image.new("RGB", size, (120, 90, 60)).save(buffer, "JPEG", progressive=True)
+    data = buffer.getvalue()
+    last_scan = data[data.rfind(b"\xff\xda") : -2]
+    return data[:-2] + last_scan * extra_scans + data[-2:]
+
+
+def test_a_normal_progressive_photo_is_fine() -> None:
+    assert make_variants(_progressive((3000, 2000)), PHOTO).source_type == "image/jpeg"
+
+
+def test_a_photo_with_too_many_scans_is_refused() -> None:
+    with pytest.raises(AppError) as caught:
+        make_variants(_progressive((300, 200), extra_scans=100), PHOTO)
+    assert caught.value.code == "UNSUPPORTED_MEDIA_TYPE"
+
+
+def test_scans_outside_the_picture_do_not_count() -> None:
+    data = _progressive((300, 200))
+    inside = b"\xff\xda" * 200
+    comment = b"\xff\xfe" + (len(inside) + 2).to_bytes(2, "big") + inside
+    photo = data[:2] + comment + data[2:] + inside  # in the metadata, and after the end
+    assert make_variants(photo, PHOTO).source_type == "image/jpeg"
+
+
+def test_a_huge_progressive_photo_is_refused() -> None:
+    with pytest.raises(AppError) as caught:
+        make_variants(_progressive((6000, 4100)), PHOTO)
+    assert caught.value.code == "IMAGE_TOO_LARGE"
