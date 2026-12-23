@@ -10,7 +10,7 @@ from app.core.config import Settings
 from app.core.error_catalog import documents
 from app.core.errors import AppError, NotFoundError, UnauthenticatedError
 from app.core.metrics import Metrics
-from app.gateway import GatewayError
+from app.gateway import GatewayError, RateLimitedError
 from app.gateway.identity import InsufficientScope, authenticator_of, credentials_of
 
 router = APIRouter(tags=["health"])
@@ -42,7 +42,9 @@ async def get_metrics(request: Request) -> Response:
     if found is not None and found.scheme == "api_key":
         # An API key with the metrics:read scope, wherever the API runs.
         try:
-            facts = await authenticator_of(request).api_key_facts(found.value)
+            facts = await authenticator_of(request).check_api_key(request, found.value)
+        except RateLimitedError:
+            raise
         except GatewayError:
             raise UnauthenticatedError() from None
         if "metrics:read" not in facts.scopes:

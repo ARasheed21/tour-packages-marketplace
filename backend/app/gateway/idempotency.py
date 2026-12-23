@@ -2,8 +2,9 @@
 
 The route lists `idempotent("scope")` in its dependencies. The begin step runs in its own short
 transaction, so the route's own transaction is unchanged. The answer is captured by the
-IdempotencyCapture step and stored when it is not a 5xx; a 5xx drops the record, so the client
-may retry. Records are per principal: nobody can replay another caller's answer."""
+IdempotencyCapture step and stored; a 5xx, and a refusal such as 401, 403, 422 or 429, drops the
+record, so the client may retry. Records are per principal: nobody can replay another caller's
+answer."""
 
 import hashlib
 import json
@@ -28,6 +29,10 @@ log = structlog.get_logger("gateway")
 
 HANDLE_KEY = "gateway_idempotency"
 MAX_STORED_BODY = 256 * 1024
+MAX_STORED_REFUSAL = 4 * 1024
+# The request did not run, or was refused before it did anything: the same key may try again.
+_NOT_KEPT = frozenset({401, 403, 422, 429})
+MAX_RECORDS_PER_PRINCIPAL = 500
 _KEPT_HEADERS = ("location",)
 
 
@@ -66,9 +71,15 @@ class IdempotencyStore(Protocol):
 class SqlIdempotencyStore:
     """`idempotency_records` in Postgres (docs/gateway/schema.sql)."""
 
-    def __init__(self, sessions: async_sessionmaker[AsyncSession], clock: Clock = utc_now) -> None:
+    def __init__(
+        self,
+        sessions: async_sessionmaker[AsyncSession],
+        clock: Clock = utc_now,
+        max_records: int = MAX_RECORDS_PER_PRINCIPAL,
+    ) -> None:
         self.sessions = sessions
         self.clock = clock
+        self.max_records = max_records
 
     async def begin(
         self, record: RecordId, request_hash: str, locked_until: datetime, expires_at: datetime
@@ -97,6 +108,7 @@ class SqlIdempotencyStore:
                 )
             ).first()
             if inserted:
+                await self._forget_oldest(session, record.principal)
                 await session.commit()
                 return Begin("new")
             # Expired, or a run that died without finishing: take the record over.
@@ -142,6 +154,19 @@ class SqlIdempotencyStore:
         if row.state != "done":
             return Begin("running")
         return Begin("replay", Stored(row.status, row.body, dict(row.headers or {})))
+
+    async def _forget_oldest(self, session: AsyncSession, principal: str) -> None:
+        """Keep each caller's newest records only, so nobody can fill the database."""
+        await session.execute(
+            text("""
+                DELETE FROM idempotency_records WHERE ctid IN (
+                    SELECT ctid FROM idempotency_records
+                    WHERE principal = :principal
+                    ORDER BY created_at DESC OFFSET :kept
+                )
+            """),
+            {"principal": principal, "kept": self.max_records},
+        )
 
     async def finish(self, record: RecordId, stored: Stored) -> None:
         async with self.sessions() as session:
@@ -322,6 +347,9 @@ class IdempotencyCapture:
             raise
         stored = None
         json_answer = headers.pop("content-type", "").startswith("application/json")
+        if status >= 400 and (status in _NOT_KEPT or len(body) > MAX_STORED_REFUSAL):
+            await _settle(scope, None)
+            return
         if 0 < status < 500 and not too_big and (json_answer or not body):
             try:
                 stored = Stored(status, json.loads(body) if body else None, headers)

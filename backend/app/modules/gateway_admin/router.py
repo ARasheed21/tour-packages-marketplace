@@ -6,7 +6,7 @@ from fastapi import APIRouter, Request, Response, status
 from app.core.deps import AdminUser, SessionDep, SettingsDep
 from app.core.error_catalog import documents
 from app.core.errors import NotFoundError
-from app.gateway import GatewayError, gateway_of
+from app.gateway import GatewayError, RateLimitedError, gateway_of
 from app.gateway.identity import authenticator_of, credentials_of
 from app.modules.gateway_admin.api_keys import create_key, list_keys, revoke_key
 from app.modules.gateway_admin.schemas import (
@@ -100,7 +100,9 @@ async def _is_edge(request: Request) -> bool:
     if found is None or found.scheme != "api_key":
         return False
     try:
-        facts = await authenticator_of(request).api_key_facts(found.value)
+        facts = await authenticator_of(request).check_api_key(request, found.value)
+    except RateLimitedError:
+        raise
     except GatewayError:
         return False
     return EDGE_SCOPE in facts.scopes

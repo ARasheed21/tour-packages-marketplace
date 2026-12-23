@@ -6,13 +6,14 @@ from collections.abc import AsyncIterator
 from datetime import timedelta
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from httpx import AsyncClient
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.gateway import GatewayPorts, SqlIdempotencyStore, idempotent
 from app.gateway.idempotency import RecordId, Stored
+from app.gateway.identity.api_keys import generate_key
 from app.modules.bookings.models import BookingStatus
 from app.modules.gateway_admin.models import IdempotencyRecord
 from app.modules.reviews.models import Review
@@ -111,6 +112,57 @@ async def test_a_server_error_drops_the_record(store: SqlIdempotencyStore) -> No
         retried = await c.post("/api/v1/orders", json={"fail": True}, headers=_h())
     assert failed.status_code == retried.status_code == 500
     assert ran == ["order", "order"]
+
+
+async def test_refusals_are_not_kept(store: SqlIdempotencyStore, engine: AsyncEngine) -> None:
+    app, ran = _app(store)
+
+    @app.post("/api/v1/refused/{status}", dependencies=[idempotent("refused")])
+    async def refused(status: int, size: int = 10) -> None:
+        raise HTTPException(status, "x" * size)
+
+    async def kept() -> int:
+        async with async_sessionmaker(engine)() as session:
+            return len((await session.scalars(select(IdempotencyRecord.key))).all())
+
+    async with client(app) as c:
+        for status in (401, 403, 422, 429):
+            await c.post(f"/api/v1/refused/{status}", headers=_h(key=f"r{status}"))
+        await c.post("/api/v1/refused/409", params={"size": 5000}, headers=_h(key="big"))
+        assert (await c.post("/api/v1/orders", json=[], headers=_h())).status_code == 422
+        assert await kept() == 0
+        await c.post("/api/v1/refused/409", headers=_h(key="small"))
+        assert await kept() == 1
+        # The corrected request may use the same key.
+        assert (await c.post("/api/v1/orders", json={}, headers=_h())).status_code == 201
+
+
+async def test_a_caller_keeps_only_the_newest_records(engine: AsyncEngine) -> None:
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    small = SqlIdempotencyStore(sessions, max_records=3)
+    app, _ = _app(small)
+    async with client(app) as c:
+        await c.post("/api/v1/orders", json={}, headers=_h("u2", "other"))
+        for i in range(5):
+            await c.post("/api/v1/orders", json={}, headers=_h("u1", f"k{i}"))
+    async with sessions() as session:
+        found = await session.execute(select(IdempotencyRecord.principal, IdempotencyRecord.key))
+        rows = {tuple(row) for row in found}
+        await session.execute(delete(IdempotencyRecord))
+        await session.commit()
+    assert rows == {("u2", "other"), ("u1", "k2"), ("u1", "k3"), ("u1", "k4")}
+
+
+async def test_a_made_up_api_key_writes_nothing(client: AsyncClient, engine: AsyncEngine) -> None:
+    for _ in range(3):
+        r = await client.post(
+            f"/api/v1/bookings/{uuid.uuid4()}/reviews",
+            headers={"X-API-Key": generate_key("test").raw, "Idempotency-Key": "k"},
+            json={"rating": 5},
+        )
+        assert r.status_code == 401
+    async with async_sessionmaker(engine)() as session:
+        assert (await session.scalars(select(IdempotencyRecord.key))).all() == []
 
 
 async def test_keys_belong_to_one_principal(store: SqlIdempotencyStore) -> None:

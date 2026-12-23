@@ -131,7 +131,11 @@ def install_gateway(
     app.add_middleware(IdempotencyCapture, metrics=metrics)
     app.add_middleware(Deadline, seconds=config.request_budget_seconds, metrics=metrics)
     app.add_middleware(
-        LoadShedder, max_in_flight=config.max_in_flight, metrics=metrics, exempt=config.shed_exempt
+        LoadShedder,
+        max_in_flight=config.max_in_flight,
+        metrics=metrics,
+        exempt=config.shed_exempt,
+        max_per_client=config.max_in_flight_per_client,
     )
     app.add_middleware(
         RequestShape,

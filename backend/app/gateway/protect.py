@@ -5,15 +5,17 @@ import asyncio
 import ipaddress
 import re
 import time
+from collections import Counter
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import timedelta
 from typing import Any
 
 import structlog
 from starlette.datastructures import MutableHeaders
-from starlette.requests import Request
+from starlette.requests import HTTPConnection, Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.gateway.client import client_ip
 from app.gateway.clock import Clock, utc_now
 from app.gateway.config import OriginLockMode
 from app.gateway.errors import error_response
@@ -343,26 +345,41 @@ class RequestShape:
             await self.app(scope, receive, send)
             return
 
-        # No Content-Length (chunked): buffer up to the limit, then replay to the app.
-        chunks: list[Message] = []
+        await self._counted(scope, receive, send, limit)
+
+    async def _counted(self, scope: Scope, receive: Receive, send: Send, limit: int) -> None:
+        """No Content-Length (chunked): count the body while the app reads it, inside the load
+        limit and the deadline. Past the limit the app sees the client gone, and whatever it
+        answers becomes a 413."""
         received = 0
-        while True:
+        too_large = started = False
+
+        async def counting_receive() -> Message:
+            nonlocal received, too_large
+            if too_large:
+                return {"type": "http.disconnect"}
             message = await receive()
-            if message["type"] != "http.request":
-                chunks.append(message)
-                break
-            received += len(message.get("body", b""))
-            if received > limit:
-                await self._too_large(scope, receive, send)
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > limit:
+                    too_large = True
+                    return {"type": "http.disconnect"}
+            return message
+
+        async def watched_send(message: Message) -> None:
+            nonlocal started
+            if too_large and not started:
                 return
-            chunks.append(message)
-            if not message.get("more_body", False):
-                break
+            started = True
+            await send(message)
 
-        async def replay() -> Message:
-            return chunks.pop(0) if chunks else await receive()
-
-        await self.app(scope, replay, send)
+        try:
+            await self.app(scope, counting_receive, watched_send)
+        except Exception:
+            if not too_large or started:
+                raise
+        if too_large and not started:
+            await self._too_large(scope, receive, send)
 
     def _shape(self, scope: Scope) -> tuple[int, str, str] | None:
         if self.methods is not None and scope["method"] not in self.methods:
@@ -409,7 +426,9 @@ BodySizeLimitMiddleware = RequestShape
 
 class LoadShedder:
     """At most `max_in_flight` requests inside; the next ones get 503 at once instead of
-    queueing for the small database pool. Health and metrics are always answered."""
+    queueing for the small database pool. One address gets at most `max_per_client` of the
+    places, so nobody can take them all with requests that never finish. Health and metrics
+    are always answered."""
 
     def __init__(
         self,
@@ -417,19 +436,24 @@ class LoadShedder:
         max_in_flight: int,
         metrics: GatewayMetrics,
         exempt: Sequence[str] = (),
+        max_per_client: int | None = None,
     ) -> None:
         self.app = app
         self.max_in_flight = max_in_flight
+        self.max_per_client = max_per_client
         self.metrics = metrics
         self.exempt = tuple(exempt)
         self.in_flight = 0
+        self._by_client: Counter[str] = Counter()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or _starts(scope["path"], self.exempt):
             await self.app(scope, receive, send)
             return
-        if self.in_flight >= self.max_in_flight:
-            self.metrics.rejected("shed")
+        who = client_ip(HTTPConnection(scope))
+        greedy = self.max_per_client is not None and self._by_client[who] >= self.max_per_client
+        if greedy or self.in_flight >= self.max_in_flight:
+            self.metrics.rejected("shed_client" if greedy else "shed")
             scope.setdefault("state", {})["shed"] = True
             await _refuse(
                 scope,
@@ -442,10 +466,14 @@ class LoadShedder:
             )
             return
         self.in_flight += 1
+        self._by_client[who] += 1
         try:
             await self.app(scope, receive, send)
         finally:
             self.in_flight -= 1
+            self._by_client[who] -= 1
+            if not self._by_client[who]:
+                del self._by_client[who]
 
 
 class Deadline:

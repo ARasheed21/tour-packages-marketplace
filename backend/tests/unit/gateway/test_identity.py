@@ -3,14 +3,16 @@
 import base64
 import json
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 import jwt
 import pytest
+from fastapi import Depends
 from starlette.requests import Request
 
-from app.gateway import GatewayConfig, GatewayPorts
+from app.gateway import GatewayConfig, GatewayPorts, default_limits
+from app.gateway.config import DefaultLimits
 from app.gateway.identity import (
     ApiKeyFacts,
     Authenticator,
@@ -223,9 +225,11 @@ def facts(**kw: object) -> UserFacts:
     return UserFacts(**values)  # type: ignore[arg-type]
 
 
-def identity_app(users: Users, keys: Keys, origin_lock: str = "off"):  # type: ignore[no-untyped-def]
+def identity_app(users: Users, keys: Keys, origin_lock: str = "off", **config: Any):  # type: ignore[no-untyped-def]
     auth = Authenticator(ring(), users=users, keys=keys)
-    app = bare_app(GatewayConfig(origin_lock=origin_lock), GatewayPorts(authenticator=auth))  # type: ignore[arg-type]
+    app = bare_app(
+        GatewayConfig(origin_lock=origin_lock, **config), GatewayPorts(authenticator=auth)
+    )  # type: ignore[arg-type]
 
     @app.get("/api/v1/whoami")
     async def whoami(p: Annotated[Principal, require()]) -> dict[str, str]:
@@ -326,6 +330,52 @@ def test_principal_key_needs_no_database() -> None:
         return Request({"type": "http", "headers": raw})
 
     assert auth.principal_key(request(**bearer())) == str(USER)
-    assert auth.principal_key(request(**{"X-API-Key": new.raw})) == f"key:{new.prefix}"
+    # A key is only a claim until it was checked.
+    assert auth.principal_key(request(**{"X-API-Key": new.raw})) is None
     assert auth.principal_key(request(Authorization="Bearer nonsense")) is None
     assert auth.principal_key(request()) is None
+
+
+async def test_a_made_up_key_is_counted_by_address() -> None:
+    users, keys = Users(facts()), Keys()
+    app, _ = identity_app(users, keys, default_limits=DefaultLimits(anonymous="3/minute"))
+    good = keys.add({"jobs:run"})
+
+    @app.get("/api/v1/limited", dependencies=[Depends(default_limits)])
+    async def limited() -> dict[str, str]:
+        return {"ok": "yes"}
+
+    async with client(app) as c:
+        codes = [
+            (
+                await c.get("/api/v1/limited", headers={"X-API-Key": generate_key("test").raw})
+            ).status_code
+            for _ in range(4)
+        ]
+        assert codes == [200, 200, 200, 429]  # a new key each time does not start again
+        assert (await c.post("/api/v1/jobs", headers={"X-API-Key": good})).status_code == 200
+
+
+async def test_guessing_keys_is_limited_but_working_keys_are_not() -> None:
+    users, keys = Users(facts()), Keys()
+    app, _ = identity_app(users, keys)
+    good = keys.add({"jobs:run"})
+    slow = keys.add({"jobs:run"}, rate_per_minute=2)
+    async with client(app) as c:
+        for key in (good, slow):
+            assert (await c.post("/api/v1/jobs", headers={"X-API-Key": key})).status_code == 200
+        guesses = [
+            (
+                await c.post("/api/v1/jobs", headers={"X-API-Key": generate_key("test").raw})
+            ).status_code
+            for _ in range(30)
+        ]
+        assert set(guesses) == {401, 429}
+        for _ in range(40):
+            r = await c.post("/api/v1/jobs", headers={"X-API-Key": good})
+            assert r.status_code == 200
+        codes = [
+            (await c.post("/api/v1/jobs", headers={"X-API-Key": slow})).status_code
+            for _ in range(2)
+        ]
+        assert codes == [200, 429]  # the key's own limit

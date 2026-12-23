@@ -1,6 +1,6 @@
 import asyncio
 import json
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from datetime import datetime
 
 import pytest
@@ -194,6 +194,39 @@ async def test_over_max_in_flight_one_request_is_shed() -> None:
     shed = next(r for r in answers if r.status_code == 503)
     assert (shed.json()["error"]["code"], shed.headers["Retry-After"]) == ("SERVER_BUSY", "2")
     assert answers[4].status_code == 200  # health is never shed
+
+
+async def test_one_address_cannot_take_every_place() -> None:
+    app = bare_app(GatewayConfig(max_in_flight=4, max_in_flight_per_client=2))
+    async with client(app) as greedy, client(app, "10.0.0.2") as other:
+        calls = [greedy.get("/api/v1/slow", params={"seconds": 0.3}) for _ in range(5)]
+        *mine, theirs = await asyncio.gather(
+            *calls, other.get("/api/v1/slow", params={"seconds": 0.1})
+        )
+        assert sorted(r.status_code for r in mine) == [200, 200, 503, 503, 503]
+        assert theirs.status_code == 200
+        assert (await greedy.get("/api/v1/things")).status_code == 200  # places come back
+
+
+async def test_a_body_that_never_ends_holds_a_place_and_times_out() -> None:
+    """Without a stated size: read inside the load limit and the deadline, not before them."""
+    app = bare_app(GatewayConfig(request_budget_seconds=0.2, max_in_flight=1))
+
+    async def forever() -> AsyncIterator[bytes]:
+        yield b"{"
+        await asyncio.sleep(1)
+        yield b"}"
+
+    async with client(app) as c:
+        stalled = asyncio.create_task(
+            c.post(
+                "/api/v1/things", content=forever(), headers={"Content-Type": "application/json"}
+            )
+        )
+        await asyncio.sleep(0.05)
+        assert (await c.get("/api/v1/things")).status_code == 503
+        r = await stalled
+    assert (r.status_code, r.json()["error"]["code"]) == (504, "TIMEOUT")
 
 
 async def test_a_slow_request_gets_504() -> None:

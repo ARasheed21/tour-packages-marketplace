@@ -17,7 +17,7 @@ around its route. It imports nothing from the marketplace, so another FastAPI pr
 | `BlockListGuard` | addresses and networks from your `BlockListSource`, read once a minute, fail open | `403 BLOCKED` |
 | your steps | `after_client=[...]`, such as an audit context that needs the address | |
 | `RequestShape` | methods, address length, query count, header size, body size, JSON bodies on the API | `405`, `414 URI_TOO_LONG`, `431 HEADERS_TOO_LARGE`, `413 PAYLOAD_TOO_LARGE`, `415 UNSUPPORTED_MEDIA_TYPE` |
-| `LoadShedder` | at most `max_in_flight` requests inside; health and metrics always answered | `503 SERVER_BUSY` + `Retry-After: 2` |
+| `LoadShedder` | at most `max_in_flight` requests inside, and `max_in_flight_per_client` from one address; health and metrics always answered | `503 SERVER_BUSY` + `Retry-After: 2` |
 | `Deadline` | a budget per request (`budget(seconds)` changes it); the handler is cancelled and its session rolls back | `504 TIMEOUT` |
 | `IdempotencyCapture` | keeps the answer of a request whose `Idempotency-Key` was begun | |
 
@@ -33,7 +33,8 @@ Then the route's dependencies: `rate_limit(...)` (and the default limits), `idem
 2. Create the tables in [`schema.sql`](schema.sql) (only those you use).
 3. Build a `GatewayConfig` from your settings, and the ports you need:
    - `principal_key(request) -> str | None`: who is calling, without a database read (for limits and
-     idempotency). Ours reads the user id from a valid access token.
+     idempotency). Ours reads the user id from a valid access token. An API key counts only once
+     `check_api_key` accepted it; before that the caller is counted by address.
    - `BlockListSource`: `networks()` and `add_temporary(network, reason, until)`.
    - `HumanCheck`: `Turnstile(secret, ResilientClient("turnstile"), metrics)` is ready to use. None: off.
    - `IdempotencyStore`: `SqlIdempotencyStore(sessionmaker)` is ready to use.
