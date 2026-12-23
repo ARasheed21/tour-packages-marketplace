@@ -55,6 +55,8 @@ from app.modules.payments.models import (  # noqa: E402
     LedgerTransfer,
     Payment,
     PaymentCallback,
+    Payout,
+    PayoutCounter,
     PayoutDetails,
 )
 from app.modules.reviews.models import Review  # noqa: E402
@@ -130,6 +132,8 @@ async def delete_everything(session: AsyncSession) -> None:
     await allow_ledger_changes(session)
     for model in (
         PaymentCallback,
+        Payout,  # with its lines, which point at the payments and their earnings
+        PayoutCounter,
         LedgerTransfer,
         PayoutDetails,
         Payment,  # its attempts, refunds and earnings go with it

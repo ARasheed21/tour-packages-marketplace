@@ -23,6 +23,7 @@ from app.contracts.payments import (
     Attention,
     PaymentMode,
     PaymentState,
+    PayoutStatus,
     RefundReason,
     RefundStatus,
 )
@@ -265,6 +266,109 @@ class PayoutDetails(TimestampMixin, Base):
     secret: Mapped[str] = mapped_column(Text)  # payout_details.py
     last4: Mapped[str] = mapped_column(String(4))
     changed_at: Mapped[dt.datetime]
+
+
+class Payout(UUIDPkMixin, TimestampMixin, Base):
+    """Money sent to a payee, and its receipt. Once it is issued, what it says about the money
+    never changes: a wrong one is cancelled, and a new one gets another number."""
+
+    __tablename__ = "payouts"
+
+    payee_id: Mapped[uuid.UUID]
+    mode: Mapped[str] = mapped_column(String(4))
+    currency: Mapped[str] = mapped_column(CHAR(3))
+    status: Mapped[str] = mapped_column(String(20), default=PayoutStatus.draft.value)
+    total_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+    number: Mapped[str | None] = mapped_column(String(30))  # none while it is a draft
+    # As they were when it was prepared.
+    payer_name: Mapped[str] = mapped_column(Text)
+    payee_name: Mapped[str] = mapped_column(Text)
+    account_last4: Mapped[str | None] = mapped_column(String(4))
+    account_changed_at: Mapped[dt.datetime | None]  # tells whether it is another one since
+    prepared_by: Mapped[uuid.UUID]
+    issued_by: Mapped[uuid.UUID | None]
+    issued_at: Mapped[dt.datetime | None]
+    transfer_date: Mapped[dt.date | None]
+    bank_reference: Mapped[str | None] = mapped_column(Text)
+    proof_id: Mapped[uuid.UUID | None]  # the bank's confirmation, a file of the host
+    # The payee's answer, and ours to a problem.
+    answered_at: Mapped[dt.datetime | None]
+    problem_note: Mapped[str | None] = mapped_column(Text)
+    solved_at: Mapped[dt.datetime | None]
+    solved_by: Mapped[uuid.UUID | None]
+    solved_note: Mapped[str | None] = mapped_column(Text)
+    reminded_at: Mapped[dt.datetime | None]
+    cancelled_by: Mapped[uuid.UUID | None]
+    cancelled_at: Mapped[dt.datetime | None]
+    cancel_reason: Mapped[str | None] = mapped_column(Text)
+
+    __table_args__ = (
+        UniqueConstraint("number", name="uq_payouts_number"),
+        CheckConstraint(_known("mode", PaymentMode), name="mode_known"),
+        CheckConstraint(_known("status", PayoutStatus), name="status_known"),
+        CheckConstraint("total_minor > 0", name="total_positive"),
+        CheckConstraint(
+            "(number IS NULL) = (issued_at IS NULL) AND (number IS NULL) = (transfer_date IS NULL)"
+            " AND (number IS NULL) = (bank_reference IS NULL)",
+            name="issued_together",
+        ),
+        CheckConstraint(
+            "CASE status WHEN 'draft' THEN number IS NULL WHEN 'cancelled' THEN true"
+            " ELSE number IS NOT NULL END",
+            name="number_fits_status",
+        ),
+        CheckConstraint(
+            "(status = 'cancelled') = (cancelled_at IS NOT NULL)", name="cancelled_has_date"
+        ),
+        Index("ix_payouts_payee_id_id", "payee_id", "id"),
+        Index("ix_payouts_status", "status"),
+    )
+
+
+class PayoutLine(UUIDPkMixin, CreatedAtMixin, Base):
+    """What a payout pays for one earning, copied when it was prepared.
+
+    What is still owed for an earning is its share minus its lines in the payouts that were sent.
+    So a refund after a payout needs no row of its own: too much was paid, and the next payout
+    gets a line below zero."""
+
+    __tablename__ = "payout_lines"
+
+    payout_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("payouts.id", ondelete="CASCADE"))
+    earning_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("payment_earnings.id"))
+    payment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("payments.id"))
+    # The first line of an earning, its second, and so on. Two payouts that are made from the same
+    # numbers get the same one, and the database refuses the later.
+    nth: Mapped[int] = mapped_column(SmallInteger)
+    reference_type: Mapped[str] = mapped_column(String(20))
+    reference_id: Mapped[uuid.UUID]
+    title: Mapped[str] = mapped_column(Text)
+    day: Mapped[dt.date | None]
+    outcome: Mapped[str] = mapped_column(String(20))
+    correction: Mapped[bool]  # an earlier payout paid for it too
+    kept_minor: Mapped[int] = mapped_column(BigInteger)
+    commission_minor: Mapped[int] = mapped_column(BigInteger)
+    share_minor: Mapped[int] = mapped_column(BigInteger)
+
+    __table_args__ = (
+        UniqueConstraint("payout_id", "earning_id", name="uq_payout_lines_payout_id_earning_id"),
+        UniqueConstraint("earning_id", "nth", name="uq_payout_lines_earning_id_nth"),
+        CheckConstraint("share_minor <> 0", name="share_not_zero"),
+        CheckConstraint("correction OR share_minor > 0", name="only_corrections_below_zero"),
+        CheckConstraint("commission_minor + share_minor = kept_minor", name="parts_add_up"),
+        Index("ix_payout_lines_payment_id", "payment_id"),
+    )
+
+
+class PayoutCounter(Base):
+    """The last number of each year. Its row stays locked until the receipt that took the number
+    is saved, so there are no gaps."""
+
+    __tablename__ = "payout_counters"
+
+    mode: Mapped[str] = mapped_column(String(4), primary_key=True)
+    year: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    last: Mapped[int]
 
 
 class PaymentCallback(UUIDPkMixin, CreatedAtMixin, Base):

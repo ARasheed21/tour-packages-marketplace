@@ -52,15 +52,15 @@ def _sample(model: type[BaseModel]) -> dict[str, Any]:
             out[name] = None
         elif name.endswith("_at") or name in {"pay_until", "paused_until"}:
             out[name] = "2027-01-02T07:00:00Z"
-        elif name == "starts_on":
+        elif name in {"starts_on", "transfer_date"}:
             out[name] = "2027-01-02"
-        elif name == "seats_before":
+        elif name in {"seats_before", "bookings"}:
             out[name] = 8
         elif name == "penalty_percent":
             out[name] = 50
-        elif name == "paid_online":
+        elif name in {"paid_online", "test"}:
             out[name] = True
-        elif name in {"penalty_amount", "paid_amount", "refund_amount"}:
+        elif name in {"penalty_amount", "paid_amount", "refund_amount", "payout_total"}:
             out[name] = "75.00"
         elif name == "rating":
             out[name] = 5
@@ -72,8 +72,8 @@ def _sample(model: type[BaseModel]) -> dict[str, Any]:
     return out
 
 
-def test_catalogue_has_twenty_two_events() -> None:
-    assert len(EVENT_TYPES) == 22
+def test_catalogue_has_twenty_seven_events() -> None:
+    assert len(EVENT_TYPES) == 27
 
 
 @pytest.mark.parametrize("name", sorted(EVENT_TYPES))

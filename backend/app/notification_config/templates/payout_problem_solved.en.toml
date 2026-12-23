@@ -1,0 +1,25 @@
+# To the provider: our team looked at the problem they reported. The note is written for them.
+category = "account"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "About your payout {{ payout_number }}"
+body = "{{ note }}"
+link = "/provider/payouts/{{ payout_id }}"
+
+[email]
+subject = "About your payout {{ payout_number }}"
+body = """
+{% if test %}This is a test: no real money was sent.
+
+{% endif %}You told us that something was wrong with this payout. Our team looked at it:
+
+{{ note }}
+
+Receipt: {{ payout_number }}
+Amount: {{ payout_total | money(payout_currency) }}
+Bookings: {{ bookings }}
+Transfer date: {{ transfer_date | date }}
+
+Open the receipt, and tell us there once the money has arrived: {{ site_url }}{{ link }}
+"""

@@ -131,6 +131,7 @@ test("pages for providers", async ({ page, context }) => {
     "/provider/bookings",
     "/provider/earnings",
     "/provider/earnings?state=ready",
+    "/provider/payouts",
     "/provider/insights",
     "/provider/insights?days=90",
     ...["pending", "accepted", "completed"].map(
@@ -162,6 +163,8 @@ test("pages for admins", async ({ page, context }) => {
     "/admin/bookings",
     "/admin/payments",
     "/admin/payments?show=attention",
+    "/admin/payouts",
+    "/admin/payouts?show=all",
     "/admin/reviews",
     "/admin/categories",
     "/admin/destinations",

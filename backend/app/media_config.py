@@ -62,6 +62,22 @@ PURPOSES: dict[str, PurposeSpec] = {
             visibility=Visibility.PRIVATE,
             owner_quota_bytes=25 * MB,
         ),
+        # The bank's confirmation of a payout, from an admin: a file, or a picture of the screen.
+        PurposeSpec(
+            name="payout_proof",
+            kind="document",
+            content_types=DOCUMENT_TYPES,
+            max_bytes=5 * MB,
+            visibility=Visibility.PRIVATE,
+        ),
+        PurposeSpec(
+            name="payout_proof_image",
+            kind="image",
+            content_types=IMAGE_TYPES,
+            max_bytes=10 * MB,
+            visibility=Visibility.PRIVATE,
+            variants=(LARGE,),
+        ),
     )
 }
 

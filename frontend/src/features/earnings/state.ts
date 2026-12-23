@@ -1,4 +1,4 @@
-import { CircleCheck, Clock, type LucideIcon, TriangleAlert } from "lucide-react";
+import { Banknote, CircleCheck, Clock, type LucideIcon, TriangleAlert } from "lucide-react";
 
 import type { components } from "@/api/schema";
 import type { BadgeLook } from "@/components/ui/badge";
@@ -17,6 +17,7 @@ export const EARNING_STATE: Record<EarningState, { label: string; look: BadgeLoo
   waiting: { label: "Waiting", look: look(Clock, "info") },
   on_hold: { label: "On hold", look: look(TriangleAlert, "danger") },
   ready: { label: "Ready for payout", look: look(CircleCheck, "success") },
+  paid_out: { label: "Paid out", look: look(Banknote, "done") },
 };
 export const EARNING_STATES = Object.keys(EARNING_STATE) as EarningState[];
 

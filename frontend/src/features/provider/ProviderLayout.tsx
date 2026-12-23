@@ -14,6 +14,7 @@ import {
   DASHBOARD,
   EARNINGS,
   INSIGHTS,
+  ownPayoutsPath,
   ownToursPath,
   PROFILE,
   providerBookingsPath,
@@ -25,6 +26,7 @@ const LINKS = [
   { to: ownToursPath(), label: "Tours" },
   { to: providerBookingsPath(), label: "Bookings" },
   { to: EARNINGS, label: "Earnings" },
+  { to: ownPayoutsPath(), label: "Payouts" },
   { to: INSIGHTS, label: "Insights" },
   { to: PROFILE, label: "Business profile" },
 ];
@@ -66,7 +68,7 @@ export function ProviderLayout() {
 }
 
 /**
- * Tours, bookings, earnings and insights, for providers who are or were approved. The others see where their
+ * Tours, bookings, earnings, payouts and insights, for providers who are or were approved. The others see where their
  * application stands. Suspended ones can still look at what they have.
  */
 export function SellerPages() {
@@ -82,7 +84,7 @@ export function SellerPages() {
   return (
     <>
       {profile.approval_status === "suspended" ? (
-        <div className="mx-auto max-w-page px-4 pt-6 sm:px-6">
+        <div className="mx-auto max-w-page px-4 pt-6 sm:px-6 print:hidden">
           <ApprovalNotice profile={profile} />
         </div>
       ) : null}

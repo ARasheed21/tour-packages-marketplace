@@ -33,6 +33,7 @@ from app.core.outbox import publish
 from app.core.pagination import Page, PageInfo, PageParamsDep, id_from_cursor, split_page
 from app.gateway import RateLimiterDep, ResilientClient, RetryPolicy
 from app.integrations.gateway import API_PREFIX, PAYMENT_CALLBACK_PATH
+from app.integrations.payouts import ProviderPayees
 from app.modules.audit.service import record
 from app.modules.bookings.closing import close_unpaid
 from app.modules.bookings.events import publish_refund
@@ -71,6 +72,8 @@ from app.modules.tours.models import Tour
 from app.modules.users.models import ApprovalStatus, ProviderProfile, User
 
 BOOKING = PAYMENT_REFERENCE
+
+SITE_NAME = "Tour Packages"  # as in frontend/src/lib/use-document-title.ts
 
 Sessions = async_sessionmaker[AsyncSession]
 
@@ -233,6 +236,7 @@ def payments_context(
         mode=None if settings.payments == "off" else PaymentMode(settings.payments),
         gateway=_gateway(settings, metrics),
         payables=BookingPayables(),
+        payees=ProviderPayees(),
         rates=_rates(settings, metrics),
         # The website's address: the API's own one may be locked (ORIGIN_LOCK).
         callback_url=f"{settings.site_url}{PAYMENT_CALLBACK_PATH}",
@@ -243,6 +247,7 @@ def payments_context(
         wake=wake,
         vault=Vault(settings.payout_details_keys),
         payee_type="provider",
+        business_name=SITE_NAME,
     )
 
 

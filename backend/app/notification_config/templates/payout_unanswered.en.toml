@@ -1,0 +1,23 @@
+# To the provider, once: they have not said whether a payout arrived.
+category = "account"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "Did {{ payout_total | money(payout_currency) }} arrive?"
+body = "Please confirm receipt {{ payout_number }}, or tell us what is wrong."
+link = "/provider/payouts/{{ payout_id }}"
+
+[email]
+subject = "Did your payout {{ payout_number }} arrive?"
+body = """
+{% if test %}This is a test: no real money was sent.
+
+{% endif %}A week ago we sent you a payout. Please open the receipt and tell us whether the money arrived, or what is wrong.
+
+Receipt: {{ payout_number }}
+Amount: {{ payout_total | money(payout_currency) }}
+Bookings: {{ bookings }}
+Transfer date: {{ transfer_date | date }}
+
+Open the receipt: {{ site_url }}{{ link }}
+"""

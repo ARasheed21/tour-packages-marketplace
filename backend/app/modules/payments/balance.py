@@ -2,14 +2,21 @@
 waits for a scheduled job."""
 
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import ColumnElement, case, func, literal, or_, select
+from sqlalchemy import BigInteger, ColumnElement, ScalarSelect, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
-from app.contracts.payments import EarningState, PaymentMode, PaymentState, RefundReason
+from app.contracts.payments import (
+    EarningState,
+    PaymentMode,
+    PaymentState,
+    PayoutStatus,
+    RefundReason,
+)
 from app.modules.payments.context import PaymentsContext
 from app.modules.payments.models import (
     Account,
@@ -17,10 +24,14 @@ from app.modules.payments.models import (
     Payment,
     PaymentEarning,
     PaymentRefund,
+    Payout,
+    PayoutLine,
 )
 from app.modules.payments.split import divide
 
 E = EarningState
+# A payout counts from the moment it was sent, whatever the payee says about it.
+SENT = (PayoutStatus.issued.value, PayoutStatus.confirmed.value, PayoutStatus.problem.value)
 
 
 @dataclass(frozen=True)
@@ -36,6 +47,12 @@ class Balance:
 
 
 @dataclass(frozen=True)
+class Scope:
+    where: list[ColumnElement[bool]]
+    state: ColumnElement[str]
+
+
+@dataclass(frozen=True)
 class Earning:
     id: uuid.UUID
     reference_id: uuid.UUID
@@ -44,20 +61,13 @@ class Earning:
     kept_minor: int
     commission_minor: int
     share_minor: int
+    left_minor: int  # of the share, not paid out yet; below zero: too much was
     currency: str
     closed_at: datetime
     ready_at: datetime
 
 
-@dataclass(frozen=True)
-class _Scope:
-    """Earnings of one payee, never of two modes together."""
-
-    where: list[ColumnElement[bool]] = field(default_factory=list)
-    state: ColumnElement[str] = field(default_factory=lambda: literal(""))
-
-
-async def _mode(
+async def mode_of(
     session: AsyncSession, ctx: PaymentsContext, payee_id: uuid.UUID
 ) -> PaymentMode | None:
     """The one that payments run in. While they are off, the one of the latest payment."""
@@ -73,46 +83,85 @@ async def _mode(
     return PaymentMode(found) if found else None
 
 
-async def _scope(
-    session: AsyncSession, ctx: PaymentsContext, payee_id: uuid.UUID, mode: PaymentMode
-) -> _Scope:
+def paid_so_far(column: InstrumentedAttribute[int]) -> ScalarSelect[int]:
+    """The sum of a column of an earning's lines, in the payouts that were sent."""
+    return (
+        select(func.coalesce(func.sum(column), 0).cast(BigInteger))
+        .join(Payout, Payout.id == PayoutLine.payout_id)
+        .where(PayoutLine.earning_id == PaymentEarning.id, Payout.status.in_(SENT))
+        .correlate(PaymentEarning)
+        .scalar_subquery()
+    )
+
+
+# What is still owed for an earning. Below zero: too much was paid, because of a refund since.
+LEFT = PaymentEarning.share_minor - paid_so_far(PayoutLine.share_minor)
+WAS_PAID = (
+    select(PayoutLine.id)
+    .join(Payout, Payout.id == PayoutLine.payout_id)
+    .where(PayoutLine.earning_id == PaymentEarning.id, Payout.status.in_(SENT))
+    .correlate(PaymentEarning)
+    .exists()
+)
+
+
+async def scope_of(
+    session: AsyncSession,
+    ctx: PaymentsContext,
+    mode: PaymentMode,
+    payee_id: uuid.UUID | None = None,
+    *,
+    frozen: bool = False,
+) -> Scope:
+    """Earnings of one payee, or of all, and the state that each is in. Join them to Payment."""
     where: list[ColumnElement[bool]] = [
-        PaymentEarning.payee_id == payee_id,
         PaymentEarning.mode == mode.value,
         PaymentEarning.currency == ctx.charge_currency,
         PaymentEarning.limit_minor > 0,  # nothing was ever kept: not an earning
     ]
-    ready = case((PaymentEarning.ready_at <= ctx.clock(), E.ready.value), else_=E.waiting.value)
-    if await ctx.payables.frozen(session, payee_id):
-        return _Scope(where, literal(E.on_hold.value))
-    kinds = select(Payment.reference_type).where(Payment.payee_id == payee_id).distinct()
+    kinds = select(Payment.reference_type).distinct()
+    if payee_id is not None:
+        where.append(PaymentEarning.payee_id == payee_id)
+        kinds = kinds.where(Payment.payee_id == payee_id)
+    states: list[tuple[ColumnElement[bool], str]] = [(WAS_PAID & (LEFT == 0), E.paid_out.value)]
+    if frozen:
+        return Scope(where, case(*states, else_=E.on_hold.value))
     held = [
         (Payment.reference_type == kind) & Payment.reference_id.in_(ctx.payables.on_hold(kind))
         for kind in (await session.execute(kinds)).scalars()
     ]
-    return _Scope(where, case((or_(*held), E.on_hold.value), else_=ready) if held else ready)
+    states.append((LEFT < 0, E.ready.value))  # what somebody owes us waits for nothing
+    if held:
+        states.append((or_(*held), E.on_hold.value))
+    states.append((PaymentEarning.ready_at <= ctx.clock(), E.ready.value))
+    return Scope(where, case(*states, else_=E.waiting.value))
 
 
 async def balance_of(session: AsyncSession, ctx: PaymentsContext, payee_id: uuid.UUID) -> Balance:
-    mode = await _mode(session, ctx, payee_id)
+    mode = await mode_of(session, ctx, payee_id)
     sums: dict[str, tuple[int, datetime | None]] = {}
     upcoming = paid_out = 0
     if mode is not None:
-        scope = await _scope(session, ctx, payee_id, mode)
-        state = scope.state.label("state")
-        stmt = (
-            select(state, func.sum(PaymentEarning.share_minor), func.min(PaymentEarning.ready_at))
+        frozen = await ctx.payables.frozen(session, payee_id)
+        scope = await scope_of(session, ctx, mode, payee_id, frozen=frozen)
+        each = (
+            select(scope.state.label("state"), LEFT.label("owed"), PaymentEarning.ready_at)
             .join(Payment, Payment.id == PaymentEarning.payment_id)
             .where(*scope.where)
-            .group_by(state)
+            .subquery()
+        )
+        stmt = select(each.c.state, func.sum(each.c.owed), func.min(each.c.ready_at)).group_by(
+            each.c.state
         )
         sums = {name: (int(sum_), first) for name, sum_, first in await session.execute(stmt)}
         upcoming = await _upcoming(session, ctx, payee_id, mode)
-        paid = select(func.coalesce(func.sum(LedgerTransfer.amount_minor), 0)).where(
-            LedgerTransfer.payee_id == payee_id,
-            LedgerTransfer.mode == mode.value,
-            LedgerTransfer.currency == ctx.charge_currency,
-            LedgerTransfer.to_account == Account.paid_out,
+        L = LedgerTransfer
+        sign = case((L.to_account == Account.paid_out, L.amount_minor), else_=-L.amount_minor)
+        paid = select(func.coalesce(func.sum(sign), 0)).where(
+            L.payee_id == payee_id,
+            L.mode == mode.value,
+            L.currency == ctx.charge_currency,
+            or_(L.to_account == Account.paid_out, L.from_account == Account.paid_out),
         )
         paid_out = int((await session.execute(paid)).scalar_one())
     waiting = sums.get(E.waiting, (0, None))
@@ -159,12 +208,13 @@ async def list_earnings(
     before_id: uuid.UUID | None,
 ) -> list[Earning]:
     """The latest first. Fetches limit + 1."""
-    mode = await _mode(session, ctx, payee_id)
+    mode = await mode_of(session, ctx, payee_id)
     if mode is None:
         return []
-    scope = await _scope(session, ctx, payee_id, mode)
+    frozen = await ctx.payables.frozen(session, payee_id)
+    scope = await scope_of(session, ctx, mode, payee_id, frozen=frozen)
     stmt = (
-        select(PaymentEarning, Payment.reference_id, Payment.amount_minor, scope.state)
+        select(PaymentEarning, Payment.reference_id, Payment.amount_minor, scope.state, LEFT)
         .join(Payment, Payment.id == PaymentEarning.payment_id)
         .where(*scope.where)
         .order_by(PaymentEarning.id.desc())
@@ -183,9 +233,10 @@ async def list_earnings(
             kept_minor=earning.kept_minor,
             commission_minor=earning.commission_minor,
             share_minor=earning.share_minor,
+            left_minor=left,
             currency=earning.currency,
             closed_at=earning.closed_at,
             ready_at=earning.ready_at,
         )
-        for earning, reference_id, paid, found in await session.execute(stmt)
+        for earning, reference_id, paid, found, left in await session.execute(stmt)
     ]

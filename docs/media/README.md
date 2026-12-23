@@ -67,8 +67,11 @@ Each kind of upload is configuration in `app/media_config.py`; a new kind needs 
 | `avatar` | JPEG, PNG, WebP | 5 MB | thumb, medium (square) | public | 10 MB | anyone signed in |
 | `review_photo` | JPEG, PNG, WebP | 10 MB | thumb, medium, large | public | 50 MB | anyone signed in |
 | `document` | PDF | 5 MB | none | private (10-minute links) | 25 MB | providers |
+| `payout_proof` | PDF | 5 MB | none | private (10-minute links) | none | admins |
+| `payout_proof_image` | JPEG, PNG, WebP | 10 MB | large | private (10-minute links) | none | admins |
 
 Who may upload what is the host's decision, in `app/integrations/media.py`.
+The provider who was paid can open the two proofs of a payout too.
 
 ## Using it from a feature
 

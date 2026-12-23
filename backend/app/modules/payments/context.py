@@ -13,6 +13,7 @@ from app.modules.payments.ports import (
     Alert,
     AuditRecorder,
     PayableSource,
+    PayeeSource,
     PaymentGateway,
     PaymentMetrics,
     RateSource,
@@ -31,6 +32,7 @@ class PaymentsContext:
     mode: PaymentMode | None  # none: payments are off
     gateway: PaymentGateway | None
     payables: PayableSource
+    payees: PayeeSource
     rates: RateSource | None
     callback_url: str
     return_url: Callable[[Payable], str]
@@ -39,6 +41,7 @@ class PaymentsContext:
     metrics: PaymentMetrics | None = None
     wake: Callable[[], None] = lambda: None  # there is a refund to send
     vault: Vault = field(default_factory=lambda: Vault([]))  # for bank details; empty: no key
+    business_name: str = "Our team"  # who pays, on a receipt
     payee_type: str = "payee"  # what the audit log calls one
     charge_currency: str = "EGP"
     clock: Callable[[], datetime] = utc_now

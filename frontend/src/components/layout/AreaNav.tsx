@@ -22,7 +22,7 @@ export function AreaNav({
   }, [pathname]);
 
   return (
-    <nav aria-label={label} className="border-b border-border-strong bg-surface">
+    <nav aria-label={label} className="border-b border-border-strong bg-surface print:hidden">
       <ul
         ref={list}
         className="relative mx-auto flex max-w-page gap-5 overflow-x-auto px-4 sm:gap-8 sm:px-6"

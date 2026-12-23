@@ -278,3 +278,9 @@ async def test_a_refund_is_asked_for_once() -> None:
     assert seen[0].url == "https://accept.paymob.com/api/acceptance/void_refund/refund"
     assert seen[0].headers["Authorization"] == "Token sk_test_1"
     assert json.loads(seen[0].content) == {"transaction_id": 2556706, "amount_cents": 100}
+
+
+@pytest.mark.parametrize(("sent", "settled"), [(True, True), (False, False), (None, None)])
+def test_whether_the_money_was_transferred_to_us(sent: bool | None, settled: bool | None) -> None:
+    """The field isn't documented, so it may be missing."""
+    assert read_transaction(OBJ | ({} if sent is None else {"is_settled": sent})).settled is settled

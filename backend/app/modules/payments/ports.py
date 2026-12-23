@@ -4,14 +4,14 @@ import datetime as dt
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 from uuid import UUID
 
 from sqlalchemy import Select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.audit import AuditEntry
-from app.contracts.payments import Closing, Money, Payable, Payer, RefundReason
+from app.contracts.payments import Closing, Money, Payable, Payer, PaymentMode, RefundReason
 
 
 class BadSignature(Exception):
@@ -61,6 +61,8 @@ class GatewayTransaction:
     live: bool | None = None  # none: the message doesn't say
     # How much of it went back in all. Not signed: only the gateway's answer to us counts.
     refunded_minor: int = 0
+    # The gateway has passed the money on to us. None: it doesn't say.
+    settled: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -143,6 +145,63 @@ class PayableSource(Protocol):
         self, session: AsyncSession, payee_id: UUID, last4: str, paused_until: dt.datetime
     ) -> None:
         """Tell them, in case it wasn't them. In this transaction."""
+        ...
+
+
+@dataclass(frozen=True)
+class Payee:
+    name: str
+    frozen: bool  # nothing is paid out to them for now
+
+
+@dataclass(frozen=True)
+class Sold:
+    """What a receipt says about something that was paid for. Never who paid it."""
+
+    title: str
+    day: dt.date | None
+    outcome: str
+
+
+@dataclass(frozen=True)
+class PayoutNotice:
+    payout_id: UUID
+    payee_id: UUID
+    number: str
+    total: Money
+    lines: int
+    transfer_date: dt.date
+    account_last4: str | None
+    mode: PaymentMode
+
+
+PayoutNews = Literal["issued", "cancelled", "unanswered", "problem", "solved"]
+
+
+class PayeeSource(Protocol):
+    """The host's side of payouts: who gets the money, and what for."""
+
+    async def lock(self, session: AsyncSession, payee_id: UUID) -> bool:
+        """Their row, before any lock of this module. False: there is no such payee."""
+        ...
+
+    async def find(
+        self, session: AsyncSession, payee_ids: Sequence[UUID]
+    ) -> Mapping[UUID, Payee]: ...
+
+    async def sold(
+        self, session: AsyncSession, reference_type: str, reference_ids: Sequence[UUID]
+    ) -> Mapping[UUID, Sold]: ...
+
+    async def told(
+        self,
+        session: AsyncSession,
+        what: PayoutNews,
+        notice: PayoutNotice,
+        actor_id: UUID | None,
+        note: str | None = None,
+    ) -> None:
+        """Something happened to a payout that was sent. In this transaction."""
         ...
 
 

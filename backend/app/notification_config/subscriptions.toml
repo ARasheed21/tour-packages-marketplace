@@ -21,6 +21,27 @@ recipient = "provider"
 to_actor = true
 
 [[rule]]
+event = "PayoutIssued"
+template = "payout_issued"
+recipient = "provider"
+
+[[rule]]
+event = "PayoutCancelled"
+template = "payout_cancelled"
+recipient = "provider"
+
+[[rule]]
+event = "PayoutUnanswered"
+template = "payout_unanswered"
+recipient = "provider"
+
+# PayoutProblemReported goes to the admins: AdminPayoutFanout in app/integrations/notifications.py.
+[[rule]]
+event = "PayoutProblemSolved"
+template = "payout_problem_solved"
+recipient = "provider"
+
+[[rule]]
 event = "TourApproved"
 template = "tour_approved"
 recipient = "provider"

@@ -10,6 +10,8 @@ import type { Balance } from "@/features/earnings/state";
 import { formatMoment } from "@/lib/format";
 
 import { providerBalanceQuery, revealBankAccount } from "../api";
+import { TextLink } from "../components/OnePage";
+import { preparePayoutPath } from "../paths";
 
 /** What the provider has earned online, and the account that it goes to. */
 export function OnlineEarnings({ providerId }: { providerId: string }) {
@@ -18,9 +20,23 @@ export function OnlineEarnings({ providerId }: { providerId: string }) {
       {(balance) => (
         <div className="grid gap-6">
           <BalanceFigures balance={balance} />
+          {Number(balance.ready) > 0 ? (
+            <p className="text-sm">
+              <TextLink to={preparePayoutPath(providerId)}>Prepare a payout</TextLink>
+            </p>
+          ) : null}
           <BankAccount providerId={providerId} details={balance.payout_details} />
         </div>
       )}
+    </LoadOne>
+  );
+}
+
+/** Only the account, for the one who makes the transfer. */
+export function ProviderBankAccount({ providerId }: { providerId: string }) {
+  return (
+    <LoadOne query={useQuery(providerBalanceQuery(providerId))} what="bank account" gone={null}>
+      {(balance) => <BankAccount providerId={providerId} details={balance.payout_details} />}
     </LoadOne>
   );
 }

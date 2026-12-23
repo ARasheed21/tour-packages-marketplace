@@ -55,6 +55,48 @@ class PayoutDetailsChangedData(BaseModel):
     provider: Recipient
 
 
+class _PayoutData(BaseModel):
+    """A payout that was sent. Never more of the bank account than its end."""
+
+    payout_id: UUID
+    provider_id: UUID
+    payout_number: str
+    payout_total: Decimal
+    payout_currency: str
+    bookings: int
+    transfer_date: date
+    last4: str | None
+    test: bool  # no real money
+    provider: Recipient
+
+
+class PayoutIssuedData(_PayoutData):
+    """The money is on its way to the provider, and there is a receipt."""
+
+
+class PayoutCancelledData(_PayoutData):
+    """The receipt doesn't count any more. Its bookings are ready to be paid out again."""
+
+    reason: str | None
+
+
+class PayoutUnansweredData(_PayoutData):
+    """A week later, the provider hasn't said whether it arrived."""
+
+
+class PayoutProblemReportedData(_PayoutData):
+    """The provider says that something is wrong. Without their words: admins read them on the
+    payout."""
+
+    business_name: str
+
+
+class PayoutProblemSolvedData(_PayoutData):
+    """Our team looked at it, and the receipt stays."""
+
+    note: str | None
+
+
 class TourApprovedData(BaseModel):
     tour_id: UUID
     tour_title: str
@@ -246,6 +288,11 @@ EVENT_TYPES: dict[str, type[BaseModel]] = {
     "ProviderApproved": ProviderApprovedData,
     "ProviderRejected": ProviderRejectedData,
     "PayoutDetailsChanged": PayoutDetailsChangedData,
+    "PayoutIssued": PayoutIssuedData,
+    "PayoutCancelled": PayoutCancelledData,
+    "PayoutUnanswered": PayoutUnansweredData,
+    "PayoutProblemReported": PayoutProblemReportedData,
+    "PayoutProblemSolved": PayoutProblemSolvedData,
     "TourApproved": TourApprovedData,
     "TourRejected": TourRejectedData,
     "BookingCreated": BookingCreatedData,

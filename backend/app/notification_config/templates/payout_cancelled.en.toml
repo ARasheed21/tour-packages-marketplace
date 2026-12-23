@@ -1,0 +1,25 @@
+# To the provider: a receipt doesn't count any more. The admin's reason is written for them.
+category = "account"
+channels = ["in_app", "email"]
+
+[in_app]
+title = "Receipt {{ payout_number }} was cancelled"
+body = "{{ reason }} Its bookings are ready to be paid out again."
+link = "/provider/payouts/{{ payout_id }}"
+
+[email]
+subject = "Receipt {{ payout_number }} was cancelled"
+body = """
+{% if test %}This is a test: no real money was sent.
+
+{% endif %}We cancelled a payout receipt. Its bookings are ready to be paid out again, and will be on a new receipt.
+
+Reason: {{ reason }}
+
+Receipt: {{ payout_number }}
+Amount: {{ payout_total | money(payout_currency) }}
+Bookings: {{ bookings }}
+Transfer date: {{ transfer_date | date }}
+
+See the receipt: {{ site_url }}{{ link }}
+"""

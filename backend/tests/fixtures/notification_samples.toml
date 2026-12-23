@@ -161,3 +161,31 @@ recipient_role = "traveler"
 last4 = "0002"
 paused_until = "2026-12-26T09:00:00Z"
 recipient_role = "provider"
+
+[_payout]
+payout_id = "01939b2e-0000-7000-8000-000000000003"
+payout_number = "PO-2027-0001"
+payout_total = "27000.00"
+payout_currency = "EGP"
+bookings = 2
+transfer_date = "2027-03-08"
+last4 = "0002"
+test = false
+recipient = { name = "Pat", locale = "en" }
+
+[payout_issued]
+recipient_role = "provider"
+
+[payout_cancelled]
+reason = "The bank sent the money back."
+recipient_role = "provider"
+
+[payout_unanswered]
+recipient_role = "provider"
+
+[payout_problem_solved]
+note = "The bank says that it arrived on 9 March."
+recipient_role = "provider"
+
+[payout_problem_admin]
+business_name = "Nile Trips"

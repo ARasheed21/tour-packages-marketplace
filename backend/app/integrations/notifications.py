@@ -4,6 +4,7 @@ goes to, and the reminders that no user action triggers."""
 import uuid
 from collections.abc import Callable
 from datetime import datetime, timedelta
+from typing import Any
 
 from pydantic import BaseModel
 from sqlalchemy import ColumnElement, String, cast, literal, select
@@ -15,6 +16,7 @@ from app.contracts.events import (
     BookingCompletionDueData,
     BookingProblemReportedData,
     Envelope,
+    PayoutProblemReportedData,
     ReviewReminderDueData,
     TourDateApproachingData,
     parse_data,
@@ -27,13 +29,21 @@ from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.bookings.states import auto_complete_at
 from app.modules.notifications.consumer import ServiceFactory
 from app.modules.notifications.retention import purge
+from app.modules.notifications.service import NotificationService
 from app.modules.providers.events import recipient_of
 from app.modules.reviews.models import Review
 from app.modules.settings.service import load_settings
 from app.modules.tours.models import Tour, TourDate
 from app.modules.users.models import ProviderProfile, User, UserRole, UserStatus
 
-__all__ = ["AdminProblemFanout", "AnnouncementFanout", "UserDirectory", "purge", "scan_reminders"]
+__all__ = [
+    "AdminPayoutFanout",
+    "AdminProblemFanout",
+    "AnnouncementFanout",
+    "UserDirectory",
+    "purge",
+    "scan_reminders",
+]
 
 ANNOUNCEMENT_PAGE = 500
 REMINDER_LIMIT = 500  # per scan and tick
@@ -117,25 +127,58 @@ class AdminProblemFanout:
     async def __call__(self, session: AsyncSession, envelope: Envelope) -> None:
         data = parse_data(envelope)
         assert isinstance(data, BookingProblemReportedData)  # what it is subscribed to
-        service = self._service(session)
         summary = data.booking.model_dump(mode="json")
-        stmt = (
-            select(User.id, User.name)
-            .where(User.status == UserStatus.active, User.role == UserRole.admin)
-            .order_by(User.id)
+        await _tell_admins(
+            session,
+            self._service(session),
+            envelope,
+            "booking_problem_reported_admin",
+            {**summary, "traveler_name": data.traveler.name},
         )
-        for user_id, name in await session.execute(stmt):
-            await service.ingest(
-                NotificationRequest(
-                    recipient_id=str(user_id),
-                    type="booking_problem_reported_admin",
-                    data={**summary, "traveler_name": data.traveler.name},
-                    channel=Channel.in_app,
-                    recipient=RecipientContact(user_id=str(user_id), email=None, name=name),
-                    idempotency_key=f"evt:{envelope.id}:problem:{user_id}",
-                    source_event_id=envelope.id,
-                )
+
+
+class AdminPayoutFanout:
+    """The same for PayoutProblemReported: a provider says that a payout is wrong."""
+
+    def __init__(self, service_factory: ServiceFactory) -> None:
+        self._service = service_factory
+
+    async def __call__(self, session: AsyncSession, envelope: Envelope) -> None:
+        data = parse_data(envelope)
+        assert isinstance(data, PayoutProblemReportedData)  # what it is subscribed to
+        await _tell_admins(
+            session,
+            self._service(session),
+            envelope,
+            "payout_problem_admin",
+            data.model_dump(mode="json", exclude={"provider"}),
+        )
+
+
+async def _tell_admins(
+    session: AsyncSession,
+    service: NotificationService,
+    envelope: Envelope,
+    template: str,
+    data: dict[str, Any],
+) -> None:
+    stmt = (
+        select(User.id, User.name)
+        .where(User.status == UserStatus.active, User.role == UserRole.admin)
+        .order_by(User.id)
+    )
+    for user_id, name in await session.execute(stmt):
+        await service.ingest(
+            NotificationRequest(
+                recipient_id=str(user_id),
+                type=template,
+                data=data,
+                channel=Channel.in_app,
+                recipient=RecipientContact(user_id=str(user_id), email=None, name=name),
+                idempotency_key=f"evt:{envelope.id}:problem:{user_id}",
+                source_event_id=envelope.id,
             )
+        )
 
 
 # --- reminders -------------------------------------------------------------------

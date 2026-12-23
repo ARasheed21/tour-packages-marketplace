@@ -73,9 +73,20 @@ CATALOG = (
     ),
     ErrorInfo(
         409,
+        "PAYOUT_ACCOUNT_NOT_READY",
+        "The provider has no bank account yet, or it changed less than 3 days ago.",
+    ),
+    ErrorInfo(
+        409,
+        "PAYOUT_CHANGED",
+        "Its bookings, their amounts or the bank account changed. Look at the payout again.",
+    ),
+    ErrorInfo(
+        409,
         "PAYOUT_DETAILS_UNAVAILABLE",
         "Bank details can't be saved or read: PAYOUT_DETAILS_KEY is missing or another one.",
     ),
+    ErrorInfo(409, "PAYOUT_NOTHING_READY", "The provider has nothing that can be paid out."),
     ErrorInfo(409, "PROVIDER_NOT_APPROVED", "The provider of this tour is not approved."),
     ErrorInfo(
         409, "REFUND_LEFT_CHANGED", "Another refund was made after the admin opened the payment."
@@ -125,6 +136,9 @@ CATALOG = (
     ErrorInfo(422, "INVALID_TIME_ZONE", "Not a time zone we know. Use an IANA name."),
     ErrorInfo(422, "MEDIA_SIZE_MISMATCH", "The file that arrived is not the announced size."),
     ErrorInfo(422, "MEDIA_WRONG_PURPOSE", "No such upload purpose, or the file is for another."),
+    ErrorInfo(
+        422, "PAYOUT_REASON_REQUIRED", "A receipt can only be cancelled with a reason for it."
+    ),
     ErrorInfo(422, "PAYOUT_WAIT_TOO_SHORT", "With real payments, payouts wait at least 14 days."),
     ErrorInfo(422, "PHONE_REQUIRED", "A phone number is needed to pay online."),
     ErrorInfo(422, "PREFERENCE_LOCKED", "Emails of this category cannot be turned on or off."),
@@ -139,6 +153,9 @@ CATALOG = (
     ),
     ErrorInfo(422, "REFUND_TOO_LARGE", "The refund is more than what is left of the payment."),
     ErrorInfo(422, "TOUR_INCOMPLETE", "Required fields are missing. `details.missing` lists them."),
+    ErrorInfo(
+        422, "TRANSFER_DATE_INVALID", "The transfer is in the future, or more than 60 days ago."
+    ),
     ErrorInfo(422, "UNKNOWN_TEMPLATE", "There is no notification type with this name."),
     ErrorInfo(422, "VALIDATION_ERROR", "Fields are missing or wrong. `details` lists them."),
     ErrorInfo(429, "RATE_LIMITED", "Too many requests. Wait for `Retry-After` seconds."),

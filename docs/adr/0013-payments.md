@@ -134,5 +134,45 @@ key can be replaced.
   back, and the difference comes from `platform`.
 - The first bank account also pauses payouts for 3 days, like every later one. The same account again changes
   nothing.
-- A refund after a payout can't happen yet. PY4 has to add the negative earning from the plan, because
-  `share_minor` can't go below what was paid out.
+- A refund after a payout is part of PY4, below.
+
+## Payouts and receipts (PY4)
+
+**Decision.** An admin makes the transfer in the bank and records it as a payout. A payout has lines, one for
+each booking, and becomes a numbered receipt that both sides read. Everything on it is a copy from that
+moment. A receipt is never edited, only cancelled.
+
+```text
+draft ──issue──> issued ──> confirmed
+  │                │  ↑────────────↑
+  │                ↓  │            │
+  │             problem ───────────┘   (the provider can still confirm)
+  └──cancel──> cancelled <── issued, problem
+```
+
+**What is owed is always calculated:** the share of an earning, minus its lines in payouts that were sent. A
+refund after a payout makes that negative, and the next payout has a line for the difference. Cancelling a
+payout makes it owed again, also when a later one corrected it already. The plan had extra "negative earnings"
+for this. They would have been a second record of the same thing.
+
+**Nothing is paid twice.** Preparing takes a lock on the provider, an earning can't be in two drafts, and the
+number of its line is unique in the database. Making the receipt locks the payments in it and compares every
+line again. If a refund, a problem report or a new bank account came in between, it is refused.
+
+**The bank can be ahead of us.** When the money was sent before the change, the admin says so
+(`already_sent`). The receipt then says what was really sent, and the next payout corrects the difference.
+
+**Numbers** (`PO-2027-0001`) come from a counter row that is locked until the receipt is saved, so none is
+missing or used twice. A draft has none. Test payouts count for themselves (`TEST-PO-…`).
+
+**Where PY4 differs from the plan, or says more:**
+
+- A draft that is out of date can be brought up to date. The plan only had cancel and prepare again.
+- What was overpaid is part of every payout, and an admin can't leave it out. A payout is always above zero.
+- Test payouts need no bank account and don't wait 3 days for a new one, because no money moves. Live ones do.
+- Whether Paymob has sent us the money is only a hint on the draft. The field it comes from (`is_settled`) isn't
+  documented, and the bank statement is what counts.
+- An answer to a problem brings the receipt back to "sent", so the provider can still confirm it or
+  report again.
+- "PDF" is the browser's own **Save as PDF** of the page, which prints the receipt alone. No PDF library.
+- The receipt shows the end of a booking's id as its number, and never who booked.

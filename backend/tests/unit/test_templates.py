@@ -26,9 +26,9 @@ SITE = {"site_url": "https://tours.example"}
 
 def _samples() -> dict[str, dict[str, Any]]:
     raw = tomllib.loads(SAMPLES_FILE.read_text(encoding="utf-8"))
-    booking = raw.pop("_booking")
+    shared = {"booking_": raw.pop("_booking"), "payout_": raw.pop("_payout")}
     return {
-        name: {**(booking if name.startswith("booking_") else {}), **values}
+        name: {**next((s for start, s in shared.items() if name.startswith(start)), {}), **values}
         for name, values in raw.items()
     }
 

@@ -190,6 +190,12 @@ const MESSAGES: Record<string, string> = {
   REFUND_TOO_LARGE: "That is more than what is left.",
   REFUND_NOT_STUCK: "This refund doesn't need a decision any more. Here is how it stands now.",
   PAYOUT_DETAILS_UNAVAILABLE: "Bank accounts can't be saved or read right now. Try again later.",
+  PAYOUT_ACCOUNT_NOT_READY:
+    "The provider has no bank account that can be paid now. It is missing, or newer than 3 days.",
+  PAYOUT_CHANGED: "Something changed since you opened this. Look at it again before you pay.",
+  PAYOUT_NOTHING_READY: "There is nothing to pay out to this provider right now.",
+  PAYOUT_REASON_REQUIRED: "Write why the receipt is cancelled.",
+  TRANSFER_DATE_INVALID: "The transfer can't be in the future, or more than 60 days ago.",
   PAYOUT_WAIT_TOO_SHORT: "With real payments, payouts wait at least 14 days.",
   NOTHING_TO_RETRY: "There is no failed email left to send again.",
   PREFERENCE_LOCKED: "Emails of this kind can't be turned on or off.",

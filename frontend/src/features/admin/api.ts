@@ -43,7 +43,7 @@ export type Audience = AnnouncementInput["audience"];
 const PER_PAGE = 20;
 
 /** Other people change these at any time, so coming back to the tab asks again. */
-const FRESH = { refetchOnWindowFocus: true } as const;
+export const FRESH = { refetchOnWindowFocus: true } as const;
 
 export interface AdminPage<T> {
   items: T[];
@@ -53,10 +53,10 @@ interface PageQuery {
   limit: number;
   cursor?: string;
 }
-type LoadPage<T> = (page: PageQuery, signal: AbortSignal) => Promise<AdminPage<T>>;
+export type LoadPage<T> = (page: PageQuery, signal: AbortSignal) => Promise<AdminPage<T>>;
 
 /** A list, with the filters as part of its key. */
-function listQuery<T>(name: string, filter: object, load: LoadPage<T>) {
+export function listQuery<T>(name: string, filter: object, load: LoadPage<T>) {
   return infiniteQueryOptions({
     queryKey: ["admin", name, "list", filter],
     queryFn: ({ pageParam, signal }) =>
@@ -70,7 +70,7 @@ function listQuery<T>(name: string, filter: object, load: LoadPage<T>) {
 }
 
 /** Only how many there are. */
-function countQuery<T>(name: string, filter: object, load: LoadPage<T>) {
+export function countQuery<T>(name: string, filter: object, load: LoadPage<T>) {
   return queryOptions({
     queryKey: ["admin", name, "count", filter],
     queryFn: async ({ signal }) => (await load({ limit: 1 }, signal)).page.total,
@@ -95,7 +95,7 @@ export function forgetAll(queryClient: QueryClient): void {
 /** After a decision: shows the answer at once, and has everything else loaded again. */
 export function keepOne(
   queryClient: QueryClient,
-  name: "providers" | "users" | "tours" | "bookings",
+  name: "providers" | "users" | "tours" | "bookings" | "payouts",
   data: { id: string },
 ): void {
   const queryKey = ["admin", name, "one", data.id];

@@ -47,6 +47,15 @@ class EarningState(StrEnum):
     waiting = "waiting"  # the days between the closing and the payout aren't over
     on_hold = "on_hold"  # somebody has to look first
     ready = "ready"  # it can be paid out
+    paid_out = "paid_out"  # all of it is in payouts that were sent
+
+
+class PayoutStatus(StrEnum):
+    draft = "draft"  # prepared: its earnings are reserved, and nothing was sent yet
+    issued = "issued"  # sent, with a numbered receipt that is never edited
+    confirmed = "confirmed"  # the payee says that it arrived
+    problem = "problem"  # the payee says that something is wrong
+    cancelled = "cancelled"  # it doesn't count: what it paid is owed again
 
 
 class Money(BaseModel):

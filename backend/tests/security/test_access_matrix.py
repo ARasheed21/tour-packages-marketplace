@@ -17,6 +17,7 @@ from scripts.export_openapi import build_openapi
 from tests.factories import (
     make_booking,
     make_catalog,
+    make_payout,
     make_provider,
     make_tour,
     make_tour_date,
@@ -96,6 +97,7 @@ async def _objects(session: AsyncSession) -> tuple[dict[Access, User], dict[str,
         "image_id": str(tour.images[0].id),
         "tour_date_id": str(date.id),
         "booking_id": str(booking.id),
+        "payout_id": str((await make_payout(session, provider)).id),
     }
     bodies = {
         "/images/order": {"image_ids": [ids["image_id"]]},
