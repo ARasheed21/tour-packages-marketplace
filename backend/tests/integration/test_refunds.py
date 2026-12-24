@@ -289,6 +289,18 @@ async def test_a_stuck_refund_is_tried_again(world: Refunds, drain: Any) -> None
         assert _code(await world.decide(refund, what)) == (409, "REFUND_NOT_STUCK")
 
 
+async def test_what_our_team_does_with_a_refund_is_in_the_audit_log(world: Refunds) -> None:
+    booking = await world.paid()
+    await world.cancel(booking)
+    refund = await _stuck(world, booking)
+    assert (await world.decide(refund, "retry")).status_code == 200
+    refund = await _stuck(world, booking)
+    assert (await world.decide(refund, "finish")).status_code == 200
+    stmt = select(AuditEvent.action).where(AuditEvent.entity_id == booking.id)
+    actions = list((await world.session.execute(stmt.order_by(AuditEvent.id))).scalars())
+    assert actions[-2:] == ["payment.refund_retried", "payment.refund_closed"]
+
+
 async def test_a_refund_made_in_the_dashboard_is_taken_over(world: Refunds) -> None:
     booking = await world.paid()
     await world.cancel(booking)

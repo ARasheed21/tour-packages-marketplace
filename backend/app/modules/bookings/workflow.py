@@ -12,7 +12,7 @@ from app.contracts.payments import Closing, Money
 from app.core.clock import utc_now
 from app.core.errors import ConflictError
 from app.modules.audit.service import record
-from app.modules.bookings.events import publish_booking_change
+from app.modules.bookings.events import RejectCause, publish_booking_change
 from app.modules.bookings.models import (
     Booking,
     BookingStatus,
@@ -122,6 +122,7 @@ async def apply_action(
     after_days: int | None = None,
     release_hold: bool = False,
     paid: Money | None = None,
+    cause: RejectCause | None = None,
 ) -> None:
     """Move a booking to its next status, with everything that follows from it.
 
@@ -133,6 +134,7 @@ async def apply_action(
     after_days is the auto-complete setting, needed for auto_complete.
     paid is what the traveler paid online, needed for confirm_payment.
     release_hold ends a traveler's problem report: an admin has dealt with it.
+    cause says why a request is rejected, when it wasn't the provider's answer.
     The caller has checked who may do this, and commits."""
     tour, date, booking = await BookingRepository(session).lock_for_change(booking)
     previous = booking.status
@@ -219,6 +221,7 @@ async def apply_action(
         booking,
         target,
         actor_id=actor_id,
+        cause=cause,
         expired_reason=expired_reason,
         paid=paid,
         # It is only ever accepted once it is paid.
@@ -267,35 +270,21 @@ async def close_open_of_provider(
 
     Call it after their tours are offline and the provider row is locked, so no new
     request can appear. Accepted (and paid) bookings stay for an admin to resolve."""
-    dates, bookings = await BookingRepository(session).lock_uncertain_of_provider(provider_id)
-    now = utc_now()
+    bookings = await BookingRepository(session).lock_uncertain_of_provider(provider_id)
     for booking in bookings:
-        previous = booking.status
-        target = S.rejected if previous is S.pending else S.cancelled
-        booking.status = target
-        if target is S.rejected:
-            booking.provider_note = _PROVIDER_UNAVAILABLE
-        else:
-            booking.cancelled_at = now
+        waiting = booking.status is S.pending
+        await apply_action(
+            session,
+            booking,
+            BookingAction.reject if waiting else BookingAction.cancel,
+            actor_id=actor_id,
+            request=request,
+            note=_PROVIDER_UNAVAILABLE if waiting else None,
+            reason=None if waiting else _PROVIDER_UNAVAILABLE,
+            audit_reason="provider_suspended",
             # Not `system`: that one stands for the traveler's own suspension, which the
             # traveler isn't told about. This one they have to hear.
-            booking.cancelled_by = CancelledBy.admin.value
-            booking.cancellation_reason = _PROVIDER_UNAVAILABLE
-            record_penalty(booking, 0)
-        if releases_places(previous, target):
-            dates[booking.tour_date_id].reserved_capacity -= booking.number_of_travelers
-        await record(
-            session,
-            AuditEntry(
-                actor_id=actor_id,
-                action=f"booking.{target.value}",
-                entity_type="booking",
-                entity_id=booking.id,
-                changes={"status": [previous.value, target.value]},
-                reason="provider_suspended",
-            ),
-        )
-        await publish_booking_change(
-            session, booking, target, actor_id=actor_id, cause="provider_unavailable"
+            cancelled_by=None if waiting else CancelledBy.admin,
+            cause="provider_unavailable",
         )
     return [booking.id for booking in bookings]

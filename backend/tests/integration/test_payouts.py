@@ -15,6 +15,7 @@ from app.core.clock import utc_now
 from app.modules.audit.models import AuditEvent
 from app.modules.bookings.models import Booking
 from app.modules.notifications.models import Notification
+from app.modules.payments.ledger import check_ledger
 from app.modules.payments.models import LedgerTransfer, Payment, PaymentEarning, Payout
 from app.modules.payments.payouts import remind
 from app.modules.payments.vault import Vault
@@ -215,6 +216,56 @@ async def test_a_suspended_provider_gets_nothing(world: PayoutWorld) -> None:
     assert (await world.mine("POST", f"/{sent['id']}/confirm")).status_code == 200
 
 
+async def test_test_money_never_shows_as_real_money(world: PayoutWorld) -> None:
+    await world.ended()
+    await world.sent()
+    await world.ended()
+    assert await world.numbers() == {"ready": SHARE, "paid_out": SHARE}
+    world.pay.context.mode = PaymentMode.live
+    assert await world.numbers() == {}
+    assert await world.ready() == [] and await world.listed() == []
+    world.pay.context.mode = PaymentMode.test
+
+
+async def test_a_balance_has_only_their_own_money(world: PayoutWorld) -> None:
+    await world.happened()
+    await world.ended()
+    await world.sent()
+    assert await world.numbers() == {"upcoming": SHARE, "paid_out": SHARE}
+    other = await make_provider(world.session)
+    await world.session.commit()
+    r = await world.client.get("/api/v1/provider/balance", headers=auth_headers(other))
+    names = ("upcoming", "waiting", "on_hold", "ready", "paid_out")
+    assert {r.json()[name] for name in names} == {"0.00"}
+
+
+async def test_a_no_show_does_not_end_the_travelers_report(world: PayoutWorld) -> None:
+    """Otherwise a provider could free the money of a booking that our team still looks at."""
+    booking = await world.happened()
+    r = await world.client.post(
+        f"/api/v1/bookings/{booking.id}/report-problem",
+        headers=world.headers,
+        json={"note": "The guide never came."},
+    )
+    assert r.status_code == 200, r.text
+    await world.end(booking, "no-show")
+    assert await world.numbers() == {"on_hold": SHARE}
+    assert await world.ready() == []
+
+
+async def test_the_receipt_and_its_email_say_who_and_how_many(
+    world: PayoutWorld, drain: Any, outbox: list[tuple[str, str, str]]
+) -> None:
+    await world.ended()
+    await world.ended()
+    sent = await world.sent()
+    assert world.provider.provider_profile is not None
+    assert sent["provider_name"] == world.provider.provider_profile.business_name
+    await drain()
+    [body] = [b for _, s, b in outbox if s == f"Test payout {sent['number']}"]
+    assert "Bookings: 2" in body
+
+
 # --- cancelling ---
 
 
@@ -346,6 +397,61 @@ async def test_a_report_takes_a_booking_out_of_the_draft(world: PayoutWorld) -> 
     assert _code(await world.issue(draft)) == (409, "PAYOUT_CHANGED")
     fresh = (await world.team("POST", f"/{draft['id']}/refresh")).json()
     assert [line["outcome"] for line in fresh["lines"]] == ["completed"]
+
+
+async def test_only_a_draft_can_be_refreshed(world: PayoutWorld) -> None:
+    await world.ended()
+    sent = await world.sent()
+    r = await world.team("POST", f"/{sent['id']}/refresh")
+    assert _code(r) == (409, "INVALID_STATE_TRANSITION")
+    assert (await world.team("GET", f"/{sent['id']}")).json()["lines"] == sent["lines"]
+
+
+async def test_what_they_owe_us_counts_while_the_booking_is_held(
+    world: PayoutWorld, drain: Any
+) -> None:
+    booking = await world.ended()
+    await world.sent()
+    await world.refunded(booking, "1000.00", "5000.00", drain)
+    r = await world.client.post(
+        f"/api/v1/bookings/{booking.id}/report-problem",
+        headers=world.headers,
+        json={"note": "And the hotel was closed."},
+    )
+    assert r.status_code == 200, r.text
+    assert await world.numbers() == {"ready": "-900.00", "paid_out": SHARE}
+
+
+async def test_a_wrong_total_is_noticed(world: PayoutWorld, in_test: Any) -> None:  # noqa: F811
+    await world.ended()
+    await world.sent()
+    change = text("UPDATE payouts SET total_minor = total_minor + :by")
+    await world.session.execute(change, {"by": 5})
+    await world.session.commit()
+    await check_ledger(in_test, world.pay.context)
+    assert [kind for kind, _, _ in world.pay.alerts] == ["payout_total_wrong"]
+    await world.session.execute(change, {"by": -5})
+    await world.session.commit()
+
+
+async def test_every_step_is_in_the_audit_log(world: PayoutWorld) -> None:
+    await world.ended()
+    draft = await world.draft()
+    assert (await world.team("POST", f"/{draft['id']}/refresh")).status_code == 200
+    assert (await world.issue(draft)).status_code == 200
+    r = await world.mine("POST", f"/{draft['id']}/report-problem", note="Nothing came.")
+    assert r.status_code == 200, r.text
+    r = await world.team("POST", f"/{draft['id']}/solve", note="It is on its way.")
+    assert r.status_code == 200, r.text
+    await world.cancelled(draft, reason="Returned")
+    stmt = select(AuditEvent.action).where(AuditEvent.entity_type == "payout")
+    actions = (await world.session.execute(stmt.order_by(AuditEvent.id))).scalars()
+    assert list(actions) == [
+        f"payout.{step}"
+        for step in (
+            "prepared", "refreshed", "issued", "problem_reported", "problem_solved", "cancelled",
+        )
+    ]  # fmt: skip
 
 
 async def test_everything_was_refunded_since(world: PayoutWorld, drain: Any) -> None:

@@ -210,9 +210,6 @@ async def test_choosing_while_our_team_hides_the_tour(sessions: Sessions) -> Non
 
 async def test_a_policy_change_while_travelers_book(sessions: Sessions) -> None:
     provider, _, tour, date, ids = await _published(sessions)
-    async with sessions() as s:
-        travelers = [await make_user(s) for _ in range(6)]
-        await s.commit()
 
     async def book(user: User, seen: str) -> tuple[str, str]:
         body = BookingCreate.model_validate(_request(tour, date, ids[seen]))
@@ -227,6 +224,9 @@ async def test_a_policy_change_while_travelers_book(sessions: Sessions) -> None:
             await TourService(s).choose_policy(provider, tour.id, ids[name])
 
     for before, after in (("Flexible", "Strict"), ("Strict", "Flexible")):
+        async with sessions() as s:  # new ones each time: nobody may request a date twice
+            travelers = [await make_user(s) for _ in range(6)]
+            await s.commit()
         results = await asyncio.gather(
             *(book(t, before) for t in travelers[:3]),
             choose(after),

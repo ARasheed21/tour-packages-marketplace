@@ -55,12 +55,12 @@ CORRECTIONS = frozenset({BookingAction.correct_to_completed, BookingAction.corre
 # Bookings that keep their travelers' places on the date. Past dates no longer matter, but the
 # count stays truthful. Leaving this set releases the places.
 _HOLDS_PLACES = frozenset({S.pending, S.awaiting_payment, S.accepted, S.completed, S.no_show})
-# Bookings that count in the tour's booking_count. One that isn't paid yet doesn't.
 # Bookings that can still take place, or are about to. Whatever happens to their date concerns
 # them: a start that moves, an edit that is refused.
 OPEN_STATUSES = (S.pending, S.awaiting_payment, S.accepted)
 # Requests of a traveler that hold places without being certain.
 UNCERTAIN_STATUSES = (S.pending, S.awaiting_payment)
+# Bookings that count in the tour's booking_count. One that isn't paid yet doesn't.
 _COUNTS_AS_BOOKING = frozenset({S.accepted, S.completed, S.no_show})
 
 
