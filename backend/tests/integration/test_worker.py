@@ -252,11 +252,17 @@ async def test_errors_pause_then_give_up_until_woken(
 
     step = Broken()
     wakeup = SpyEvent()
+    told: list[int] = []
 
-    running(Worker(counting, [step], clock=time.clock, sleep=time.sleep), wakeup)
+    async def tell() -> None:
+        told.append(step.calls)
+
+    worker = Worker(counting, [step], clock=time.clock, sleep=time.sleep, on_failing=tell)
+    running(worker, wakeup)
     await _waiting(wakeup)
 
     assert step.calls == MAX_ERRORS_IN_A_ROW
+    assert told == [MAX_ERRORS_IN_A_ROW]
     assert time.slept == [ERROR_PAUSE] * (MAX_ERRORS_IN_A_ROW - 1)
     assert "worker_failed" in capsys.readouterr().out
 

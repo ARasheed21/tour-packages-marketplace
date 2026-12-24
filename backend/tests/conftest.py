@@ -47,7 +47,7 @@ from app.modules.audit.models import AuditChain, AuditEvent  # noqa: E402
 from app.modules.bookings.models import Booking  # noqa: E402
 from app.modules.cancellation.models import CancellationPolicy  # noqa: E402
 from app.modules.catalog.models import Category, Destination  # noqa: E402
-from app.modules.gateway_admin.models import ApiKey, GatewayBlock  # noqa: E402
+from app.modules.gateway_admin.models import ApiKey, GatewayBlock, RateLimitCounter  # noqa: E402
 from app.modules.media.models import Media  # noqa: E402
 from app.modules.notifications.models import Notification, NotificationPreference  # noqa: E402
 from app.modules.payments.models import (  # noqa: E402
@@ -151,6 +151,7 @@ async def delete_everything(session: AsyncSession) -> None:
         PlatformSetting,
         Announcement,
         GatewayBlock,
+        RateLimitCounter,
         ApiKey,
         AnalyticsEvent,
         AnalyticsRollup,

@@ -120,8 +120,9 @@ missed: payments from PY1 and PY2, and those the version before handles during a
 **The wait.** Closing a booking makes one row in `payment_earnings` with what is kept, both shares, and the
 moment it is ready. Whether it is ready is decided when somebody reads it, so a late job delays nothing.
 
-**Checked every day.** Between 01:00 and 02:00 UTC the ledger is compared with the payments, refunds and
-earnings. A difference sends an email and names the payments.
+**Checked every day.** The first run of the jobs after midnight UTC compares the ledger with the payments,
+refunds and earnings, and looks for payments that still aren't settled after `catch_up`: their rows fit each
+other. Either sends an email and names the payments.
 
 **Bank accounts** are encrypted with a key that is only in the environment, together with the provider's id:
 a row that is copied to another provider can't be opened. The first key encrypts and all of them read, so a

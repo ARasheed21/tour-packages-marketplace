@@ -12,8 +12,10 @@ import structlog
 from fastapi import APIRouter, Request
 
 from app import rate_policies
+from app.core.alerts import ErrorAlerts, Problem
 from app.core.clock import utc_now
 from app.core.config import Settings, get_settings
+from app.core.daily import count_today, forget_today
 from app.core.errors import NotFoundError
 from app.core.jobs import Job, run_jobs
 from app.core.worker import Sessions, Worker
@@ -56,9 +58,10 @@ router = APIRouter(include_in_schema=False)
 
 TICK_BUDGET = 25.0  # seconds; GitHub's curl waits 60
 REQUEST_BUDGET = 55.0  # the gateway stops the request after this
+# Kept free by the two jobs that use whatever time there is, for the short ones after them.
+AFTER_DRAIN = 6.0
+AFTER_BACKFILL = 3.0
 
-
-LEDGER_CHECK_HOUR = 1  # UTC
 JOBS_SCOPE = "jobs:run"
 
 
@@ -106,8 +109,13 @@ def tick_jobs(
 
     async def ledger(_: float) -> dict[str, int]:
         added = await catch_up(sessions, payments)
-        now = utc_now()  # once a day is enough for the check
-        wrong = await check_ledger(sessions, payments) if now.hour == LEDGER_CHECK_HOUR else 0
+        wrong = 0
+        if await count_today(sessions, "ledger_check") == 1:  # it reads every payment
+            try:
+                wrong = await check_ledger(sessions, payments)
+            except Exception:
+                await forget_today(sessions, "ledger_check")  # the next run checks
+                raise
         counts = {"ledger_added": added, "ledger_wrong": wrong}
         return {name: count for name, count in counts.items() if count}
 
@@ -120,7 +128,7 @@ def tick_jobs(
 
     async def drain(left: float) -> dict[str, int]:
         # Also sends what the jobs above just queued.
-        done = await worker.drain(left)
+        done = await worker.drain(max(left - AFTER_DRAIN, 1.0))
         return {
             "events": done.get("outbox", 0),
             "deliveries": done.get("deliveries", 0),
@@ -140,7 +148,7 @@ def tick_jobs(
         return await cleanup_media(sessions, media, utc_now())
 
     async def media_backfill(left: float) -> dict[str, int]:
-        return await backfill_media(sessions, media, seconds=left)
+        return await backfill_media(sessions, media, seconds=left - AFTER_BACKFILL)
 
     async def media_reconcile(_: float) -> dict[str, int]:
         now = utc_now()
@@ -204,7 +212,8 @@ async def tick(request: Request) -> dict[str, Any]:
     # The worker's sessions: the background work's own connections, never a request's.
     state = request.app.state
     jobs = tick_jobs(worker.sessions, worker, state.media, state.analytics, state.payments)
-    done = await run_jobs(jobs, TICK_BUDGET)
+    run = await run_jobs(jobs, TICK_BUDGET)
+    problems = run.problems()
     # Published in the GitHub Actions log: if the database's history is rewritten later, it no
     # longer leads to the heads printed there (A§10).
     head: dict[str, Any] | None = None
@@ -213,4 +222,12 @@ async def tick(request: Request) -> dict[str, Any]:
             head = await audit_head(session)
     except Exception as exc:  # the jobs' counts still matter more
         log.error("audit_head_failed", exc_info=exc)
-    return {"jobs": done, "audit_head": head}
+        problems.append(Problem("audit_head", "The head of the audit log could not be read."))
+    alerts: ErrorAlerts = state.error_alerts
+    await alerts.background(problems)
+    return {
+        "jobs": run.done,
+        "failed_items": run.failed_items,
+        "skipped": run.skipped,
+        "audit_head": head,
+    }

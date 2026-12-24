@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from uuid6 import uuid7
 
 from app.contracts.payments import Closing, PaymentMode, PaymentState, RefundReason, RefundStatus
+from app.core.jobs import item_failed
 from app.modules.payments.context import PaymentsContext
 from app.modules.payments.models import (
     Account,
@@ -243,6 +244,7 @@ async def catch_up(sessions: Sessions, ctx: PaymentsContext) -> int:
             done += 1
         except Exception as exc:
             log.error("ledger_catch_up_failed", payment_id=str(payment_id), exc_info=exc)
+            item_failed()
     if done:
         log.info("ledger_caught_up", count=done)
     return done
@@ -328,10 +330,13 @@ ORDER BY o.id LIMIT 100
 
 
 async def check_ledger(sessions: Sessions, ctx: PaymentsContext) -> int:
-    """Whether the money adds up. How many payments and payouts don't, with an alert."""
+    """Whether the money adds up and nothing is left behind, after `catch_up` had its chance. How
+    many payments and payouts aren't right, with an alert."""
     async with sessions() as session:
         wrong = list((await session.execute(_WRONG)).scalars())
         totals = list((await session.execute(_WRONG_TOTAL)).scalars())
+        # A payment without its closing still fits its own rows, so only this finds it.
+        behind = await _behind(session, ctx)
     if wrong:
         log.error("ledger_mismatch", count=len(wrong), payment_ids=[str(i) for i in wrong[:20]])
         await ctx.alert(
@@ -342,6 +347,16 @@ async def check_ledger(sessions: Sessions, ctx: PaymentsContext) -> int:
             f"these providers out before it is clear. First payments: "
             f"{', '.join(str(i) for i in wrong[:5])}.",
         )
+    if behind:
+        log.error("ledger_behind", count=len(behind), payment_ids=[str(i) for i in behind[:20]])
+        await ctx.alert(
+            "ledger_behind",
+            "Some payments can't be settled",
+            f"For {len(behind)} {'payment' if len(behind) == 1 else 'payments'} the shares or a "
+            "refund could not be recorded, so what the provider sees is out of date and is "
+            "not paid out. Search the log for ledger_catch_up_failed. First payments: "
+            f"{', '.join(str(i) for i in behind[:5])}.",
+        )
     if totals:
         log.error("payout_total_wrong", payout_ids=[str(i) for i in totals[:20]])
         await ctx.alert(
@@ -349,4 +364,4 @@ async def check_ledger(sessions: Sessions, ctx: PaymentsContext) -> int:
             "The total of a payout isn't the sum of its bookings",
             f"First payouts: {', '.join(str(i) for i in totals[:5])}.",
         )
-    return len(wrong) + len(totals)
+    return len({*wrong, *behind}) + len(totals)

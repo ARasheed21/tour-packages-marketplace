@@ -35,6 +35,20 @@ Every change publishes an event; the worker turns it into notifications, and eac
 - **An email is dead**: `delivery_dead` in the logs, with the delivery id, provider and error code. `bad_address` or a Mailjet `4xx` will not get better. A run of `http_401`, `wrong_key` or `no_script` means the provider's settings are wrong: fix them in Railway. On the website, Admin → Notifications with the status "Gave up" lists them, and a click on one shows every try. Once the cause is fixed, **Retry** sends one again. The same in the API: `GET /api/v1/admin/notifications?status=dead`, `GET /api/v1/admin/notifications/{id}` and `POST /api/v1/admin/notifications/{id}/retry`. After 30 days the address is removed and it can no longer be retried.
 - **Both providers are out of quota**: emails wait until after midnight UTC and are then sent. They do not go dead for that.
 
+## Background work is failing
+
+The email "Background work is failing" lists what went wrong since the last one. The same problem is reported at most once a day (UTC). Look in the Railway log soon: the Free plan keeps it for 3 days.
+
+| The email says | Look for in the log | Then |
+| --- | --- | --- |
+| The job ... failed | `job_failed` | It runs again within 30 minutes. An error that stays is a bug, or a service it needs is down |
+| The job ... could not handle some items | `booking_close_failed`, `payment_ask_failed` or `ledger_catch_up_failed`, with the id | The others went on, and these are tried in every run. One that keeps failing needs a fix |
+| The job ... was skipped 3 times | `job_skipped` | The jobs before it are slow. Nothing is lost, but it falls behind |
+| An event ... was given up | `event_dead` | See [dead events](#dead-events-and-emails) |
+| The worker failed 5 times in a row | `worker_failed` | Usually the database: look at Neon and at `/ready` |
+
+"Some payments can't be settled" comes from the daily check of the money. A booking ended, or a refund was sent, and the ledger couldn't record it. The provider sees an old balance and isn't paid for it. No money is lost: once the cause is fixed, the next run records it.
+
 ## A payment needs a person
 
 The email names the booking. Admin → **Bookings** → the booking shows the payment, each try, and Paymob's order and transaction numbers.
@@ -71,10 +85,11 @@ Kinds of email that are about everybody, such as the exchange rate, come at most
 
 ## Watching it
 
-`/metrics` has request counts and timings for Prometheus, and the state of the notifications: `notifications_queue_depth` by status, `outbox_oldest_pending_seconds` and `outbox_events_total` by type and outcome. The two gauges are from the last time the worker ran. Four things report problems by themselves:
+`/metrics` has request counts and timings for Prometheus, and the state of the notifications: `notifications_queue_depth` by status, `outbox_oldest_pending_seconds` and `outbox_events_total` by type and outcome. The two gauges are from the last time the worker ran. Five things report problems by themselves:
 
 - **The API or its database is down:** the [Jobs](../../.github/workflows/jobs.yml) workflow asks `/ready` a few times a day, and GitHub emails the person who last changed its schedule when that fails. It is not more often because each check wakes the free server and uses Neon's hours. GitHub turns the schedule off after 60 days without activity in the repository: turn it on again under **Actions → Jobs**.
 - **A request ended in an unexpected error:** the API emails `ALERT_EMAIL` with the request id, at most once an hour. This needs [emails](deploy.md#turning-on-emails) to be on. The hour starts again when the server restarts.
+- **Background work failed:** the API emails `ALERT_EMAIL`, each problem at most once a day. See [above](#background-work-is-failing).
 - **A payment or the exchange rate needs a person:** see [above](#a-payment-needs-a-person). `payment_results_total` in `/metrics` counts what Paymob said, by source and outcome.
 - **Notification emails could not be delivered:** the API emails `ALERT_EMAIL` how many, also at most once an hour, and separately from the errors above. See [dead events and emails](#dead-events-and-emails). When every email provider is down, this email cannot arrive either: the log and `/metrics` still say it.
 

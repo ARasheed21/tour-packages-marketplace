@@ -189,12 +189,14 @@ class OutboxRelay(Step):
         self,
         *,
         metrics: Metrics | None = None,
+        on_dead: Callable[[list[str]], Awaitable[None]] | None = None,
         batch_size: int = BATCH_SIZE,
         clock: Callable[[], datetime] = utc_now,
         rng: Callable[[], float] = random.random,
     ) -> None:
         self._subscribers: dict[str, list[Subscriber]] = {}
         self._metrics = metrics
+        self._on_dead = on_dead  # told the types of the events given up on, after each batch
         self._batch_size = batch_size
         self._clock = clock
         self._rng = rng
@@ -245,6 +247,9 @@ class OutboxRelay(Step):
             for event_type, outcome in outcomes:
                 known = event_type if event_type in EVENT_TYPES else "other"
                 self._metrics.event(known, outcome)
+        dead_types = sorted({event_type for event_type, outcome in outcomes if outcome == "dead"})
+        if dead_types and self._on_dead is not None:
+            await self._on_dead(dead_types)
         return StepResult(done=len(rows), next_due=next_due)
 
     async def _failed(

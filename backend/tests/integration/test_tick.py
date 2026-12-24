@@ -12,9 +12,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from uuid6 import uuid7
 
+from app.core.alerts import Problem
 from app.core.clock import utc_now
 from app.core.outbox import OutboxEvent, OutboxStatus
 from app.gateway import RateLimiter
+from app.modules.bookings import closing
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.notifications.models import DeliveryStatus, NotificationDelivery
 from app.modules.tours.models import TourStatus
@@ -41,6 +43,7 @@ NO_MEDIA = {
 }
 # The totals of today are always computed. History and cleanup count what they changed.
 ANALYTICS = {"analytics_rollup": 1, "analytics_history": 0, "analytics_cleanup": 0}
+ALL_WELL = {"failed_items": {}, "skipped": []}
 NO_HEAD = {"audit_head": {"seq": 0, "hash": None}}
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 
@@ -109,6 +112,7 @@ async def test_a_tick_expires_requests_and_sends_their_emails(
             | {"analytics_history": 1}  # the tour's date is on offer
         }
         | NO_HEAD
+        | ALL_WELL
     )
     await db_session.refresh(booking)
     assert booking.status is BookingStatus.expired
@@ -141,6 +145,7 @@ async def test_a_failing_job_does_not_stop_the_others(
             | ANALYTICS
         }
         | NO_HEAD
+        | ALL_WELL
     )
 
 
@@ -247,3 +252,111 @@ async def test_the_tick_returns_a_payment_whose_message_was_lost(
     assert (jobs["late_payments"], jobs["refunds_handled"]) == (1, 1)
     assert (await pay.gateway.get_transaction(paid.id)).refunded_minor == 500_000
     assert "late_payments" not in (await client.post(URL, headers=AUTH)).json()["jobs"]
+
+
+# --- telling a person ----------------------------------------------------------------------------
+
+
+@pytest.fixture
+def owner(app: FastAPI, outbox: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
+    """What the person gets who looks after the API."""
+    app.state.error_alerts.to = "owner@example.com"
+    return outbox
+
+
+async def _broken(*_: Any, **__: Any) -> Any:
+    raise ConnectionError("a secret detail")
+
+
+async def test_a_failed_job_is_reported_once_a_day(
+    app: FastAPI,
+    client: AsyncClient,
+    token: None,
+    owner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("app.modules.jobs.router.close_unanswered", _broken)
+    await client.post(URL, headers=AUTH)
+    [(to, _, text)] = owner
+    assert to == "owner@example.com" and "expire_bookings" in text
+    assert "secret" not in text
+
+    app.state.error_alerts._quiet_until.clear()  # the server slept: the database remembers
+    monkeypatch.setattr("app.modules.jobs.router.scan_reminders", _broken)
+    await client.post(URL, headers=AUTH)
+    assert len(owner) == 2  # only the new problem
+    assert "reminders" in owner[1][2] and "expire_bookings" not in owner[1][2]
+    await client.post(URL, headers=AUTH)
+    assert len(owner) == 2
+
+
+async def test_bookings_that_could_not_be_closed_are_reported(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    token: None,
+    owner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await _overdue(db_session)
+    monkeypatch.setattr(closing, "apply_action", _broken)
+    answer = (await client.post(URL, headers=AUTH)).json()
+    assert answer["jobs"]["expire_bookings"] == 0
+    assert answer["failed_items"] == {"expire_bookings": 1}
+    [(_, _, text)] = owner
+    assert "expire_bookings could not handle 1 item." in text
+
+
+async def test_an_alert_that_was_not_sent_is_tried_again(
+    app: FastAPI, client: AsyncClient, token: None, owner: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.modules.jobs.router.close_unanswered", _broken)
+    working = app.state.email_sender
+
+    class Down:
+        send = staticmethod(_broken)
+
+    app.state.email_sender = Down()
+    await client.post(URL, headers=AUTH)
+    app.state.email_sender = working
+    await client.post(URL, headers=AUTH)
+    assert len(owner) == 1
+
+
+async def test_without_a_database_the_alert_still_goes_out_once(app: FastAPI, owner: Any) -> None:
+    def no_database() -> Any:
+        raise ConnectionError
+
+    app.state.error_alerts._sessions = no_database
+    for _ in range(2):
+        await app.state.error_alerts.background([Problem("worker_loop", "The worker failed.")])
+    assert len(owner) == 1
+
+
+async def test_a_problem_can_wait_until_it_happens_often(app: FastAPI, owner: Any) -> None:
+    problem = Problem("retention:skipped", "Skipped 3 times.", after=3)
+    for sent in (0, 0, 1, 1):
+        await app.state.error_alerts.background([problem])
+        assert len(owner) == sent
+
+
+async def test_the_ledger_is_checked_once_a_day_and_again_after_a_failure(
+    client: AsyncClient, token: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    results: list[Any] = [ConnectionError(), 2, 2]
+
+    async def check(*_: Any) -> int:
+        result = results.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return int(result)
+
+    monkeypatch.setattr("app.modules.jobs.router.check_ledger", check)
+
+    async def tick() -> dict[str, int]:
+        jobs: dict[str, int] = (await client.post(URL, headers=AUTH)).json()["jobs"]
+        return jobs
+
+    assert (await tick())["ledger"] == -1
+    assert (await tick())["ledger_wrong"] == 2
+    assert "ledger_wrong" not in await tick()
+    assert len(results) == 1

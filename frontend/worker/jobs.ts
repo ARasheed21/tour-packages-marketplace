@@ -14,6 +14,14 @@ const WAITS_MS: readonly number[] = [10_000, 20_000, 40_000];
 /** What the API answers for a job that failed. The others did run. */
 const FAILED = -1;
 
+interface Result {
+  jobs: Record<string, number>;
+  /** By job, how many things it could not handle. */
+  failed_items?: Record<string, number>;
+  /** Jobs that no time was left for. The next run does them. */
+  skipped?: string[];
+}
+
 export async function runJobs(
   env: Env,
   wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
@@ -26,9 +34,12 @@ export async function runJobs(
     // 404 is how the API refuses a key that is wrong, expired or may not run jobs.
     throw new Error(`The jobs did not run: status ${response.status}, request ${id}.`);
   }
-  const { jobs } = (await response.json()) as { jobs: Record<string, number> };
-  console.log(JSON.stringify({ event: "jobs_run", request_id: id, jobs }));
-  const failed = Object.keys(jobs).filter((name) => jobs[name] === FAILED);
+  const { jobs, failed_items = {}, skipped = [] } = (await response.json()) as Result;
+  console.log(JSON.stringify({ event: "jobs_run", request_id: id, jobs, failed_items, skipped }));
+  const failed = [
+    ...Object.keys(jobs).filter((name) => jobs[name] === FAILED),
+    ...Object.entries(failed_items).map(([name, count]) => `${name} (${count} items)`),
+  ];
   if (failed.length > 0) throw new Error(`Jobs failed: ${failed.join(", ")}, request ${id}.`);
 }
 

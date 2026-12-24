@@ -69,6 +69,13 @@ it("fails when one of the jobs did", async () => {
   await expect(runJobs(env, wait)).rejects.toThrow("Jobs failed: reminders, request");
 });
 
+it("fails when a job could not handle everything", async () => {
+  api(() =>
+    HttpResponse.json({ jobs: { reminders: 0 }, failed_items: { reminders: 2 }, skipped: [] }),
+  );
+  await expect(runJobs(env, wait)).rejects.toThrow("Jobs failed: reminders (2 items), request");
+});
+
 it("says so when it has no key", async () => {
   const seen = api(done);
   await expect(runJobs({ ...env, JOBS_API_KEY: undefined }, wait)).rejects.toThrow("not set");

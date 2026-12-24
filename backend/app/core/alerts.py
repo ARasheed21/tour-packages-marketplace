@@ -1,22 +1,43 @@
 """Tell a person by email when the API breaks, instead of waiting for a user to complain."""
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 
+import structlog
 from starlette.types import Scope
 
+from app.core.daily import count_today, forget_today
 from app.core.email import Email, EmailSender, send_quietly
+from app.core.worker import Sessions
+
+log = structlog.get_logger()
 
 COOLDOWN_SECONDS = 3600  # one broken route must not use up the day's emails
 RETRY_SECONDS = 300  # when the alert itself could not be sent
 
 
+@dataclass(frozen=True)
+class Problem:
+    """Something that went wrong in the background, where no user sees it."""
+
+    name: str  # the same problem has the same name, and is reported once a day
+    text: str  # one sentence, without personal data
+    after: int = 1  # report it when it happens this many times in a day
+
+
 class ErrorAlerts:
     """Each kind of problem has its own cooldown, so one never hides the other."""
 
-    def __init__(self, to: str | None, sender: Callable[[], EmailSender]) -> None:
+    def __init__(
+        self,
+        to: str | None,
+        sender: Callable[[], EmailSender],
+        sessions: Callable[[], Sessions],
+    ) -> None:
         self.to = to
         self._sender = sender
+        self._sessions = sessions
         self._quiet_until: dict[str, float] = {}
 
     async def unexpected_error(self, scope: Scope, exc: Exception, request_id: str) -> None:
@@ -57,6 +78,45 @@ class ErrorAlerts:
         and stays marked on the booking, whatever the cooldown hides."""
         await self._send(kind, subject, body)
 
+    async def background(self, problems: Iterable[Problem]) -> None:
+        """Failed background work, all in one email. Each problem at most once a day, which the
+        database remembers: the server restarts between most runs of the jobs, and one that
+        keeps failing would use up the day's emails."""
+        if self.to is None:
+            return
+        news = [problem for problem in problems if await self._is_news(problem)]
+        if not news:
+            return
+        lines = "\n".join(f"- {problem.text}" for problem in news)
+        email = Email(
+            self.to,
+            "Background work is failing",
+            f"{lines}\n\n"
+            "The log says why, and is only kept for some days. The same problem is reported "
+            "again tomorrow if it is still there. What to do: docs/runbooks/incidents.md.",
+        )
+        if not await send_quietly(self._sender(), email):
+            for problem in news:
+                await self._forget(problem)
+
+    async def _is_news(self, problem: Problem) -> bool:
+        try:
+            return await count_today(self._sessions(), _alert(problem)) == problem.after
+        except Exception as exc:  # the database may be the problem: remember it here
+            log.warning("alert_count_failed", error=type(exc).__name__)
+        now = time.monotonic()
+        if now < self._quiet_until.get(_alert(problem), 0.0):
+            return False
+        self._quiet_until[_alert(problem)] = now + COOLDOWN_SECONDS
+        return True
+
+    async def _forget(self, problem: Problem) -> None:
+        self._quiet_until.pop(_alert(problem), None)
+        try:
+            await forget_today(self._sessions(), _alert(problem))
+        except Exception as exc:
+            log.warning("alert_count_failed", error=type(exc).__name__)
+
     async def _send(self, kind: str, subject: str, body: str) -> None:
         now = time.monotonic()
         if self.to is None or now < self._quiet_until.get(kind, 0.0):
@@ -64,3 +124,7 @@ class ErrorAlerts:
         self._quiet_until[kind] = now + COOLDOWN_SECONDS
         if not await send_quietly(self._sender(), Email(self.to, subject, body)):
             self._quiet_until[kind] = now + RETRY_SECONDS
+
+
+def _alert(problem: Problem) -> str:
+    return f"alert:{problem.name}"
