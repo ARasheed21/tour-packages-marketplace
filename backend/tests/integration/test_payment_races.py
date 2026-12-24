@@ -4,6 +4,7 @@ import asyncio
 import datetime as dt
 import uuid
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any
@@ -12,6 +13,7 @@ import pytest
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.contracts.payments import PaymentMode
 from app.core.clock import utc_now
 from app.core.errors import AppError
 from app.integrations.payments import BOOKING, expire_unpaid, payable_of
@@ -295,6 +297,158 @@ async def test_a_message_during_the_job_wins(world: World) -> None:
     slow.go.set()
     assert await job == 0
     assert await world.status() == (S.accepted, 2, 1)
+
+
+# --- the last question about a page that ended -------------------------------------------------
+
+
+def _hours_later(world: World, hours: float) -> None:
+    later = utc_now() + timedelta(hours=hours)
+    world.pay.context.clock = lambda: later
+
+
+async def _ask_last(world: World) -> int:
+    return await service.ask_about_ended(world.sessions, world.pay.context)
+
+
+def _count_questions(world: World) -> list[str]:
+    gateway: Any = world.pay.gateway
+    real, asked = gateway.find_by_order, []
+
+    async def find(order_id: str) -> Any:
+        asked.append(order_id)
+        return await real(order_id)
+
+    gateway.find_by_order = find
+    return asked
+
+
+@pytest.mark.parametrize("closed_by", ["traveler", "deadline"])
+async def test_a_payment_for_a_closed_booking_is_found_without_its_message(
+    world: World, closed_by: str
+) -> None:
+    await world.start()
+    if closed_by == "traveler":
+        assert await world.cancel() == "cancelled"
+    else:
+        await world.due(minutes=16)
+        assert await world.expire() == 1
+    world.pay.pay()  # and the message never comes
+    assert await _ask_last(world) == 0  # the page may still be open
+
+    _hours_later(world, 48)
+    assert await _ask_last(world) == 1
+    assert (await world.payment()).state == "paid"
+    async with world.sessions() as s:
+        refund = (await s.execute(select(PaymentRefund))).scalar_one()
+    assert (refund.reason, refund.amount_minor) == ("paid_late", 500_000)
+    assert await _ask_last(world) == 0
+
+
+async def test_a_second_payment_is_found_without_its_message(world: World) -> None:
+    await world.start()
+    first = world.pay.last_order
+    await world.start(fresh=True)
+    assert await world.tell(world.pay.pay()) == "paid"
+    second = world.pay.pay(first)
+    _hours_later(world, 48)
+    assert await _ask_last(world) == 1
+    async with world.sessions() as s:
+        refund = (await s.execute(select(PaymentRefund))).scalar_one()
+    assert (refund.reason, refund.transaction_id) == ("paid_twice", second.id)
+
+
+@pytest.mark.parametrize("tried", [False, True])
+async def test_a_page_nobody_paid_is_asked_about_once(world: World, tried: bool) -> None:
+    await world.start()
+    assert await world.cancel() == "cancelled"
+    if tried:
+        world.pay.pay(success=False)
+    asked = _count_questions(world)
+    _hours_later(world, 48)
+    assert await _ask_last(world) == 0 and await _ask_last(world) == 0
+    assert len(asked) == 1
+    assert (await world.payment()).state == "unpaid" and world.pay.alerts == []
+
+
+async def test_without_an_answer_it_asks_again(world: World) -> None:
+    await world.start()
+    assert await world.cancel() == "cancelled"
+    world.pay.pay()
+    gateway: Any = world.pay.gateway
+    real = gateway.find_by_order
+
+    async def down(_: str) -> Any:
+        raise GatewayUnavailable
+
+    gateway.find_by_order = down
+    _hours_later(world, 48)
+    assert await _ask_last(world) == 0 and world.pay.alerts == []
+    gateway.find_by_order = real
+    assert await _ask_last(world) == 1
+
+
+@pytest.mark.parametrize("why", ["down", "pending"])
+async def test_our_team_hears_of_a_page_that_stays_unclear(world: World, why: str) -> None:
+    await world.start()
+    assert await world.cancel() == "cancelled"
+    pending = replace(world.pay.pay(), success=False, pending=True)
+    asked: list[str] = []
+
+    async def find(order_id: str) -> Any:
+        asked.append(order_id)
+        if why == "down":
+            raise GatewayUnavailable
+        return pending
+
+    gateway: Any = world.pay.gateway
+    gateway.find_by_order = find
+    for hours, alerts in ((48, 0), (24 * 9, 1), (24 * 10, 1)):
+        _hours_later(world, hours)
+        assert await _ask_last(world) == 0
+        assert len(world.pay.alerts) == alerts
+    assert len(asked) == 2 and asked[0] in world.pay.alerts[0][2]
+
+
+async def test_two_runs_at_once_return_the_money_once(world: World) -> None:
+    await world.start()
+    assert await world.cancel() == "cancelled"
+    world.pay.pay()
+    _hours_later(world, 48)
+    await asyncio.gather(*(_ask_last(world) for _ in range(4)))
+    async with world.sessions() as s:
+        assert len(list((await s.execute(select(PaymentRefund))).scalars())) == 1
+
+
+async def test_a_page_that_fails_does_not_stop_the_others(world: World) -> None:
+    await world.start()
+    broken = world.pay.last_order
+    await world.start(fresh=True)
+    assert await world.cancel() == "cancelled"
+    world.pay.pay()
+    gateway: Any = world.pay.gateway
+    real = gateway.find_by_order
+
+    async def find(order_id: str) -> Any:
+        if order_id == broken:
+            raise RuntimeError
+        return await real(order_id)
+
+    gateway.find_by_order = find
+    _hours_later(world, 48)
+    assert await _ask_last(world) == 1
+
+
+async def test_nothing_is_asked_while_payments_are_off_or_in_the_other_mode(world: World) -> None:
+    await world.start()
+    asked = _count_questions(world)
+    _hours_later(world, 48)
+    context = world.pay.context
+    context.mode = PaymentMode.live
+    assert await _ask_last(world) == 0
+    context.mode = None
+    assert await _ask_last(world) == 0
+    assert asked == []
 
 
 # --- the rate ----------------------------------------------------------------------------------

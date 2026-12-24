@@ -263,7 +263,8 @@ tests, and a hosted API refuses to start with it (`unit/test_config.py`).
 ### Can a payment be lost, or taken twice?
 
 A message can be late or never come. So Paymob is asked when the traveler comes back, before a second
-link is made, and before an unpaid booking expires. One link is open at a time. If money still arrives
+link is made, before an unpaid booking expires, and once more after every payment page has ended, also
+when its booking was cancelled. One link is open at a time. If money still arrives
 twice, or for a booking that has closed, it goes back. Before a second payment is returned, Paymob is
 asked whether the first one is really there (`integration/test_refund_step.py`).
 

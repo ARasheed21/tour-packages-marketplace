@@ -106,6 +106,8 @@ class PaymentAttempt(UUIDPkMixin, TimestampMixin, Base):
     checkout_url: Mapped[str | None] = mapped_column(Text)
     expires_at: Mapped[dt.datetime]
     finished_at: Mapped[dt.datetime | None]
+    # When the gateway was asked about it for the last time, once nobody could pay it any more.
+    last_asked_at: Mapped[dt.datetime | None]
 
     __table_args__ = (
         UniqueConstraint(
@@ -132,6 +134,11 @@ class PaymentAttempt(UUIDPkMixin, TimestampMixin, Base):
             "payment_id",
             unique=True,
             postgresql_where=text("status IN ('creating', 'open')"),
+        ),
+        Index(
+            "ix_payment_attempts_to_ask",
+            "expires_at",
+            postgresql_where=text("last_asked_at IS NULL AND status <> 'paid'"),
         ),
     )
 
