@@ -73,6 +73,7 @@ export function makeAdminReview(
       slug: "valley-of-the-kings",
     },
     traveler: { id: TRAVELER_ID, name: "Mona Hassan", email: "mona@example.com" },
+    confirmed: true,
     ...overrides,
   };
 }

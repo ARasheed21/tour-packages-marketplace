@@ -35,7 +35,11 @@ class ReviewService:
         if await self.repo.exists_for_traveler(tour.id, user.id):
             raise ConflictError("REVIEW_ALREADY_EXISTS", "You have already reviewed this tour.")
         review = Review(
-            booking_id=booking_id, tour_id=tour.id, traveler_id=user.id, **data.model_dump()
+            booking_id=booking_id,
+            tour_id=tour.id,
+            traveler_id=user.id,
+            confirmed=await self.repo.is_confirmed(user.id, booking_id),
+            **data.model_dump(),
         )
         self.session.add(review)
         await self.repo.recompute_rating(tour)

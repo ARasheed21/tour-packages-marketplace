@@ -17,7 +17,7 @@ export function Rating({
   className?: string;
 }) {
   if (count === 0) {
-    return <span className={cn("text-sm text-muted-foreground", className)}>No reviews yet</span>;
+    return <span className={cn("text-sm text-muted-foreground", className)}>No rating yet</span>;
   }
   const value = Number(average).toFixed(1);
   return (

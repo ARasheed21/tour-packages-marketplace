@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -6,8 +7,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid6 import uuid7
 
+from app.core.clock import utc_now, utc_today
 from app.modules.audit.models import AuditEvent
 from app.modules.bookings.models import Booking, BookingStatus
+from app.modules.payments.models import Payment
 from app.modules.tours.models import Tour, TourStatus
 from app.modules.users.models import User, UserRole
 from tests.factories import make_booking, make_provider, make_tour, make_tour_date, make_user
@@ -18,7 +21,9 @@ ADMIN = "/api/v1/admin/reviews"
 
 @pytest.fixture
 async def traveler(db_session: AsyncSession) -> User:
-    return await make_user(db_session, name="Mona Adel Hassan", email="mona-login@example.com")
+    return await make_user(
+        db_session, name="Mona Adel Hassan", email="mona-login@example.com", google=True
+    )
 
 
 @pytest.fixture
@@ -74,7 +79,7 @@ async def test_reviews_make_up_the_rating(
     r = await _send(client, traveler, again, rating=5)
     assert (r.status_code, r.json()["error"]["code"]) == (409, "REVIEW_ALREADY_EXISTS")
 
-    other = await make_user(db_session)
+    other = await make_user(db_session, google=True)
     r = await _send(client, other, await _booking(db_session, other, tour), rating=4)
     assert (r.status_code, r.json()["comment"]) == (201, None)
     assert await _rating(client, tour) == ("4.50", 2)
@@ -83,6 +88,51 @@ async def test_reviews_make_up_the_rating(
     assert mine.json()["review"] == body
     listed = await client.get("/api/v1/me/bookings", headers=auth_headers(traveler))
     assert [b["review"] for b in listed.json()["items"]] == [None, body]
+
+
+@pytest.mark.parametrize(
+    ("mode", "paid", "counts"),
+    [(None, False, False), ("live", True, True), ("live", False, False), ("test", True, False)],
+)
+async def test_only_confirmed_travelers_make_up_the_rating(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    admin: User,
+    tour: Tour,
+    mode: str | None,
+    paid: bool,
+    counts: bool,
+) -> None:
+    """A password account proves nothing, and neither does a payment without real money."""
+    someone = await make_user(db_session)
+    booking = await _booking(db_session, someone, tour)
+    if mode is not None:
+        db_session.add(
+            Payment(
+                reference_type="booking",
+                reference_id=booking.id,
+                payer_id=someone.id,
+                payee_id=tour.provider_id,
+                mode=mode,
+                price_minor=10_000,
+                price_currency="USD",
+                rate=Decimal(50),
+                rate_day=utc_today(),
+                amount_minor=500_000,
+                currency="EGP",
+                commission_percent=10,
+                state="paid" if paid else "unpaid",
+                paid_at=utc_now() if paid else None,
+            )
+        )
+        await db_session.flush()
+    assert (await _send(client, someone, booking, rating=5)).status_code == 201
+    await db_session.refresh(tour)
+    assert await _rating(client, tour) == (("5.00", 1) if counts else ("0.00", 0))
+    # Everybody can read it all the same.
+    [public] = (await client.get(f"/api/v1/tours/{tour.id}/reviews")).json()["items"]
+    [listed] = (await client.get(ADMIN, headers=auth_headers(admin))).json()["items"]
+    assert public["confirmed"] is listed["confirmed"] is counts
 
 
 async def test_only_one_review_per_booking(
@@ -169,7 +219,9 @@ async def test_public_list(
         (3, "Mona H."),
         (4, "Cher"),
     ]
-    assert set(page["items"][0]) == {"id", "rating", "comment", "reviewer_name", "created_at"}
+    assert set(page["items"][0]) == {
+        "id", "rating", "comment", "reviewer_name", "confirmed", "created_at",
+    }  # fmt: skip
     rest = await client.get(url, params={"cursor": page["page"]["next_cursor"]})
     assert [i["rating"] for i in rest.json()["items"]] == [5]
     for secret in ("mona-login", "Adel", str(traveler.id)):
@@ -183,7 +235,7 @@ async def test_hide_and_restore(
     h = auth_headers(admin)
     booking = await _booking(db_session, traveler, tour)
     bad = (await _send(client, traveler, booking, rating=1, comment="Spam")).json()["id"]
-    other = await make_user(db_session)
+    other = await make_user(db_session, google=True)
     await _send(client, other, await _booking(db_session, other, tour), rating=4)
     assert await _rating(client, tour) == ("2.50", 2)
 

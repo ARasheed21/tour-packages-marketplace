@@ -7,6 +7,7 @@ from uuid6 import uuid7
 
 from app.core.clock import utc_now, utc_today
 from app.core.security import hash_password
+from app.modules.auth.models import UserIdentity
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.bookings.states import OPEN_STATUSES, counts_as_booking, holds_places
 from app.modules.cancellation.service import default_policy, policy_terms
@@ -36,6 +37,7 @@ async def make_user(
     email: str | None = None,
     password: str = DEFAULT_PASSWORD,
     name: str = "Test User",
+    google: bool = False,
 ) -> User:
     user = User(
         name=name,
@@ -47,6 +49,13 @@ async def make_user(
     session.add(user)
     await session.flush()
     await session.refresh(user)
+    if google:
+        session.add(
+            UserIdentity(
+                user_id=user.id, provider="google", subject=str(user.id), email_at_link=user.email
+            )
+        )
+        await session.flush()
     return user
 
 

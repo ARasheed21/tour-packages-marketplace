@@ -15,6 +15,7 @@ function review(n: number, comment: string | null = `Comment ${n}`) {
     rating: 5,
     comment,
     reviewer_name: "Mona H.",
+    confirmed: true,
     created_at: "2026-11-20T10:00:00Z",
   };
 }
@@ -116,10 +117,18 @@ describe("Tour page", () => {
     renderApp(PATH);
 
     expect(await screen.findByText("No dates are open right now.")).toBeInTheDocument();
-    expect(screen.getAllByText("No reviews yet").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("No rating yet").length).toBeGreaterThan(0);
     expect(screen.queryByText("Not included")).not.toBeInTheDocument();
     expect(screen.queryByText("Cancellation")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /photo/i })).not.toBeInTheDocument();
+  });
+
+  it("says which reviews count for the rating", async () => {
+    serveTour({ reviews: [review(1), { ...review(2), confirmed: false }] });
+    renderApp(PATH);
+    await screen.findByText("Comment 2");
+    expect(screen.getAllByText("Confirmed traveler")).toHaveLength(1);
+    expect(screen.getByText(/rating counts confirmed travelers only/)).toBeInTheDocument();
   });
 
   it("opens the photos full screen and moves with the arrow keys", async () => {

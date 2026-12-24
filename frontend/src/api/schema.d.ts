@@ -3453,6 +3453,11 @@ export interface components {
             /** Comment */
             comment: string | null;
             /**
+             * Confirmed
+             * @description The traveler paid online or signs in with Google. Only these reviews make up the tour's rating.
+             */
+            confirmed: boolean;
+            /**
              * Created At
              * Format: date-time
              */
@@ -5783,6 +5788,11 @@ export interface components {
         PublicReviewOut: {
             /** Comment */
             comment: string | null;
+            /**
+             * Confirmed
+             * @description The traveler paid online or signs in with Google. Only these reviews make up the tour's rating.
+             */
+            confirmed: boolean;
             /**
              * Created At
              * Format: date-time
