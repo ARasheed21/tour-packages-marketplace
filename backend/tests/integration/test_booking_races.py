@@ -194,7 +194,7 @@ async def test_suspension_waits_for_a_booking_in_progress(sessions: Sessions) ->
 
 
 async def test_suspension_and_cancellation_on_an_offline_tour(sessions: Sessions) -> None:
-    """No tour lock helps here, because only published tours are taken offline."""
+    """Only published tours are taken offline, so the suspension has to lock this one itself."""
     provider, traveler, tour, [date] = await _setup(sessions)
     assert provider.provider_profile is not None
     [other] = await _people(sessions, 1)

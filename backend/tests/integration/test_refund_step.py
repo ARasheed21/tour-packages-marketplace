@@ -338,3 +338,44 @@ async def test_a_second_payment_goes_back_only_if_the_first_is_there(sessions: S
     assert (refund.status, refund.problem) == ("needs_attention", "not_twice")
     assert (await world.pay.gateway.get_transaction(paid.id)).refunded_minor == 0
     assert [subject for _, subject, _ in world.pay.alerts] == ["A refund needs your attention"]
+
+
+@pytest.mark.parametrize(
+    "changes", [{"success": False}, {"order_id": "another"}, {"child": True}, {"id": "another"}]
+)
+async def test_a_second_payment_stays_if_the_first_was_none(
+    sessions: Sessions, changes: dict[str, Any]
+) -> None:
+    """The gateway knows the first transaction, but it isn't a payment of this order."""
+    world = Refunding(sessions)
+    await World.setup(world)
+    await world.start()
+    first = world.pay.pay()
+    assert await world.tell(first) == "paid"
+    second = world.pay.pay()
+    assert await world.tell(second) == "paid_twice"
+    good: Any = world.pay.gateway.get_transaction
+
+    async def look(transaction_id: str) -> GatewayTransaction:
+        found: GatewayTransaction = await good(transaction_id)
+        return replace(found, **changes) if transaction_id == first.id else found
+
+    world.on("get_transaction", look)
+    world.now = utc_now()
+    refund = await world.run()
+    assert (refund.status, refund.problem) == ("needs_attention", "not_twice")
+    assert (await good(second.id)).refunded_minor == 0
+
+
+async def test_somebody_closes_it_just_before_it_is_sent(world: Refunding) -> None:
+    good: Any = world.pay.gateway.get_transaction
+
+    async def look(transaction_id: str) -> GatewayTransaction:
+        found: GatewayTransaction = await good(transaction_id)
+        async with world.sessions() as s, s.begin():
+            await s.execute(update(PaymentRefund).values(status="closed"))
+        return found
+
+    world.on("get_transaction", look)
+    assert (await world.run()).status == "closed"
+    assert world.sent == 0

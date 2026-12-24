@@ -667,6 +667,13 @@ async def test_a_suspended_provider_loses_unpaid_bookings_but_not_paid_ones(worl
     await world.reload(unpaid)
     assert (unpaid.status, unpaid.cancelled_by) == (S.cancelled, "admin")
     assert unpaid.cancellation_reason and "no longer available" in unpaid.cancellation_reason
+    assert (unpaid.penalty_percent, unpaid.penalty_amount) == (0, Decimal("0.00"))
+    stmt = select(AuditEvent).where(AuditEvent.action == "booking.cancelled")
+    entry = (await world.session.execute(stmt)).scalar_one()
+    assert (entry.reason, entry.metadata_) == (
+        "provider_suspended",
+        {"cancelled_by": "admin", "penalty_percent": 0, "penalty_amount": "0.00"},
+    )
     assert (await world.reload(paid)).status is S.accepted
     await world.session.refresh(world.date)
     assert world.date.reserved_capacity == 2

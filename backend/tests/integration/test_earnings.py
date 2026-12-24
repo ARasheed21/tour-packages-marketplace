@@ -321,6 +321,17 @@ async def test_money_returned_another_way_becomes_ours(world: Earnings, drain: A
     assert await world.accounts() == {}
 
 
+async def test_money_held_for_another_booking_stays_there(world: Earnings, drain: Any) -> None:
+    booking = await world.happened()
+    await world.end(booking)
+    await world.give(booking, "1000.00", "5000.00")
+    await world.paid()  # its money is held at the same time
+    await world.decide(await _give_up(world), "finish")
+    assert (await world.give(booking, "5000.00", "5000.00")).status_code == 200
+    await drain()
+    assert await world.accounts() == {"gateway": -500_000, "held": 500_000}
+
+
 async def test_less_went_back_than_was_asked(world: Earnings) -> None:
     """An admin settles a stuck refund with what the dashboard says."""
     booking = await world.happened()
@@ -447,6 +458,11 @@ async def test_a_difference_is_noticed(world: Earnings, in_test: Any) -> None:
 # --- who sees what ---------------------------------------------------------------------------
 
 
+async def test_an_open_payment_page_is_no_money_yet(world: Earnings) -> None:
+    assert (await world.call(await world.waiting())).status_code == 200
+    assert await world.numbers() == {}
+
+
 async def test_everybody_sees_their_own(world: Earnings) -> None:
     await world.end(await world.happened())
     other = await make_provider(world.session)
@@ -458,6 +474,27 @@ async def test_everybody_sees_their_own(world: Earnings) -> None:
     url = f"/api/v1/admin/providers/{world.provider.provider_profile.id}/balance"
     r = await world.client.get(url, headers=world.admin)
     assert r.json() == await world.balance()
+
+
+async def test_our_team_ends_a_report_by_completing_the_booking(world: Earnings) -> None:
+    booking = await world.happened()
+    r = await world.client.post(
+        f"/api/v1/bookings/{booking.id}/report-problem",
+        headers=world.headers,
+        json={"note": "The guide came late."},
+    )
+    assert r.status_code == 200, r.text
+    await world.as_admin(booking, status="completed")
+    booking = await world.reload(booking)
+    assert (booking.status, booking.completed_by) == (S.completed, "admin")
+    assert booking.completion_held_at is None and booking.completion_hold_note is None
+
+
+async def test_after_a_correction_it_was_our_team_that_closed_it(world: Earnings) -> None:
+    booking = await world.happened()
+    await world.end(booking, "no-show")
+    await world.as_admin(booking, status="completed")
+    assert (await world.reload(booking)).completed_by == "admin"
 
 
 async def test_the_list_has_pages(world: Earnings) -> None:
