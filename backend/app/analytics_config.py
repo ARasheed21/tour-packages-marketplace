@@ -118,7 +118,7 @@ BOOKING_EVENT_NAMES = (
 
 EVENTS = (
     EventSpec("page_opened", "web", PageOpened),
-    EventSpec("tours_searched", "web", ToursSearched),
+    EventSpec("tours_searched", "web", ToursSearched, known=("destination", "category")),
     EventSpec("tour_viewed", "web", PriceShown, subject=True, shown=("price",)),
     EventSpec("sign_in_asked", "web", subject=True),
     EventSpec("booking_form_opened", "web", PriceShown, subject=True, shown=("price",)),

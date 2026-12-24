@@ -22,6 +22,7 @@ from app.modules.tours.schemas import CENTS, TourSearch, TourSort
 from app.modules.users.models import ApprovalStatus, ProviderProfile
 
 _MAX_INT = 2**31 - 1
+MAX_DATES_SHOWN = 750  # a little over DATES_AHEAD, for dates from before that limit
 
 
 def _to_datetime(raw: Any) -> datetime:
@@ -115,6 +116,7 @@ class TourBrowser:
                 TourDate.starts_at > utc_now(),
             )
             .order_by(TourDate.starts_at)
+            .limit(MAX_DATES_SHOWN)
         )
         return tour, list((await self.session.execute(stmt)).scalars())
 

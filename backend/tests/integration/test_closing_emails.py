@@ -231,6 +231,46 @@ async def test_closing_emails_have_the_same_daily_limit(
     assert list(reasons) == ["daily_cap", "daily_cap"]
 
 
+async def test_one_traveler_cannot_use_up_the_emails_of_the_day(
+    app: FastAPI,
+    client: AsyncClient,
+    db_session: AsyncSession,
+    outbox: Outbox,
+    drain: Drain,
+    admin: User,
+    traveler: User,
+    tour: Tour,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(app.state.settings, "traveler_email_daily_cap", 2)
+    someone = await make_user(db_session)
+    for days, who in ((3, traveler), (4, traveler), (5, traveler), (6, someone)):
+        booking = await _book(db_session, who, tour, days=days)
+        r = await client.post(
+            f"/api/v1/bookings/{booking.id}/cancel", headers=auth_headers(who), json={}
+        )
+        assert r.status_code == 200, r.text
+        await drain()
+    skipped = await db_session.scalars(
+        select(NotificationDelivery.skip_reason).where(
+            NotificationDelivery.status == DeliveryStatus.skipped
+        )
+    )
+    first = len(outbox)
+    assert set(skipped) == {"sender_cap"}
+    # The other traveler's emails went out, and what an admin does is not limited.
+    assert first > 2
+    booking = await _book(db_session, traveler, tour, days=8)
+    r = await client.patch(
+        f"/api/v1/admin/bookings/{booking.id}",
+        headers=auth_headers(admin),
+        json={"status": "cancelled", "reason": "The boat is broken"},
+    )
+    assert r.status_code == 200, r.text
+    await drain()
+    assert len(outbox) == first + 2
+
+
 async def test_a_suspension_stands_when_its_emails_cannot_be_written(
     client: AsyncClient,
     db_session: AsyncSession,

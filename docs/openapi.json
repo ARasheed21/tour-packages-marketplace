@@ -480,7 +480,7 @@
                 "type": "null"
               }
             ],
-            "description": "`preference_off`, `daily_cap` or `no_address`, when skipped.",
+            "description": "`preference_off`, `daily_cap`, `sender_cap` or `no_address`, if skipped.",
             "title": "Skip Reason"
           },
           "status": {
@@ -28868,6 +28868,19 @@
               "PROVIDER_SUSPENDED"
             ]
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `TOO_MANY_TOURS`: The provider has the most tours that are allowed.",
+            "x-error-codes": [
+              "TOO_MANY_TOURS"
+            ]
+          },
           "413": {
             "content": {
               "application/json": {
@@ -29730,10 +29743,11 @@
                 }
               }
             },
-            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `DATE_IN_PAST`: A tour date must start in the future.\n- `TIME_NOT_IN_ZONE`: That start time doesn't exist that day (clocks go forward).",
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `DATE_IN_PAST`: A tour date must start in the future.\n- `DATE_TOO_FAR`: A tour date can be at most two years ahead.\n- `TIME_NOT_IN_ZONE`: That start time doesn't exist that day (clocks go forward).",
             "x-error-codes": [
               "VALIDATION_ERROR",
               "DATE_IN_PAST",
+              "DATE_TOO_FAR",
               "TIME_NOT_IN_ZONE"
             ]
           },

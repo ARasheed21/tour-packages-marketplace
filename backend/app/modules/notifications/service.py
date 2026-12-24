@@ -14,6 +14,7 @@ from app.contracts.notifications import Channel, NotificationRequest, RecipientC
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.logging import mask_email
+from app.core.outbox import OutboxEvent
 from app.modules.notifications.models import DeliveryStatus, Notification, NotificationDelivery
 from app.modules.notifications.ports import RecipientDirectory
 from app.modules.notifications.preferences import EMAIL_ALLOWED, LOCKED, PRIORITY, email_enabled
@@ -126,7 +127,9 @@ class NotificationService:
                 row.sent_at = now
                 row.provider = "in_app"
             else:
-                await self._prepare_email(row, recipient_id, contact, template, rendered, now)
+                await self._prepare_email(
+                    row, recipient_id, contact, template, rendered, now, request.source_event_id
+                )
             self.session.add(row)
             deliveries.append((channel, row.status))
         await self.session.flush()
@@ -146,6 +149,7 @@ class NotificationService:
         template: Template,
         rendered: Rendered,
         now: datetime,
+        source_event_id: uuid.UUID | None,
     ) -> None:
         row.subject = rendered.subject
         row.body = rendered.email_body
@@ -161,6 +165,10 @@ class NotificationService:
             row.address = contact.email
             row.status, row.skip_reason = DeliveryStatus.skipped, "daily_cap"
             log.warning("notification_email_capped", to=mask_email(contact.email))
+        elif not template.uncapped and await self._caused_too_many(source_event_id, now):
+            row.address = contact.email
+            row.status, row.skip_reason = DeliveryStatus.skipped, "sender_cap"
+            log.warning("notification_email_sender_capped", source_event_id=str(source_event_id))
         else:
             row.address = contact.email
             row.status = DeliveryStatus.pending
@@ -184,6 +192,31 @@ class NotificationService:
             )
         )
         return (counted or 0) >= self.settings.notification_email_daily_cap
+
+    async def _caused_too_many(self, event_id: uuid.UUID | None, now: datetime) -> bool:
+        """Whether the person behind this event has caused all the emails of their day."""
+        if event_id is None:
+            return False
+        actor = OutboxEvent.payload["actor_id"].astext
+        actor_id = await self.session.scalar(select(actor).where(OutboxEvent.id == event_id))
+        if actor_id is None or not await self.directory.limits_emails_of(
+            self.session, uuid.UUID(actor_id)
+        ):
+            return False
+        midnight = datetime.combine(now.date(), time(), tzinfo=now.tzinfo)
+        caused = await self.session.scalar(
+            select(func.count())
+            .select_from(NotificationDelivery)
+            .join(Notification, Notification.id == NotificationDelivery.notification_id)
+            .join(OutboxEvent, OutboxEvent.id == Notification.source_event_id)
+            .where(
+                actor == actor_id,
+                NotificationDelivery.channel == Channel.email,
+                NotificationDelivery.created_at >= midnight,
+                NotificationDelivery.status != DeliveryStatus.skipped,
+            )
+        )
+        return (caused or 0) >= self.settings.traveler_email_daily_cap
 
     async def _existing(self, request: NotificationRequest) -> IngestResult | None:
         found = await self.session.scalar(

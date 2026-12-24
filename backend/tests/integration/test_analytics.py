@@ -1,5 +1,6 @@
 """Analytics in the marketplace: what the website may report, booking events, and offers."""
 
+from collections import Counter
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any
@@ -28,6 +29,7 @@ from app.modules.analytics.models import (
 from app.modules.bookings.events import publish_booking_change
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.cancellation.models import CancellationPolicy, CancellationPolicyRule
+from app.modules.catalog.models import Category, Destination
 from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourStatus
 from app.modules.users.models import ApprovalStatus, User, UserRole
 from tests.conftest import Drain
@@ -115,6 +117,34 @@ async def test_every_website_event_is_accepted(
     ]
     assert await post(client, *events) == 204
     assert len(await stored(db_session)) == len(events)
+
+
+async def test_a_place_that_does_not_exist_is_counted_as_other(
+    client: AsyncClient, db_session: AsyncSession, tour: Tour
+) -> None:
+    destination = await db_session.scalar(
+        select(Destination.slug).where(Destination.id == tour.destination_id)
+    )
+    category = await db_session.scalar(select(Category.slug).where(Category.id == tour.category_id))
+    assert (
+        await post(
+            client,
+            event("tours_searched", destination=destination, category=category, results="1-5"),
+            *(event("tours_searched", destination=f"made-up-{i}", results="0") for i in range(5)),
+            event("tours_searched", category="made-up", results="0"),
+            event("tours_searched", results="0"),
+        )
+        == 204
+    )
+    found = [
+        (r.props.get("destination"), r.props.get("category")) for r in await stored(db_session)
+    ]
+    assert Counter(found) == {
+        (destination, category): 1,
+        ("other", None): 5,
+        (None, "other"): 1,
+        (None, None): 1,
+    }
 
 
 @pytest.mark.parametrize("hidden", ["draft", "suspended", "other_tour", "words"])
@@ -564,10 +594,13 @@ async def test_providers_see_their_own_numbers_and_admins_all(
     other = await make_tour(db_session, rival, status=TourStatus.published)
     admin = await make_user(db_session, email="admin@example.com", role=UserRole.admin)
     choice = {"item_id": str(date.id), "group": 3, "price": "50.00"}
+    destination = await db_session.scalar(
+        select(Destination.slug).where(Destination.id == tour.destination_id)
+    )
     await post(
         client,
         event("page_opened", page="tour"),
-        event("tours_searched", destination="luxor", results="0"),
+        event("tours_searched", destination=destination, results="0"),
         event("tour_viewed", tour, price="50.00"),
         event("tour_viewed", other, price="50.00"),
         event("booking_form_opened", tour, price="50.00"),
@@ -608,7 +641,7 @@ async def test_providers_see_their_own_numbers_and_admins_all(
     assert (await get("admin", "funnel", admin, subject_id=str(other.id)))["steps"][0]["visits"]
 
     demand = await get("admin", "demand", admin)
-    assert demand["lists"][0]["groups"] == [{"value": "luxor", "searches": 1, "empty": 1}]
+    assert demand["lists"][0]["groups"] == [{"value": destination, "searches": 1, "empty": 1}]
     traffic = await get("admin", "traffic", admin)
     assert [d["dimension"] for d in traffic["dimensions"]] == ["channel", "country", "device"]
     assert traffic["dimensions"][2]["groups"] == []  # one visit is too few to name

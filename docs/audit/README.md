@@ -28,7 +28,7 @@ await session.commit()
 - The writer adds the address, browser, request id and application itself. A middleware
   (`AuditContextMiddleware`) keeps them for the request, so nothing has to be passed along. What
   the system does (`actor_id=None`) gets no address, even inside a request.
-- An entry over 8192 characters is an error in development. In production only its field names are
+- An entry over 8192 characters is an error in development. When hosted only its field names are
   kept and `audit_entry_too_large` is logged, so that auditing never breaks what is being audited.
 
 ### Names

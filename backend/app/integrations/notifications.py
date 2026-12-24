@@ -70,6 +70,11 @@ class UserDirectory:
             return None
         return RecipientContact(user_id=str(user.id), email=user.email or None, name=user.name)
 
+    async def limits_emails_of(self, session: AsyncSession, actor_id: uuid.UUID) -> bool:
+        """Only travelers: what a provider does with bookings needs a traveler's request first."""
+        user = await session.get(User, actor_id)
+        return user is not None and user.role is UserRole.traveler
+
 
 # --- announcements ---------------------------------------------------------------
 

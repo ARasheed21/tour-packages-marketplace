@@ -19,7 +19,7 @@ from app.core.jobs import count_item_failures, item_failed
 from app.modules.bookings.models import Booking, CancelledBy, CompletedBy, ExpiredReason
 from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.states import BookingAction
-from app.modules.bookings.workflow import apply_action
+from app.modules.bookings.workflow import apply_action, close_request_of_suspended
 from app.modules.settings.service import load_settings
 
 log = structlog.get_logger()
@@ -109,6 +109,52 @@ async def close_unanswered(sessions: Sessions) -> list[uuid.UUID]:
     if closed:
         log.info("unanswered_bookings_expired", count=len(closed))
     return closed
+
+
+# How long an admin waits for the requests of a suspended provider. The rest follows by itself.
+SUSPENDING_SECONDS = 5.0
+
+
+async def close_requests_of_suspended(
+    session: AsyncSession,
+    *,
+    provider_id: uuid.UUID | None = None,
+    actor_id: uuid.UUID | None = None,
+    request: Request | None = None,
+    seconds: float = 20.0,
+) -> list[uuid.UUID]:
+    """Close what suspended providers can no longer answer, or be paid for: of one of them right
+    after the suspension is committed, or of all of them in the background.
+
+    Each has a short transaction of its own, so however many there are, the suspension stands."""
+    stop = time.monotonic() + seconds
+    due = await BookingRepository(session).uncertain_of_suspended(provider_id)
+    await session.commit()
+    closed = []
+    for booking_id in due:
+        if time.monotonic() >= stop:
+            break
+        try:
+            moved = await close_request_of_suspended(
+                session, booking_id, actor_id=actor_id, request=request
+            )
+            await session.commit()
+        except Exception as exc:
+            await session.rollback()
+            log.error("booking_close_failed", booking_id=str(booking_id), exc_info=exc)
+            item_failed()
+        else:
+            if moved:
+                closed.append(booking_id)
+    if len(closed) < len(due):
+        log.info("suspended_requests_left", closed=len(closed), due=len(due))
+    return closed
+
+
+async def finish_suspensions(sessions: Sessions, *, seconds: float = 20.0) -> list[uuid.UUID]:
+    """What was left when a provider with many requests was suspended."""
+    async with sessions() as session:
+        return await close_requests_of_suspended(session, seconds=seconds)
 
 
 # How a booking stands at the payment company: the port is app/integrations/payments.py.
@@ -204,6 +250,7 @@ async def run_expiry_loop(
         with count_item_failures() as failures:
             try:
                 await close_unanswered(sessions)
+                await finish_suspensions(sessions)
                 if also is not None:
                     await also()
             except Exception as exc:  # such as a database that is still waking up

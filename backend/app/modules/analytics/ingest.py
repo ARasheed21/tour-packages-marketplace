@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.analytics import (
+    OTHER,
     EventProps,
     EventSpec,
     ServerEvent,
@@ -104,6 +105,7 @@ class Ingest:
                 checked.append(result)
         refs = list({c.ref for c in checked if c.ref is not None})
         subjects = await self._resolve(refs, public_only=True)
+        known = await self._known(checked)
         salts: dict[date, bytes] = {}
         channel, device = channel_of(referrer, ctx.own_hosts), device_of(visitor.user_agent)
         rows = []
@@ -123,7 +125,13 @@ class Ingest:
                     "country": visitor.country,
                     "device": device,
                     "channel": channel,
-                    "props": web_props(item.spec, item.props, facts),
+                    "props": web_props(item.spec, item.props, facts)
+                    | {
+                        name: OTHER
+                        for name in item.spec.known
+                        if (value := getattr(item.props, name)) is not None
+                        and value not in known[name]
+                    },
                 }
             )
         stored = await self._insert(rows)
@@ -182,6 +190,18 @@ class Ingest:
         if not refs:
             return {}
         return await self.ctx.subjects.resolve(self.session, refs, public_only=public_only)
+
+    async def _known(self, checked: Sequence[_Checked]) -> dict[str, set[str]]:
+        """By property: the values in these events that exist."""
+        values: dict[str, set[str]] = {}
+        for item in checked:
+            for name in item.spec.known:
+                value = getattr(item.props, name)
+                values.setdefault(name, set()).update(() if value is None else (value,))
+        return {
+            name: await self.ctx.subjects.known(self.session, name, found) if found else set()
+            for name, found in values.items()
+        }
 
     async def _insert(self, rows: list[dict[str, Any]]) -> int:
         """How many were new: an id that is there already was sent twice."""

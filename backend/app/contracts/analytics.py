@@ -90,6 +90,9 @@ def check_props(model: type[EventProps]) -> None:
             )
 
 
+OTHER = "other"  # instead of a value the host does not know
+
+
 @dataclass(frozen=True)
 class EventSpec:
     """One kind of event. `source`: who reports it, the browser or the server.
@@ -97,7 +100,9 @@ class EventSpec:
     `subject`: it is about a subject, which must exist (and be public, when the browser says so).
     `item`: the property that names one item of the subject, such as a date of a tour.
     `shown`: properties that say what the page showed. When the real value differs (a cached
-    page) the event keeps the shown one and gets `<name>_current: false`."""
+    page) the event keeps the shown one and gets `<name>_current: false`.
+    `known`: text properties whose value must be one the host knows. Others are kept as OTHER, so
+    nobody can make up values that each get totals of their own."""
 
     name: str
     source: Source
@@ -105,13 +110,14 @@ class EventSpec:
     subject: bool = False
     item: str | None = None
     shown: tuple[str, ...] = ()
+    known: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not NAME.fullmatch(self.name):
             raise ValueError(f"{self.name!r} is not a valid event name")
         check_props(self.props)
         named = (*self.shown, *((self.item,) if self.item else ()))
-        if missing := [n for n in named if n not in self.props.model_fields]:
+        if missing := [n for n in (*named, *self.known) if n not in self.props.model_fields]:
             raise ValueError(f"{self.name}: no property {', '.join(missing)}")
         if named and not self.subject:
             raise ValueError(f"{self.name}: `item` and `shown` need a subject")

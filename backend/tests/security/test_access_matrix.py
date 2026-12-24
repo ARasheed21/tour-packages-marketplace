@@ -1,6 +1,7 @@
 """Every operation, called by every kind of caller, answers what scripts/access_matrix.py says."""
 
 import re
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -117,7 +118,8 @@ def _body(operation: str, bodies: dict[str, Any]) -> dict[str, Any]:
     if operation.endswith("/images"):
         return {"json": {"media_id": str(uuid7())}}
     if operation.endswith("/dates") and operation.startswith("POST"):
-        return {"json": {"date": "2099-01-01", "capacity": 5}}
+        soon = datetime.now(UTC).date() + timedelta(days=30)
+        return {"json": {"date": soon.isoformat(), "capacity": 5}}
     if operation.endswith("/reviews"):
         return {"json": {"rating": 5}}
     if operation.endswith("/report-problem"):
