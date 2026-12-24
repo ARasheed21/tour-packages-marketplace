@@ -38,6 +38,14 @@ async def _setup(sessions: Sessions, *, dates: int = 1) -> tuple[User, User, Tou
     return provider, traveler, tour, items
 
 
+async def _people(sessions: Sessions, count: int) -> list[User]:
+    """Several travelers, because each can have one waiting request per date."""
+    async with sessions() as s:
+        people = [await make_user(s) for _ in range(count)]
+        await s.commit()
+    return people
+
+
 def _request(tour: Tour, date: TourDate, travelers: int = 2) -> BookingCreate:
     return BookingCreate(
         tour_id=tour.id,
@@ -151,10 +159,11 @@ async def test_booking_while_the_provider_is_suspended(sessions: Sessions) -> No
         async with sessions() as s:
             await ProviderService(s).suspend(provider.provider_profile.id, admin, None)
 
+    travelers = await _people(sessions, 3)
     for _ in range(8):
-        provider, traveler, tour, [date] = await _setup(sessions)
+        provider, _, tour, [date] = await _setup(sessions)
         results = await asyncio.gather(
-            *(_book(sessions, traveler, _request(tour, date)) for _ in range(3)), suspend(provider)
+            *(_book(sessions, who, _request(tour, date)) for who in travelers), suspend(provider)
         )
         assert {r for r in results if isinstance(r, str)} <= {"NOT_FOUND"}
         async with sessions() as s:
@@ -188,7 +197,9 @@ async def test_suspension_and_cancellation_on_an_offline_tour(sessions: Sessions
     """No tour lock helps here, because only published tours are taken offline."""
     provider, traveler, tour, [date] = await _setup(sessions)
     assert provider.provider_profile is not None
-    ids = [await _book(sessions, traveler, _request(tour, date)) for _ in range(2)]
+    [other] = await _people(sessions, 1)
+    ids = [await _book(sessions, who, _request(tour, date)) for who in (traveler, other)]
+    assert not any(isinstance(i, str) for i in ids)
     async with sessions() as s:
         admin = await make_user(s, role=UserRole.admin)
         await s.execute(update(Tour).values(status=TourStatus.unpublished))
