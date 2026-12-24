@@ -107,6 +107,11 @@ function ReviewRow({ review, onClosed }: { review: AdminReview; onClosed: () => 
       </div>
       <div className="mt-3">
         <Stars rating={review.rating} />
+        {review.confirmed ? null : (
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            Not a confirmed traveler, so the stars don&apos;t count for the tour.
+          </p>
+        )}
         {review.comment ? (
           <p className="mt-1.5 max-w-prose text-sm leading-relaxed wrap-anywhere whitespace-pre-line">
             {review.comment}

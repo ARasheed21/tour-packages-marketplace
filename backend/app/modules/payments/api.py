@@ -117,6 +117,7 @@ __all__ = [
     "list_payouts",
     "list_ready",
     "one",
+    "payment_of",
     "prepare",
     "ready_lines",
     "refresh",

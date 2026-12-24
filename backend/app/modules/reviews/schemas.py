@@ -10,6 +10,14 @@ from app.modules.reviews.models import Review, ReviewStatus
 Rating = Annotated[int, Field(strict=True, ge=1, le=5)]
 Comment = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 
+Confirmed = Annotated[
+    bool,
+    Field(
+        description="The traveler paid online or signs in with Google. Only these reviews make "
+        "up the tour's rating."
+    ),
+]
+
 
 class ReviewCreate(RequestModel):
     """One review per completed booking. It cannot be changed afterwards."""
@@ -41,6 +49,7 @@ class PublicReviewOut(ResponseModel):
     rating: int
     comment: str | None
     reviewer_name: Annotated[str, Field(description="First name and last initial only.")]
+    confirmed: Confirmed
     created_at: datetime
 
     @classmethod
@@ -50,6 +59,7 @@ class PublicReviewOut(ResponseModel):
             rating=review.rating,
             comment=review.comment,
             reviewer_name=public_name(review.traveler.name),
+            confirmed=review.confirmed,
             created_at=review.created_at,
         )
 
@@ -69,4 +79,5 @@ class ReviewTravelerRef(ResponseModel):
 class AdminReviewOut(ReviewOut):
     tour: ReviewTourRef
     traveler: ReviewTravelerRef
+    confirmed: Confirmed
     updated_at: datetime

@@ -1796,6 +1796,11 @@
             ],
             "title": "Comment"
           },
+          "confirmed": {
+            "description": "The traveler paid online or signs in with Google. Only these reviews make up the tour's rating.",
+            "title": "Confirmed",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -1840,6 +1845,7 @@
           "created_at",
           "tour",
           "traveler",
+          "confirmed",
           "updated_at"
         ],
         "title": "AdminReviewOut",
@@ -7431,6 +7437,11 @@
             ],
             "title": "Comment"
           },
+          "confirmed": {
+            "description": "The traveler paid online or signs in with Google. Only these reviews make up the tour's rating.",
+            "title": "Confirmed",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -7456,6 +7467,7 @@
           "rating",
           "comment",
           "reviewer_name",
+          "confirmed",
           "created_at"
         ],
         "title": "PublicReviewOut",

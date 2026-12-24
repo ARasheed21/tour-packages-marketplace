@@ -22,7 +22,7 @@ async def _setup(
     sessions: Sessions, bookings: int, *, people: int = 1
 ) -> tuple[list[User], Tour, list[uuid.UUID]]:
     async with sessions() as s:
-        travelers = [await make_user(s) for _ in range(people)]
+        travelers = [await make_user(s, google=True) for _ in range(people)]
         tour = await make_tour(s, await make_provider(s), status=TourStatus.published)
         ids = []
         for day in range(bookings):

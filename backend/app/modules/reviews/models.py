@@ -1,7 +1,7 @@
 import uuid
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, Enum, ForeignKey, Index, Text
+from sqlalchemy import CheckConstraint, Enum, ForeignKey, Index, Text, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base, TimestampMixin, UUIDPkMixin
@@ -15,7 +15,8 @@ class ReviewStatus(StrEnum):
 
 
 class Review(UUIDPkMixin, TimestampMixin, Base):
-    """What a traveler thought of a completed booking. Visible ones make up the tour's rating."""
+    """What a traveler thought of a completed booking. Visible and confirmed ones make up the
+    tour's rating."""
 
     __tablename__ = "reviews"
 
@@ -28,6 +29,10 @@ class Review(UUIDPkMixin, TimestampMixin, Base):
         Enum(ReviewStatus, name="review_status", values_callable=lambda e: [m.value for m in e]),
         default=ReviewStatus.visible,
     )
+
+    # The traveler paid online with real money, or signs in with Google. Only these reviews make up
+    # the rating: anyone can open an account, also a provider who wants more stars.
+    confirmed: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
 
     tour: Mapped[Tour] = relationship(lazy="raise")
     traveler: Mapped[User] = relationship(lazy="raise")

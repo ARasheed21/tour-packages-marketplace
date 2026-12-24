@@ -5,7 +5,11 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.contracts.payments import PaymentMode
 from app.core.db import count_rows
+from app.modules.auth.models import UserIdentity
+from app.modules.bookings.workflow import PAYMENT_REFERENCE
+from app.modules.payments import api as payments_api
 from app.modules.reviews.models import Review, ReviewStatus
 from app.modules.tours.models import Tour
 
@@ -69,10 +73,20 @@ class ReviewRepository:
         )
         return (await self.session.execute(stmt)).scalar_one()
 
+    async def is_confirmed(self, traveler_id: uuid.UUID, booking_id: uuid.UUID) -> bool:
+        """Whether something other than their own word says that this traveler is real."""
+        payment = await payments_api.payment_of(self.session, PAYMENT_REFERENCE, booking_id)
+        if payment and payment.mode == PaymentMode.live and payment.paid_at is not None:
+            return True
+        stmt = select(UserIdentity.id).where(UserIdentity.user_id == traveler_id).limit(1)
+        return (await self.session.execute(stmt)).first() is not None
+
     async def recompute_rating(self, tour: Tour) -> None:
-        """Set the locked tour's rating from its visible reviews."""
+        """Set the locked tour's rating from its visible reviews by confirmed travelers."""
         await self.session.flush()
         stmt = select(func.count(), func.coalesce(func.round(func.avg(Review.rating), 2), 0)).where(
-            Review.tour_id == tour.id, Review.status == ReviewStatus.visible
+            Review.tour_id == tour.id,
+            Review.status == ReviewStatus.visible,
+            Review.confirmed,
         )
         tour.review_count, tour.average_rating = (await self.session.execute(stmt)).one()

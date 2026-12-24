@@ -291,6 +291,7 @@ async def _add_review(session: AsyncSession, traveler: User) -> int:
             booking_id=booking.id,
             tour_id=tour.id,
             traveler_id=traveler.id,
+            confirmed=True,
             rating=5,
             comment="Sample review created by the seed script.",
         )

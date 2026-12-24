@@ -227,7 +227,9 @@ deliberate trade for a usable form, slowed down by the rate limit.
 ### Can places be oversold, or a rating be faked?
 
 Bookings, cancellations and the automatic closing lock the tour date, and the database checks the
-result. A review needs a completed booking of one's own, and there is one per traveler and tour. Both are
+result. A review needs a completed booking of one's own, and there is one per traveler and tour. The rating
+counts only confirmed travelers, who paid online with real money or sign in with Google, so a
+provider can't raise it with new accounts of their own. Both are
 tested with simultaneous requests (`integration/test_booking_races.py`,
 `integration/test_review_races.py`).
 
