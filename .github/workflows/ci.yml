@@ -118,7 +118,7 @@ jobs:
           psql -q -v ON_ERROR_STOP=1 -d "$owner" -f infra/backup/reader-role.sql
           psql -q -d "$owner" -c 'CREATE DATABASE scratch'
           psql -q -v ON_ERROR_STOP=1 -d "$owner" <<'SQL'
-          INSERT INTO auth_sessions (id, user_id, method, expires_at)
+          INSERT INTO auth_sessions (id, user_id, auth_method, expires_at)
             SELECT gen_random_uuid(), id, 'password', now() + interval '30 days' FROM users;
           INSERT INTO analytics_salts (day, salt) VALUES (current_date, 'secret');
           SQL
