@@ -35,6 +35,7 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 409 | `MEDIA_NOT_READY` | The file is not processed yet. Wait for status `ready`. |
 | 409 | `MEDIA_NOT_UPLOADED` | Complete was called before the file arrived. |
 | 409 | `MEDIA_QUOTA_EXCEEDED` | The owner has no storage left for this kind of upload. |
+| 409 | `MEDIA_STORAGE_FULL` | The storage for all uploads is nearly full. |
 | 409 | `NAME_TAKEN` | Another category or cancellation policy has this name. |
 | 409 | `NOTHING_TO_REFUND` | Nothing was paid, or all of it went back already. |
 | 409 | `NOTHING_TO_RETRY` | The notification has no failed email to send again. |

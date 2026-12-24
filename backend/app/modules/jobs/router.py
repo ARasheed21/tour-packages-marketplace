@@ -148,8 +148,8 @@ def tick_jobs(
     async def audit_seal(_: float) -> dict[str, int]:
         return {"audit_sealed": (await seal_audit(sessions, utc_now()))["audit_sealed"]}
 
-    async def media_cleanup(_: float) -> dict[str, int]:
-        return await cleanup_media(sessions, media, utc_now())
+    async def media_cleanup(left: float) -> dict[str, int]:
+        return await cleanup_media(sessions, media, utc_now(), seconds=min(left / 2, 15.0))
 
     async def media_backfill(left: float) -> dict[str, int]:
         return await backfill_media(sessions, media, seconds=left - AFTER_BACKFILL)

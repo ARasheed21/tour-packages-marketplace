@@ -115,7 +115,7 @@ async def test_a_direct_upload(
     assert upload["url"] == f"{ENDPOINT}/private"
     assert upload["fields"]["key"] == f"raw/{media_id}"
     policy: dict[str, Any] = json.loads(base64.b64decode(upload["fields"]["policy"]))
-    assert ["content-length-range", 1, 10 * 1_048_576] in policy["conditions"]
+    assert ["content-length-range", 1, len(data)] in policy["conditions"]
     assert {"Content-Type": "image/jpeg"} in policy["conditions"]
 
     # The browser posts the form straight to the bucket; the API never sees the bytes.
@@ -164,6 +164,8 @@ async def test_an_oversized_direct_upload_is_refused_on_complete(
         },
     )
     media_id, upload = created.json()["media_id"], created.json()["upload"]
+    policy = json.loads(base64.b64decode(upload["fields"]["policy"]))
+    assert ["content-length-range", 1, 100] in policy["conditions"]  # as announced, no more
     requests.post(  # noqa: ASYNC210
         upload["url"], data=upload["fields"], files={"file": ("a.jpg", b"x" * 5000)}, timeout=5
     )

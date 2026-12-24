@@ -24791,9 +24791,10 @@
                 }
               }
             },
-            "description": "- `MEDIA_QUOTA_EXCEEDED`: The owner has no storage left for this kind of upload.\n- `IDEMPOTENCY_CONFLICT`: The key was already used for a different request.",
+            "description": "- `MEDIA_QUOTA_EXCEEDED`: The owner has no storage left for this kind of upload.\n- `MEDIA_STORAGE_FULL`: The storage for all uploads is nearly full.\n- `IDEMPOTENCY_CONFLICT`: The key was already used for a different request.",
             "x-error-codes": [
               "MEDIA_QUOTA_EXCEEDED",
+              "MEDIA_STORAGE_FULL",
               "IDEMPOTENCY_CONFLICT"
             ]
           },

@@ -126,7 +126,7 @@ class MediaAdminService:
         }
         if target[0] is not None:
             metadata |= {"attached_type": target[0], "attached_id": str(target[1])}
-        mark_deleted(item, self.ctx.clock())
+        mark_deleted(item, None)  # before everything else that waits for the cleanup
         if self.ctx.audit is not None:
             await self.ctx.audit(
                 self.session,
