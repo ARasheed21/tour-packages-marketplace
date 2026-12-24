@@ -29,6 +29,10 @@ On Paymob's page no card number ever reaches us.
   After that, Paymob is asked about it before a new one is made.
 - Before an unpaid booking expires, Paymob is asked as well, 15 minutes after the deadline. While there
   is no clear answer the booking waits, for a day at most.
+- An hour after a payment page has ended, Paymob is asked about it one last time, whatever became of
+  the booking. So a payment is found, and returned when it isn't due, even if its message never came
+  and the booking had closed. Without a clear answer it is asked again for 7 days, then our team gets
+  an alert (`payment_attempts.last_asked_at`).
 - Money that arrives for a closed booking (`paid_late`), or twice (`paid_twice`), goes back by itself,
   all of it (since PY2).
 

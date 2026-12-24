@@ -42,6 +42,7 @@ from app.modules.media.api import (
 )
 from app.modules.payments.api import (
     PaymentsContext,
+    ask_about_ended,
     catch_up,
     check_ledger,
     refresh_rate,
@@ -95,6 +96,10 @@ def tick_jobs(
     async def payment_timeouts(left: float) -> dict[str, int]:
         closed = await expire_unpaid(sessions, payments, seconds=min(left, 12.0))
         return {"payment_timeouts": len(closed)} if payments.on or closed else {}
+
+    async def late_payments(left: float) -> dict[str, int]:
+        found = await ask_about_ended(sessions, payments, seconds=min(left, 6.0))
+        return {"late_payments": found} if found else {}
 
     async def complete_bookings(_: float) -> int:
         return len(await complete_due(sessions))
@@ -167,6 +172,7 @@ def tick_jobs(
         Job("complete_bookings", complete_bookings),
         Job("exchange_rate", exchange_rate),
         Job("payment_timeouts", payment_timeouts),
+        Job("late_payments", late_payments),
         Job("ledger", ledger),
         Job("reminders", reminders),
         Job("payout_reminders", payout_reminders),

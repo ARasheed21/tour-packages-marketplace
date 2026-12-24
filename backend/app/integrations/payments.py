@@ -258,6 +258,7 @@ def payments_context(
 async def look_after_payments(sessions: Sessions, payments: PaymentsContext) -> None:
     """What the background loop does for payments, every few minutes."""
     await expire_unpaid(sessions, payments)
+    await payments_api.ask_about_ended(sessions, payments)
     await payments_api.catch_up(sessions, payments)
 
 

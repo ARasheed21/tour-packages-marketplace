@@ -3,6 +3,7 @@
 Two rules hold everywhere: the gateway is never called while a row is locked, and locks are taken
 in the host's order first (PayableSource.lock), then the payment, then its attempt."""
 
+import time
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -10,9 +11,9 @@ from datetime import datetime, timedelta
 from typing import Literal
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from uuid6 import uuid7
 
 from app.contracts.payments import (
@@ -492,6 +493,97 @@ async def ask(
         if applied.outcome in ("pending", "mismatch"):
             result = "unknown"
     return result
+
+
+# A page that ended is asked about once more after this, when a payment on it has long arrived.
+ENDED_FOR = timedelta(hours=1)
+# And again in every run while there is no clear answer. After this a person has to look.
+ASK_FOR = timedelta(days=7)
+ENDED_BATCH = 100
+
+
+async def ask_about_ended(
+    sessions: async_sessionmaker[AsyncSession], ctx: PaymentsContext, *, seconds: float = 20.0
+) -> int:
+    """Ask the gateway one last time about every page that nobody can pay any more, whatever
+    became of its booking. It finds the payment whose message never came: `apply` then returns
+    the money if it isn't due. Returns how many payments it found. Safe to run twice at once."""
+    if ctx.gateway is None or ctx.mode is None:
+        return 0
+    stop = time.monotonic() + seconds
+    stmt = (
+        select(PaymentAttempt.id, PaymentAttempt.gateway_order_id, PaymentAttempt.expires_at)
+        .where(
+            PaymentAttempt.last_asked_at.is_(None),
+            PaymentAttempt.status != A.paid,
+            PaymentAttempt.expires_at <= ctx.clock() - ENDED_FOR,
+            PaymentAttempt.gateway_order_id.is_not(None),
+            PaymentAttempt.gateway == ctx.gateway.name,
+            PaymentAttempt.mode == ctx.mode.value,
+        )
+        # In another order every time: those without an answer never keep the rest waiting.
+        .order_by(func.random())
+        .limit(ENDED_BATCH)
+    )
+    async with sessions() as session:
+        ended = (await session.execute(stmt)).all()
+    count = 0
+    for attempt_id, order_id, expires_at in ended:
+        if time.monotonic() >= stop:
+            break
+        assert order_id is not None  # the query
+        outcome = await _last_question(sessions, ctx, attempt_id, order_id)
+        count += outcome in ("paid", "paid_late", "paid_twice")
+        if outcome == "unclear" and ctx.clock() >= expires_at + ASK_FOR:
+            await _asked(sessions, ctx, attempt_id)
+            await ctx.alert(
+                f"payment_unclear_{attempt_id}",
+                "We can't find out whether a payment arrived",
+                f"The payment company gave no clear answer about order {order_id} for "
+                f"{ASK_FOR.days} days, and it isn't asked again. Look at the order in its "
+                "dashboard.",
+            )
+    return count
+
+
+async def _last_question(
+    sessions: async_sessionmaker[AsyncSession],
+    ctx: PaymentsContext,
+    attempt_id: uuid.UUID,
+    order_id: str,
+) -> str:
+    """What became of the page. `unclear`: ask again in the next run."""
+    assert ctx.gateway is not None
+    try:
+        found = await ctx.gateway.find_by_order(order_id)
+        if found is None:
+            await _asked(sessions, ctx, attempt_id)
+            return "nothing"
+        async with sessions() as session, session.begin():
+            applied = await apply(session, ctx, found)
+        await _after(ctx, "job", applied)
+        if applied.outcome == "pending":
+            return "unclear"
+        await _asked(sessions, ctx, attempt_id)
+    except (GatewayUnavailable, GatewayRefused) as exc:
+        log.warning("payment_ask_failed", source="job", error=type(exc).__name__)
+        ctx.count("job", "unavailable")
+        return "unclear"
+    except Exception as exc:  # one page must not stop the others
+        log.error("payment_ask_failed", attempt_id=str(attempt_id), exc_info=exc)
+        return "unclear"
+    return applied.outcome
+
+
+async def _asked(
+    sessions: async_sessionmaker[AsyncSession], ctx: PaymentsContext, attempt_id: uuid.UUID
+) -> None:
+    async with sessions() as session, session.begin():
+        await session.execute(
+            update(PaymentAttempt)
+            .where(PaymentAttempt.id == attempt_id)
+            .values(last_asked_at=ctx.clock())
+        )
 
 
 # --- reading -----------------------------------------------------------------------------------

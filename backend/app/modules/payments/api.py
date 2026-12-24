@@ -57,7 +57,16 @@ from app.modules.payments.schemas import (
     ReceiptOut,
     SettlementOut,
 )
-from app.modules.payments.service import GRACE, PATIENCE, Settled, ask, payment_of, start, view
+from app.modules.payments.service import (
+    GRACE,
+    PATIENCE,
+    Settled,
+    ask,
+    ask_about_ended,
+    payment_of,
+    start,
+    view,
+)
 
 __all__ = [
     "PATIENCE",
@@ -92,6 +101,7 @@ __all__ = [
     "Sold",
     "admin_view",
     "ask",
+    "ask_about_ended",
     "balance",
     "cancel",
     "catch_up",

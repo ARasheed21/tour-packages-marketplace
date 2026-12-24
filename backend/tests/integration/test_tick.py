@@ -19,6 +19,7 @@ from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.notifications.models import DeliveryStatus, NotificationDelivery
 from app.modules.tours.models import TourStatus
 from tests.factories import make_booking, make_provider, make_tour, make_tour_date, make_user
+from tests.integration.test_payments import World
 from tests.payments import Payments
 
 Sessions = async_sessionmaker[AsyncSession]
@@ -224,3 +225,25 @@ async def test_with_payments_on_the_tick_looks_after_them(
     assert (jobs["exchange_rate"], jobs["payment_timeouts"]) == (1, 1)
     await db_session.refresh(booking)
     assert booking.status is BookingStatus.expired
+
+
+async def test_the_tick_returns_a_payment_whose_message_was_lost(
+    app: FastAPI, client: AsyncClient, db_session: AsyncSession, token: None
+) -> None:
+    pay = Payments()
+    app.state.payments = pay.context
+    world = World(client, db_session, pay)
+    await world.setup()
+    booking = await world.waiting()
+    assert (await world.call(booking)).status_code == 200
+    r = await client.post(
+        f"/api/v1/bookings/{booking.id}/cancel", headers=world.headers, json={"reason": "Ill"}
+    )
+    assert r.status_code == 200, r.text
+    paid = pay.pay()  # on the page that was still open
+    later = utc_now() + timedelta(hours=48)
+    pay.context.clock = lambda: later
+    jobs = (await client.post(URL, headers=AUTH)).json()["jobs"]
+    assert (jobs["late_payments"], jobs["refunds_handled"]) == (1, 1)
+    assert (await pay.gateway.get_transaction(paid.id)).refunded_minor == 500_000
+    assert "late_payments" not in (await client.post(URL, headers=AUTH)).json()["jobs"]
