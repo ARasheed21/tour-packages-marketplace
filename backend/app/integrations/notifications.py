@@ -256,7 +256,10 @@ async def scan_reminders(sessions: Sessions, now: datetime, limit: int = REMINDE
         Booking.completed_at <= now - REVIEW_REMINDER_AFTER,
         Booking.completed_at > now - REVIEW_REMINDER_UNTIL,
         _Traveler.status == UserStatus.active,  # the others cannot sign in to write one
-        ~select(Review.id).where(Review.booking_id == Booking.id).exists(),
+        # One review of a tour is all that a traveler can write.
+        ~select(Review.id)
+        .where(Review.tour_id == Booking.tour_id, Review.traveler_id == Booking.traveler_id)
+        .exists(),
     )
     return approaching + completion + reviews
 

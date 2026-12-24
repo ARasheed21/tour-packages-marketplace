@@ -57,6 +57,14 @@ class BookingCreate(RequestModel):
         "If the tour has another policy by now, nothing is booked and the answer is 409 "
         "CANCELLATION_POLICY_CHANGED. Not checked when left out.",
     )
+    price_per_person: Decimal | None = Field(
+        default=None,
+        ge=0,
+        max_digits=10,
+        decimal_places=2,
+        description="The price that the traveler saw. If the tour has another price by now, "
+        "nothing is booked and the answer is 409 PRICE_CHANGED. Not checked when left out.",
+    )
 
 
 class BookingTourRef(ResponseModel):

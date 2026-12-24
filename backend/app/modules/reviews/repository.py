@@ -43,9 +43,9 @@ class ReviewRepository:
         )
         return (await self.session.execute(stmt)).scalar_one_or_none()
 
-    async def exists_for_booking(self, booking_id: uuid.UUID) -> bool:
-        stmt = select(Review.id).where(Review.booking_id == booking_id)
-        return (await self.session.execute(stmt)).first() is not None
+    async def exists_for_traveler(self, tour_id: uuid.UUID, traveler_id: uuid.UUID) -> bool:
+        stmt = select(Review.id).where(Review.tour_id == tour_id, Review.traveler_id == traveler_id)
+        return (await self.session.execute(stmt.limit(1))).first() is not None
 
     async def list_page(
         self, filters: ReviewFilters, limit: int, before_id: uuid.UUID | None

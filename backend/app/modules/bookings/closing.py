@@ -1,6 +1,7 @@
 """Closing booking requests nobody will answer any more."""
 
 import asyncio
+import random
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
@@ -110,8 +111,7 @@ async def close_unanswered(sessions: Sessions) -> list[uuid.UUID]:
 # How a booking stands at the payment company: the port is app/integrations/payments.py.
 AskPayment = Callable[[AsyncSession, uuid.UUID], Awaitable[Literal["paid", "unpaid", "unknown"]]]
 
-# Each of these may be a call to the payment company, so fewer than above.
-PAYMENT_BATCH = 50
+PAYMENT_BATCH = 1000
 
 
 async def close_unpaid(
@@ -133,6 +133,9 @@ async def close_unpaid(
         now = utc_now()
         due = await BookingRepository(session).payment_due(now - grace, PAYMENT_BATCH)
         await session.commit()
+        # Each may be a call to the payment company, so the time can run out before the end. In
+        # another order every time, those that can't be decided yet never keep the rest waiting.
+        random.shuffle(due)
         for booking_id, deadline in due:
             if time.monotonic() >= stop:
                 break

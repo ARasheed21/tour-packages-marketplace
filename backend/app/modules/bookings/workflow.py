@@ -53,7 +53,11 @@ def _held() -> ConflictError:
 
 
 def _check_dates(
-    date: TourDate, action: BookingAction, after_days: int | None, now: datetime
+    date: TourDate,
+    action: BookingAction,
+    after_days: int | None,
+    now: datetime,
+    by: CompletedBy | None,
 ) -> None:
     if action is BookingAction.accept and now >= date.starts_at:
         raise ConflictError("TOUR_DATE_PASSED", "The tour of this booking has already started.")
@@ -61,6 +65,9 @@ def _check_dates(
         raise ConflictError(
             "TOUR_NOT_STARTED", "A booking can be closed once its tour has started."
         )
+    # An admin may decide earlier, such as after a problem report.
+    if action is BookingAction.complete and by is not CompletedBy.admin and now < date.ends_at:
+        raise ConflictError("TOUR_NOT_ENDED", "A booking can be completed once its tour has ended.")
     if action is BookingAction.auto_complete and (
         after_days is None or now < auto_complete_at(date.ends_at, after_days)
     ):
@@ -131,7 +138,7 @@ async def apply_action(
     previous = booking.status
     target = next_status(previous, action, pay_first=booking.payment_required)
     now = utc_now()
-    _check_dates(date, action, after_days, now)
+    _check_dates(date, action, after_days, now, by)
     penalty: int | None = NO_SHOW_PERCENT if target is S.no_show else None
     if target is S.cancelled:
         assert cancelled_by is not None

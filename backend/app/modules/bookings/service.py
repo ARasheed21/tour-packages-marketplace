@@ -30,7 +30,7 @@ from app.modules.bookings.schemas import (
     AdminHoldRelease,
     BookingCreate,
 )
-from app.modules.bookings.states import NO_SHOW_REPORT_DAYS, BookingAction, auto_complete_at
+from app.modules.bookings.states import REPORT_DAYS, BookingAction, auto_complete_at
 from app.modules.bookings.workflow import apply_action
 from app.modules.cancellation.service import policy_terms
 from app.modules.settings.service import load_settings
@@ -39,6 +39,9 @@ from app.modules.tours.repository import TourRepository
 from app.modules.tours.service import provider_id_of
 from app.modules.users.models import User, UserStatus
 from app.modules.users.policies import require_approved
+
+# What the traveler saw of the tour. Only compared, never saved from the request.
+_SEEN = {"cancellation_policy_id", "price_per_person"}
 
 
 def _check_bookable(tour: Tour, date: TourDate, travelers: int) -> None:
@@ -114,9 +117,17 @@ class BookingService:
                 "This tour has another cancellation policy now. Read it before you book.",
                 {"cancellation_terms": terms.model_dump(mode="json")},
             )
-        settings = await load_settings(self.session)
-        await self._check_open_requests(traveler_id, settings.max_open_requests_per_traveler)
         assert tour.price_per_person is not None
+        if data.price_per_person not in (None, tour.price_per_person):
+            raise ConflictError(
+                "PRICE_CHANGED",
+                "This tour has another price now. Look at it before you book.",
+                {"price_per_person": str(tour.price_per_person), "currency": tour.currency},
+            )
+        settings = await load_settings(self.session)
+        await self._check_open_requests(
+            traveler_id, date.id, settings.max_open_requests_per_traveler
+        )
         seats_before = date.available_capacity
         date.reserved_capacity += data.number_of_travelers
         total = tour.price_per_person * data.number_of_travelers
@@ -124,7 +135,7 @@ class BookingService:
             payments_on and total > 0 and await self.repo.provider_takes_payments(tour.provider_id)
         )
         booking = Booking(
-            **data.model_dump(exclude={"cancellation_policy_id"}),
+            **data.model_dump(exclude=_SEEN),
             traveler_id=traveler_id,
             idempotency_key=idempotency_key,
             unit_price=tour.price_per_person,
@@ -164,9 +175,21 @@ class BookingService:
         await self.session.commit()
         return await self._get(booking.id)
 
-    async def _check_open_requests(self, traveler_id: uuid.UUID, limit: int) -> None:
-        """Requests hold places, so nobody may pile them up. Needs the traveler's lock."""
-        if len(await self.repo.uncertain_of_traveler(traveler_id)) >= limit:
+    async def _check_open_requests(
+        self, traveler_id: uuid.UUID, date_id: uuid.UUID, limit: int
+    ) -> None:
+        """Requests hold places, so nobody may pile them up: not in all, and not on one date,
+        where they could hold more than the largest group. Needs the traveler's lock."""
+        waiting = await self.repo.uncertain_of_traveler(traveler_id)
+        for booking_id, its_date in waiting:
+            if its_date == date_id:
+                raise ConflictError(
+                    "DATE_ALREADY_REQUESTED",
+                    "You already have a request for this date that waits for an answer or a "
+                    "payment. Cancel it first if you want to change it.",
+                    {"booking_id": str(booking_id)},
+                )
+        if len(waiting) >= limit:
             raise ConflictError(
                 "TOO_MANY_OPEN_REQUESTS",
                 "You have too many requests waiting for an answer or a payment. "
@@ -180,10 +203,13 @@ class BookingService:
         booking = await self.repo.get_by_key(traveler_id, key) if key else None
         if booking is None:
             return None
-        # Compared with the booking's own copy: the tour may have another policy by now.
-        sent = data.model_dump(exclude={"cancellation_policy_id"})
-        other_policy = data.cancellation_policy_id not in (None, booking.terms.policy_id)
-        if other_policy or any(getattr(booking, k) != v for k, v in sent.items()):
+        # Compared with the booking's own copy: the tour may have another policy or price by now.
+        sent = data.model_dump(exclude=_SEEN)
+        other = data.cancellation_policy_id not in (
+            None,
+            booking.terms.policy_id,
+        ) or data.price_per_person not in (None, booking.unit_price)
+        if other or any(getattr(booking, k) != v for k, v in sent.items()):
             raise ConflictError(
                 "IDEMPOTENCY_CONFLICT",
                 "This Idempotency-Key was already used for a different booking request.",
@@ -202,8 +228,9 @@ class BookingService:
     async def report_problem(
         self, user: User, booking_id: uuid.UUID, note: str, request: Request | None
     ) -> Booking:
-        """Hold the booking for an admin: it doesn't complete by itself, and the provider can't
-        complete it. Reporting again while it is held changes nothing."""
+        """Hold the booking for an admin: it doesn't complete by itself, the provider can't
+        complete it, and its money isn't paid out. Reporting again while it is held changes
+        nothing."""
         booking = await self.get_for_traveler(user, booking_id)
         _, date, booking = await self.repo.lock_for_change(booking)
         days = (await load_settings(self.session)).auto_complete_after_days
@@ -215,11 +242,11 @@ class BookingService:
                     "TOUR_NOT_STARTED", "You can report a problem once the tour has started."
                 )
             open_until = auto_complete_at(date.ends_at, days)
-        elif booking.status is S.no_show:
+        elif booking.status in (S.no_show, S.completed):
             assert booking.completed_at is not None  # the database checks it
-            open_until = booking.completed_at + timedelta(days=NO_SHOW_REPORT_DAYS)
-        elif booking.status is S.completed:
-            raise _window_closed()
+            if booking.status is S.completed and booking.completed_by == CompletedBy.admin.value:
+                raise _window_closed()  # our team has looked at it already
+            open_until = booking.completed_at + timedelta(days=REPORT_DAYS)
         else:
             raise ConflictError(
                 "INVALID_STATE_TRANSITION",

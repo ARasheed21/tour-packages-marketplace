@@ -12,7 +12,7 @@ import {
 import { renderApp } from "@/test/render";
 import { server } from "@/test/server";
 
-import { answerBy, canComplete, providerStatusText, utcToday } from "./status";
+import { answerBy, canComplete, canMarkNoShow, providerStatusText, utcToday } from "./status";
 
 type Booking = ReturnType<typeof makeProviderBooking>;
 const PATH = `/provider/bookings/${OWN_BOOKING_ID}`;
@@ -25,22 +25,26 @@ function serveBooking(overrides: Partial<Booking> = {}) {
 }
 
 describe("What a booking needs", () => {
-  it("can be completed once the tour has started", () => {
+  it("can be completed once the tour has ended", () => {
     expect(utcToday(new Date("2026-12-19T23:59:00Z"))).toBe("2026-12-19");
-    // 9:00 in Cairo.
+    // From 9:00 until midnight in Cairo.
     const trip = {
       status: "accepted",
       starts_at: "2026-12-20T07:00:00Z",
+      ends_at: "2026-12-20T22:00:00Z",
       answer_due_at: null,
     } as const;
-    expect(canComplete(trip, new Date("2026-12-20T06:59:00Z"))).toBe(false);
-    expect(canComplete(trip, new Date("2026-12-20T07:00:00Z"))).toBe(true);
+    expect(canMarkNoShow(trip, new Date("2026-12-20T07:00:00Z"))).toBe(true);
+    expect(canComplete(trip, new Date("2026-12-20T21:59:00Z"))).toBe(false);
+    expect(providerStatusText(trip, new Date("2026-12-20T21:59:00Z"))).toMatch(/under way/);
+    expect(canComplete(trip, new Date("2026-12-20T22:00:00Z"))).toBe(true);
   });
 
   it("doesn't promise time that is over", () => {
     const trip = {
       status: "pending",
       starts_at: "2026-12-20T07:00:00Z",
+      ends_at: "2026-12-20T22:00:00Z",
       answer_due_at: "2026-12-15T10:00:00Z",
     } as const;
     expect(answerBy(trip, new Date("2026-12-15T09:59:00Z"))).toMatch(/^Answer by/);
@@ -150,6 +154,7 @@ describe("Provider bookings", () => {
       status: "accepted",
       date: "2020-01-01",
       starts_at: "2020-01-01T07:00:00Z",
+      ends_at: "2020-01-01T22:00:00Z",
       answer_due_at: null,
     });
     server.use(
@@ -170,6 +175,7 @@ describe("Provider bookings", () => {
     const state = serveBooking({
       status: "accepted",
       starts_at: "2020-01-01T07:00:00Z",
+      ends_at: "2020-01-01T22:00:00Z",
       answer_due_at: null,
     });
     server.use(
@@ -258,6 +264,7 @@ describe("Provider bookings", () => {
     serveBooking({
       status: "accepted",
       starts_at: "2020-01-01T07:00:00Z",
+      ends_at: "2020-01-01T22:00:00Z",
       answer_due_at: null,
       completion_held: true,
       auto_complete_at: null,

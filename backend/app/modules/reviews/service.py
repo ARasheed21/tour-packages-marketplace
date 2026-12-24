@@ -31,8 +31,9 @@ class ReviewService:
         if booking.status is not BookingStatus.completed:  # completed is final, so no lock needed
             raise ConflictError("REVIEW_NOT_ALLOWED", "Only completed bookings can be reviewed.")
         tour = await self.repo.lock_tour(booking.tour_id)
-        if await self.repo.exists_for_booking(booking_id):
-            raise ConflictError("REVIEW_ALREADY_EXISTS", "This booking has already been reviewed.")
+        # One voice each, however often they booked it. The tour's lock makes two at once wait.
+        if await self.repo.exists_for_traveler(tour.id, user.id):
+            raise ConflictError("REVIEW_ALREADY_EXISTS", "You have already reviewed this tour.")
         review = Review(
             booking_id=booking_id, tour_id=tour.id, traveler_id=user.id, **data.model_dump()
         )

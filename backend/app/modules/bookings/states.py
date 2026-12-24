@@ -98,5 +98,6 @@ def auto_complete_at(ends_at: dt.datetime, after_days: int) -> dt.datetime:
     return ends_at + dt.timedelta(days=after_days)
 
 
-# A traveler can report a problem with a no-show this long after it was marked.
-NO_SHOW_REPORT_DAYS = 14
+# A traveler can report a problem this long after a booking was closed. Not longer than the
+# shortest wait before a payout of real money, so a report always comes in time to stop one.
+REPORT_DAYS = 14

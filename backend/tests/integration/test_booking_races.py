@@ -38,6 +38,14 @@ async def _setup(sessions: Sessions, *, dates: int = 1) -> tuple[User, User, Tou
     return provider, traveler, tour, items
 
 
+async def _people(sessions: Sessions, count: int) -> list[User]:
+    """Several travelers, because each can have one waiting request per date."""
+    async with sessions() as s:
+        people = [await make_user(s) for _ in range(count)]
+        await s.commit()
+    return people
+
+
 def _request(tour: Tour, date: TourDate, travelers: int = 2) -> BookingCreate:
     return BookingCreate(
         tour_id=tour.id,
@@ -98,6 +106,9 @@ async def test_one_key_for_two_dates_at_once(sessions: Sessions) -> None:
         )
         kinds = Counter(r if isinstance(r, str) else "booked" for r in results)
         assert kinds == {"booked": 1, "IDEMPOTENCY_CONFLICT": 1}
+        async with sessions() as s:  # a traveler waits for one answer per date
+            await s.execute(update(Booking).values(status=BookingStatus.accepted))
+            await s.commit()
     totals = [await assert_places_add_up(sessions, d) for d in dates]
     assert sum(totals) == 5
 
@@ -148,10 +159,11 @@ async def test_booking_while_the_provider_is_suspended(sessions: Sessions) -> No
         async with sessions() as s:
             await ProviderService(s).suspend(provider.provider_profile.id, admin, None)
 
+    travelers = await _people(sessions, 3)
     for _ in range(8):
-        provider, traveler, tour, [date] = await _setup(sessions)
+        provider, _, tour, [date] = await _setup(sessions)
         results = await asyncio.gather(
-            *(_book(sessions, traveler, _request(tour, date)) for _ in range(3)), suspend(provider)
+            *(_book(sessions, who, _request(tour, date)) for who in travelers), suspend(provider)
         )
         assert {r for r in results if isinstance(r, str)} <= {"NOT_FOUND"}
         async with sessions() as s:
@@ -185,7 +197,9 @@ async def test_suspension_and_cancellation_on_an_offline_tour(sessions: Sessions
     """No tour lock helps here, because only published tours are taken offline."""
     provider, traveler, tour, [date] = await _setup(sessions)
     assert provider.provider_profile is not None
-    ids = [await _book(sessions, traveler, _request(tour, date)) for _ in range(2)]
+    [other] = await _people(sessions, 1)
+    ids = [await _book(sessions, who, _request(tour, date)) for who in (traveler, other)]
+    assert not any(isinstance(i, str) for i in ids)
     async with sessions() as s:
         admin = await make_user(s, role=UserRole.admin)
         await s.execute(update(Tour).values(status=TourStatus.unpublished))
@@ -253,4 +267,15 @@ async def test_open_request_limit_counts_simultaneous_requests(sessions: Session
         *(_book(sessions, traveler, _request(tour, d, 1)) for d in dates * 3)
     )
     codes = Counter(r if isinstance(r, str) else "booked" for r in results)
-    assert codes == {"booked": 2, "TOO_MANY_OPEN_REQUESTS": 7}
+    assert codes["booked"] == 2 and codes["TOO_MANY_OPEN_REQUESTS"] >= 3
+    assert set(codes) <= {"booked", "TOO_MANY_OPEN_REQUESTS", "DATE_ALREADY_REQUESTED"}
+
+
+async def test_one_open_request_per_date_when_sent_at_once(sessions: Sessions) -> None:
+    _, traveler, tour, dates = await _setup(sessions)
+    results = await asyncio.gather(
+        *(_book(sessions, traveler, _request(tour, dates[0], 1)) for _ in range(5))
+    )
+    codes = Counter(r if isinstance(r, str) else "booked" for r in results)
+    assert codes == {"booked": 1, "DATE_ALREADY_REQUESTED": 4}
+    assert await assert_places_add_up(sessions, dates[0]) == 1

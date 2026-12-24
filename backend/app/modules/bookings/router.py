@@ -60,6 +60,8 @@ async def _limit_bookings(user: TravelerUser, limiter: RateLimiterDep, request: 
         "IDEMPOTENCY_CONFLICT",
         "INSUFFICIENT_CAPACITY",
         "TOO_MANY_OPEN_REQUESTS",
+        "DATE_ALREADY_REQUESTED",
+        "PRICE_CHANGED",
         "TOUR_DATE_UNAVAILABLE",
         "GROUP_TOO_LARGE",
         "RATE_LIMITED",
@@ -156,8 +158,8 @@ async def report_problem(
 ) -> BookingOut:
     """Something went wrong with a trip: it stops the booking from completing by itself, and
     our team looks at it. Open on an accepted booking from the start of the tour until it
-    would complete, and for 14 days after a no-show. Reporting again while it is held changes
-    nothing."""
+    would complete, and for 14 days after it was closed, unless our team completed it.
+    Reporting again while it is held changes nothing."""
     booking = await BookingService(session).report_problem(user, booking_id, body.note, request)
     return BookingOut.build(booking, await load_settings(session))
 
@@ -267,7 +269,11 @@ async def cancel_booking_as_provider(
 @provider_router.post(
     "/{booking_id}/complete",
     responses=documents(
-        *UNAPPROVED, "INVALID_STATE_TRANSITION", "TOUR_NOT_STARTED", "COMPLETION_HELD"
+        *UNAPPROVED,
+        "INVALID_STATE_TRANSITION",
+        "TOUR_NOT_STARTED",
+        "TOUR_NOT_ENDED",
+        "COMPLETION_HELD",
     ),
     response_model=ProviderBookingOut,
 )

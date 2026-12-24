@@ -111,9 +111,10 @@ class UserAdminService:
         await self.session.commit()
         if target is UserStatus.suspended:
             # After the commit: creating a booking locks the account, so none can follow.
+            waiting = await BookingRepository(self.session).uncertain_of_traveler(user_id)
             self.closed_requests += await apply_many(
                 self.session,
-                await BookingRepository(self.session).uncertain_of_traveler(user_id),
+                [booking_id for booking_id, _ in waiting],
                 BookingAction.cancel,
                 actor_id=admin_id,
                 request=request,

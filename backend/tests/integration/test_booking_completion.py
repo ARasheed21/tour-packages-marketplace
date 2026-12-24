@@ -13,7 +13,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.clock import utc_now
 from app.core.outbox import OutboxEvent
 from app.modules.audit.models import AuditEvent
-from app.modules.bookings import service as booking_service
 from app.modules.bookings.closing import complete_due
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.tours.models import Tour, TourDate, TourStatus
@@ -241,26 +240,30 @@ async def test_reports_are_only_open_for_a_while(
     late = await _booking(db_session, traveler, tour, days=-5)
     r = await client.post(f"{MINE}/{late.id}/report-problem", headers=h, json=note)
     assert (r.status_code, r.json()["error"]["code"]) == (409, "PROBLEM_WINDOW_CLOSED")
+    # What our team completed, it has looked at.
     done = await _booking(db_session, traveler, tour, days=-1, status=S.completed)
+    done.completed_by = "admin"
+    await db_session.flush()
     r = await client.post(f"{MINE}/{done.id}/report-problem", headers=h, json=note)
     assert r.json()["error"]["code"] == "PROBLEM_WINDOW_CLOSED"
     pending = await _booking(db_session, traveler, tour, days=3, status=S.pending)
     r = await client.post(f"{MINE}/{pending.id}/report-problem", headers=h, json=note)
     assert r.json()["error"]["code"] == "INVALID_STATE_TRANSITION"
 
-    # A no-show for 14 days after it was marked.
-    no_show = await _booking(db_session, traveler, tour, days=-20, status=S.no_show)
-    no_show.completed_at = utc_now() - timedelta(days=13)
-    old = await _booking(db_session, traveler, tour, days=-21, status=S.no_show)
-    old.completed_at = utc_now() - timedelta(days=15)
-    await db_session.flush()
-    r = await client.post(f"{MINE}/{no_show.id}/report-problem", headers=h, json=note)
-    assert r.status_code == 200, r.text
-    r = await client.post(f"{MINE}/{old.id}/report-problem", headers=h, json=note)
-    assert r.json()["error"]["code"] == "PROBLEM_WINDOW_CLOSED"
+    # Any other closed booking for 14 days after it was closed.
+    for day, status in ((-20, S.no_show), (-30, S.completed)):
+        closed = await _booking(db_session, traveler, tour, days=day, status=status)
+        closed.completed_at, closed.completed_by = utc_now() - timedelta(days=13), "provider"
+        old = await _booking(db_session, traveler, tour, days=day - 1, status=status)
+        old.completed_at, old.completed_by = utc_now() - timedelta(days=15), "provider"
+        await db_session.flush()
+        r = await client.post(f"{MINE}/{closed.id}/report-problem", headers=h, json=note)
+        assert (r.status_code, r.json()["completion_held"]) == (200, True), r.text
+        r = await client.post(f"{MINE}/{old.id}/report-problem", headers=h, json=note)
+        assert r.json()["error"]["code"] == "PROBLEM_WINDOW_CLOSED"
 
 
-async def test_a_report_after_the_job_completed_the_booking_is_refused(
+async def test_a_report_after_the_job_completed_the_booking_still_counts(
     client: AsyncClient,
     db_session: AsyncSession,
     worker_sessions: Sessions,
@@ -270,12 +273,10 @@ async def test_a_report_after_the_job_completed_the_booking_is_refused(
 ) -> None:
     booking = await _booking(db_session, traveler, tour, days=-5)
     assert await complete_due(worker_sessions) == [booking.id]
-    # As if the traveler had opened the page just before.
-    monkeypatch.setattr(booking_service, "utc_now", lambda: utc_now() - timedelta(days=1))
     r = await client.post(
         f"{MINE}/{booking.id}/report-problem", headers=auth_headers(traveler), json={"note": "x"}
     )
-    assert r.json()["error"]["code"] == "PROBLEM_WINDOW_CLOSED"
+    assert (r.json()["status"], r.json()["completion_held"]) == ("completed", True)
 
 
 async def test_admin_decisions_end_the_report(

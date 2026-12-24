@@ -525,7 +525,7 @@ async def test_the_health_report_for_admins(
     await post(client, event("tour_viewed", tour, price="50.00"), event("made_up"))
     await post(client, event("booking_sent", tour, **choice))
     await _book(client, traveler, tour, date)
-    await _book(client, traveler, tour, date)
+    await _book(client, await make_user(db_session), tour, date)
     await drain()
 
     url = "/api/v1/admin/analytics/health"

@@ -186,7 +186,7 @@ async def test_completing_a_booking_asks_the_traveler_for_a_review(
     provider: User,
     traveler: User,
 ) -> None:
-    booking = await _booking(db_session, traveler, provider, S.accepted, 0)
+    booking = await _booking(db_session, traveler, provider, S.accepted, -1)
     r = await client.post(
         f"/api/v1/provider/bookings/{booking.id}/complete", headers=auth_headers(provider)
     )

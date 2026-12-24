@@ -25,6 +25,8 @@ from sqlalchemy.engine import URL, make_url
 from sqlalchemy.ext.asyncio import AsyncSession
 
 if TYPE_CHECKING:
+    from starlette.types import ASGIApp, Receive, Scope, Send
+
     from app.core.storage import Storage
 
 DEFAULT_URL = "postgresql+asyncpg://tpm:tpm@localhost:5433/tpm_e2e"
@@ -262,6 +264,22 @@ async def fill() -> None:
         await engine.dispose()
 
 
+def bucket_beside(api: "ASGIApp", photos: _Path) -> "ASGIApp":
+    """Hosted, photos come from a bucket and never pass the API. Here the bucket is beside the
+    API, so a page full of photos doesn't use up the requests the API allows at once."""
+    from starlette.applications import Starlette
+    from starlette.routing import Mount
+    from starlette.staticfiles import StaticFiles
+
+    bucket = Starlette(routes=[Mount("/media", StaticFiles(directory=photos, check_dir=False))])
+
+    async def serve(scope: "Scope", receive: "Receive", send: "Send") -> None:
+        photo = scope["type"] == "http" and scope["path"].startswith("/media/")
+        await (bucket if photo else api)(scope, receive, send)
+
+    return serve
+
+
 def main() -> int:
     url = make_url(os.environ.get("E2E_DATABASE_URL", DEFAULT_URL))
     if reason := refuse_reason(url):
@@ -307,7 +325,9 @@ def main() -> int:
     migrate()
     asyncio.run(fill())
     port = int(os.environ.get("E2E_API_PORT", "8010"))
-    uvicorn.run(create_app(), host="127.0.0.1", port=port, access_log=False)
+    uvicorn.run(
+        bucket_beside(create_app(), folder / "media"), host="127.0.0.1", port=port, access_log=False
+    )
     return 0
 
 

@@ -26,7 +26,7 @@ export function utcToday(now: Date): string {
   return now.toISOString().slice(0, 10);
 }
 
-type Trip = Pick<ProviderBooking, "status" | "starts_at" | "answer_due_at"> &
+type Trip = Pick<ProviderBooking, "status" | "starts_at" | "ends_at" | "answer_due_at"> &
   Partial<
     Pick<
       ProviderBooking,
@@ -35,15 +35,15 @@ type Trip = Pick<ProviderBooking, "status" | "starts_at" | "answer_due_at"> &
   >;
 
 /**
- * The API completes a booking, or marks a no-show, once the tour has started on the tour's own
- * clock. A booking the traveler reported a problem with waits for our team.
+ * The API completes a booking once the tour has ended on the tour's own clock. A booking the
+ * traveler reported a problem with waits for our team.
  */
 export function canComplete(
-  booking: Pick<Trip, "status" | "starts_at" | "completion_held">,
+  booking: Pick<Trip, "status" | "ends_at" | "completion_held">,
   now: Date,
 ): boolean {
   return (
-    booking.status === "accepted" && !booking.completion_held && new Date(booking.starts_at) <= now
+    booking.status === "accepted" && !booking.completion_held && new Date(booking.ends_at) <= now
   );
 }
 
@@ -87,8 +87,10 @@ export function providerStatusText(booking: Trip, now: Date): string {
     case "accepted":
       if (booking.completion_held)
         return "The traveler reported a problem, so this booking doesn't complete until our team has looked at it. We may contact you.";
+      if (!canMarkNoShow(booking, now))
+        return "The traveler is coming. You can mark a no-show once the tour has started, and the booking as completed once it has ended.";
       if (!canComplete(booking, now))
-        return "The traveler is coming. You can mark the booking as completed, or as a no-show, once the tour has started.";
+        return "The tour is under way. You can mark the booking as completed once it has ended. If the traveler didn't come, mark a no-show.";
       return booking.auto_complete_at
         ? `Did the trip take place? Mark it as completed. If the traveler didn't come, mark a no-show. Otherwise it completes by itself on or soon after ${formatMoment(booking.auto_complete_at)}.`
         : "Did the trip take place? Mark it as completed, or mark a no-show if the traveler didn't come.";
@@ -97,7 +99,9 @@ export function providerStatusText(booking: Trip, now: Date): string {
         ? "The traveler reported a problem with this no-show. Our team will look at it and may contact you."
         : "The traveler didn't come. They can report a problem for 14 days if they disagree.";
     case "completed":
-      return "The trip took place. The traveler can write a review.";
+      return booking.completion_held
+        ? "The traveler reported a problem with this trip. Our team will look at it and may contact you. Its money isn't paid out before that."
+        : "The trip took place. The traveler can write a review.";
     case "rejected":
       return "The places are free again for other travelers.";
     case "expired":

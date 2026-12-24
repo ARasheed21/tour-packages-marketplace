@@ -86,11 +86,18 @@ function BookTour({ tour, dates, user }: { tour: Tour; dates: TourDate[]; user: 
   const [newer, setNewer] = useState<{ than: string | null; terms: CancellationTerms } | null>(
     null,
   );
+  // The same for the price.
+  const [newPrice, setNewPrice] = useState<{ than: string | null; price: string } | null>(null);
   const loaded = tour.cancellation_terms;
-  const current =
-    newer && loaded && newer.than === loaded.policy_id
-      ? { ...tour, cancellation_terms: newer.terms }
-      : tour;
+  const current = {
+    ...tour,
+    ...(newer && loaded && newer.than === loaded.policy_id
+      ? { cancellation_terms: newer.terms }
+      : {}),
+    ...(newPrice && newPrice.than === tour.price_per_person
+      ? { price_per_person: newPrice.price }
+      : {}),
+  };
   const shown = asked ?? { tour: current, dates };
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
@@ -113,6 +120,7 @@ function BookTour({ tour, dates, user }: { tour: Tour; dates: TourDate[]; user: 
             onSend={() => setAsked(shown)}
             onRefused={() => setAsked(null)}
             onPolicyChanged={(terms) => setNewer({ than: loaded?.policy_id ?? null, terms })}
+            onPriceChanged={(price) => setNewPrice({ than: tour.price_per_person, price })}
           />
         ) : (
           <EmptyState
@@ -176,6 +184,7 @@ function BookingForm({
   onSend,
   onRefused,
   onPolicyChanged,
+  onPriceChanged,
 }: {
   tour: Tour;
   dates: TourDate[];
@@ -185,6 +194,7 @@ function BookingForm({
   onRefused: () => void;
   /** The provider chose another policy meanwhile. It is shown before the traveler asks again. */
   onPolicyChanged: (terms: CancellationTerms) => void;
+  onPriceChanged: (price: string) => void;
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -234,6 +244,7 @@ function BookingForm({
       available?: number;
       max_group_size?: number;
       cancellation_terms?: CancellationTerms;
+      price_per_person?: string;
     } | null;
     const refuse = (field: "tour_date_id" | "number_of_travelers", message: string) => {
       form.setError(field, { type: "server", message });
@@ -277,6 +288,21 @@ function BookingForm({
         void queryClient.invalidateQueries({ queryKey: ["tours"] });
         return;
       }
+      case "PRICE_CHANGED": {
+        const price = details?.price_per_person;
+        if (price) onPriceChanged(price);
+        setProblem({
+          text: "Your request was not sent, because the price of this tour has changed. Look at the new price, then send your request again.",
+        });
+        void queryClient.invalidateQueries({ queryKey: ["tours"] });
+        return;
+      }
+      case "DATE_ALREADY_REQUESTED":
+        setProblem({
+          text: "You already have a request for this date. Wait for the answer, or cancel it first if you want to change it.",
+          toBookings: true,
+        });
+        return;
       case "TOO_MANY_OPEN_REQUESTS":
         setProblem({
           text: "You have too many requests waiting for an answer or a payment. Wait for an answer, pay, or cancel one first.",
@@ -299,6 +325,7 @@ function BookingForm({
       tour_id: tour.id,
       ...values,
       cancellation_policy_id: tour.cancellation_terms?.policy_id,
+      price_per_person: tour.price_per_person,
     };
     onSend();
     const choice = { item_id: values.tour_date_id, group: values.number_of_travelers };

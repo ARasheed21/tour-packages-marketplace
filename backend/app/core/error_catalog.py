@@ -93,7 +93,7 @@ CATALOG = (
     ),
     ErrorInfo(409, "REFUND_NOT_STUCK", "The refund doesn't need an admin's decision any more."),
     ErrorInfo(409, "REFUND_MAY_ARRIVE", "The last try got no answer. Wait until `details.until`."),
-    ErrorInfo(409, "REVIEW_ALREADY_EXISTS", "This booking already has a review."),
+    ErrorInfo(409, "REVIEW_ALREADY_EXISTS", "The traveler has reviewed this tour already."),
     ErrorInfo(409, "REVIEW_NOT_ALLOWED", "Only completed bookings can be reviewed."),
     ErrorInfo(409, "SLUG_TAKEN", "Another item has this slug."),
     ErrorInfo(409, "TOO_MANY_IMAGES", "The tour has as many images as it may have."),
@@ -102,6 +102,11 @@ CATALOG = (
     ErrorInfo(409, "TOUR_DATE_EXISTS", "The tour already has this date."),
     ErrorInfo(409, "DATE_HAS_BOOKINGS", "Dates with open bookings keep their time. Ask an admin."),
     ErrorInfo(409, "TOUR_DATE_PASSED", "The tour date has already started."),
+    ErrorInfo(
+        409, "DATE_ALREADY_REQUESTED", "The traveler has an open request: `details.booking_id`."
+    ),
+    ErrorInfo(409, "PRICE_CHANGED", "The tour has the price in `details` now."),
+    ErrorInfo(409, "TOUR_NOT_ENDED", "This can be done once the tour has ended."),
     ErrorInfo(409, "TOUR_NOT_STARTED", "This can be done once the tour has started."),
     ErrorInfo(409, "COMPLETION_HELD", "The traveler reported a problem: our team decides."),
     ErrorInfo(

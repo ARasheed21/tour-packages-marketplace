@@ -184,16 +184,23 @@ test("a tour from the provider's first visit to the traveler's review", async ({
   });
 
   await test.step("the trip takes place", async () => {
-    // A trip can be completed once it has started.
     await provider.waitForTimeout(Math.max(0, start.getTime() - Date.now() + 1_000));
     await provider.goto("/provider/bookings?status=accepted");
     await provider.getByRole("article").filter({ hasText: "Mona Adel" }).getByRole("link").click();
-    await provider.getByRole("button", { name: /completed/i }).click();
-    await provider
-      .getByRole("dialog")
-      .getByRole("button", { name: /completed/i })
-      .click();
+    await expect(provider.getByText(/The tour is under way/)).toBeVisible();
     await expect(provider.getByRole("button", { name: /completed/i })).toBeHidden();
+    // The provider can complete it once it has ended, which is too long to wait for. The admin
+    // can from the start.
+    await admin.goto("/admin/bookings?status=accepted");
+    await admin
+      .getByRole("article")
+      .filter({ hasText: "Mona Adel" })
+      .filter({ hasText: title })
+      .getByRole("link")
+      .click();
+    await admin.getByRole("button", { name: "Mark as completed" }).click();
+    await admin.getByRole("dialog").getByRole("button", { name: "Mark as completed" }).click();
+    await expect(admin.getByRole("button", { name: "Mark as completed" })).toBeHidden();
   });
 
   await test.step("the second traveler didn't come, objects, and the admin decides", async () => {

@@ -13,7 +13,7 @@ test.use({
 test("a visit is counted from the search to the request, until the visitor turns it off", async ({
   page,
   newPerson,
-}) => {
+}, { project }) => {
   test.setTimeout(120_000);
   await page.addInitScript(() =>
     Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false }),
@@ -49,7 +49,9 @@ test("a visit is counted from the search to the request, until the visitor turns
   await page.getByLabel("Email").fill(TRAVELER);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("main").getByRole("button", { name: "Log in" }).click();
-  await page.getByRole("combobox", { name: "Date" }).selectOption({ index: 1 });
+  // Both runs are the same traveler, who can have one waiting request per date.
+  const index = project.name === "phone" ? 2 : 1;
+  await page.getByRole("combobox", { name: "Date" }).selectOption({ index });
   await page.getByRole("button", { name: "Send request" }).click();
   await expect(page.getByRole("heading", { name: "Your request is sent" })).toBeVisible();
 

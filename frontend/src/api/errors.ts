@@ -151,7 +151,7 @@ const MESSAGES: Record<string, string> = {
     "The cancellation policy has changed since you opened this. Read the new one before you book.",
   CANCELLATION_POLICY_INACTIVE: "This policy can't be chosen any more. Choose another one.",
   REVIEW_NOT_ALLOWED: "You can review a tour once the provider marks it as completed.",
-  REVIEW_ALREADY_EXISTS: "You have already reviewed this booking.",
+  REVIEW_ALREADY_EXISTS: "You have already reviewed this tour.",
   PROVIDER_NOT_APPROVED: "Your business has to be approved before you can do this.",
   PROVIDER_SUSPENDED: "Your business is suspended, so nothing can be changed.",
   TOUR_CHANGED:
@@ -170,6 +170,7 @@ const MESSAGES: Record<string, string> = {
   TOUR_DATE_EXISTS: "This tour already has this date.",
   DATE_IN_PAST: "This start time has passed. Choose a later day or time.",
   TOUR_DATE_PASSED: "This tour has already started, so this can't be done any more.",
+  TOUR_NOT_ENDED: "You can do this once the tour has ended.",
   TOUR_NOT_STARTED: "You can do this once the tour has started.",
   DATE_HAS_BOOKINGS:
     "Travelers have already booked this. Ask our team to move it, so they are told.",

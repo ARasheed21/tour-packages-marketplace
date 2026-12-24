@@ -69,15 +69,20 @@ async def test_reviews_make_up_the_rating(
     assert (body["rating"], body["comment"], body["status"]) == (5, "Wonderful guide", "visible")
     assert (body["booking_id"], body["tour_id"]) == (str(first.id), str(tour.id))
 
-    second = await _booking(db_session, traveler, tour)
-    r = await _send(client, traveler, second, rating=4)
+    # Another trip on the same tour is no second voice.
+    again = await _booking(db_session, traveler, tour)
+    r = await _send(client, traveler, again, rating=5)
+    assert (r.status_code, r.json()["error"]["code"]) == (409, "REVIEW_ALREADY_EXISTS")
+
+    other = await make_user(db_session)
+    r = await _send(client, other, await _booking(db_session, other, tour), rating=4)
     assert (r.status_code, r.json()["comment"]) == (201, None)
     assert await _rating(client, tour) == ("4.50", 2)
 
     mine = await client.get(f"/api/v1/bookings/{first.id}", headers=auth_headers(traveler))
     assert mine.json()["review"] == body
     listed = await client.get("/api/v1/me/bookings", headers=auth_headers(traveler))
-    assert [b["review"]["rating"] for b in listed.json()["items"]] == [4, 5]
+    assert [b["review"] for b in listed.json()["items"]] == [None, body]
 
 
 async def test_only_one_review_per_booking(
@@ -147,7 +152,8 @@ async def test_public_list(
     client: AsyncClient, db_session: AsyncSession, traveler: User, tour: Tour
 ) -> None:
     single = await make_user(db_session, name="Cher")
-    for user, rating in ((traveler, 5), (single, 4), (traveler, 3)):
+    other_user = await make_user(db_session)
+    for user, rating in ((other_user, 5), (single, 4), (traveler, 3)):
         booking = await _booking(db_session, user, tour)
         assert (await _send(client, user, booking, rating=rating)).status_code == 201
     other = await make_tour(
@@ -175,9 +181,10 @@ async def test_hide_and_restore(
     client: AsyncClient, db_session: AsyncSession, traveler: User, admin: User, tour: Tour
 ) -> None:
     h = auth_headers(admin)
-    bookings = [await _booking(db_session, traveler, tour) for _ in range(2)]
-    bad = (await _send(client, traveler, bookings[0], rating=1, comment="Spam")).json()["id"]
-    await _send(client, traveler, bookings[1], rating=4)
+    booking = await _booking(db_session, traveler, tour)
+    bad = (await _send(client, traveler, booking, rating=1, comment="Spam")).json()["id"]
+    other = await make_user(db_session)
+    await _send(client, other, await _booking(db_session, other, tour), rating=4)
     assert await _rating(client, tour) == ("2.50", 2)
 
     r = await client.post(f"{ADMIN}/{bad}/hide", headers=h)
@@ -187,7 +194,7 @@ async def test_hide_and_restore(
     assert [i["rating"] for i in public] == [4]
     r = await client.post(f"{ADMIN}/{bad}/hide", headers=h)
     assert (r.status_code, r.json()["error"]["code"]) == (409, "INVALID_STATE_TRANSITION")
-    r = await _send(client, traveler, bookings[0], rating=1)  # hiding is not a second chance
+    r = await _send(client, traveler, booking, rating=1)  # hiding is not a second chance
     assert r.json()["error"]["code"] == "REVIEW_ALREADY_EXISTS"
 
     assert (await client.post(f"{ADMIN}/{bad}/restore", headers=h)).json()["status"] == "visible"
@@ -219,9 +226,10 @@ async def test_admin_list_and_filters(
         db_session, await make_provider(db_session), status=TourStatus.published
     )
     ids = []
-    for target, rating in ((tour, 1), (tour, 5), (other, 5)):
-        booking = await _booking(db_session, traveler, target)
-        ids.append((await _send(client, traveler, booking, rating=rating)).json()["id"])
+    someone = await make_user(db_session)
+    for user, target, rating in ((someone, tour, 1), (traveler, tour, 5), (traveler, other, 5)):
+        booking = await _booking(db_session, user, target)
+        ids.append((await _send(client, user, booking, rating=rating)).json()["id"])
     await client.post(f"{ADMIN}/{ids[0]}/hide", headers=h)
 
     async def listed(**params: Any) -> list[str]:
