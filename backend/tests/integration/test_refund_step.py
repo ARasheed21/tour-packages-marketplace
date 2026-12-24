@@ -12,10 +12,13 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.clock import utc_now
+from app.core.errors import AppError
 from app.modules.payments.models import Payment, PaymentRefund
 from app.modules.payments.ports import GatewayRefused, GatewayTransaction, GatewayUnavailable
 from app.modules.payments.refund_step import ASK_AGAIN, CLAIM, MAX_TRIES, REFUSED_AGAIN, RefundStep
-from app.modules.payments.refunds import refund_by_admin
+from app.modules.payments.refunds import finish_by_hand, refund_by_admin, retry_refund
+from app.modules.users.models import UserRole
+from tests.factories import make_user
 from tests.integration.test_payment_races import World
 from tests.payments import Slow
 
@@ -280,3 +283,58 @@ async def test_two_refunds_of_one_payment_go_one_after_the_other(sessions: Sessi
     assert await world.went_back() == 200_000
     async with sessions() as s:
         assert set((await s.execute(select(PaymentRefund.status))).scalars()) == {"done"}
+
+
+async def test_an_error_of_our_own_is_told_after_some_tries(world: Refunding) -> None:
+    async def broken(_: str) -> Any:
+        raise ValueError("not a number")
+
+    world.on("get_transaction", broken)
+    refund = await world.run()
+    assert (refund.status, refund.problem, refund.tries) == ("due", "error", 1)
+    for _ in range(MAX_TRIES - 1):
+        refund = await world.run(ASK_AGAIN)
+    assert (refund.status, world.sent) == ("needs_attention", 0)
+    assert [subject for _, subject, _ in world.pay.alerts] == ["A refund needs your attention"]
+
+
+async def test_after_no_answer_an_admin_waits_too(world: Refunding) -> None:
+    """The refund may be under way at the gateway without showing in its total yet."""
+
+    async def silent(*_: Any) -> Any:
+        raise GatewayUnavailable
+
+    good: Any = world.pay.gateway.refund
+    world.on("refund", silent)
+    await world.run()
+    for _ in range(MAX_TRIES - 1):
+        refund = await world.run(ASK_AGAIN)
+    assert (refund.status, refund.problem) == ("needs_attention", "no_answer")
+    world.on("refund", good)
+    async with world.sessions() as s:
+        admin = await make_user(s, role=UserRole.admin)
+        await s.commit()
+        refund_id, admin_id = refund.id, admin.id
+        with pytest.raises(AppError) as caught:
+            await finish_by_hand(s, world.pay.context, refund_id, admin_id)
+        assert caught.value.code == "REFUND_MAY_ARRIVE"
+        await s.rollback()
+        await retry_refund(s, world.pay.context, refund_id, admin_id)
+    assert (await world.run(ASK_AGAIN - timedelta(seconds=1))).status == "due"
+    assert (await world.run(timedelta(seconds=1))).status == "done"
+    assert (world.sent, await world.went_back()) == (1, 500_000)
+
+
+async def test_a_second_payment_goes_back_only_if_the_first_is_there(sessions: Sessions) -> None:
+    world = Refunding(sessions)
+    await World.setup(world)
+    await world.start()
+    paid = world.pay.pay()
+    # Marked paid with a transaction that the gateway doesn't know, and then told the real one.
+    assert await world.tell(replace(paid, id="1")) == "paid"
+    assert await world.tell(paid) == "paid_twice"
+    world.now = utc_now()
+    refund = await world.run()
+    assert (refund.status, refund.problem) == ("needs_attention", "not_twice")
+    assert (await world.pay.gateway.get_transaction(paid.id)).refunded_minor == 0
+    assert [subject for _, subject, _ in world.pay.alerts] == ["A refund needs your attention"]

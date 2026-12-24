@@ -1020,7 +1020,8 @@ export interface paths {
         put?: never;
         /**
          * Reveal Payout Details
-         * @description The whole bank account, to send a payout. Every look is in the audit log.
+         * @description The whole bank account, to send a payout. With real money not in the first 3 days after a
+         *     change. Every look is in the audit log.
          */
         post: operations["reveal_payout_details_api_v1_admin_providers__provider_id__payout_details_reveal_post"];
         delete?: never;
@@ -2357,8 +2358,9 @@ export interface paths {
         get?: never;
         /**
          * Save Payout Details
-         * @description The bank account for payouts. After a change nothing is paid out for 3 days, and the
-         *     provider gets an email. Only the last 4 characters can be read again.
+         * @description The bank account for payouts, with the password sent again. After a change nothing is paid
+         *     out for 3 days, and the provider gets an email. Only the last 4 characters can be read
+         *     again.
          */
         put: operations["save_payout_details_api_v1_provider_payout_details_put"];
         post?: never;
@@ -5202,22 +5204,6 @@ export interface components {
              */
             provider_id: string;
         };
-        /** PayoutDetailsIn */
-        PayoutDetailsIn: {
-            /**
-             * Account Holder
-             * @description As the bank knows it.
-             */
-            account_holder: string;
-            /** Bank Name */
-            bank_name: string;
-            /**
-             * Iban
-             * @description Spaces don't matter.
-             * @example EG380019000500000000263180002
-             */
-            iban: string;
-        };
         /** PayoutDetailsOut */
         PayoutDetailsOut: {
             /**
@@ -5235,6 +5221,27 @@ export interface components {
              * @description Nothing is paid out before this, because the account changed. Null: over.
              */
             paused_until: string | null;
+        };
+        /** PayoutDetailsSave */
+        PayoutDetailsSave: {
+            /**
+             * Account Holder
+             * @description As the bank knows it.
+             */
+            account_holder: string;
+            /** Bank Name */
+            bank_name: string;
+            /**
+             * Iban
+             * @description Spaces don't matter.
+             * @example EG380019000500000000263180002
+             */
+            iban: string;
+            /**
+             * Password
+             * @description The provider's own.
+             */
+            password: string;
         };
         /** PayoutIssue */
         PayoutIssue: {
@@ -10456,6 +10463,7 @@ export interface operations {
             /**
              * @description - `PAYMENT_UNAVAILABLE`: Paying online isn't possible right now: it is off, there is no exchange rate, or the payment company doesn't answer.
              *     - `REFUND_NOT_STUCK`: The refund doesn't need an admin's decision any more.
+             *     - `REFUND_MAY_ARRIVE`: The last try got no answer. Wait until `details.until`.
              */
             409: {
                 headers: {
@@ -12078,7 +12086,10 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYOUT_DETAILS_UNAVAILABLE`: Bank details can't be saved or read: PAYOUT_DETAILS_KEY is missing or another one. */
+            /**
+             * @description - `PAYOUT_DETAILS_UNAVAILABLE`: Bank details can't be saved or read: PAYOUT_DETAILS_KEY is missing or another one.
+             *     - `PAYOUT_ACCOUNT_NOT_READY`: The provider has no bank account yet, or it changed less than 3 days ago.
+             */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18456,7 +18467,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PayoutDetailsIn"];
+                "application/json": components["schemas"]["PayoutDetailsSave"];
             };
         };
         responses: {
@@ -18495,6 +18506,7 @@ export interface operations {
              * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
              *     - `FORBIDDEN`: Accounts with this role may not do this.
              *     - `PROVIDER_SUSPENDED`: An admin suspended this provider.
+             *     - `WRONG_PASSWORD`: The password sent to confirm this change is wrong.
              */
             403: {
                 headers: {
@@ -18504,7 +18516,10 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `PAYOUT_DETAILS_UNAVAILABLE`: Bank details can't be saved or read: PAYOUT_DETAILS_KEY is missing or another one. */
+            /**
+             * @description - `PAYOUT_DETAILS_UNAVAILABLE`: Bank details can't be saved or read: PAYOUT_DETAILS_KEY is missing or another one.
+             *     - `PASSWORD_NOT_SET`: This needs a password. Set one with the password reset.
+             */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18533,6 +18548,15 @@ export interface operations {
             };
             /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -55,6 +55,19 @@ def _invalid_reset_token() -> UnprocessableError:
     return UnprocessableError("INVALID_RESET_TOKEN", "The reset code is invalid or has expired.")
 
 
+async def confirm_password(session: AsyncSession, user: User, password: str) -> None:
+    """Somebody who is signed in shows again that the account is theirs. Commits, so that no
+    connection is held while hashing."""
+    checked = user.password_hash
+    if checked is None:
+        raise ConflictError("PASSWORD_NOT_SET", "Set a password first, with the password reset.")
+    await session.commit()
+    matches = await verify_password_async(password, checked)
+    await session.refresh(user)
+    if not matches or user.password_hash != checked:
+        raise ForbiddenError("WRONG_PASSWORD", "The password is incorrect.")
+
+
 def _session_ended() -> UnauthenticatedError:
     return UnauthenticatedError("SESSION_ENDED", "This sign-in was ended. Please sign in again.")
 

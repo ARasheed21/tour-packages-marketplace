@@ -6,6 +6,7 @@ docs/payments/README.md)."""
 import hashlib
 import hmac
 import json
+import re
 import time
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -64,6 +65,49 @@ def _field(obj: Mapping[str, Any], path: str) -> Any:
     return value
 
 
+# The signed text has nothing between its values. Only when each has its documented type and form
+# does one signature fit one message, and not also the same text cut in other places. What is left
+# is the border between order.id and owner: another order number belongs to another order of ours,
+# or to none.
+_FLAGS = (
+    "error_occured",
+    "has_parent_transaction",
+    "is_3d_secure",
+    "is_auth",
+    "is_capture",
+    "is_refunded",
+    "is_standalone_payment",
+    "is_voided",
+    "pending",
+    "success",
+)
+_NUMBERS = ("amount_cents", "id", "integration_id", "owner")
+_CREATED_AT = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,9})?(Z|[+-]\d\d:?\d\d)?", re.ASCII)
+_CURRENCY = re.compile(r"[A-Z]{3}")
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def malformed(obj: Mapping[str, Any]) -> str | None:
+    """The first signed field that isn't written as documented."""
+    order = obj.get("order")
+    if not _is_number(order.get("id") if isinstance(order, Mapping) else order):
+        return "order.id"
+    for name in _FLAGS:
+        if not isinstance(obj.get(name), bool):
+            return name
+    for name in _NUMBERS:
+        if not _is_number(obj.get(name)):
+            return name
+    for name, form in (("created_at", _CREATED_AT), ("currency", _CURRENCY)):
+        value = obj.get(name)
+        if not isinstance(value, str) or form.fullmatch(value) is None:
+            return name
+    return None
+
+
 def signed_text(obj: Mapping[str, Any], empty: str = "") -> str:
     parts = []
     for path in SIGNED_FIELDS:
@@ -110,15 +154,18 @@ def read_transaction(obj: Any, *, refunds: bool = False) -> GatewayTransaction:
     order = obj.get("order")
     order_id = order.get("id") if isinstance(order, Mapping) else order
     transaction_id, amount = obj.get("id"), obj.get("amount_cents")
-    if order_id is None or transaction_id is None or isinstance(amount, bool):
+    if order_id is None or isinstance(amount, bool):
         raise ValueError("not a transaction")
+    number = str(transaction_id)
+    if isinstance(transaction_id, bool) or not (number.isascii() and number.isdigit()):
+        raise ValueError("not a transaction")  # later questions and refunds need its number
     try:
         minor = int(str(amount))
     except ValueError:
         raise ValueError("not a transaction") from None
     live, settled = obj.get("is_live"), obj.get("is_settled")
     return GatewayTransaction(
-        id=str(transaction_id),
+        id=number,
         order_id=str(order_id),
         amount_minor=minor,
         currency=str(obj.get("currency")),
@@ -203,16 +250,20 @@ class PaymobGateway:
                 raise BadSignature
         except (ValueError, KeyError, TypeError, RecursionError):
             raise BadSignature from None
-        # Every way is tried, so the time taken doesn't tell which one fits.
-        fits = [
-            hmac.compare_digest(sign(obj, self._hmac_secret, empty).encode(), given.encode())
-            for empty in _EMPTY
-        ]
-        if not any(fits):
-            raise BadSignature
         try:
+            # Every way is tried, so the time taken doesn't tell which one fits.
+            fits = [
+                hmac.compare_digest(sign(obj, self._hmac_secret, empty).encode(), given.encode())
+                for empty in _EMPTY
+            ]
+            if not any(fits):
+                raise BadSignature
+            if (field := malformed(obj)) is not None:
+                # Signed, but not as documented: the payment is found by asking instead.
+                log.error("paymob_message_malformed", field=field)
+                raise BadSignature
             return Callback(given, read_transaction(obj))
-        except ValueError:
+        except (ValueError, RecursionError):  # also text that can't be encoded
             raise BadSignature from None
 
     async def find_by_order(self, order_id: str) -> GatewayTransaction | None:

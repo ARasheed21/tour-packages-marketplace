@@ -108,6 +108,7 @@ describe("Earnings", () => {
     await user.type(await screen.findByLabelText("Account holder"), "Nile Trips LLC");
     await user.type(screen.getByLabelText("Bank"), "Banque Misr");
     await user.type(screen.getByLabelText("IBAN"), "EG38 0019 0005 0000 0000 2631 8000 3");
+    await user.type(screen.getByLabelText("Your password"), "Passw0rd!");
     await user.click(screen.getByRole("button", { name: "Save bank account" }));
     expect(await screen.findByText(/This IBAN isn't right/)).toBeInTheDocument();
     expect(sent).toBeUndefined();
@@ -116,7 +117,11 @@ describe("Earnings", () => {
     await user.click(screen.getByRole("button", { name: "Save bank account" }));
     const done = await screen.findByText(/Your bank account is saved/);
     expect(done.closest("[tabindex]")).toHaveFocus();
-    expect(sent).toMatchObject({ account_holder: "Nile Trips LLC", bank_name: "Banque Misr" });
+    expect(sent).toMatchObject({
+      account_holder: "Nile Trips LLC",
+      bank_name: "Banque Misr",
+      password: "Passw0rd!",
+    });
     expect(screen.getByText("Account ending in 0002")).toBeInTheDocument();
     const section = screen.getByRole("region", { name: "Bank account for payouts" });
     expect(section).toHaveTextContent(formatMoment(DETAILS.paused_until));
@@ -140,7 +145,15 @@ describe("Earnings", () => {
     await user.type(screen.getByLabelText("Bank"), "Banque Misr");
     await user.type(screen.getByLabelText("IBAN"), IBAN);
     await user.click(screen.getByRole("button", { name: "Save bank account" }));
+    expect(await screen.findByText("Enter your password.")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Your password"), "Passw0rd!");
+    await user.click(screen.getByRole("button", { name: "Save bank account" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("right now");
+    expect(screen.getByLabelText("IBAN")).toHaveValue(IBAN);
+
+    server.use(http.put(`${API}/provider/payout-details`, () => apiError(403, "WRONG_PASSWORD")));
+    await user.click(screen.getByRole("button", { name: "Save bank account" }));
+    expect(await screen.findByText("The password is wrong.")).toBeInTheDocument();
     expect(screen.getByLabelText("IBAN")).toHaveValue(IBAN);
   });
 

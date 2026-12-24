@@ -6141,40 +6141,6 @@
         "title": "PayoutCreate",
         "type": "object"
       },
-      "PayoutDetailsIn": {
-        "additionalProperties": false,
-        "properties": {
-          "account_holder": {
-            "description": "As the bank knows it.",
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Account Holder",
-            "type": "string"
-          },
-          "bank_name": {
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Bank Name",
-            "type": "string"
-          },
-          "iban": {
-            "description": "Spaces don't matter.",
-            "examples": [
-              "EG380019000500000000263180002"
-            ],
-            "maxLength": 60,
-            "title": "Iban",
-            "type": "string"
-          }
-        },
-        "required": [
-          "account_holder",
-          "bank_name",
-          "iban"
-        ],
-        "title": "PayoutDetailsIn",
-        "type": "object"
-      },
       "PayoutDetailsOut": {
         "properties": {
           "changed_at": {
@@ -6207,6 +6173,47 @@
           "paused_until"
         ],
         "title": "PayoutDetailsOut",
+        "type": "object"
+      },
+      "PayoutDetailsSave": {
+        "additionalProperties": false,
+        "properties": {
+          "account_holder": {
+            "description": "As the bank knows it.",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Account Holder",
+            "type": "string"
+          },
+          "bank_name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Bank Name",
+            "type": "string"
+          },
+          "iban": {
+            "description": "Spaces don't matter.",
+            "examples": [
+              "EG380019000500000000263180002"
+            ],
+            "maxLength": 60,
+            "title": "Iban",
+            "type": "string"
+          },
+          "password": {
+            "description": "The provider's own.",
+            "maxLength": 128,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_holder",
+          "bank_name",
+          "iban",
+          "password"
+        ],
+        "title": "PayoutDetailsSave",
         "type": "object"
       },
       "PayoutIssue": {
@@ -15835,10 +15842,11 @@
                 }
               }
             },
-            "description": "- `PAYMENT_UNAVAILABLE`: Paying online isn't possible right now: it is off, there is no exchange rate, or the payment company doesn't answer.\n- `REFUND_NOT_STUCK`: The refund doesn't need an admin's decision any more.",
+            "description": "- `PAYMENT_UNAVAILABLE`: Paying online isn't possible right now: it is off, there is no exchange rate, or the payment company doesn't answer.\n- `REFUND_NOT_STUCK`: The refund doesn't need an admin's decision any more.\n- `REFUND_MAY_ARRIVE`: The last try got no answer. Wait until `details.until`.",
             "x-error-codes": [
               "PAYMENT_UNAVAILABLE",
-              "REFUND_NOT_STUCK"
+              "REFUND_NOT_STUCK",
+              "REFUND_MAY_ARRIVE"
             ]
           },
           "422": {
@@ -18127,7 +18135,7 @@
     },
     "/api/v1/admin/providers/{provider_id}/payout-details/reveal": {
       "post": {
-        "description": "The whole bank account, to send a payout. Every look is in the audit log.",
+        "description": "The whole bank account, to send a payout. With real money not in the first 3 days after a\nchange. Every look is in the audit log.",
         "operationId": "reveal_payout_details_api_v1_admin_providers__provider_id__payout_details_reveal_post",
         "parameters": [
           {
@@ -18202,9 +18210,10 @@
                 }
               }
             },
-            "description": "- `PAYOUT_DETAILS_UNAVAILABLE`: Bank details can't be saved or read: PAYOUT_DETAILS_KEY is missing or another one.",
+            "description": "- `PAYOUT_DETAILS_UNAVAILABLE`: Bank details can't be saved or read: PAYOUT_DETAILS_KEY is missing or another one.\n- `PAYOUT_ACCOUNT_NOT_READY`: The provider has no bank account yet, or it changed less than 3 days ago.",
             "x-error-codes": [
-              "PAYOUT_DETAILS_UNAVAILABLE"
+              "PAYOUT_DETAILS_UNAVAILABLE",
+              "PAYOUT_ACCOUNT_NOT_READY"
             ]
           },
           "422": {
@@ -27497,13 +27506,13 @@
     },
     "/api/v1/provider/payout-details": {
       "put": {
-        "description": "The bank account for payouts. After a change nothing is paid out for 3 days, and the\nprovider gets an email. Only the last 4 characters can be read again.",
+        "description": "The bank account for payouts, with the password sent again. After a change nothing is paid\nout for 3 days, and the provider gets an email. Only the last 4 characters can be read\nagain.",
         "operationId": "save_payout_details_api_v1_provider_payout_details_put",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PayoutDetailsIn"
+                "$ref": "#/components/schemas/PayoutDetailsSave"
               }
             }
           },
@@ -27556,11 +27565,12 @@
                 }
               }
             },
-            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.\n- `PROVIDER_SUSPENDED`: An admin suspended this provider.",
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.\n- `PROVIDER_SUSPENDED`: An admin suspended this provider.\n- `WRONG_PASSWORD`: The password sent to confirm this change is wrong.",
             "x-error-codes": [
               "ACCOUNT_SUSPENDED",
               "FORBIDDEN",
-              "PROVIDER_SUSPENDED"
+              "PROVIDER_SUSPENDED",
+              "WRONG_PASSWORD"
             ]
           },
           "409": {
@@ -27571,9 +27581,10 @@
                 }
               }
             },
-            "description": "- `PAYOUT_DETAILS_UNAVAILABLE`: Bank details can't be saved or read: PAYOUT_DETAILS_KEY is missing or another one.",
+            "description": "- `PAYOUT_DETAILS_UNAVAILABLE`: Bank details can't be saved or read: PAYOUT_DETAILS_KEY is missing or another one.\n- `PASSWORD_NOT_SET`: This needs a password. Set one with the password reset.",
             "x-error-codes": [
-              "PAYOUT_DETAILS_UNAVAILABLE"
+              "PAYOUT_DETAILS_UNAVAILABLE",
+              "PASSWORD_NOT_SET"
             ]
           },
           "413": {
@@ -27613,6 +27624,19 @@
             "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
             "x-error-codes": [
               "VALIDATION_ERROR"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds.",
+            "x-error-codes": [
+              "RATE_LIMITED"
             ]
           },
           "default": {

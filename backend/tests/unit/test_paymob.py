@@ -284,3 +284,43 @@ async def test_a_refund_is_asked_for_once() -> None:
 def test_whether_the_money_was_transferred_to_us(sent: bool | None, settled: bool | None) -> None:
     """The field isn't documented, so it may be missing."""
     assert read_transaction(OBJ | ({} if sent is None else {"is_settled": sent})).settled is settled
+
+
+CUTS: list[dict[str, Any]] = [
+    # The same text as TEXT, cut in other places.
+    {"has_parent_transaction": "false2", "id": 556706},
+    {"has_parent_transaction": "fals", "id": "e2556706"},
+    {"amount_cents": 7500502, "created_at": "026-12-22T10:33:44.592345"},
+    {"created_at": "2026-12-22T10:33:44.592345E", "currency": "GP"},
+    {"is_voided": "false4", "order": {"id": 7782394705}, "owner": ""},
+    {"id": "2556706"},
+]
+
+
+@pytest.mark.parametrize("cut", CUTS)
+def test_one_signature_fits_one_message(cut: dict[str, Any]) -> None:
+    changed = OBJ | cut
+    signature = sign(OBJ, SECRET)
+    if cut is not CUTS[4]:  # that one also leaves a value out
+        assert sign(changed, SECRET) == signature
+    with pytest.raises(BadSignature):
+        _gateway().read_callback(_message(changed), {"hmac": signature})
+
+
+@pytest.mark.parametrize("name", ["owner", "is_auth", "created_at", "integration_id"])
+def test_every_signed_field_has_its_documented_type(name: str) -> None:
+    changed = OBJ | {name: None}
+    with pytest.raises(BadSignature):
+        _gateway().read_callback(_message(changed), {"hmac": sign(changed, SECRET)})
+
+
+def test_text_that_cannot_be_encoded_is_refused() -> None:
+    body = _message(OBJ | {"currency": "\ud800"})
+    with pytest.raises(BadSignature):
+        _gateway().read_callback(body, {"hmac": "x"})
+
+
+@pytest.mark.parametrize("number", ["e2556706", "", "-1", True, None, 1.5])
+def test_a_transaction_has_a_number(number: Any) -> None:
+    with pytest.raises(ValueError, match="not a transaction"):
+        read_transaction(OBJ | {"id": number})

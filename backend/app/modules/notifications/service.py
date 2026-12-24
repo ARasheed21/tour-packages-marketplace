@@ -10,7 +10,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid6 import uuid7
 
-from app.contracts.notifications import Category, Channel, NotificationRequest, RecipientContact
+from app.contracts.notifications import Channel, NotificationRequest, RecipientContact
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.logging import mask_email
@@ -126,9 +126,7 @@ class NotificationService:
                 row.sent_at = now
                 row.provider = "in_app"
             else:
-                await self._prepare_email(
-                    row, recipient_id, contact, template.category, rendered, now
-                )
+                await self._prepare_email(row, recipient_id, contact, template, rendered, now)
             self.session.add(row)
             deliveries.append((channel, row.status))
         await self.session.flush()
@@ -145,12 +143,13 @@ class NotificationService:
         row: NotificationDelivery,
         recipient_id: str,
         contact: RecipientContact,
-        category: Category,
+        template: Template,
         rendered: Rendered,
         now: datetime,
     ) -> None:
         row.subject = rendered.subject
         row.body = rendered.email_body
+        category = template.category
         stored = None
         if category in EMAIL_ALLOWED and category not in LOCKED:
             stored = (await PreferenceRepository(self.session).email(recipient_id)).get(category)
@@ -158,7 +157,7 @@ class NotificationService:
             row.status, row.skip_reason = DeliveryStatus.skipped, "preference_off"
         elif not contact.email:
             row.status, row.skip_reason = DeliveryStatus.skipped, "no_address"
-        elif await self._over_daily_cap(contact.email, now):
+        elif not template.uncapped and await self._over_daily_cap(contact.email, now):
             row.address = contact.email
             row.status, row.skip_reason = DeliveryStatus.skipped, "daily_cap"
             log.warning("notification_email_capped", to=mask_email(contact.email))

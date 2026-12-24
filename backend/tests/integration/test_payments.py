@@ -277,6 +277,33 @@ async def test_after_the_deadline_nobody_starts_a_payment(world: World) -> None:
     assert (await world.call(booking, "GET")).json()["can_pay"] is False
 
 
+async def test_text_that_cannot_be_called_is_no_phone_number(world: World) -> None:
+    booking = await world.waiting(contact_phone="ask at the desk")
+    assert (await world.call(booking, "GET")).json()["phone_needed"] is True
+    assert _code(await world.call(booking)) == (422, "PHONE_REQUIRED")
+    assert _code(await world.call(booking, phone="call me")) == (422, "VALIDATION_ERROR")
+    assert (await world.call(booking, phone="+20 123-456 7890")).status_code == 200
+    [order] = world.pay.gateway.orders.values()
+    assert order.request.payer.phone == "+201234567890"
+    assert world.pay.alerts == []
+
+
+@pytest.mark.parametrize(
+    ("status", "kind"), [(401, "payment_refused"), (400, "payment_page_refused")]
+)
+async def test_what_one_payer_causes_hides_no_other_alert(
+    world: World, status: int, kind: str
+) -> None:
+    async def refuse(_: Any) -> Any:
+        raise GatewayRefused(status)
+
+    booking = await world.waiting()
+    gateway: Any = world.pay.gateway
+    gateway.create_checkout = refuse
+    assert _code(await world.call(booking)) == (409, "PAYMENT_UNAVAILABLE")
+    assert [alert[0] for alert in world.pay.alerts] == [kind]
+
+
 async def test_a_gateway_that_does_not_answer_can_be_tried_again(world: World) -> None:
     booking = await world.waiting()
     gateway: Any = world.pay.gateway

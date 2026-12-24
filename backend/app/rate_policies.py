@@ -30,6 +30,8 @@ PAYMENT_START = RatePolicy("payment_start", "10/minute", key=Key.principal)
 PAYMENT_CHECK = RatePolicy("payment_check", "10/minute", key=Key.principal)
 # Each one emails a traveler.
 PROVIDER_CANCEL = RatePolicy("provider_cancel", "10/minute", key=Key.principal)
+# Each try checks a password, and each change sends an email that no other cap holds back.
+PAYOUT_DETAILS = RatePolicy("payout-details", "10/day", key=Key.principal, algorithm="moving")
 PROBLEM_REPORT = RatePolicy("problem_report", "5/hour", key=Key.principal)  # each asks an admin
 IMAGE_UPLOAD = RatePolicy("upload", "20/minute", key=Key.principal)
 ANNOUNCEMENT = RatePolicy("announcement", "10/hour", key=Key.principal)

@@ -134,7 +134,7 @@ async def retry_stuck_refund(
 
 @refunds_router.post(
     "/refunds/{refund_id}/finish",
-    responses=documents("PAYMENT_UNAVAILABLE", "REFUND_NOT_STUCK"),
+    responses=documents("PAYMENT_UNAVAILABLE", "REFUND_NOT_STUCK", "REFUND_MAY_ARRIVE"),
     response_model=AdminPaymentOut,
 )
 async def finish_stuck_refund(

@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.contracts.payments import PaymentMode
 from app.core.clock import utc_now
+from app.gateway import RateLimiter
 from app.modules.audit.models import AuditEvent
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.payments.ledger import catch_up, check_ledger
@@ -23,9 +24,9 @@ from app.modules.payments.models import (
 )
 from app.modules.payments.vault import Vault
 from app.modules.settings.models import PlatformSetting
-from app.modules.users.models import ApprovalStatus
+from app.modules.users.models import ApprovalStatus, User
 from tests.conftest import allow_ledger_changes
-from tests.factories import make_provider, make_tour_date
+from tests.factories import DEFAULT_PASSWORD, make_provider, make_tour_date
 from tests.helpers import auth_headers
 from tests.integration.test_payments import _code
 from tests.integration.test_refunds import HALF, Refunds
@@ -34,6 +35,7 @@ from tests.payments import Payments
 S = BookingStatus
 IBAN = "EG380019000500000000263180002"
 ACCOUNT = {"account_holder": "Nile Trips LLC", "bank_name": "Banque Misr", "iban": IBAN}
+SAVE = ACCOUNT | {"password": DEFAULT_PASSWORD}
 
 
 class Earnings(Refunds):
@@ -264,9 +266,7 @@ async def test_a_suspended_provider_is_frozen(world: Earnings) -> None:
     world.provider.provider_profile.approval_status = ApprovalStatus.suspended
     await world.session.commit()
     assert await world.numbers() == {"on_hold": "4500.00"}
-    r = await world.client.put(
-        "/api/v1/provider/payout-details", headers=world.business, json=ACCOUNT
-    )
+    r = await world.client.put("/api/v1/provider/payout-details", headers=world.business, json=SAVE)
     assert _code(r) == (403, "PROVIDER_SUSPENDED")
 
 
@@ -477,7 +477,7 @@ async def test_the_list_has_pages(world: Earnings) -> None:
 
 async def _put(world: Earnings, **changes: Any) -> Any:
     return await world.client.put(
-        "/api/v1/provider/payout-details", headers=world.business, json=ACCOUNT | changes
+        "/api/v1/provider/payout-details", headers=world.business, json=SAVE | changes
     )
 
 
@@ -504,6 +504,48 @@ async def test_the_bank_account_is_saved_and_hidden(
     assert len(outbox) == 1
     world.pay.context.clock = lambda: utc_now() + timedelta(days=3)
     assert (await world.balance())["payout_details"]["paused_until"] is None
+
+
+async def test_the_password_is_needed_to_change_the_account(world: Earnings) -> None:
+    assert _code(await _put(world, password="not this one")) == (403, "WRONG_PASSWORD")
+    assert (await world.balance())["payout_details"] is None
+    await world.session.execute(
+        update(User).where(User.id == world.provider.id).values(password_hash=None)
+    )
+    await world.session.commit()
+    assert _code(await _put(world)) == (409, "PASSWORD_NOT_SET")
+
+
+async def test_the_account_can_be_changed_a_few_times_a_day(app: FastAPI, world: Earnings) -> None:
+    app.state.rate_limiter = RateLimiter(enabled=True)
+    for number in range(10):
+        assert (await _put(world, bank_name=f"Bank {number}")).status_code == 200
+    assert _code(await _put(world, bank_name="One more")) == (429, "RATE_LIMITED")
+
+
+async def test_the_warning_is_sent_over_the_daily_cap(
+    app: FastAPI,
+    monkeypatch: pytest.MonkeyPatch,
+    world: Earnings,
+    drain: Any,
+    outbox: list[tuple[str, str, str]],
+) -> None:
+    """Other people can fill the cap, such as with booking requests."""
+    monkeypatch.setattr(app.state.settings, "notification_email_daily_cap", 0)
+    await _put(world)
+    await drain()
+    assert [to for to, _, _ in outbox] == [world.provider.email]
+
+
+async def test_a_new_account_is_not_shown_for_a_transfer_of_real_money(world: Earnings) -> None:
+    assert world.provider.provider_profile is not None
+    await _put(world)
+    world.pay.context.mode = PaymentMode.live
+    url = f"/api/v1/admin/providers/{world.provider.provider_profile.id}/payout-details/reveal"
+    r = await world.client.post(url, headers=world.admin)
+    assert _code(r) == (409, "PAYOUT_ACCOUNT_NOT_READY") and IBAN not in r.text
+    world.pay.context.clock = lambda: utc_now() + timedelta(days=3)
+    assert (await world.client.post(url, headers=world.admin)).status_code == 200
 
 
 async def test_an_admin_looks_and_it_is_written_down(world: Earnings) -> None:

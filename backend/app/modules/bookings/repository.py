@@ -74,11 +74,9 @@ class BookingRepository:
         return (await self.session.execute(stmt)).scalar_one()
 
     async def set_phone(self, booking_id: uuid.UUID, phone: str) -> None:
-        """Only for a booking without one: the traveler's own number is never replaced."""
+        """The caller has checked that the booking has none that can be called."""
         await self.session.execute(
-            update(Booking)
-            .where(Booking.id == booking_id, Booking.contact_phone.is_(None))
-            .values(contact_phone=phone)
+            update(Booking).where(Booking.id == booking_id).values(contact_phone=phone)
         )
 
     async def get(

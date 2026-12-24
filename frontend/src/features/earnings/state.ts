@@ -7,7 +7,7 @@ import { formatDays } from "@/lib/format";
 type Schemas = components["schemas"];
 export type Balance = Schemas["BalanceOut"];
 export type BankAccount = Schemas["BankAccountOut"];
-export type BankAccountInput = Schemas["PayoutDetailsIn"];
+export type BankAccountInput = Schemas["PayoutDetailsSave"];
 export type Earning = Schemas["ProviderEarningOut"];
 export type EarningState = Schemas["EarningState"];
 

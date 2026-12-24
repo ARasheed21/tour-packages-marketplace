@@ -42,7 +42,7 @@ from app.modules.payments.models import (
     PayoutDetails,
     PayoutLine,
 )
-from app.modules.payments.payout_details import details_of, paused_until
+from app.modules.payments.payout_details import check_pause, details_of
 from app.modules.payments.ports import (
     GatewayRefused,
     GatewayUnavailable,
@@ -312,12 +312,7 @@ async def _account(
             raise ConflictError(
                 "PAYOUT_ACCOUNT_NOT_READY", "The provider hasn't given a bank account yet."
             )
-        if (until := paused_until(details, ctx.clock())) is not None:
-            raise ConflictError(
-                "PAYOUT_ACCOUNT_NOT_READY",
-                "The bank account is new, so nothing is paid out to it for 3 days.",
-                {"paused_until": until.isoformat()},
-            )
+        check_pause(ctx, PaymentMode.live, details)
     return details
 
 
@@ -672,7 +667,7 @@ async def settlement(
         async with room:
             try:
                 found = await gateway.get_transaction(transaction_id)
-            except (GatewayUnavailable, GatewayRefused):
+            except (GatewayUnavailable, GatewayRefused, ValueError):
                 return
         if found.settled is not None:
             answers.append(found.settled)

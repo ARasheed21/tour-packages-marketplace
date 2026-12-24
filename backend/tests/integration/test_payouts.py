@@ -22,7 +22,7 @@ from app.modules.users.models import ApprovalStatus, UserRole
 from tests.factories import make_provider, make_user
 from tests.helpers import auth_headers, image_bytes
 from tests.integration.test_earnings import (  # noqa: F401
-    ACCOUNT,
+    SAVE,
     Earnings,
     _it_adds_up,
     in_test,
@@ -379,7 +379,7 @@ async def test_real_money_needs_an_account_that_has_settled_in(world: PayoutWorl
 
     async def save(**changes: Any) -> None:
         r = await world.client.put(
-            "/api/v1/provider/payout-details", headers=world.business, json=ACCOUNT | changes
+            "/api/v1/provider/payout-details", headers=world.business, json=SAVE | changes
         )
         assert r.status_code == 200, r.text
 
@@ -401,9 +401,7 @@ async def test_real_money_needs_an_account_that_has_settled_in(world: PayoutWorl
 
 async def test_a_test_payout_shows_the_account_but_waits_for_nothing(world: PayoutWorld) -> None:
     await world.ended()
-    r = await world.client.put(
-        "/api/v1/provider/payout-details", headers=world.business, json=ACCOUNT
-    )
+    r = await world.client.put("/api/v1/provider/payout-details", headers=world.business, json=SAVE)
     assert r.status_code == 200
     ready = (await world.team("GET", f"/ready/{world.provider_id}")).json()
     assert ready["payout_details"]["last4"] == "0002"

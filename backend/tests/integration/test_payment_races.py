@@ -29,7 +29,7 @@ from app.modules.payments.models import (
     PaymentRefund,
 )
 from app.modules.payments.ports import GatewayUnavailable, RateQuote
-from app.modules.payments.rates import refresh_rate
+from app.modules.payments.rates import TRY_AGAIN, current, refresh_rate
 from app.modules.payments.refunds import refund_by_admin
 from app.modules.tours.models import Tour, TourDate, TourStatus
 from app.modules.users.models import UserRole
@@ -333,3 +333,45 @@ async def test_the_rate_job_rests_while_payments_are_off(sessions: Sessions) -> 
 
 def test_the_job_gives_up_within_a_day() -> None:
     assert dt.timedelta(minutes=15) == service.GRACE and dt.timedelta(hours=24) == service.PATIENCE
+
+
+async def test_a_rate_from_the_future_is_not_believed(sessions: Sessions) -> None:
+    pay = Payments(rates=Source(("50", -400)))
+    with pytest.raises(ValueError, match="future"):
+        await refresh_rate(sessions, pay.context)
+    assert await _rates(sessions) == []
+
+
+async def test_people_who_wait_for_a_rate_share_one_question(sessions: Sessions) -> None:
+    """And no connection is held while the service answers."""
+    pay = Payments()
+    slow = Slow(Source(("50", 0)).fetch)
+    pay.context.rates.fetch = slow  # type: ignore[union-attr, method-assign]
+    opened = [sessions() for _ in range(5)]
+    tasks = [asyncio.create_task(current(s, pay.context, "USD")) for s in opened]
+    await slow.asked.wait()
+    await asyncio.sleep(0.05)
+    assert not any(s.in_transaction() for s in opened)
+    slow.go.set()
+    assert {found.rate for found in await asyncio.gather(*tasks) if found} == {Decimal(50)}
+    for s in opened:
+        await s.close()
+
+
+async def test_a_rate_service_that_fails_is_left_alone_for_a_while(sessions: Sessions) -> None:
+    asked = 0
+
+    class Down:
+        async def fetch(self, base: str, quote: str) -> RateQuote:
+            nonlocal asked
+            asked += 1
+            raise ValueError("down")
+
+    pay = Payments(rates=Down())
+    async with sessions() as s:
+        for _ in range(3):
+            assert await current(s, pay.context, "USD") is None
+        assert asked == 1
+        pay.context.clock = lambda: utc_now() + TRY_AGAIN
+        assert await current(s, pay.context, "USD") is None
+    assert asked == 2

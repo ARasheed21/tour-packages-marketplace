@@ -4,11 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
+import { ApiError, errorMessage } from "@/api/errors";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { LeaveGuard } from "@/components/ui/leave-guard";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Section } from "@/components/ui/section";
 import type { Balance } from "@/features/earnings/state";
 import { applyApiError } from "@/lib/form-errors";
@@ -31,9 +33,10 @@ const schema = z.object({
       const message = ibanProblem(value);
       if (message) context.addIssue({ code: "custom", message });
     }),
+  password: z.string().min(1, "Enter your password."),
 });
 type BankForm = z.infer<typeof schema>;
-const EMPTY: BankForm = { account_holder: "", bank_name: "", iban: "" };
+const EMPTY: BankForm = { account_holder: "", bank_name: "", iban: "", password: "" };
 
 /** Where payouts go. What was saved can't be read again, only replaced. */
 export function BankAccountSection({ balance }: { balance: Balance }) {
@@ -119,7 +122,13 @@ function BankAccountForm({
       queryClient.setQueryData(balanceQuery.queryKey, updated);
       onSaved();
     } catch (error) {
-      setProblem(applyApiError(error, form.setError, ["account_holder", "bank_name", "iban"]));
+      if (error instanceof ApiError && error.code === "WRONG_PASSWORD") {
+        form.setError("password", { type: "server", message: errorMessage(error) });
+        return;
+      }
+      setProblem(
+        applyApiError(error, form.setError, ["account_holder", "bank_name", "iban", "password"]),
+      );
     }
   });
 
@@ -143,6 +152,13 @@ function BankAccountForm({
           error={errors.iban?.message}
         >
           <Input autoCapitalize="characters" spellCheck={false} {...form.register("iban")} />
+        </FormField>
+        <FormField
+          label="Your password"
+          hint="The one you log in to this site with."
+          error={errors.password?.message}
+        >
+          <PasswordInput autoComplete="current-password" {...form.register("password")} />
         </FormField>
       </fieldset>
       <p className="mt-4 max-w-prose text-muted-foreground">
