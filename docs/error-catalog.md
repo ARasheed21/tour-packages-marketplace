@@ -50,7 +50,7 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 409 | `REFUND_LEFT_CHANGED` | Another refund was made after the admin opened the payment. |
 | 409 | `REFUND_NOT_STUCK` | The refund doesn't need an admin's decision any more. |
 | 409 | `REFUND_MAY_ARRIVE` | The last try got no answer. Wait until `details.until`. |
-| 409 | `REVIEW_ALREADY_EXISTS` | This booking already has a review. |
+| 409 | `REVIEW_ALREADY_EXISTS` | The traveler has reviewed this tour already. |
 | 409 | `REVIEW_NOT_ALLOWED` | Only completed bookings can be reviewed. |
 | 409 | `SLUG_TAKEN` | Another item has this slug. |
 | 409 | `TOO_MANY_IMAGES` | The tour has as many images as it may have. |
@@ -59,6 +59,9 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 409 | `TOUR_DATE_EXISTS` | The tour already has this date. |
 | 409 | `DATE_HAS_BOOKINGS` | Dates with open bookings keep their time. Ask an admin. |
 | 409 | `TOUR_DATE_PASSED` | The tour date has already started. |
+| 409 | `DATE_ALREADY_REQUESTED` | The traveler has an open request: `details.booking_id`. |
+| 409 | `PRICE_CHANGED` | The tour has the price in `details` now. |
+| 409 | `TOUR_NOT_ENDED` | This can be done once the tour has ended. |
 | 409 | `TOUR_NOT_STARTED` | This can be done once the tour has started. |
 | 409 | `COMPLETION_HELD` | The traveler reported a problem: our team decides. |
 | 409 | `PROBLEM_WINDOW_CLOSED` | It is too late to report a problem with this booking. |

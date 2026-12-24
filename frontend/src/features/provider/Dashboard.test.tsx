@@ -42,6 +42,7 @@ describe("Provider dashboard", () => {
                   status: "accepted",
                   date: "2020-01-01",
                   starts_at: "2020-01-01T07:00:00Z",
+                  ends_at: "2020-01-01T22:00:00Z",
                 })
               : makeProviderBooking({ id: "4", status: "accepted" }),
           ]),

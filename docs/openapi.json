@@ -3118,6 +3118,22 @@
             "title": "Number Of Travelers",
             "type": "integer"
           },
+          "price_per_person": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The price that the traveler saw. If the tour has another price by now, nothing is booked and the answer is 409 PRICE_CHANGED. Not checked when left out.",
+            "title": "Price Per Person"
+          },
           "tour_date_id": {
             "format": "uuid",
             "title": "Tour Date Id",
@@ -22826,12 +22842,14 @@
                 }
               }
             },
-            "description": "- `CANCELLATION_POLICY_CHANGED`: The tour has another cancellation policy now. `details.cancellation_terms` has it.\n- `IDEMPOTENCY_CONFLICT`: The key was already used for a different request.\n- `INSUFFICIENT_CAPACITY`: The tour date does not have enough places left.\n- `TOO_MANY_OPEN_REQUESTS`: The traveler has as many open requests as allowed.\n- `TOUR_DATE_UNAVAILABLE`: The tour date is closed, cancelled or in the past.",
+            "description": "- `CANCELLATION_POLICY_CHANGED`: The tour has another cancellation policy now. `details.cancellation_terms` has it.\n- `IDEMPOTENCY_CONFLICT`: The key was already used for a different request.\n- `INSUFFICIENT_CAPACITY`: The tour date does not have enough places left.\n- `TOO_MANY_OPEN_REQUESTS`: The traveler has as many open requests as allowed.\n- `DATE_ALREADY_REQUESTED`: The traveler has an open request: `details.booking_id`.\n- `PRICE_CHANGED`: The tour has the price in `details` now.\n- `TOUR_DATE_UNAVAILABLE`: The tour date is closed, cancelled or in the past.",
             "x-error-codes": [
               "CANCELLATION_POLICY_CHANGED",
               "IDEMPOTENCY_CONFLICT",
               "INSUFFICIENT_CAPACITY",
               "TOO_MANY_OPEN_REQUESTS",
+              "DATE_ALREADY_REQUESTED",
+              "PRICE_CHANGED",
               "TOUR_DATE_UNAVAILABLE"
             ]
           },
@@ -23625,7 +23643,7 @@
     },
     "/api/v1/bookings/{booking_id}/report-problem": {
       "post": {
-        "description": "Something went wrong with a trip: it stops the booking from completing by itself, and\nour team looks at it. Open on an accepted booking from the start of the tour until it\nwould complete, and for 14 days after a no-show. Reporting again while it is held changes\nnothing.",
+        "description": "Something went wrong with a trip: it stops the booking from completing by itself, and\nour team looks at it. Open on an accepted booking from the start of the tour until it\nwould complete, and for 14 days after it was closed, unless our team completed it.\nReporting again while it is held changes nothing.",
         "operationId": "report_problem_api_v1_bookings__booking_id__report_problem_post",
         "parameters": [
           {
@@ -23947,7 +23965,7 @@
                 }
               }
             },
-            "description": "- `REVIEW_ALREADY_EXISTS`: This booking already has a review.\n- `REVIEW_NOT_ALLOWED`: Only completed bookings can be reviewed.\n- `IDEMPOTENCY_IN_PROGRESS`: A request with this key is still running. Retry soon.",
+            "description": "- `REVIEW_ALREADY_EXISTS`: The traveler has reviewed this tour already.\n- `REVIEW_NOT_ALLOWED`: Only completed bookings can be reviewed.\n- `IDEMPOTENCY_IN_PROGRESS`: A request with this key is still running. Retry soon.",
             "x-error-codes": [
               "REVIEW_ALREADY_EXISTS",
               "REVIEW_NOT_ALLOWED",
@@ -27035,10 +27053,11 @@
                 }
               }
             },
-            "description": "- `INVALID_STATE_TRANSITION`: The current status does not allow this action.\n- `TOUR_NOT_STARTED`: This can be done once the tour has started.\n- `COMPLETION_HELD`: The traveler reported a problem: our team decides.",
+            "description": "- `INVALID_STATE_TRANSITION`: The current status does not allow this action.\n- `TOUR_NOT_STARTED`: This can be done once the tour has started.\n- `TOUR_NOT_ENDED`: This can be done once the tour has ended.\n- `COMPLETION_HELD`: The traveler reported a problem: our team decides.",
             "x-error-codes": [
               "INVALID_STATE_TRANSITION",
               "TOUR_NOT_STARTED",
+              "TOUR_NOT_ENDED",
               "COMPLETION_HELD"
             ]
           },

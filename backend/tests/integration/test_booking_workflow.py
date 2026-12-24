@@ -67,9 +67,9 @@ async def test_accept_then_complete(
 ) -> None:
     booking = await _booking(db_session, traveler, tour, days=1)
     await db_session.refresh(booking, ["tour_date"])
-    starts = booking.tour_date.starts_at
+    starts, ends = booking.tour_date.starts_at, booking.tour_date.ends_at
     url, h = f"{PROVIDER}/{booking.id}", auth_headers(provider)
-    # Up to a second before the start it can be accepted; from the start it can be completed.
+    # Up to a second before the start it can be accepted; once it has ended it can be completed.
     monkeypatch.setattr(workflow, "utc_now", lambda: starts - timedelta(seconds=1))
     r = await client.post(f"{url}/complete", headers=h)
     assert r.status_code == 409  # not accepted yet
@@ -79,7 +79,11 @@ async def test_accept_then_complete(
     assert await _counts(db_session, booking) == (3, 1)
     r = await client.post(f"{url}/complete", headers=h)
     assert (r.status_code, r.json()["error"]["code"]) == (409, "TOUR_NOT_STARTED")
-    monkeypatch.setattr(workflow, "utc_now", lambda: starts)
+    for early in (starts, ends - timedelta(seconds=1)):
+        monkeypatch.setattr(workflow, "utc_now", lambda now=early: now)
+        r = await client.post(f"{url}/complete", headers=h)
+        assert (r.status_code, r.json()["error"]["code"]) == (409, "TOUR_NOT_ENDED")
+    monkeypatch.setattr(workflow, "utc_now", lambda: ends)
     r = await client.post(f"{url}/complete", headers=h)
     assert (r.status_code, r.json()["status"]) == (200, "completed")
     assert r.json()["provider_note"] == "See you at 8!"

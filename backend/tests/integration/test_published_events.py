@@ -207,7 +207,7 @@ async def test_admin_cancel_and_complete(
 async def test_provider_completes(
     client: AsyncClient, db_session: AsyncSession, traveler: User, provider: User, tour: Tour
 ) -> None:
-    booking = await _booking(db_session, traveler, tour, S.accepted, days=0)
+    booking = await _booking(db_session, traveler, tour, S.accepted, days=-1)
     r = await client.post(f"{PROVIDER}/{booking.id}/complete", headers=auth_headers(provider))
     assert r.status_code == 200
     event = await _one(db_session, "BookingCompleted")

@@ -1800,8 +1800,8 @@ export interface paths {
          * Report Problem
          * @description Something went wrong with a trip: it stops the booking from completing by itself, and
          *     our team looks at it. Open on an accepted booking from the start of the tour until it
-         *     would complete, and for 14 days after a no-show. Reporting again while it is held changes
-         *     nothing.
+         *     would complete, and for 14 days after it was closed, unless our team completed it.
+         *     Reporting again while it is held changes nothing.
          */
         post: operations["report_problem_api_v1_bookings__booking_id__report_problem_post"];
         delete?: never;
@@ -3946,6 +3946,11 @@ export interface components {
             contact_phone?: string | null;
             /** Number Of Travelers */
             number_of_travelers: number;
+            /**
+             * Price Per Person
+             * @description The price that the traveler saw. If the tour has another price by now, nothing is booked and the answer is 409 PRICE_CHANGED. Not checked when left out.
+             */
+            price_per_person?: number | string | null;
             /**
              * Tour Date Id
              * Format: uuid
@@ -15289,6 +15294,8 @@ export interface operations {
              *     - `IDEMPOTENCY_CONFLICT`: The key was already used for a different request.
              *     - `INSUFFICIENT_CAPACITY`: The tour date does not have enough places left.
              *     - `TOO_MANY_OPEN_REQUESTS`: The traveler has as many open requests as allowed.
+             *     - `DATE_ALREADY_REQUESTED`: The traveler has an open request: `details.booking_id`.
+             *     - `PRICE_CHANGED`: The tour has the price in `details` now.
              *     - `TOUR_DATE_UNAVAILABLE`: The tour date is closed, cancelled or in the past.
              */
             409: {
@@ -16052,7 +16059,7 @@ export interface operations {
                 };
             };
             /**
-             * @description - `REVIEW_ALREADY_EXISTS`: This booking already has a review.
+             * @description - `REVIEW_ALREADY_EXISTS`: The traveler has reviewed this tour already.
              *     - `REVIEW_NOT_ALLOWED`: Only completed bookings can be reviewed.
              *     - `IDEMPOTENCY_IN_PROGRESS`: A request with this key is still running. Retry soon.
              */
@@ -18145,6 +18152,7 @@ export interface operations {
             /**
              * @description - `INVALID_STATE_TRANSITION`: The current status does not allow this action.
              *     - `TOUR_NOT_STARTED`: This can be done once the tour has started.
+             *     - `TOUR_NOT_ENDED`: This can be done once the tour has ended.
              *     - `COMPLETION_HELD`: The traveler reported a problem: our team decides.
              */
             409: {

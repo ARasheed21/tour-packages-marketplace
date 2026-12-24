@@ -126,6 +126,20 @@ describe("canReportProblem", () => {
     expect(canReportProblem(missed, new Date("2027-01-03T11:59:00Z"))).toBe(true);
     expect(canReportProblem(missed, new Date("2027-01-03T12:00:00Z"))).toBe(false);
   });
+
+  it("stays open as long after the provider or the system completed it", () => {
+    const done = {
+      ...started,
+      status: "completed" as const,
+      completed_at: "2026-12-20T12:00:00Z",
+      completed_by: "provider" as const,
+    };
+    expect(canReportProblem(done, new Date("2027-01-03T11:59:00Z"))).toBe(true);
+    expect(canReportProblem(done, new Date("2027-01-03T12:00:00Z"))).toBe(false);
+    expect(canReportProblem({ ...done, completed_by: "admin" }, new Date("2026-12-21"))).toBe(
+      false,
+    );
+  });
 });
 
 describe("readStatus", () => {

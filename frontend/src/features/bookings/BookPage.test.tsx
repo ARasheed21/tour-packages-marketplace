@@ -110,6 +110,7 @@ describe("Booking form", () => {
       contact_phone: "+20100",
       traveler_note: "One vegetarian",
       cancellation_policy_id: FLEXIBLE.policy_id,
+      price_per_person: TOUR.price_per_person,
     });
     expect(router.state.location.pathname).toBe(`/account/bookings/${BOOKING_ID}/confirmation`);
     // Back leads to the tour, not to the form.
@@ -231,6 +232,23 @@ describe("Booking form", () => {
     ]);
     expect(sent[1]?.body.traveler_note).toBe("One vegetarian");
     expect(sent[1]?.key).not.toBe(sent[0]?.key);
+  });
+
+  it("shows a price that changed meanwhile before asking again", async () => {
+    const sent = answer(
+      () => apiError(409, "PRICE_CHANGED", { price_per_person: "99.00", currency: "USD" }),
+      booked,
+    );
+    const { user, queryClient } = renderApp(`${PATH}?date=b`);
+    await screen.findByLabelText("Date");
+    await user.click(send());
+    expect(await screen.findByRole("alert")).toHaveTextContent("price of this tour has changed");
+    await queryClient.refetchQueries({ queryKey: ["tours"] });
+    expect(screen.getAllByText(/\$99/).length).toBeGreaterThan(0);
+    expect(sent).toHaveLength(1);
+    await user.click(send());
+    await screen.findByRole("heading", { name: "Your request is sent" });
+    expect(sent.map(({ body }) => body.price_per_person)).toEqual([TOUR.price_per_person, "99.00"]);
   });
 
   it("sends the same policy again while it is unclear whether the first request arrived", async () => {

@@ -5,12 +5,13 @@ from typing import Any
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from uuid6 import uuid7
 
 from app.core.errors import AppError
 from app.modules.audit.models import AuditEvent
+from app.modules.bookings.models import Booking
 from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.schemas import BookingCreate
 from app.modules.bookings.service import BookingService
@@ -153,6 +154,7 @@ async def test_a_booking_gets_the_policy_its_traveler_saw(
 
     # Seen and right, or not sent at all, as an old browser tab does.
     for seen in (strict.id, None):
+        await db_session.execute(update(Booking).values(status="accepted"))
         r = await client.post("/api/v1/bookings", headers=h, json=_request(tour, date, seen))
         assert r.status_code == 201, r.text
         assert r.json()["cancellation_terms"]["name"] == "Strict"

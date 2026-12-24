@@ -129,14 +129,16 @@ class BookingRepository:
     async def count(self, filters: BookingFilters) -> int:
         return await count_rows(self.session, _filtered(filters))
 
-    async def uncertain_of_traveler(self, traveler_id: uuid.UUID) -> list[uuid.UUID]:
-        """Their requests that wait for an answer or for a payment."""
+    async def uncertain_of_traveler(
+        self, traveler_id: uuid.UUID
+    ) -> list[tuple[uuid.UUID, uuid.UUID]]:
+        """Their requests that wait for an answer or for a payment, each with its date."""
         stmt = (
-            select(Booking.id)
+            select(Booking.id, Booking.tour_date_id)
             .where(Booking.traveler_id == traveler_id, Booking.status.in_(UNCERTAIN_STATUSES))
             .order_by(Booking.id)
         )
-        return list((await self.session.execute(stmt)).scalars())
+        return [(row[0], row[1]) for row in await self.session.execute(stmt)]
 
     async def pending_due(
         self, now: dt.datetime, sent_before: dt.datetime, limit: int

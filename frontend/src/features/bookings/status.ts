@@ -107,9 +107,11 @@ export function statusText(booking: Booking, now: Date): string {
       if (new Date(booking.starts_at) > now)
         return `${provider} is expecting you. They have your contact details.`;
       return booking.auto_complete_at
-        ? `You can review this tour once it is completed: ${provider} marks it, or it completes by itself on or soon after ${formatMoment(booking.auto_complete_at)}. If something went wrong, report a problem before then.`
+        ? `You can review this tour once it is completed: ${provider} marks it, or it completes by itself on or soon after ${formatMoment(booking.auto_complete_at)}. If something went wrong, report a problem, at the latest 14 days after it completes.`
         : `You can review this tour once ${provider} marks it as completed.`;
     case "completed":
+      if (booking.completion_held)
+        return "You reported a problem. Our team is looking at it and will contact you.";
       return booking.review
         ? "Thank you for your review."
         : "How was it? Your review helps other travelers choose.";
@@ -132,14 +134,19 @@ export function statusText(booking: Booking, now: Date): string {
   }
 }
 
-/** A no-show can be disputed for this long after it was marked, as the API allows. */
-const NO_SHOW_REPORT_DAYS = 14;
+/** A problem can be reported for this long after a booking was closed, as the API allows. */
+const REPORT_DAYS = 14;
 
 /** Whether the traveler can still report a problem. The API decides in the end. */
 export function canReportProblem(
   booking: Pick<
     Booking,
-    "status" | "starts_at" | "auto_complete_at" | "completed_at" | "completion_held"
+    | "status"
+    | "starts_at"
+    | "auto_complete_at"
+    | "completed_at"
+    | "completed_by"
+    | "completion_held"
   >,
   now: Date,
 ): boolean {
@@ -148,8 +155,12 @@ export function canReportProblem(
     const until = booking.auto_complete_at;
     return new Date(booking.starts_at) <= now && (!until || now < new Date(until));
   }
-  if (booking.status === "no_show" && booking.completed_at) {
-    const until = new Date(booking.completed_at).getTime() + NO_SHOW_REPORT_DAYS * 86_400_000;
+  // What our team completed, it has looked at.
+  const closed =
+    booking.status === "no_show" ||
+    (booking.status === "completed" && booking.completed_by !== "admin");
+  if (closed && booking.completed_at) {
+    const until = new Date(booking.completed_at).getTime() + REPORT_DAYS * 86_400_000;
     return now.getTime() < until;
   }
   return false;

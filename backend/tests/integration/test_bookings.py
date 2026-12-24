@@ -57,6 +57,41 @@ async def _reserved(session: AsyncSession, date: TourDate) -> int:
     return date.reserved_capacity
 
 
+async def test_the_price_must_be_the_one_the_traveler_saw(
+    client: AsyncClient, db_session: AsyncSession, traveler: User, tour: Tour, date: TourDate
+) -> None:
+    h = auth_headers(traveler)
+    r = await client.post(URL, headers=h, json=_body(tour, date, price_per_person="45.00"))
+    assert (r.status_code, r.json()["error"]["code"]) == (409, "PRICE_CHANGED")
+    assert r.json()["error"]["details"] == {"price_per_person": "50.00", "currency": "USD"}
+    assert await _reserved(db_session, date) == 0
+    h |= {"Idempotency-Key": "seen"}
+    body = _body(tour, date, price_per_person="50.00")
+    first = await client.post(URL, headers=h, json=body)
+    assert first.status_code == 201, first.text
+    # The same request again is the same booking, whatever the tour costs now.
+    tour.price_per_person = Decimal("60.00")
+    await db_session.commit()
+    assert (await client.post(URL, headers=h, json=body)).json()["id"] == first.json()["id"]
+    r = await client.post(URL, headers=h, json=body | {"price_per_person": "60.00"})
+    assert r.json()["error"]["code"] == "IDEMPOTENCY_CONFLICT"
+
+
+async def test_one_waiting_request_per_date(
+    client: AsyncClient, db_session: AsyncSession, traveler: User, tour: Tour, date: TourDate
+) -> None:
+    h = auth_headers(traveler)
+    first = await client.post(URL, headers=h, json=_body(tour, date))
+    r = await client.post(URL, headers=h, json=_body(tour, date, number_of_travelers=1))
+    assert (r.status_code, r.json()["error"]["code"]) == (409, "DATE_ALREADY_REQUESTED")
+    assert r.json()["error"]["details"] == {"booking_id": first.json()["id"]}
+    assert await _reserved(db_session, date) == 3
+    r = await client.post(f"{URL}/{first.json()['id']}/cancel", headers=h, json={})
+    assert r.status_code == 200
+    r = await client.post(URL, headers=h, json=_body(tour, date, number_of_travelers=1))
+    assert r.status_code == 201
+
+
 async def test_create_reserves_places_and_keeps_the_price(
     client: AsyncClient, db_session: AsyncSession, traveler: User, tour: Tour, date: TourDate
 ) -> None:

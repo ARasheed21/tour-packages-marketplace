@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.clock import utc_now
 from app.core.errors import AppError
 from app.integrations.payments import BOOKING, expire_unpaid, payable_of
+from app.modules.bookings.closing import close_unpaid
 from app.modules.bookings.models import Booking, BookingStatus, CancelledBy, CompletedBy
 from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.states import BookingAction
@@ -246,6 +247,30 @@ async def test_the_job_waits_for_an_answer_but_not_for_ever(world: World) -> Non
     assert await world.expire() == 0
     await world.due(hours=25)
     assert await world.expire() == 1
+
+
+async def test_a_payment_that_is_never_decided_keeps_no_other_waiting(world: World) -> None:
+    """The time runs out after the first question. The next run starts with any of them."""
+    async with world.sessions() as s:
+        booking = await s.get_one(Booking, world.booking_id)
+        date = await s.get_one(TourDate, world.date_id)
+        tour, traveler = await s.get_one(Tour, booking.tour_id), await make_user(s)
+        for _ in range(4):
+            await make_booking(s, traveler, tour, date, status=S.awaiting_payment)
+        await s.commit()
+    await world.due(hours=1)
+    first = set()
+
+    async def ask(_: AsyncSession, booking_id: uuid.UUID) -> Any:
+        first.add(booking_id)
+        await asyncio.sleep(0.01)
+        return "unknown"
+
+    for _ in range(60):
+        await close_unpaid(
+            world.sessions, ask, grace=service.GRACE, give_up=service.PATIENCE, seconds=0.005
+        )
+    assert len(first) == 5
 
 
 async def test_bookings_expire_with_payments_switched_off(world: World) -> None:

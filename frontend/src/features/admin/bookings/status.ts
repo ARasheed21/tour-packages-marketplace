@@ -1,6 +1,5 @@
 import type { BookingStatus } from "@/features/bookings/api";
 import { STATUS_LABEL } from "@/features/bookings/status";
-import { canComplete } from "@/features/provider/bookings/status";
 import { formatMoment } from "@/lib/format";
 
 import type { AdminBooking } from "../api";
@@ -43,6 +42,8 @@ export function adminBookingText(
   >,
   now: Date,
 ): string {
+  if (booking.completion_held && booking.status === "completed")
+    return "The traveler reported a problem after the trip. Its money isn't paid out until you decide. Read their note, refund a part if it is right, then release the hold, or mark a no-show.";
   if (booking.completion_held)
     return "The traveler reported a problem, so this doesn't complete by itself. Read their note, then complete it, mark a no-show, cancel it or release the hold.";
   switch (booking.status) {
@@ -51,7 +52,7 @@ export function adminBookingText(
     case "awaiting_payment":
       return `The provider accepted. The traveler has to pay online${booking.payment_due_at ? ` by ${formatMoment(booking.payment_due_at)}` : ""}, or the booking expires. The places are held until then.`;
     case "accepted":
-      if (!canComplete(booking, now))
+      if (!started(booking, now))
         return "The trip is planned. If one side can't make it any more, you can cancel it for them.";
       return booking.auto_complete_at
         ? `The trip has started. It completes by itself on or soon after ${formatMoment(booking.auto_complete_at)}, unless someone marks it first.`

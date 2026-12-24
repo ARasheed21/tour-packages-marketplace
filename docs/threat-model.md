@@ -226,7 +226,7 @@ deliberate trade for a usable form, slowed down by the rate limit.
 ### Can places be oversold, or a rating be faked?
 
 Bookings, cancellations and the automatic closing lock the tour date, and the database checks the
-result. A review needs a completed booking of one's own, and there is one per booking. Both are
+result. A review needs a completed booking of one's own, and there is one per traveler and tour. Both are
 tested with simultaneous requests (`integration/test_booking_races.py`,
 `integration/test_review_races.py`).
 
@@ -400,7 +400,7 @@ records a transfer that never happened isn't stopped by the site: the provider's
 | Admins sign in with a password only | A stolen admin password is enough | Second factor after the MVP |
 | Photos have no second copy | A photo deleted by mistake, or a lost Neon account, loses it. The database copy only holds their addresses | Providers can upload again. Copy the bucket too before there are many |
 | Documents are not scanned for viruses | A PDF passes if it starts with `%PDF-` | Served only as downloads, privately. A scanner needs ~1 GB of memory |
-| A traveler can report a problem to stop a booking from completing | Someone could hold their bookings to annoy a provider | 5 reports an hour per traveler. Only on their own bookings, only after the start and until it completes (14 days after a no-show). Admins see every held booking under **Needs attention** and decide; the note is kept out of the audit log and away from the provider |
+| A traveler can report a problem to stop a booking from completing | Someone could hold their bookings to annoy a provider | 5 reports an hour per traveler. Only on their own bookings, only after the start and until 14 days after it was closed, unless an admin completed it. The provider can complete it only once the tour has ended. Admins see every held booking under **Needs attention** and decide; the note is kept out of the audit log and away from the provider |
 | A provider can mark a traveler as a no-show who came | The traveler loses the review, and later perhaps a refund | The traveler is emailed at once and can report a problem for 14 days. An admin can correct it (no-show ↔ completed), and the audit log keeps who did what |
 | Paymob has no key against sending a refund twice | A refund whose answer got lost could be sent again | Before every try we ask Paymob how much of the payment went back. It is sent only when that is exactly what we know of; anything else waits for an admin ([ADR 13](adr/0013-payments.md)) |
 | One admin can refund any payment in full | A stolen admin account could return money to travelers, never to another card | Every refund needs a reason, is in the audit log with who asked for it, and is emailed to the traveler. Second factor for admins after the MVP |

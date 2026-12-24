@@ -18,17 +18,21 @@ from tests.factories import make_booking, make_provider, make_tour, make_tour_da
 Sessions = async_sessionmaker[AsyncSession]
 
 
-async def _setup(sessions: Sessions, bookings: int) -> tuple[User, Tour, list[uuid.UUID]]:
+async def _setup(
+    sessions: Sessions, bookings: int, *, people: int = 1
+) -> tuple[list[User], Tour, list[uuid.UUID]]:
     async with sessions() as s:
-        traveler = await make_user(s)
+        travelers = [await make_user(s) for _ in range(people)]
         tour = await make_tour(s, await make_provider(s), status=TourStatus.published)
         ids = []
         for day in range(bookings):
             date = await make_tour_date(s, tour, days_from_now=-day)
-            booking = await make_booking(s, traveler, tour, date, status=BookingStatus.completed)
+            booking = await make_booking(
+                s, travelers[day % people], tour, date, status=BookingStatus.completed
+            )
             ids.append(booking.id)
         await s.commit()
-    return traveler, tour, ids
+    return travelers, tour, ids
 
 
 async def _review(sessions: Sessions, user: User, booking_id: uuid.UUID, rating: int) -> str:
@@ -48,17 +52,24 @@ async def _rating(sessions: Sessions, tour: Tour) -> tuple[Decimal, int]:
 
 
 async def test_simultaneous_reviews_all_count(sessions: Sessions) -> None:
-    traveler, tour, ids = await _setup(sessions, 6)
+    travelers, tour, ids = await _setup(sessions, 6, people=6)
     ratings = [5, 5, 4, 3, 1, 1]
     results = await asyncio.gather(
-        *(_review(sessions, traveler, i, r) for i, r in zip(ids, ratings, strict=True))
+        *(_review(sessions, who, i, r) for who, i, r in zip(travelers, ids, ratings, strict=True))
     )
     assert set(results) == {"ok"}
     assert await _rating(sessions, tour) == (Decimal("3.17"), 6)
 
 
 async def test_double_click_makes_one_review(sessions: Sessions) -> None:
-    traveler, tour, [booking_id] = await _setup(sessions, 1)
+    [traveler], tour, [booking_id] = await _setup(sessions, 1)
     results = await asyncio.gather(*(_review(sessions, traveler, booking_id, 4) for _ in range(5)))
     assert Counter(results) == {"ok": 1, "REVIEW_ALREADY_EXISTS": 4}
     assert await _rating(sessions, tour) == (Decimal("4.00"), 1)
+
+
+async def test_one_review_of_a_tour_from_several_bookings_at_once(sessions: Sessions) -> None:
+    [traveler], tour, ids = await _setup(sessions, 4)
+    results = await asyncio.gather(*(_review(sessions, traveler, i, 5) for i in ids))
+    assert Counter(results) == {"ok": 1, "REVIEW_ALREADY_EXISTS": 3}
+    assert await _rating(sessions, tour) == (Decimal("5.00"), 1)
