@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.events import EVENT_TYPES
-from app.core.alerts import ErrorAlerts
+from app.core.alerts import ErrorAlerts, Problem
 from app.core.api_docs import install_api_docs
 from app.core.audit_context import AuditContextMiddleware
 from app.core.clock import utc_now
@@ -20,9 +20,9 @@ from app.core.errors import ErrorEnvelope, register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.metrics import Metrics
 from app.core.openapi import install_openapi
-from app.core.outbox import OutboxRelay, install_wakeup, oldest_pending_seconds
+from app.core.outbox import MAX_EVENT_ATTEMPTS, OutboxRelay, install_wakeup, oldest_pending_seconds
 from app.core.storage import create_private_storage, create_storage, serve_private
-from app.core.worker import Sessions, Worker
+from app.core.worker import MAX_ERRORS_IN_A_ROW, Sessions, Worker
 from app.gateway import (
     GatewayPorts,
     MemoryStore,
@@ -133,6 +133,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
                 app.state.sessionmaker,
                 interval,
                 lambda: look_after_payments(app.state.sessionmaker, app.state.payments),
+                app.state.error_alerts.background,
             )
         )
         if interval > 0
@@ -169,7 +170,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.sessionmaker = create_sessionmaker(app.state.engine)
     app.state.metrics = Metrics()
     app.state.email_sender = create_email_sender(settings, ProviderHealth())
-    app.state.error_alerts = ErrorAlerts(settings.alert_email, lambda: app.state.email_sender)
+    app.state.error_alerts = ErrorAlerts(
+        settings.alert_email,
+        lambda: app.state.email_sender,
+        lambda: app.state.worker.sessions,
+    )
     store = (
         PostgresStore(app.state.sessionmaker)
         if settings.rate_limit_store == "postgres"
@@ -296,6 +301,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 def _install_notifications(app: FastAPI, settings: Settings) -> None:
     """The outbox relay hands events to the notification service; the delivery step sends its
     emails. Both run in one worker. A broken template or rule stops the start here."""
+    alerts: ErrorAlerts = app.state.error_alerts
     registry, subscriptions = _notification_config()
     directory = UserDirectory()
 
@@ -304,7 +310,9 @@ def _install_notifications(app: FastAPI, settings: Settings) -> None:
 
     app.state.notification_service = service
     app.state.notification_audit = record
-    app.state.outbox_relay = OutboxRelay(metrics=app.state.metrics)
+    app.state.outbox_relay = OutboxRelay(
+        metrics=app.state.metrics, on_dead=lambda types: alerts.background(_dead_events(types))
+    )
     consumer = make_consumer(subscriptions, service)
     for event_type in sorted(subscriptions.event_types):
         app.state.outbox_relay.subscribe(event_type, consumer)
@@ -314,7 +322,7 @@ def _install_notifications(app: FastAPI, settings: Settings) -> None:
     app.state.delivery_step = DeliveryStep(
         app.state.email_sender,
         metrics=app.state.metrics,
-        on_dead=app.state.error_alerts.deliveries_failing,
+        on_dead=alerts.deliveries_failing,
     )
 
     async def gauges(sessions: Sessions) -> None:
@@ -332,7 +340,26 @@ def _install_notifications(app: FastAPI, settings: Settings) -> None:
             RefundStep(lambda: app.state.payments),
         ],
         after_drain=gauges,
+        on_failing=lambda: alerts.background([_WORKER_FAILING]),
     )
+
+
+_WORKER_FAILING = Problem(
+    "worker_loop",
+    f"The worker that sends emails and refunds failed {MAX_ERRORS_IN_A_ROW} times in a row. It "
+    "tries again when something new happens or the jobs run.",
+)
+
+
+def _dead_events(event_types: list[str]) -> list[Problem]:
+    return [
+        Problem(
+            f"event:{event_type}",
+            f"An event {event_type} failed {MAX_EVENT_ATTEMPTS} times and was given up. An admin "
+            "can see why under Notifications, Dead events, and retry it.",
+        )
+        for event_type in event_types
+    ]
 
 
 @cache

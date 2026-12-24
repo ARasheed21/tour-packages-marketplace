@@ -2,7 +2,8 @@
 
 Claiming and recording are two short transactions; the send between them holds no database
 connection. A claimed delivery is `sending` with a lease: no other worker takes it until the
-lease ends, and a result is only saved while the row is still the one this worker claimed.
+lease ends, and a result is only saved while the row is still the one this worker claimed. The
+lease is renewed before each email, so a slow provider doesn't make another worker send the rest.
 """
 
 import random
@@ -12,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 import structlog
-from sqlalchemy import and_, func, insert, or_, select, update
+from sqlalchemy import and_, func, insert, or_, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.notifications import Channel
@@ -99,7 +100,10 @@ class DeliveryStep(Step):
         claimed = await self._claim(sessions)
         channel = EmailChannel(self.sender)
         dead = 0
-        for delivery in claimed:
+        for position, delivery in enumerate(claimed):
+            if not await self._renew(sessions, claimed[position:]):
+                log.warning("delivery_taken_over", delivery_id=str(delivery.id))
+                continue
             tries = await self._send(channel, delivery)
             status = await self._record(sessions, delivery, tries)
             dead += status is DeliveryStatus.dead
@@ -141,6 +145,21 @@ class DeliveryStep(Step):
             )
             claimed = {r.id: _Claimed(r.id, r.address, r.subject, r.body, r.attempts) for r in rows}
         return [claimed[i] for i in ids]  # in the claim order
+
+    async def _renew(self, sessions: Sessions, waiting: list[_Claimed]) -> bool:
+        """A new lease for all that this worker still has to send. Whether the first is still
+        its own: another worker may have it after a long pause, such as a sleeping server."""
+        async with sessions() as session, session.begin():
+            kept = await session.execute(
+                update(D)
+                .where(
+                    tuple_(D.id, D.attempts).in_([(w.id, w.attempts) for w in waiting]),
+                    D.status == DeliveryStatus.sending,
+                )
+                .values(lease_until=self._clock() + LEASE)
+                .returning(D.id)
+            )
+            return waiting[0].id in set(kept.scalars())
 
     async def _send(self, channel: EmailChannel, delivery: _Claimed) -> list[ProviderTry]:
         if not (delivery.address and delivery.subject and delivery.body is not None):

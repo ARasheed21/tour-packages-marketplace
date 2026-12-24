@@ -1,7 +1,7 @@
 # The backup of the scheduled work. Cloudflare starts the jobs every 30 minutes
 # (frontend/worker/jobs.ts); GitHub often starts this 4 to 11 hours after the last time, whatever
 # the schedule says. It checks that the hosted API and its database work, and emails the person who
-# last changed the schedule below when they don't. It runs the same jobs, in case Cloudflare
+# last changed the schedule below when they don't, or when a job failed. It runs the same jobs, in case Cloudflare
 # stopped, and prints the audit log's head.
 name: Jobs
 
@@ -42,10 +42,14 @@ jobs:
             -X POST -H "$credentials" \
             --output tick.json \
             "$API/internal/tick"
-      # This log is public, so it names the jobs that failed (-1) and leaves out how much they did.
+      # This log is public, so it names the jobs that failed, or couldn't handle something, and leaves
+      # out how much they did. Then it fails too, so that GitHub emails somebody.
       # The audit log's chain head, kept here as an outside witness (docs/audit/README.md): if
       # the database's history is rewritten later, it no longer leads to the heads in these logs.
       - name: Results
         run: |
-          echo "failed jobs: $(jq -c '[.jobs | to_entries[] | select(.value == -1) | .key]' tick.json)"
           echo "audit_head: $(jq -c '.audit_head' tick.json)"
+          echo "skipped jobs: $(jq -c '.skipped // []' tick.json)"
+          failed="$(jq -c '[(.jobs | to_entries[] | select(.value == -1) | .key), (.failed_items // {} | keys[])]' tick.json)"
+          echo "failed jobs: $failed"
+          [ "$failed" = "[]" ]

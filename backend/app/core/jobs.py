@@ -1,14 +1,46 @@
 """The scheduled tick: named jobs run in order within a time budget (spec D§11)."""
 
 import time
-from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 
 import structlog
+
+from app.core.alerts import Problem
 
 log = structlog.get_logger()
 
 FAILED = -1
+SKIPS_A_DAY = 2  # a busy run may skip a job; the next one does it
+
+
+@dataclass
+class ItemFailures:
+    count: int = 0
+
+
+_failures: ContextVar[ItemFailures | None] = ContextVar("item_failures", default=None)
+
+
+@contextmanager
+def count_item_failures() -> Iterator[ItemFailures]:
+    """How often `item_failed` is called inside."""
+    found = ItemFailures()
+    token = _failures.set(found)
+    try:
+        yield found
+    finally:
+        _failures.reset(token)
+
+
+def item_failed() -> None:
+    """Call it where work on many things goes on after one of them failed, next to its log line.
+    Otherwise a run in which all of them fail looks like one with nothing to do."""
+    found = _failures.get()
+    if found is not None:
+        found.count += 1
 
 
 @dataclass(frozen=True)
@@ -19,28 +51,65 @@ class Job:
     run: Callable[[float], Awaitable[int | dict[str, int]]]
 
 
+@dataclass
+class JobsRun:
+    done: dict[str, int] = field(default_factory=dict)  # -1: the whole job failed
+    failed_items: dict[str, int] = field(default_factory=dict)  # by job, only where there are any
+    skipped: list[str] = field(default_factory=list)  # no time was left for them
+
+    def problems(self) -> list[Problem]:
+        return [
+            *(
+                Problem(name, f"The job {name} failed.")
+                for name, count in self.done.items()
+                if count == FAILED
+            ),
+            *(
+                Problem(
+                    f"{name}:items",
+                    f"The job {name} could not handle {count} "
+                    f"{'item' if count == 1 else 'items'}. It tries again in the next run.",
+                )
+                for name, count in self.failed_items.items()
+            ),
+            *(
+                Problem(
+                    f"{name}:skipped",
+                    f"The job {name} was skipped {SKIPS_A_DAY + 1} times today, because the jobs "
+                    "before it used up the time.",
+                    after=SKIPS_A_DAY + 1,
+                )
+                for name in self.skipped
+            ),
+        ]
+
+
 async def run_jobs(
     jobs: Sequence[Job],
     budget_seconds: float = 25.0,
     clock: Callable[[], float] = time.monotonic,
-) -> dict[str, int]:
+) -> JobsRun:
     """Each job once, in order, while budget is left. A job that fails is logged and counts
     -1; the ones after it still run."""
     deadline = clock() + budget_seconds
-    done: dict[str, int] = {}
+    run = JobsRun()
     for job in jobs:
         left = deadline - clock()
         if left <= 0:
             log.warning("job_skipped", job=job.name, reason="no time left")
+            run.skipped.append(job.name)
             continue
         try:
-            result = await job.run(left)
+            with count_item_failures() as failures:
+                result = await job.run(left)
         except Exception as exc:
             log.error("job_failed", job=job.name, exc_info=exc)
-            done[job.name] = FAILED
+            run.done[job.name] = FAILED
             continue
+        if failures.count:
+            run.failed_items[job.name] = failures.count
         if isinstance(result, dict):
-            done.update(result)
+            run.done.update(result)
         else:
-            done[job.name] = result
-    return done
+            run.done[job.name] = result
+    return run

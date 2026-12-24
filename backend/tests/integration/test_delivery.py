@@ -285,3 +285,39 @@ async def test_attempts_hold_no_address_or_body(sessions: Sessions) -> None:
     [attempt] = await _attempts(sessions, delivery_id)
     values = str({c.name: getattr(attempt, c.name) for c in NotificationAttempt.__table__.columns})
     assert ADDRESS not in values and "secret code" not in values
+
+
+async def test_a_slow_provider_does_not_make_a_second_worker_send_too(sessions: Sessions) -> None:
+    """20 emails at 7 seconds take longer than one lease."""
+    clock = Clock()
+    await _queue(sessions, 20, clock=clock)
+    others = Fake()
+    second = _step(("fake", others), clock=clock)
+    sent: list[str] = []
+
+    class Slow:
+        async def send(self, to: str, subject: str, body: str) -> None:
+            clock.now += timedelta(seconds=7)
+            sent.append(to)
+            await second.run(sessions)
+
+    assert (await _step(("slow", Slow()), clock=clock).run(sessions)).done == 20
+    assert len(set(sent)) == len(sent) == 20
+    assert others.sent == []
+
+
+async def test_what_another_worker_took_over_is_not_sent_again(sessions: Sessions) -> None:
+    clock = Clock()
+    await _queue(sessions, 3, clock=clock)
+    others = Fake()
+    sent: list[str] = []
+
+    class Paused:
+        async def send(self, to: str, subject: str, body: str) -> None:
+            sent.append(to)
+            clock.now += LEASE + timedelta(seconds=1)  # the server slept in the middle
+            await _step(("fake", others), clock=clock).run(sessions)
+
+    await _step(("paused", Paused()), clock=clock).run(sessions)
+    assert len(sent) == 1  # that one was already on its way
+    assert len(others.sent) == 3

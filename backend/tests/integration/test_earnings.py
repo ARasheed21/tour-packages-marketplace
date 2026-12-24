@@ -12,9 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.contracts.payments import PaymentMode
 from app.core.clock import utc_now
+from app.core.jobs import count_item_failures
 from app.gateway import RateLimiter
 from app.modules.audit.models import AuditEvent
 from app.modules.bookings.models import Booking, BookingStatus
+from app.modules.payments import ledger
 from app.modules.payments.ledger import catch_up, check_ledger
 from app.modules.payments.models import (
     LedgerTransfer,
@@ -418,7 +420,7 @@ async def test_what_is_missing_is_added_once(world: Earnings, in_test: Any, drai
     await world.session.execute(text("SET LOCAL ledger.maintenance = 'off'"))
     await world.session.commit()
     assert await world.accounts() == {}
-    assert await check_ledger(in_test, world.pay.context) == 3  # the free one is level
+    assert await check_ledger(in_test, world.pay.context) == 4
     assert await catch_up(in_test, world.pay.context) == 4
     assert (await world.accounts(), await world.numbers()) == (accounts, numbers)
     earning = await world.earning(done)
@@ -439,6 +441,29 @@ async def test_nobody_edits_a_row(world: Earnings, statement: str) -> None:
     with pytest.raises(DBAPIError, match="append-only"):
         async with world.session.begin_nested():
             await world.session.execute(text(statement))
+
+
+async def test_a_payment_that_cannot_be_settled_is_noticed(
+    world: Earnings, in_test: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Its rows fit each other, so comparing them finds nothing."""
+    booking = await world.happened()
+    booking.status, booking.completed_at = S.completed, utc_now()
+    await world.session.commit()
+
+    async def broken(*_: Any) -> None:
+        raise RuntimeError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ledger, "close_payment", broken)
+        with count_item_failures() as failures:
+            assert await catch_up(in_test, world.pay.context) == 0
+        assert failures.count == 1
+        assert await check_ledger(in_test, world.pay.context) == 1
+    [(kind, _, text_)] = world.pay.alerts
+    assert kind == "ledger_behind" and str((await world.payment(booking)).id) in text_
+    assert await catch_up(in_test, world.pay.context) == 1
+    assert await world.numbers() == {"waiting": "4500.00"}
 
 
 async def test_a_difference_is_noticed(world: Earnings, in_test: Any) -> None:

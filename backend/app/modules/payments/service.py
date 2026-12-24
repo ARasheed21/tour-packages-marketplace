@@ -27,6 +27,7 @@ from app.contracts.payments import (
     RefundView,
 )
 from app.core.errors import ConflictError, UnauthenticatedError, UnprocessableError
+from app.core.jobs import item_failed
 from app.modules.payments.context import CREATING_FOR, LINK_REUSE, PaymentsContext
 from app.modules.payments.ledger import refunds_of, update_ledger
 from app.modules.payments.models import (
@@ -571,6 +572,7 @@ async def _last_question(
         return "unclear"
     except Exception as exc:  # one page must not stop the others
         log.error("payment_ask_failed", attempt_id=str(attempt_id), exc_info=exc)
+        item_failed()
         return "unclear"
     return applied.outcome
 

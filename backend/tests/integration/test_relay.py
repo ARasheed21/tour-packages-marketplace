@@ -136,7 +136,9 @@ async def test_after_five_failures_the_event_is_dead(
     db_session: AsyncSession,
     drain: Drain,
     capsys: pytest.CaptureFixture[str],
+    outbox: list[tuple[str, str, str]],
 ) -> None:
+    app.state.error_alerts.to = "owner@example.com"
     [event_id] = await _publish(db_session)
 
     async def subscriber(session: AsyncSession, envelope: Envelope) -> None:
@@ -154,7 +156,9 @@ async def test_after_five_failures_the_event_is_dead(
         assert row.attempts == attempt
         expected = OutboxStatus.dead if attempt == MAX_EVENT_ATTEMPTS else OutboxStatus.pending
         assert row.status is expected
+        assert len(outbox) == (attempt == MAX_EVENT_ATTEMPTS)  # a person hears of it
 
+    assert "TourApproved" in outbox[0][2]
     assert row.last_error == "RuntimeError"
     assert (await drain())["outbox"] == 0  # a dead event is never tried again
     out = capsys.readouterr().out

@@ -12,8 +12,10 @@ import structlog
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.alerts import Problem
 from app.core.clock import utc_now
 from app.core.errors import ConflictError
+from app.core.jobs import count_item_failures, item_failed
 from app.modules.bookings.models import Booking, CancelledBy, CompletedBy, ExpiredReason
 from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.states import BookingAction
@@ -67,6 +69,7 @@ async def apply_many(
         except Exception as exc:
             await session.rollback()
             log.error("booking_close_failed", booking_id=str(booking_id), exc_info=exc)
+            item_failed()
         else:
             closed.append(booking_id)
     return closed
@@ -144,6 +147,7 @@ async def close_unpaid(
             except Exception as exc:
                 await session.rollback()
                 log.error("payment_ask_failed", booking_id=str(booking_id), exc_info=exc)
+                item_failed()
                 state = "unknown"
             if state == "paid" or (state == "unknown" and now < deadline + give_up):
                 continue
@@ -191,14 +195,31 @@ async def run_expiry_loop(
     sessions: Sessions,
     interval_seconds: float,
     also: Callable[[], Awaitable[object]] | None = None,
+    report: Callable[[Sequence[Problem]], Awaitable[None]] | None = None,
 ) -> None:
     """Sweep now and then forever. Safe to run in several processes at once. Each closed
     request publishes its event, so the travelers are notified by the worker."""
     while True:
-        try:
-            await close_unanswered(sessions)
-            if also is not None:
-                await also()
-        except Exception as exc:  # such as a database that is still waking up
-            log.error("booking_expiry_failed", exc_info=exc)
+        problems = []
+        with count_item_failures() as failures:
+            try:
+                await close_unanswered(sessions)
+                if also is not None:
+                    await also()
+            except Exception as exc:  # such as a database that is still waking up
+                log.error("booking_expiry_failed", exc_info=exc)
+                problems.append(
+                    Problem(
+                        "booking_loop", "The loop that closes bookings failed 3 times.", after=3
+                    )
+                )
+        if failures.count:
+            problems.append(
+                Problem(
+                    "booking_loop:items",
+                    f"The loop that closes bookings could not handle {failures.count} of them.",
+                )
+            )
+        if problems and report is not None:
+            await report(problems)
         await asyncio.sleep(interval_seconds)

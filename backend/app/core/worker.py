@@ -57,10 +57,12 @@ class Worker:
         clock: Callable[[], datetime] = utc_now,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         after_drain: Callable[[Sessions], Awaitable[None]] | None = None,
+        on_failing: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         self.sessions = sessions  # public: tests point it at their own connection
         self.steps = list(steps)
         self.after_drain = after_drain  # such as updating gauges; may fail
+        self._on_failing = on_failing  # told when run_forever gives up until something new
         self._clock = clock
         self._sleep = sleep
 
@@ -87,6 +89,8 @@ class Worker:
                     await self._sleep(ERROR_PAUSE)
                 else:
                     errors = 0
+                    if self._on_failing is not None:
+                        await self._on_failing()
                     await wakeup.wait()
                 continue
             errors = 0
