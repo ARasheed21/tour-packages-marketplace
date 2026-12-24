@@ -1590,6 +1590,7 @@
                 "type": "null"
               }
             ],
+            "description": "The uploaded logo, from our own storage.",
             "title": "Logo Url"
           },
           "online_payments": {
@@ -7090,6 +7091,7 @@
                 "type": "null"
               }
             ],
+            "description": "The uploaded logo, from our own storage.",
             "title": "Logo Url"
           },
           "phone": {
@@ -7181,19 +7183,18 @@
             ],
             "title": "Location"
           },
-          "logo_url": {
+          "logo_media_id": {
             "anyOf": [
               {
-                "format": "uri",
-                "maxLength": 1024,
-                "minLength": 1,
+                "format": "uuid",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Logo Url"
+            "description": "A ready upload of your own with the purpose provider_logo. Null removes the logo.",
+            "title": "Logo Media Id"
           },
           "phone": {
             "anyOf": [
@@ -28321,6 +28322,33 @@
               "PROVIDER_SUSPENDED"
             ]
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `MEDIA_NOT_READY`: The file is not processed yet. Wait for status `ready`.\n- `MEDIA_ALREADY_ATTACHED`: The file is already in use.",
+            "x-error-codes": [
+              "MEDIA_NOT_READY",
+              "MEDIA_ALREADY_ATTACHED"
+            ]
+          },
           "413": {
             "content": {
               "application/json": {
@@ -28355,9 +28383,10 @@
                 }
               }
             },
-            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.\n- `MEDIA_WRONG_PURPOSE`: No such upload purpose, or the file is for another.",
             "x-error-codes": [
-              "VALIDATION_ERROR"
+              "VALIDATION_ERROR",
+              "MEDIA_WRONG_PURPOSE"
             ]
           },
           "default": {

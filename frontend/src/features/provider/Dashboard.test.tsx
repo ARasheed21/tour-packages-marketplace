@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 
 import { API, apiError, page } from "@/test/handlers";
+import { serveMedia } from "@/test/media";
 import { asProvider, makeOwnTour, makeProviderBooking, nothingSold } from "@/test/provider";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/server";
@@ -190,16 +191,47 @@ describe("Business profile", () => {
     await user.clear(name);
     await user.type(name, "Nile & Desert Trips");
     await user.clear(screen.getByLabelText(/Location/));
-    await user.type(screen.getByLabelText(/Logo address/), "http://example.com/a.png");
-    await user.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(await screen.findByText("Enter an address that starts with https://")).toBeVisible();
-    await user.clear(screen.getByLabelText(/Logo address/));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText("Your business profile is saved.")).toBeInTheDocument();
     expect(body).toEqual({
       business_name: "Nile & Desert Trips",
       location: null,
     });
+  });
+
+  it("uploads a logo, says why one fails, and removes it", async () => {
+    const bodies: unknown[] = [];
+    const { state, handlers } = asProvider();
+    const media = serveMedia({ failing: ["broken.png"] });
+    server.use(
+      ...handlers,
+      ...media.handlers,
+      http.patch(`${API}/provider/profile`, async ({ request }) => {
+        const body = (await request.json()) as { logo_media_id: string | null };
+        bodies.push(body);
+        const logo_url = body.logo_media_id && `https://photos.test/${body.logo_media_id}.webp`;
+        state.profile = { ...state.profile, logo_url };
+        return HttpResponse.json(state.profile);
+      }),
+    );
+    const { user } = renderApp("/provider/profile");
+    const picker = await screen.findByLabelText("Logo file");
+    await user.upload(picker, new File(["x"], "broken.png", { type: "image/png" }));
+    expect(await screen.findByText(/The logo was not saved. This isn't a JPEG/)).toBeVisible();
+    expect(bodies).toEqual([]);
+
+    await user.upload(picker, new File(["x"], "logo.png", { type: "image/png" }));
+    expect(await screen.findByText("Your logo is saved.")).toBeVisible();
+    expect(screen.getByRole("img", { name: "Your logo" })).toHaveAttribute(
+      "src",
+      "https://photos.test/media-2.webp",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Remove the logo" }));
+    await user.click(await screen.findByRole("button", { name: "Remove logo" }));
+    expect(await screen.findByText("Your logo is removed.")).toBeVisible();
+    expect(screen.queryByRole("img", { name: "Your logo" })).not.toBeInTheDocument();
+    expect(bodies).toEqual([{ logo_media_id: "media-2" }, { logo_media_id: null }]);
   });
 
   it("logs out only when the person leaves the unsaved changes", async () => {

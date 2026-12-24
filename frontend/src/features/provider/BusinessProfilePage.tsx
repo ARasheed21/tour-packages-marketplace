@@ -17,6 +17,7 @@ import { DashboardShell } from "@/pages/DashboardShell";
 
 import { keepProfile, type Profile, type ProfileInput, updateProfile } from "./api";
 import { ApprovalNotice } from "./components/ApprovalNotice";
+import { LogoCard } from "./components/LogoCard";
 import { useProfile } from "./use-profile";
 
 const schema = z.object({
@@ -33,26 +34,10 @@ const schema = z.object({
     .transform((value) => value || null)
     .pipe(email.nullable()),
   phone,
-  logo_url: z
-    .string()
-    .trim()
-    .max(1024, "Use at most 1024 characters.")
-    .refine(
-      (value) => value === "" || (value.startsWith("https://") && URL.canParse(value)),
-      "Enter an address that starts with https://",
-    )
-    .transform((value) => value || null),
 });
 type FormInput = z.input<typeof schema>;
 type FormOutput = z.output<typeof schema>;
-const FIELDS = [
-  "business_name",
-  "description",
-  "location",
-  "contact_email",
-  "phone",
-  "logo_url",
-] as const;
+const FIELDS = ["business_name", "description", "location", "contact_email", "phone"] as const;
 
 function toForm(profile: Profile): FormInput {
   return {
@@ -61,7 +46,6 @@ function toForm(profile: Profile): FormInput {
     location: profile.location ?? "",
     contact_email: profile.contact_email ?? "",
     phone: profile.phone ?? "",
-    logo_url: profile.logo_url ?? "",
   };
 }
 
@@ -75,6 +59,7 @@ export function BusinessProfilePage() {
     >
       <div className="grid max-w-3xl gap-6">
         <ApprovalNotice profile={profile} />
+        <LogoCard profile={profile} />
         <ProfileForm key={profile.id} profile={profile} />
       </div>
     </DashboardShell>
@@ -148,14 +133,6 @@ function ProfileForm({ profile }: { profile: Profile }) {
               <Input type="tel" autoComplete="tel" {...form.register("phone")} />
             </FormField>
           </div>
-          <FormField
-            label="Logo address"
-            optional
-            hint="The web address of your logo, such as https://example.com/logo.png."
-            error={errors.logo_url?.message}
-          >
-            <Input type="url" inputMode="url" {...form.register("logo_url")} />
-          </FormField>
         </fieldset>
         <div className="mt-5 grid gap-4">
           {problem ? <Alert tone="danger">{problem}</Alert> : null}

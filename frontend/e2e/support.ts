@@ -18,9 +18,13 @@ export async function signIn(context: BrowserContext, email: string): Promise<vo
   expect(answer.status(), `sign in as ${email}`).toBe(200);
 }
 
-/** Photos have an https address, as in the hosted bucket. Here the API on this machine has them. */
+/** The hosted bucket, the only place besides the website that photos may come from
+ * (public/_headers). backend/scripts/serve_journeys.py gives photos the same address. */
+const BUCKET = "https://br-small-tooth-bhni2nrh.storage.c-10.eu-central-1.aws.neon.tech";
+
+/** Photos have their hosted address. Here the API on this machine has them. */
 async function servePhotos(context: BrowserContext): Promise<void> {
-  await context.route("https://photos.example/**", async (route) => {
+  await context.route(`${BUCKET}/**`, async (route) => {
     const response = await route.fetch({ url: API + new URL(route.request().url()).pathname });
     await route.fulfill({ response });
   });

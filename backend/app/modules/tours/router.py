@@ -61,7 +61,7 @@ async def browse_tours(
 @public_router.get("/{tour_id}", response_model=PublicTourOut, dependencies=[cache_public()])
 async def get_tour(tour_id: uuid.UUID, session: SessionDep, media: MediaDep) -> PublicTourOut:
     tour = await TourBrowser(session).get(tour_id)
-    return await build_one(PublicTourOut, session, media, tour)
+    return PublicTourOut.build(tour, await Photos.with_logo(session, media, tour))
 
 
 @public_router.get("/{tour_id}/dates", response_model=list[PublicTourDateOut])

@@ -262,13 +262,11 @@ function Provider({ provider }: { provider: Tour["provider"] }) {
   return (
     <Block title="Your provider">
       <Card className="flex gap-4 p-5">
-        {provider.logo_url?.startsWith("https://") && !logoFailed ? (
+        {provider.logo_url && !logoFailed ? (
           <img
             src={provider.logo_url}
             alt=""
             loading="lazy"
-            // The logo may sit on any website, which need not know who looks at which tour.
-            referrerPolicy="no-referrer"
             onError={() => setLogoFailed(true)}
             className="size-14 shrink-0 rounded-button border border-border object-contain"
           />

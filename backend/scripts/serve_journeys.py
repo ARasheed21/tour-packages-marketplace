@@ -311,9 +311,9 @@ def main() -> int:
         "PAYOUT_DETAILS_KEY": "only-for-browser-tests-on-this-machine",
         "MEDIA_ROOT": str(folder / "media"),
         "MEDIA_LOCAL_PRIVATE_ROOT": str(folder / "media-private"),
-        # The website's security headers allow photos from https only. The tests answer
-        # this address themselves.
-        "MEDIA_BASE_URL": "https://photos.example/media",
+        # The website's security headers allow photos from the hosted bucket only
+        # (frontend/public/_headers). The tests answer its address themselves.
+        "MEDIA_BASE_URL": "https://br-small-tooth-bhni2nrh.storage.c-10.eu-central-1.aws.neon.tech/media",
     }
     asyncio.run(recreate(url))
 

@@ -9,7 +9,9 @@ from app.core.errors import ConflictError, ForbiddenError, NotFoundError
 from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.modules.audit.service import record
 from app.modules.bookings.workflow import close_open_of_provider
+from app.modules.media import api as media_api
 from app.modules.providers.events import publish_provider_decision
+from app.modules.providers.logos import PURPOSE, TARGET
 from app.modules.providers.repository import ProviderFilters, ProviderRepository
 from app.modules.providers.schemas import ProviderProfileUpdate
 from app.modules.tours.repository import TourRepository
@@ -51,16 +53,20 @@ class ProviderService:
         return _own_profile(user)
 
     async def update_own(
-        self, user: User, data: ProviderProfileUpdate, request: Request | None
+        self, user: User, data: ProviderProfileUpdate, media: media_api.MediaContext
     ) -> ProviderProfile:
-        profile = _own_profile(user)
+        # Locked, so two changes of the logo can't leave a file behind (lock order: profile,
+        # then media).
+        profile = await self.get(_own_profile(user).id, for_update=True)
         if profile.approval_status is A.suspended:
             raise ForbiddenError("PROVIDER_SUSPENDED", "This provider account is suspended.")
-        sent = data.model_dump(exclude_unset=True, mode="json")
+        sent = data.model_dump(exclude_unset=True)
         before = {field: getattr(profile, field) for field in sent}
         # Names only, because the rest can be personal. A rename is kept in full: nobody
         # reviews the new name, so an admin must be able to see the old one.
         if changes := diff(before, sent, redact=sent.keys() - {"business_name"}):
+            if "logo_media_id" in changes:
+                await self._change_logo(profile, sent["logo_media_id"], media)
             for field, value in sent.items():
                 setattr(profile, field, value)
             await record(
@@ -76,6 +82,23 @@ class ProviderService:
         await self.session.commit()
         await self.session.refresh(profile)
         return profile
+
+    async def _change_logo(
+        self, profile: ProviderProfile, new: uuid.UUID | None, media: media_api.MediaContext
+    ) -> None:
+        if new is not None:
+            await media_api.attach(
+                self.session,
+                media,
+                new,
+                owner_id=profile.user_id,
+                purpose=PURPOSE,
+                target=(TARGET, profile.id),
+            )
+        old, profile.logo_media_id = profile.logo_media_id, new
+        await self.session.flush()  # the profile lets go of the old file before it goes
+        if old is not None:
+            await media_api.detach(self.session, media, [old])
 
     async def resubmit(self, user: User, request: Request | None) -> ProviderProfile:
         profile = _own_profile(user)

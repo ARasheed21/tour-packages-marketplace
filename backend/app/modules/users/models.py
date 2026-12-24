@@ -65,7 +65,12 @@ class ProviderProfile(UUIDPkMixin, TimestampMixin, Base):
     phone: Mapped[str | None] = mapped_column(String(32))
     location: Mapped[str | None] = mapped_column(String(160))
     contact_email: Mapped[str | None] = mapped_column(String(320))
-    logo_url: Mapped[str | None] = mapped_column(String(1024))
+    # The logo (app.modules.media). One media item is the logo of one provider.
+    logo_media_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("media.id", ondelete="RESTRICT"), unique=True
+    )
+    # Not used any more: an address on any website, from before logos were uploaded.
+    old_logo_url: Mapped[str | None] = mapped_column("logo_url", String(1024))
     approval_status: Mapped[ApprovalStatus] = mapped_column(
         _pg_enum(ApprovalStatus, "approval_status"), default=ApprovalStatus.pending
     )

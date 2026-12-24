@@ -1,11 +1,11 @@
 # Sent by Cloudflare with every page and file. Answers of the API carry the API's own headers.
-# Photos may come from any https address: the image bucket, and the logos of providers.
-# connect-src: the website sends photos straight to the private bucket (presigned POST). Its
-# address is S3_ENDPOINT_URL in Railway; change it here too if the bucket moves.
+# img-src: photos and logos come from the public bucket only.
+# connect-src: the website sends photos straight to the private bucket (presigned POST).
+# Both buckets are at S3_ENDPOINT_URL in Railway; change it here twice if they move.
 # accounts.google.com/gsi: the "Sign in with Google" button (its script, frame, styles and calls).
 # challenges.cloudflare.com: Turnstile, the bot check on some forms (its script and frame).
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/ https://challenges.cloudflare.com; img-src 'self' data: https:; font-src 'self'; connect-src 'self' https://br-small-tooth-bhni2nrh.storage.c-10.eu-central-1.aws.neon.tech https://accounts.google.com/gsi/; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/ https://challenges.cloudflare.com; img-src 'self' data: https://br-small-tooth-bhni2nrh.storage.c-10.eu-central-1.aws.neon.tech; font-src 'self'; connect-src 'self' https://br-small-tooth-bhni2nrh.storage.c-10.eu-central-1.aws.neon.tech https://accounts.google.com/gsi/; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY

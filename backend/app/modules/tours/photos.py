@@ -7,7 +7,9 @@ from typing import Protocol, Self
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.media import api as media_api
+from app.modules.providers.logos import logo_url
 from app.modules.tours.models import Tour, TourImage
+from app.modules.users.models import ProviderProfile
 
 PURPOSE = "tour_photo"
 
@@ -19,6 +21,9 @@ class Photos:
     def urls(self, image: TourImage) -> dict[str, str]:
         view = self._views.get(image.media_id)
         return dict(view.urls) if view is not None else {}
+
+    def logo_url(self, provider: ProviderProfile) -> str | None:
+        return logo_url(self._views, provider.logo_media_id)
 
     @classmethod
     async def of_images(
@@ -32,6 +37,16 @@ class Photos:
         cls, session: AsyncSession, media: media_api.MediaContext, tours: Iterable[Tour]
     ) -> Self:
         return await cls.of_images(session, media, (i for t in tours for i in t.images))
+
+    @classmethod
+    async def with_logo(
+        cls, session: AsyncSession, media: media_api.MediaContext, tour: Tour
+    ) -> Self:
+        """The photos of one tour and the logo of its provider."""
+        ids = [i.media_id for i in tour.images]
+        if tour.provider.logo_media_id is not None:
+            ids.append(tour.provider.logo_media_id)
+        return cls(await media_api.views(session, media, ids))
 
 
 class _Built(Protocol):
