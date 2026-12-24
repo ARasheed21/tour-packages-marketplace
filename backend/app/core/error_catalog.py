@@ -55,6 +55,7 @@ CATALOG = (
     ErrorInfo(
         409, "MEDIA_QUOTA_EXCEEDED", "The owner has no storage left for this kind of upload."
     ),
+    ErrorInfo(409, "MEDIA_STORAGE_FULL", "The storage for all uploads is nearly full."),
     ErrorInfo(409, "NAME_TAKEN", "Another category or cancellation policy has this name."),
     ErrorInfo(409, "NOTHING_TO_REFUND", "Nothing was paid, or all of it went back already."),
     ErrorInfo(409, "NOTHING_TO_RETRY", "The notification has no failed email to send again."),

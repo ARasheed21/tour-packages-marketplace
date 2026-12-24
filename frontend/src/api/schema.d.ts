@@ -16660,6 +16660,7 @@ export interface operations {
             };
             /**
              * @description - `MEDIA_QUOTA_EXCEEDED`: The owner has no storage left for this kind of upload.
+             *     - `MEDIA_STORAGE_FULL`: The storage for all uploads is nearly full.
              *     - `IDEMPOTENCY_CONFLICT`: The key was already used for a different request.
              */
             409: {

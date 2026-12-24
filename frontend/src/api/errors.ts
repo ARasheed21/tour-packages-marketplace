@@ -181,7 +181,9 @@ const MESSAGES: Record<string, string> = {
   PAYLOAD_TOO_LARGE: "This is too large to send.",
   MEDIA_TOO_LARGE: "This file is too large. Photos can have up to 10 MB.",
   MEDIA_TYPE_NOT_ALLOWED: "This isn't a JPEG, PNG or WebP photo.",
-  MEDIA_QUOTA_EXCEEDED: "You have used all your storage for photos. Remove some first.",
+  MEDIA_QUOTA_EXCEEDED:
+    "You have used all your storage for photos. Remove some, and try again in an hour.",
+  MEDIA_STORAGE_FULL: "Uploads aren't possible at the moment. Try again later.",
   MEDIA_SIZE_MISMATCH: "The file changed while it was sent. Try again.",
   MEDIA_NOT_UPLOADED: "The file didn't arrive. Try again.",
   MEDIA_NOT_READY: "The photo is still being processed. Try again in a moment.",

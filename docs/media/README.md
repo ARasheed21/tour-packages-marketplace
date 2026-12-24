@@ -47,14 +47,14 @@ uv run python scripts/upload_media.py photo.jpg \
 
 ## Statuses
 
-| Status       | Meaning                                                                                                                                       |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pending`    | The item exists; the file has not arrived. Removed after 1 hour.                                                                              |
-| `uploaded`   | The file is in quarantine (`raw/{id}` in the private bucket), waiting for the worker.                                                         |
-| `processing` | The worker has it. Back to `uploaded` if the worker dies (after 10 minutes).                                                                  |
-| `ready`      | Versions stored; `urls` filled. Unattached ready items are removed after 24 hours.                                                            |
-| `failed`     | `error_code`: `unsupported_content`, `too_many_pixels`, `too_large`, `missing_upload`, `storage_error`. Removed after 24 hours. Never served. |
-| `deleted`    | Let go by its feature or owner. The cleanup job removes files, then the row.                                                                  |
+| Status       | Meaning                                                                                                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pending`    | The item exists; the file has not arrived. Removed after 1 hour.                                                                                                    |
+| `uploaded`   | The file is in quarantine (`raw/{id}` in the private bucket), waiting for the worker.                                                                               |
+| `processing` | The worker has it. Back to `uploaded` if the worker dies (after 10 minutes), and `failed` after 3 attempts.                                                         |
+| `ready`      | Versions stored; `urls` filled. Unattached ready items are removed after 24 hours.                                                                                  |
+| `failed`     | `error_code`: `unsupported_content`, `too_many_pixels`, `too_large`, `missing_upload`, `storage_error`, `processing_stopped`. Removed after 24 hours. Never served. |
+| `deleted`    | Let go by its feature or owner. The cleanup job removes files, then the row.                                                                                        |
 
 ## Purposes
 
@@ -64,13 +64,21 @@ Each kind of upload is configuration in `app/media_config.py`; a new kind needs 
 | -------------------- | --------------- | ----- | --------------------------------- | ------------------------- | --------------- | ------------------ |
 | `tour_photo`         | JPEG, PNG, WebP | 10 MB | thumb 320, medium 960, large 2048 | public                    | 500 MB          | approved providers |
 | `provider_logo`      | JPEG, PNG, WebP | 5 MB  | thumb, medium (square)            | public                    | 10 MB           | providers          |
-| `avatar`             | JPEG, PNG, WebP | 5 MB  | thumb, medium (square)            | public                    | 10 MB           | anyone signed in   |
-| `review_photo`       | JPEG, PNG, WebP | 10 MB | thumb, medium, large              | public                    | 50 MB           | anyone signed in   |
-| `document`           | PDF             | 5 MB  | none                              | private (10-minute links) | 25 MB           | providers          |
+| `avatar`             | JPEG, PNG, WebP | 5 MB  | thumb, medium (square)            | public                    | 10 MB           | nobody yet         |
+| `review_photo`       | JPEG, PNG, WebP | 10 MB | thumb, medium, large              | public                    | 50 MB           | nobody yet         |
+| `document`           | PDF             | 5 MB  | none                              | private (10-minute links) | 25 MB           | nobody yet         |
 | `payout_proof`       | PDF             | 5 MB  | none                              | private (10-minute links) | none            | admins             |
 | `payout_proof_image` | JPEG, PNG, WebP | 10 MB | large                             | private (10-minute links) | none            | admins             |
 
-Who may upload what is the host's decision, in `app/integrations/media.py`.
+Who may upload what is the host's decision, in `app/integrations/media.py`. A purpose that no
+feature uses yet is closed there.
+
+The quota counts what an owner's files take, or may still take: the announced size while the
+upload form can be used (a bit over an hour), and removed files until the cleanup has deleted
+them. The form takes no more than the announced size. When all uploads together reach 90% of the
+free storage, uploads with a quota are refused (`MEDIA_STORAGE_FULL`); the rest is kept for the
+bank confirmations of admins.
+
 The provider who was paid can open the two proofs of a payout too.
 
 ## Using it from a feature

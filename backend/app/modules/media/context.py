@@ -16,6 +16,9 @@ UPLOAD_LINK_TTL = timedelta(minutes=10)  # presigned upload forms
 PRIVATE_LINK_TTL = timedelta(minutes=10)  # presigned download links
 PENDING_TTL = timedelta(hours=1)  # an upload that never completes is removed after this
 IDEMPOTENCY_WINDOW = timedelta(hours=1)
+# A pending upload can ask for its form again within the window, and that one lasts its TTL.
+FORM_USABLE = IDEMPOTENCY_WINDOW + UPLOAD_LINK_TTL
+MAX_ATTEMPTS = 3  # at processing one upload
 
 
 @dataclass
