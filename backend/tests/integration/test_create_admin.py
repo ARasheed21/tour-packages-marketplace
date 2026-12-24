@@ -1,12 +1,15 @@
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.security import verify_password
 from app.modules.auth.models import PasswordResetToken, UserIdentity
 from app.modules.auth.repository import AuthRepository
 from app.modules.users.models import UserRole
-from scripts.create_admin import create_admin
+from scripts.create_admin import _run, create_admin
+from tests.factories import make_user
 
 
 async def test_create_admin_creates_once(db_session: AsyncSession) -> None:
@@ -22,8 +25,6 @@ async def test_create_admin_creates_once(db_session: AsyncSession) -> None:
 
 
 async def test_create_admin_rejects_invalid_email(db_session: AsyncSession) -> None:
-    import pytest
-
     with pytest.raises(ValueError):
         await create_admin(db_session, "admin@", "Adm1n-Passw0rd", "Root")
 
@@ -76,3 +77,23 @@ def test_cli_flag_parsing() -> None:
 
     assert wants_reset(["--reset-password"])
     assert not wants_reset([])
+
+
+async def test_an_account_that_is_not_an_admin_is_no_success(db_session: AsyncSession) -> None:
+    """Anyone can register the address first. The start must not call that account the admin."""
+    traveler = await make_user(db_session)
+    with pytest.raises(ValueError, match="not an admin"):
+        await create_admin(db_session, traveler.email, "Adm1n-Passw0rd", "Root")
+    assert traveler.role is UserRole.traveler
+
+
+@pytest.mark.parametrize("environment", ["staging", "production"])
+async def test_the_example_password_is_refused_when_hosted(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], environment: str
+) -> None:
+    hosted = get_settings().model_copy(update={"environment": environment})
+    monkeypatch.setattr("app.core.config.get_settings", lambda: hosted)
+    monkeypatch.setenv("ADMIN_EMAIL", "root@example.com")
+    monkeypatch.setenv("ADMIN_PASSWORD", "change-me-please")
+    assert await _run() == 2
+    assert "example value" in capsys.readouterr().err

@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -48,6 +51,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build API image
         run: docker build -t tpm-api ./backend
+      - name: The image can check the database's certificate
+        run: >-
+          docker run --rm --entrypoint python tpm-api -c
+          "import ssl; assert ssl.create_default_context().cert_store_stats()['x509_ca'] > 50"
 
   frontend:
     runs-on: ubuntu-latest
@@ -110,7 +117,19 @@ jobs:
           owner=postgresql://tpm:tpm@localhost:5432/tpm
           psql -q -v ON_ERROR_STOP=1 -d "$owner" -f infra/backup/reader-role.sql
           psql -q -d "$owner" -c 'CREATE DATABASE scratch'
+          psql -q -v ON_ERROR_STOP=1 -d "$owner" <<'SQL'
+          INSERT INTO auth_sessions (id, user_id, auth_method, expires_at)
+            SELECT gen_random_uuid(), id, 'password', now() + interval '30 days' FROM users;
+          INSERT INTO analytics_salts (day, salt) VALUES (current_date, 'secret');
+          SQL
           SOURCE_URL='postgresql://backup_reader:CHANGE-ME@localhost:5432/tpm' infra/backup/backup.sh copies
+      - name: The restored copy has no open session and no secret of the visit codes
+        run: |
+          left=$(psql -XAt -v ON_ERROR_STOP=1 -d "$SCRATCH_URL" -c "
+            SELECT (SELECT count(*) FROM auth_sessions), (SELECT count(*) FROM auth_sessions WHERE revoked_at IS NULL),
+                   (SELECT min(token_version) > 0 FROM users), (SELECT count(*) FROM analytics_salts)")
+          echo "$left"
+          [[ "$left" =~ ^[1-9][0-9]*\|0\|t\|0$ ]]
       - name: A database that has tables is refused
         run: "! TARGET_URL=$SCRATCH_URL infra/backup/restore.sh copies/*.tar.gpg"
 

@@ -40,9 +40,9 @@ async def create_admin(
     repo = AuthRepository(session)
     existing = await repo.get_user_by_email(email)
     if existing is not None:
+        if existing.role is not UserRole.admin:
+            raise ValueError(f"{existing.email} exists but is not an admin; not changing it.")
         if reset_password:
-            if existing.role is not UserRole.admin:
-                raise ValueError(f"{existing.email} exists but is not an admin; not changing it.")
             now = datetime.now(UTC)
             await repo.lock_user(existing.id)
             existing.password_hash = hash_password(password)
@@ -81,7 +81,11 @@ async def _run() -> int:
     if not email or not password or len(password) < 8:
         print("Set ADMIN_EMAIL and ADMIN_PASSWORD (8+ characters).", file=sys.stderr)
         return 2
-    engine = create_engine_from_settings(get_settings())
+    settings = get_settings()
+    if settings.hosted and password.startswith("change-me"):
+        print("ADMIN_PASSWORD still has the example value.", file=sys.stderr)
+        return 2
+    engine = create_engine_from_settings(settings)
     try:
         async with create_sessionmaker(engine)() as session:
             reset = wants_reset(sys.argv[1:])

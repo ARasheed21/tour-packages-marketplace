@@ -20,6 +20,7 @@ services:
     build: ./backend
     env_file: ./backend/.env
     environment:
+      ENVIRONMENT: local
       DATABASE_URL: postgresql+asyncpg://tpm:tpm@db:5432/tpm
       REFRESH_COOKIE_SECURE: "false"
     ports:

@@ -6,6 +6,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.core.config import get_settings
+from app.core.db import with_checked_server
 from app.models_registry import Base
 
 config = context.config
@@ -32,7 +33,8 @@ def _do_run(connection: Connection) -> None:
 
 
 async def run_migrations_online() -> None:
-    engine = create_async_engine(_url())
+    url, checked = with_checked_server(_url(), hosted=get_settings().hosted)
+    engine = create_async_engine(url, connect_args=checked)
     async with engine.connect() as connection:
         await connection.run_sync(_do_run)
     await engine.dispose()
