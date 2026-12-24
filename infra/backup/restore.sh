@@ -16,6 +16,10 @@ if [[ "$TARGET_URL" == *-pooler.* ]]; then
   exit 1
 fi
 
+# shellcheck source=infra/backup/checked-address.sh
+. "$here/checked-address.sh"
+TARGET_URL="$(checked_address "$TARGET_URL")"
+
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
@@ -46,5 +50,8 @@ if ! grep -q '^table ' "$work/restored.txt"; then
   echo "The copy has no tables." >&2
   exit 1
 fi
+
+# Only after the comparison, because this changes the database.
+psql -Xq -v ON_ERROR_STOP=1 -d "$TARGET_URL" -f "$here/after-restore.sql"
 awk '/^table/ {tables++; rows += $3} END {print "Restored and compared: " tables " tables, " rows " rows, all the same"}' \
   "$work/restored.txt"

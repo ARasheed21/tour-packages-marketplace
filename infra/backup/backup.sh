@@ -21,6 +21,10 @@ if ((${#BACKUP_PASSPHRASE} < 20)); then
   exit 1
 fi
 
+# shellcheck source=infra/backup/checked-address.sh
+. "$here/checked-address.sh"
+SOURCE_URL="$(checked_address "$SOURCE_URL")"
+
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$out"
@@ -43,8 +47,12 @@ if ! read -r -t 120 snapshot <&"$from_source"; then
 fi
 
 # Neon's own schemas and extensions are left out: another Postgres does not have them.
+# So are the contents of two tables. analytics_salts holds the daily secret of the visit codes,
+# which we promise to delete after the day. analytics_events is large, anyone can add to it, and
+# its daily totals are in the copy.
 pg_dump --format=custom --no-owner --no-acl --snapshot="$snapshot" \
   --exclude-schema='neon*' --exclude-extension='neon*' \
+  --exclude-table-data='public.analytics_salts' --exclude-table-data='public.analytics_events' \
   --file="$work/database.dump" --dbname="$SOURCE_URL"
 
 printf '\\o %s\n\\i %s\n\\o\n\\echo done\n' "$work/fingerprint.txt" "$here/fingerprint.sql" >&"$to_source"

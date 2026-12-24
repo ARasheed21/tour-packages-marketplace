@@ -42,9 +42,10 @@ jobs:
             -X POST -H "$credentials" \
             --output tick.json \
             "$API/internal/tick"
+      # This log is public, so it names the jobs that failed (-1) and leaves out how much they did.
       # The audit log's chain head, kept here as an outside witness (docs/audit/README.md): if
       # the database's history is rewritten later, it no longer leads to the heads in these logs.
       - name: Results
         run: |
-          jq '.jobs' tick.json
+          echo "failed jobs: $(jq -c '[.jobs | to_entries[] | select(.value == -1) | .key]' tick.json)"
           echo "audit_head: $(jq -c '.audit_head' tick.json)"

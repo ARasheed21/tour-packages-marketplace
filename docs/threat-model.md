@@ -317,7 +317,7 @@ or booking id in any analytics table (`integration/test_analytics.py` searches t
 counted with a code made from the address, the browser and a secret of that day. The secret is
 deleted by the first scheduled run more than an hour after the day ends. Until then, someone with
 the whole database could test guesses against the codes, and Neon's restore window can hold the
-secret for 6 hours more. A booking's event has the time it happened, so someone who can read the
+secret for 6 hours more. The daily backups leave it out. A booking's event has the time it happened, so someone who can read the
 bookings as well could match the two; they would learn nothing the booking doesn't say. The browser's
 `booking_sent` is a stronger link: whoever can read the whole database could find the booking made in the
 same second for the same date and group, and from its visit code what else that browser looked at on that
@@ -359,6 +359,15 @@ anything. Whoever controls the owner's GitHub account can read the copies, becau
 secret of the same repository: two-factor sign-in there matters. A deleted account or booking stays in
 the copies for up to 30 days. Each copy is restored and compared before it is kept
 ([backups](runbooks/backups.md)).
+
+A copy is older than the live database, so a restore could give people back what was taken from them.
+`restore.sh` ends every session and reset code. Passwords, suspensions and API keys that changed since
+the copy are changed again by hand: the runbook has the query.
+
+### Could the API or the backup send the database password to somebody else?
+
+Both check the server's certificate and its name, and stop before the password when they don't fit
+(`unit/test_database_server.py`). Neon's own address asks only for encryption, which would not notice.
 
 ### Can someone redirect a provider's payouts, or read their bank account?
 
