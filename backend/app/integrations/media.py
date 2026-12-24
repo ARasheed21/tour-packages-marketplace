@@ -8,16 +8,13 @@ from app.integrations.payouts import PROOF_TARGET, is_payee_of
 from app.modules.media.ports import Item
 from app.modules.users.models import ApprovalStatus, User, UserRole, UserStatus
 
-# Who may upload each purpose (M§6, Task M1.5). A purpose missing here is refused to everyone.
-_ANY_USER = frozenset(UserRole)
+# Who may upload each purpose (M§6, Task M1.5). A purpose missing here is refused to everyone:
+# `document`, `avatar` and `review_photo` have no feature yet, so nobody may fill the storage.
 _PROVIDER = frozenset({UserRole.provider})
 _ADMIN = frozenset({UserRole.admin})
 UPLOADERS: dict[str, frozenset[UserRole]] = {
     "tour_photo": _PROVIDER,  # and approved, see below
     "provider_logo": _PROVIDER,
-    "document": _PROVIDER,
-    "avatar": _ANY_USER,
-    "review_photo": _ANY_USER,
     "payout_proof": _ADMIN,
     "payout_proof_image": _ADMIN,
 }

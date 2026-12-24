@@ -37,6 +37,7 @@ const FAILURES: Record<string, string> = {
   too_large: "This file is too large.",
   missing_upload: "The file didn't arrive. Try again.",
   storage_error: "The file couldn't be stored. Try again later.",
+  processing_stopped: "This photo couldn't be processed. Try another one.",
 };
 
 function abortReason(signal?: AbortSignal): Error {

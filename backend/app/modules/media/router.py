@@ -25,7 +25,13 @@ from app.modules.media.schemas import (
     UploadCreate,
     UploadOut,
 )
-from app.modules.media.service import MediaService, build_view, too_large, unknown_purpose
+from app.modules.media.service import (
+    MediaService,
+    build_view,
+    not_found,
+    too_large,
+    unknown_purpose,
+)
 
 router = APIRouter(prefix="/media", tags=["media"])
 admin_router = APIRouter(prefix="/admin/media", tags=["admin: media"])
@@ -45,6 +51,7 @@ async def _limit_uploads(user: CurrentUser, limiter: RateLimiterDep, request: Re
         "MEDIA_TYPE_NOT_ALLOWED",
         "MEDIA_TOO_LARGE",
         "MEDIA_QUOTA_EXCEEDED",
+        "MEDIA_STORAGE_FULL",
         "IDEMPOTENCY_CONFLICT",
         "RATE_LIMITED",
     ),
@@ -92,11 +99,14 @@ async def upload_content(
     media: MediaDep,
 ) -> MediaView:
     """Proxy mode only: the file as the raw body. Completes the upload."""
+    if media.mode != "proxy":
+        raise not_found()
     service = MediaService(session, media)
     item = await service.owned(media_id, user.id)
     spec = media.purposes.get(item.purpose)
     if spec is None:
         raise unknown_purpose(item.purpose)
+    await session.commit()  # no connection held while a slow body arrives
     data = bytearray()
     async for chunk in request.stream():
         data += chunk

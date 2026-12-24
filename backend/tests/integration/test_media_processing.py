@@ -152,10 +152,12 @@ async def test_too_many_pixels(
     public, private = stores
     owner = await make_provider(db_session)
     item = await _uploaded(db_session, owner, private, image_bytes("PNG", size=(5000, 4000)))
+    raw_key = item.raw_key
     await MediaProcess(media_context(public, private)).run(worker_sessions)
     await db_session.refresh(item)
     assert (item.status, item.error_code) == (MediaStatus.FAILED, "too_many_pixels")
-    assert public.saved == [] and private.deleted == [item.raw_key]
+    assert public.saved == [] and private.deleted == [raw_key]
+    assert item.raw_key is None  # its file is gone, so it takes no storage
 
 
 async def test_two_workers_never_take_the_same_item(sessions: Sessions, stores: Any) -> None:
@@ -279,3 +281,93 @@ async def test_cleanup_skips_an_item_being_attached(sessions: Sessions, stores: 
     async with sessions() as s:
         row = await s.get(Media, item.id)
         assert row is not None and row.attached_type == "x" and row.expires_at is None
+
+
+async def test_an_upload_that_stops_the_worker_every_time_fails(
+    db_session: AsyncSession, worker_sessions: Sessions, stores: Any
+) -> None:
+    public, private = stores
+    owner = await make_provider(db_session)
+    now = utc_now()
+    item = await make_media(db_session, owner, status="processing", attempts=3)
+    await private.save(item.raw_key, b"x")
+    await db_session.execute(
+        update(Media).where(Media.id == item.id).values(updated_at=now - timedelta(minutes=11))
+    )
+    counts = await cleanup(worker_sessions, media_context(public, private), now)
+    assert counts["media_reset"] == 0
+    await db_session.refresh(item)
+    assert (item.status, item.error_code) == (MediaStatus.FAILED, "processing_stopped")
+    assert item.next_attempt_at is None
+    # The file goes with the next cleanups; the row stays a day, so the owner can see why.
+    later = now + timedelta(minutes=30)
+    assert (await cleanup(worker_sessions, media_context(public, private), later))[
+        "media_raw_swept"
+    ] == 1
+    await db_session.refresh(item)
+    assert item.raw_key is None and item.status == MediaStatus.FAILED
+
+
+async def test_cleanup_goes_on_while_there_is_time_and_lets_owners_take_turns(
+    db_session: AsyncSession, worker_sessions: Sessions, stores: Any
+) -> None:
+    public, private = stores
+    ctx = media_context(public, private)
+    busy, other = await make_provider(db_session), await make_provider(db_session)
+    now = utc_now()
+    many = [
+        await make_media(
+            db_session, busy, status="deleted", expires_at=now - timedelta(minutes=60 - i)
+        )
+        for i in range(6)
+    ]
+    one = await make_media(db_session, other, status="deleted", expires_at=now)
+    removed = await make_media(db_session, other, status="deleted", expires_at=None)
+
+    async def left() -> set[Any]:
+        return set((await db_session.execute(select(Media.id))).scalars())
+
+    # No time for more than one batch: what an admin removed, then one of each owner.
+    counts = await cleanup(worker_sessions, ctx, now, limit=3, seconds=0)
+    assert counts["media_deleted"] == 3
+    assert await left() == {m.id for m in many[1:]}
+    assert one.id != removed.id
+    # With time, all batches in one run.
+    counts = await cleanup(worker_sessions, ctx, now, limit=2)
+    assert counts["media_deleted"] == 5
+    assert await left() == set()
+
+
+async def test_items_whose_files_stay_do_not_stop_the_cleanup(
+    db_session: AsyncSession, worker_sessions: Sessions, stores: Any
+) -> None:
+    public, private = stores
+    owner = await make_provider(db_session)
+    for index in range(3):
+        await make_media(
+            db_session,
+            owner,
+            status="deleted",
+            expires_at=utc_now(),
+            variants={"large": {"key": f"m/x/large-{index}.webp"}},
+        )
+    public.failing = True
+    counts = await cleanup(worker_sessions, media_context(public, private), utc_now(), limit=1)
+    assert counts["media_deleted"] == 0  # each was tried once, and the run ended
+
+
+async def test_cleanup_removes_raw_files_that_no_item_names(
+    db_session: AsyncSession, worker_sessions: Sessions, stores: Any
+) -> None:
+    public, private = stores
+    owner = await make_provider(db_session)
+    waiting = await make_media(
+        db_session, owner, status="pending", expires_at=utc_now() + timedelta(hours=1)
+    )
+    await private.save(waiting.raw_key, b"x")
+    await private.save("raw/sent-again", b"x")
+    ctx = media_context(public, private)
+    assert (await cleanup(worker_sessions, ctx, utc_now()))["media_raw_swept"] == 0  # too new
+    later = utc_now() + timedelta(minutes=30)
+    assert (await cleanup(worker_sessions, ctx, later))["media_raw_swept"] == 1
+    assert private.deleted == ["raw/sent-again"]

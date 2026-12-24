@@ -3,6 +3,7 @@
 import dataclasses
 from datetime import timedelta
 from typing import Any
+from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
@@ -19,8 +20,8 @@ from app.modules.payments.ledger import check_ledger
 from app.modules.payments.models import LedgerTransfer, Payment, PaymentEarning, Payout
 from app.modules.payments.payouts import remind
 from app.modules.payments.vault import Vault
-from app.modules.users.models import ApprovalStatus, UserRole
-from tests.factories import make_provider, make_user
+from app.modules.users.models import ApprovalStatus, User, UserRole
+from tests.factories import make_media, make_provider, make_user
 from tests.helpers import auth_headers, image_bytes
 from tests.integration.test_earnings import (  # noqa: F401
     SAVE,
@@ -640,13 +641,11 @@ async def test_another_file_is_no_confirmation(world: PayoutWorld, drain: Any) -
     assert _code(r) == (403, "FORBIDDEN")
     await world.ended()
     draft = await world.draft()
-    avatar = await world.client.post(
-        "/api/v1/media/uploads",
-        headers=world.admin,
-        json={"purpose": "avatar", "filename": "me.png", "content_type": "image/png",
-              "size_bytes": 10},
-    )  # fmt: skip
-    r = await world.issue(draft, proof_id=avatar.json()["media_id"])
+    me = (await world.client.get("/api/v1/me", headers=world.admin)).json()
+    admin = await world.session.get_one(User, UUID(me["id"]))
+    avatar = await make_media(world.session, admin, purpose="avatar")
+    await world.session.commit()
+    r = await world.issue(draft, proof_id=str(avatar.id))
     assert _code(r) == (422, "MEDIA_WRONG_PURPOSE")
     await world.session.rollback()  # as at the end of every request
     r = await world.issue(draft, proof_id=world.provider_id)

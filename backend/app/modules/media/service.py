@@ -7,7 +7,8 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import func, select, text, update
+import structlog
+from sqlalchemy import ColumnElement, case, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid6 import uuid7
@@ -23,7 +24,9 @@ from app.core.errors import (
 from app.core.images import make_variants_async
 from app.core.storage import IMMUTABLE, PresignedUpload, delete_files
 from app.modules.media.context import (
+    FORM_USABLE,
     IDEMPOTENCY_WINDOW,
+    MAX_ATTEMPTS,
     PENDING_TTL,
     PRIVATE_LINK_TTL,
     UPLOAD_LINK_TTL,
@@ -33,8 +36,11 @@ from app.modules.media.models import Media
 from app.modules.media.ports import Item
 from app.modules.media.schemas import UploadCreate, UploadTarget
 
-# What the quota counts: everything the owner still has, or is about to have.
-_COUNTED = (MediaStatus.PENDING, MediaStatus.UPLOADED, MediaStatus.PROCESSING, MediaStatus.READY)
+# The last part of the storage is kept for the uploads without a quota, which only admins make.
+BUDGET_SHARE = 0.9
+
+
+log = structlog.get_logger()
 
 
 def not_found() -> NotFoundError:
@@ -77,6 +83,19 @@ def variant_key(media_id: uuid.UUID, name: str, data: bytes, extension: str) -> 
     if name == "file":
         return f"d/{media_id}/{digest}.{extension}"
     return f"m/{media_id}/{name}-{digest}.{extension}"
+
+
+def _taken(now: datetime) -> ColumnElement[int]:
+    """The storage an item takes, or may still take. While its upload form can be used again,
+    that is the size that was announced, also once the smaller versions are made."""
+    announced = func.coalesce(Media.declared_size, 0)
+    stored = func.coalesce(Media.size_bytes, Media.declared_size, 0)
+    size = case(
+        (Media.created_at > now - FORM_USABLE, func.greatest(announced, stored)), else_=stored
+    )
+    # Deleted items count until the cleanup job has removed their files, and with them the row.
+    has_files = or_(Media.status != MediaStatus.FAILED, Media.raw_key.is_not(None))
+    return func.coalesce(func.sum(size).filter(has_files), 0)
 
 
 def file_keys(item: Media) -> list[str]:
@@ -144,7 +163,7 @@ class MediaService:
             text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
             {"k": f"media-quota:{owner_id}"},
         )
-        await self._check_quota(owner_id, spec, body.size_bytes)
+        await self._check_quota(owner_id, spec, body.size_bytes, now)
         media_id = uuid7()
         item = Media(
             id=media_id,
@@ -194,31 +213,42 @@ class MediaService:
             raise ConflictError(
                 "IDEMPOTENCY_CONFLICT", "This Idempotency-Key was used for another upload."
             )
+        if earlier.status != MediaStatus.PENDING:  # its file arrived: no second form for it
+            raise ConflictError(
+                "IDEMPOTENCY_CONFLICT", "The upload with this Idempotency-Key is already complete."
+            )
         return earlier
 
-    async def _check_quota(self, owner_id: uuid.UUID, spec: PurposeSpec, size: int) -> None:
+    async def _check_quota(
+        self, owner_id: uuid.UUID, spec: PurposeSpec, size: int, now: datetime
+    ) -> None:
         if spec.owner_quota_bytes is None:
             return
-        used_stmt = select(
-            func.coalesce(func.sum(func.coalesce(Media.size_bytes, Media.declared_size)), 0)
-        ).where(
-            Media.owner_id == owner_id,
-            Media.purpose == spec.name,
-            Media.status.in_(_COUNTED),
+        everything = int((await self.session.execute(select(_taken(now)))).scalar_one())
+        if everything + size > self.ctx.budget_bytes * BUDGET_SHARE:
+            log.error("media_storage_full", used_bytes=everything)
+            raise ConflictError(
+                "MEDIA_STORAGE_FULL", "Uploads are not possible at the moment. Try again later."
+            )
+        used_stmt = select(_taken(now)).where(
+            Media.owner_id == owner_id, Media.purpose == spec.name
         )
         used = int((await self.session.execute(used_stmt)).scalar_one())
         if used + size > spec.owner_quota_bytes:
             raise ConflictError(
                 "MEDIA_QUOTA_EXCEEDED",
-                "You have used all the storage for this kind of upload. Remove some files first.",
+                "You have used all the storage for this kind of upload. Remove some files, and "
+                "try again in an hour.",
                 {"quota_bytes": spec.owner_quota_bytes, "used_bytes": used},
             )
 
     def _target(self, item: Media, spec: PurposeSpec, now: datetime) -> UploadTarget:
         if self.ctx.mode == "direct":
             item.raw_key = item.raw_key or f"raw/{item.id}"
+            # The announced size is what the quota counted, so the bucket takes no more.
+            largest = item.declared_size or spec.max_bytes
             form: PresignedUpload = self.ctx.private.presign_post(
-                item.raw_key, item.declared_type, spec.max_bytes, UPLOAD_LINK_TTL
+                item.raw_key, item.declared_type, largest, UPLOAD_LINK_TTL
             )
             return UploadTarget(
                 mode="direct",
@@ -318,8 +348,8 @@ class MediaService:
         return item
 
 
-def mark_deleted(item: Media, now: datetime) -> None:
-    """The cleanup job removes the files, then the row."""
+def mark_deleted(item: Media, now: datetime | None) -> None:
+    """The cleanup job removes the files, then the row. Without a time it does so first."""
     item.status = MediaStatus.DELETED
     item.attached_type = item.attached_id = item.attached_at = None
     item.expires_at = now
@@ -384,10 +414,22 @@ async def ingest(
 
 
 async def reset_stuck(session: AsyncSession, before: datetime, now: datetime) -> int:
-    """Items whose worker died mid-way go back in the queue."""
+    """Items whose worker died mid-way go back in the queue. After the last attempt they fail:
+    the file itself may be what stops the server."""
+    stuck = (Media.status == MediaStatus.PROCESSING, Media.updated_at < before)
+    await session.execute(
+        update(Media)
+        .where(*stuck, Media.attempts >= MAX_ATTEMPTS)
+        .values(
+            status=MediaStatus.FAILED,
+            error_code="processing_stopped",
+            next_attempt_at=None,
+            updated_at=func.now(),
+        )
+    )
     result = await session.execute(
         update(Media)
-        .where(Media.status == MediaStatus.PROCESSING, Media.updated_at < before)
+        .where(*stuck)
         .values(status=MediaStatus.UPLOADED, next_attempt_at=now, updated_at=func.now())
     )
     return int(result.rowcount)  # type: ignore[attr-defined]

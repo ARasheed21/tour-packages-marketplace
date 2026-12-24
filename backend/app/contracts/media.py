@@ -90,6 +90,6 @@ class MediaView(BaseModel):
     # Links to private items expire after a few minutes.
     urls: dict[str, str]
     # Why processing failed: unsupported_content, too_many_pixels, too_large, missing_upload,
-    # storage_error or unknown_purpose.
+    # storage_error, processing_stopped or unknown_purpose.
     error_code: str | None
     attached: bool
