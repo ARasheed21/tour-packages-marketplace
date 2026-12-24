@@ -1,3 +1,4 @@
+import ssl
 import uuid
 from collections.abc import AsyncIterator
 from datetime import datetime
@@ -5,6 +6,7 @@ from typing import Any
 
 from fastapi import Request
 from sqlalchemy import DateTime, MetaData, Select, func, select
+from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -43,15 +45,28 @@ class TimestampMixin(CreatedAtMixin):
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
 
 
+def with_checked_server(url: str, *, hosted: bool) -> tuple[URL, dict[str, Any]]:
+    """The address, and the connect_args that check who answers there: the server's certificate
+    and its name. `sslmode=require`, which hosts show, only encrypts, so anyone who can redirect
+    the connection would get the password. When hosted there is no way around the check."""
+    parsed = make_url(url)
+    mode = parsed.query.get("ssl")
+    if not hosted and mode not in ("require", "verify-ca", "verify-full"):
+        return parsed, {}
+    return parsed.difference_update_query(["ssl"]), {"ssl": ssl.create_default_context()}
+
+
 def create_engine_from_settings(settings: Settings) -> AsyncEngine:
+    url, checked = with_checked_server(settings.database_url, hosted=settings.hosted)
     # hide_parameters: error messages end up in the logs, and the values are personal data.
     return create_async_engine(
-        settings.database_url,
+        url,
         pool_pre_ping=True,
         pool_timeout=10,
         hide_parameters=True,
         # Seconds. A database that hangs must not hold requests forever.
         connect_args={
+            **checked,
             "timeout": 10,
             "command_timeout": 30,
             # A slow statement must not outlive its request: one second under the gateway's

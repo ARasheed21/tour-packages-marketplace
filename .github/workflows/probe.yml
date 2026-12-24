@@ -1,0 +1,35 @@
+# Temporary, removed before the merge: does the certificate of the database's host pass the check?
+name: Probe
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -q -t tpm-api ./backend
+      - run: infra/backup/install-client.sh
+      - name: The API's image
+        run: |
+          for host in ep-probe-000000.c-10.eu-central-1.aws.neon.tech ep-probe-000000.eu-central-1.aws.neon.tech; do
+            docker run --rm --entrypoint python -e JWT_SECRET=0123456789012345678901234567890123456789 \
+              -e DATABASE_URL="postgresql://nobody:nothing@$host/none?sslmode=require&channel_binding=require" tpm-api -c "
+          import asyncio
+          from app.core.config import get_settings
+          from app.core.db import create_engine_from_settings
+          async def go():
+              s = get_settings(); print(s.environment)
+              try:
+                  async with create_engine_from_settings(s).connect(): pass
+              except Exception as e: print('API', type(e).__name__, str(e)[:300])
+          asyncio.run(go())" || true
+          done
+      - name: The backup's client
+        run: |
+          . infra/backup/checked-address.sh
+          for host in ep-probe-000000.c-10.eu-central-1.aws.neon.tech ep-probe-000000.eu-central-1.aws.neon.tech; do
+            psql -d "$(checked_address "postgresql://nobody:nothing@$host/none?sslmode=require")" -c 'select 1' || true
+          done
+          psql -d "$(checked_address "postgresql://nobody:nothing@self-signed.badssl.com:443/none")" -c 'select 1' || true

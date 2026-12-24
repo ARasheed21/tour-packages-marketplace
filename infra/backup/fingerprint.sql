@@ -1,5 +1,6 @@
 -- One line per table (rows and a hash of their contents) and per sequence, in a fixed order.
--- Two databases with the same lines hold the same data.
+-- Two databases with the same lines hold the same data. The contents of analytics_salts and
+-- analytics_events are not in the copies (backup.sh says why), so they are not compared.
 \set QUIET on
 \pset format unaligned
 \pset tuples_only on
@@ -16,6 +17,7 @@ SELECT format(
     'table ' || schemaname || '.' || tablename, schemaname, tablename)
 FROM pg_tables
 WHERE schemaname NOT LIKE 'pg\_%' AND schemaname NOT LIKE 'neon%' AND schemaname <> 'information_schema'
+  AND tablename NOT IN ('analytics_salts', 'analytics_events')
 ORDER BY schemaname COLLATE "C", tablename COLLATE "C"
 \gexec
 
