@@ -13,6 +13,8 @@ from app.modules.bookings.states import OPEN_STATUSES, UNCERTAIN_STATUSES
 from app.modules.tours.models import Tour, TourDate, TourStatus
 from app.modules.users.models import ApprovalStatus, ProviderProfile, User, UserStatus
 
+SUSPENDED_BATCH = 1000  # requests of suspended providers looked at in one go
+
 _WITH_RELATIONS: tuple[ORMOption, ...] = (
     selectinload(Booking.tour).selectinload(Tour.provider),
     selectinload(Booking.tour_date),
@@ -269,34 +271,20 @@ class BookingRepository:
         ).scalar_one()
         return tour, date, fresh
 
-    async def lock_uncertain_of_provider(self, provider_id: uuid.UUID) -> list[Booking]:
-        """Lock every booking on a provider's tours that waits for an answer or a payment, after
-        the tours and the dates they are on: all that `lock_for_change` takes for each of them."""
-        waiting = (
-            select(Booking.tour_id, Booking.tour_date_id)
+    async def uncertain_of_suspended(self, provider_id: uuid.UUID | None) -> list[uuid.UUID]:
+        """The bookings that wait for an answer or a payment, oldest first, on tours of this
+        provider if they are suspended, or of every suspended provider."""
+        stmt = (
+            select(Booking.id)
             .join(Tour, Tour.id == Booking.tour_id)
-            .where(Tour.provider_id == provider_id, Booking.status.in_(UNCERTAIN_STATUSES))
-        ).subquery()
-        await self.session.execute(
-            select(Tour.id)
-            .where(Tour.id.in_(select(waiting.c.tour_id)))
-            .order_by(Tour.id)
-            .with_for_update(key_share=True)
-        )
-        dates = await self.session.execute(
-            select(TourDate.id)
-            .where(TourDate.id.in_(select(waiting.c.tour_date_id)))
-            .order_by(TourDate.id)
-            .with_for_update()
-        )
-        bookings = await self.session.execute(
-            select(Booking)
+            .join(ProviderProfile, ProviderProfile.id == Tour.provider_id)
             .where(
-                Booking.tour_date_id.in_(dates.scalars().all()),
+                ProviderProfile.approval_status == ApprovalStatus.suspended,
                 Booking.status.in_(UNCERTAIN_STATUSES),
             )
             .order_by(Booking.id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
+            .limit(SUSPENDED_BATCH)
         )
-        return list(bookings.scalars())
+        if provider_id is not None:
+            stmt = stmt.where(Tour.provider_id == provider_id)
+        return list((await self.session.execute(stmt)).scalars())

@@ -34,7 +34,7 @@ from app.modules.audit.retention import purge as purge_audit
 from app.modules.audit.seal import head as audit_head
 from app.modules.audit.seal import seal as seal_audit
 from app.modules.auth.sessions import forget_session_details
-from app.modules.bookings.closing import close_unanswered, complete_due
+from app.modules.bookings.closing import close_unanswered, complete_due, finish_suspensions
 from app.modules.media.api import (
     MediaContext,
     backfill_media,
@@ -92,6 +92,10 @@ def tick_jobs(
 ) -> list[Job]:
     async def expire_bookings(_: float) -> int:
         return len(await close_unanswered(sessions))
+
+    async def suspended_requests(left: float) -> dict[str, int]:
+        closed = await finish_suspensions(sessions, seconds=min(left, 10.0))
+        return {"suspended_requests": len(closed)} if closed else {}
 
     async def exchange_rate(_: float) -> dict[str, int]:
         return {"exchange_rate": await refresh_rate(sessions, payments)} if payments.on else {}
@@ -178,6 +182,7 @@ def tick_jobs(
     return [
         Job("expire_bookings", expire_bookings),
         Job("complete_bookings", complete_bookings),
+        Job("suspended_requests", suspended_requests),
         Job("exchange_rate", exchange_rate),
         Job("payment_timeouts", payment_timeouts),
         Job("late_payments", late_payments),

@@ -1,5 +1,4 @@
 import uuid
-from typing import Any
 
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,7 +7,7 @@ from app.contracts.audit import AuditEntry, diff
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError
 from app.core.pagination import PageParams, id_from_cursor, split_page
 from app.modules.audit.service import record
-from app.modules.bookings.workflow import close_open_of_provider
+from app.modules.bookings.closing import SUSPENDING_SECONDS, close_requests_of_suspended
 from app.modules.media import api as media_api
 from app.modules.providers.events import publish_provider_decision
 from app.modules.providers.logos import PURPOSE, TARGET
@@ -45,7 +44,6 @@ class ProviderService:
         self.session = session
         self.repo = ProviderRepository(session)
         # Requests that a suspension closed. Their travelers have to hear about it.
-        self.closed_requests: list[uuid.UUID] = []
 
     # --- provider self-service -------------------------------------------------
 
@@ -148,7 +146,10 @@ class ProviderService:
     async def suspend(
         self, profile_id: uuid.UUID, admin: User, request: Request | None
     ) -> ProviderProfile:
-        return await self._transition(profile_id, A.suspended, admin, request, "provider.suspended")
+        admin_id = admin.id
+        await self._transition(profile_id, A.suspended, admin, request, "provider.suspended")
+        await self.close_requests(profile_id, admin_id, request)
+        return await self.get(profile_id)
 
     async def set_online_payments(
         self, profile_id: uuid.UUID, enabled: bool, admin: User
@@ -176,25 +177,24 @@ class ProviderService:
         """Suspend the profile behind an account that is being suspended, if it is approved.
 
         Locks the profile either way, so an approval waits and then sees the account's new
-        status. The caller commits."""
+        status. The caller commits, and then calls close_requests."""
         profile = await self.get(profile_id, for_update=True)
         if profile.approval_status is A.approved:
             await self._apply(profile, A.suspended, admin, request, "provider.suspended")
 
-    async def _on_suspended(
-        self, profile: ProviderProfile, admin: User, request: Request | None
-    ) -> dict[str, Any]:
-        """Take the provider's tours offline and close their open booking requests, in the
-        same transaction. Tours go first: that stops new requests."""
-        tour_ids = await TourRepository(self.session).unpublish_all(profile.id)
-        booking_ids = await close_open_of_provider(
-            self.session, profile.id, actor_id=admin.id, request=request
+    async def close_requests(
+        self, profile_id: uuid.UUID, admin_id: uuid.UUID, request: Request | None
+    ) -> None:
+        """Close the open booking requests of a provider whose suspension is committed: their
+        tours are offline by then, so no new one can follow. What takes longer than an admin
+        should wait is finished in the background (finish_suspensions)."""
+        await close_requests_of_suspended(
+            self.session,
+            provider_id=profile_id,
+            actor_id=admin_id,
+            request=request,
+            seconds=SUSPENDING_SECONDS,
         )
-        self.closed_requests += booking_ids
-        return {
-            "unpublished_tour_ids": [str(i) for i in tour_ids],
-            "rejected_booking_ids": [str(i) for i in booking_ids],
-        }
 
     # --- helpers ---------------------------------------------------------------
 
@@ -244,9 +244,11 @@ class ProviderService:
         previous = profile.approval_status
         profile.approval_status = target
         profile.rejection_reason = reason if target is A.rejected else None
-        closed = (
-            await self._on_suspended(profile, admin, request) if target is A.suspended else None
-        )
+        metadata = None
+        if target is A.suspended:
+            # A number, not the ids: an entry has a limited size, a provider's tours don't.
+            offline = await TourRepository(self.session).unpublish_all(profile.id)
+            metadata = {"unpublished_tours": len(offline)}
         await record(
             self.session,
             AuditEntry(
@@ -256,6 +258,6 @@ class ProviderService:
                 entity_id=profile.id,
                 changes={"status": [previous.value, target.value]},
                 note=reason,
-                metadata=closed,
+                metadata=metadata,
             ),
         )

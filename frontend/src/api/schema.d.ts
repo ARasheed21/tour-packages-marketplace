@@ -2988,7 +2988,7 @@ export interface components {
             sent_at: string | null;
             /**
              * Skip Reason
-             * @description `preference_off`, `daily_cap` or `no_address`, when skipped.
+             * @description `preference_off`, `daily_cap`, `sender_cap` or `no_address`, if skipped.
              */
             skip_reason: string | null;
             status: components["schemas"]["DeliveryStatus"];
@@ -19440,6 +19440,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description - `TOO_MANY_TOURS`: The provider has the most tours that are allowed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
@@ -20061,6 +20070,7 @@ export interface operations {
             /**
              * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
              *     - `DATE_IN_PAST`: A tour date must start in the future.
+             *     - `DATE_TOO_FAR`: A tour date can be at most two years ahead.
              *     - `TIME_NOT_IN_ZONE`: That start time doesn't exist that day (clocks go forward).
              */
             422: {

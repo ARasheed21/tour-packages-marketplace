@@ -48,8 +48,6 @@ class UserAdminService:
 
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
-        # Requests that a suspension closed. The other side has to hear about it.
-        self.closed_requests: list[uuid.UUID] = []
 
     async def list_page(
         self, filters: UserFilters, params: PageParams
@@ -92,11 +90,11 @@ class UserAdminService:
         user.status = target
         # Also when reactivating: a refresh during the suspension may have left a new token.
         await AuthRepository(self.session).revoke_all_for_user(user_id, datetime.now(UTC))
-        if target is UserStatus.suspended and user.provider_profile is not None:
+        providers = ProviderService(self.session)
+        profile_id = user.provider_profile.id if user.provider_profile else None
+        if target is UserStatus.suspended and profile_id is not None:
             # Nobody could answer their bookings, so their tours must not stay open.
-            providers = ProviderService(self.session)
-            await providers.suspend_with_account(user.provider_profile.id, admin, request)
-            self.closed_requests += providers.closed_requests
+            await providers.suspend_with_account(profile_id, admin, request)
         await record(
             self.session,
             AuditEntry(
@@ -110,9 +108,11 @@ class UserAdminService:
         )
         await self.session.commit()
         if target is UserStatus.suspended:
+            if profile_id is not None:
+                await providers.close_requests(profile_id, admin_id, request)
             # After the commit: creating a booking locks the account, so none can follow.
             waiting = await BookingRepository(self.session).uncertain_of_traveler(user_id)
-            self.closed_requests += await apply_many(
+            await apply_many(
                 self.session,
                 [booking_id for booking_id, _ in waiting],
                 BookingAction.cancel,

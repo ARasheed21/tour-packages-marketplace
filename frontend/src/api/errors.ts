@@ -168,6 +168,8 @@ const MESSAGES: Record<string, string> = {
   INVALID_DESTINATION: "This destination isn't offered any more. Choose another one.",
   CAPACITY_BELOW_RESERVED: "More places than that are already taken.",
   TOUR_DATE_EXISTS: "This tour already has this date.",
+  DATE_TOO_FAR: "Dates can be at most two years ahead. Choose an earlier day.",
+  TOO_MANY_TOURS: "You have the most tours we allow. Delete a draft you don't need first.",
   DATE_IN_PAST: "This start time has passed. Choose a later day or time.",
   TOUR_DATE_PASSED: "This tour has already started, so this can't be done any more.",
   TOUR_NOT_ENDED: "You can do this once the tour has ended.",

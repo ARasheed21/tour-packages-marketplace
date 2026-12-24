@@ -78,6 +78,7 @@ export function typeLabel(type: string): string {
 
 const SKIPPED: Record<string, string> = {
   preference_off: "This person has turned these emails off.",
+  sender_cap: "The traveler behind this already caused the most emails one person can in a day.",
   daily_cap: "This person already got the most emails we send in one day.",
   no_address: "There is no email address.",
 };

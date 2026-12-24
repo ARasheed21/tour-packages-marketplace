@@ -25,6 +25,7 @@ from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.states import (
     CLOSING_ACTIONS,
     CORRECTIONS,
+    UNCERTAIN_STATUSES,
     BookingAction,
     auto_complete_at,
     counts_as_booking,
@@ -258,33 +259,35 @@ async def _has_review(session: AsyncSession, booking: Booking) -> bool:
     return (await session.execute(stmt)).first() is not None
 
 
-async def close_open_of_provider(
+async def close_request_of_suspended(
     session: AsyncSession,
-    provider_id: uuid.UUID,
+    booking_id: uuid.UUID,
     *,
-    actor_id: uuid.UUID,
+    actor_id: uuid.UUID | None,
     request: Request | None,
-) -> list[uuid.UUID]:
-    """Close what a suspended provider can no longer answer, or be paid for: waiting requests
-    are rejected, and accepted ones that aren't paid yet are cancelled. The caller commits.
+) -> bool:
+    """Close one booking that a suspended provider can no longer answer, or be paid for: a
+    waiting request is rejected, and an accepted one that isn't paid yet is cancelled. False
+    when it was answered, paid or closed a moment ago. The caller commits.
 
-    Call it after their tours are offline and the provider row is locked, so no new
-    request can appear. Accepted (and paid) bookings stay for an admin to resolve."""
-    bookings = await BookingRepository(session).lock_uncertain_of_provider(provider_id)
-    for booking in bookings:
-        waiting = booking.status is S.pending
-        await apply_action(
-            session,
-            booking,
-            BookingAction.reject if waiting else BookingAction.cancel,
-            actor_id=actor_id,
-            request=request,
-            note=_PROVIDER_UNAVAILABLE if waiting else None,
-            reason=None if waiting else _PROVIDER_UNAVAILABLE,
-            audit_reason="provider_suspended",
-            # Not `system`: that one stands for the traveler's own suspension, which the
-            # traveler isn't told about. This one they have to hear.
-            cancelled_by=None if waiting else CancelledBy.admin,
-            cause="provider_unavailable",
-        )
-    return [booking.id for booking in bookings]
+    Accepted (and paid) bookings stay for an admin to resolve."""
+    booking = await session.get_one(Booking, booking_id)
+    _, _, booking = await BookingRepository(session).lock_for_change(booking)
+    if booking.status not in UNCERTAIN_STATUSES:
+        return False
+    waiting = booking.status is S.pending
+    await apply_action(
+        session,
+        booking,
+        BookingAction.reject if waiting else BookingAction.cancel,
+        actor_id=actor_id,
+        request=request,
+        note=_PROVIDER_UNAVAILABLE if waiting else None,
+        reason=None if waiting else _PROVIDER_UNAVAILABLE,
+        audit_reason="provider_suspended",
+        # Not `system`: that one stands for the traveler's own suspension, which the
+        # traveler isn't told about. This one they have to hear.
+        cancelled_by=None if waiting else CancelledBy.admin,
+        cause="provider_unavailable",
+    )
+    return True

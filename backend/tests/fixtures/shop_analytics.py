@@ -135,6 +135,9 @@ class Products:
             if ref.subject_id in OWNERS and not (public_only and ref.subject_id == HIDDEN)
         }
 
+    async def known(self, session: AsyncSession, prop: str, values: Collection[str]) -> set[str]:
+        return set(values)
+
     async def labels(self, session: AsyncSession, ids: Collection[UUID]) -> dict[UUID, str]:
         names = {LAMP: "Lamp", FOREIGN: "Foreign lamp"}  # the chair was deleted
         return {i: names[i] for i in ids if i in names}
