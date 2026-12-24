@@ -269,33 +269,34 @@ class BookingRepository:
         ).scalar_one()
         return tour, date, fresh
 
-    async def lock_uncertain_of_provider(
-        self, provider_id: uuid.UUID
-    ) -> tuple[dict[uuid.UUID, TourDate], list[Booking]]:
+    async def lock_uncertain_of_provider(self, provider_id: uuid.UUID) -> list[Booking]:
         """Lock every booking on a provider's tours that waits for an answer or a payment, after
-        the dates they are on."""
+        the tours and the dates they are on: all that `lock_for_change` takes for each of them."""
         waiting = (
-            select(Booking.tour_date_id)
+            select(Booking.tour_id, Booking.tour_date_id)
             .join(Tour, Tour.id == Booking.tour_id)
             .where(Tour.provider_id == provider_id, Booking.status.in_(UNCERTAIN_STATUSES))
+        ).subquery()
+        await self.session.execute(
+            select(Tour.id)
+            .where(Tour.id.in_(select(waiting.c.tour_id)))
+            .order_by(Tour.id)
+            .with_for_update(key_share=True)
         )
-        dates = (
-            await self.session.execute(
-                select(TourDate)
-                .where(TourDate.id.in_(waiting))
-                .order_by(TourDate.id)
-                .with_for_update()
-                .execution_options(populate_existing=True)
+        dates = await self.session.execute(
+            select(TourDate.id)
+            .where(TourDate.id.in_(select(waiting.c.tour_date_id)))
+            .order_by(TourDate.id)
+            .with_for_update()
+        )
+        bookings = await self.session.execute(
+            select(Booking)
+            .where(
+                Booking.tour_date_id.in_(dates.scalars().all()),
+                Booking.status.in_(UNCERTAIN_STATUSES),
             )
-        ).scalars()
-        by_id = {d.id: d for d in dates}
-        bookings = (
-            await self.session.execute(
-                select(Booking)
-                .where(Booking.tour_date_id.in_(by_id), Booking.status.in_(UNCERTAIN_STATUSES))
-                .order_by(Booking.id)
-                .with_for_update()
-                .execution_options(populate_existing=True)
-            )
-        ).scalars()
-        return by_id, list(bookings)
+            .order_by(Booking.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return list(bookings.scalars())
