@@ -106,6 +106,7 @@ from app.modules.payments.refund_step import RefundStep
 from app.modules.payments.router import admin_router as payments_admin_router
 from app.modules.payments.router import callback_router as payment_callback_router
 from app.modules.payments.router import refunds_router
+from app.modules.providers.logos import drop_removed_logo
 from app.modules.providers.router import admin_router as providers_admin_router
 from app.modules.providers.router import provider_router
 from app.modules.reviews.router import admin_router as reviews_admin_router
@@ -191,7 +192,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         api_prefix=API_PREFIX,
         budget_bytes=STORAGE_BUDGET_BYTES,
         audit=record,
-        removed_hooks={"tour": drop_removed_photo, "payout": drop_removed_proof},
+        removed_hooks={
+            "tour": drop_removed_photo,
+            "payout": drop_removed_proof,
+            "provider": drop_removed_logo,
+        },
     )
     app.state.audit_actors = UserActorDirectory()
     app.state.google = google_verifier(settings, app.state.metrics)  # None: Google is off

@@ -14,7 +14,7 @@ NON_NULLABLE = {
 }
 NULLABLE = {
     "CategoryUpdate": ["description"],
-    "ProviderProfileUpdate": ["logo_url", "phone"],
+    "ProviderProfileUpdate": ["logo_media_id", "phone"],
     "UpdateMeRequest": ["phone"],
 }
 

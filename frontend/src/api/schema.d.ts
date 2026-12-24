@@ -3372,7 +3372,10 @@ export interface components {
             id: string;
             /** Location */
             location: string | null;
-            /** Logo Url */
+            /**
+             * Logo Url
+             * @description The uploaded logo, from our own storage.
+             */
             logo_url: string | null;
             /**
              * Online Payments
@@ -5665,7 +5668,10 @@ export interface components {
             id: string;
             /** Location */
             location: string | null;
-            /** Logo Url */
+            /**
+             * Logo Url
+             * @description The uploaded logo, from our own storage.
+             */
             logo_url: string | null;
             /** Phone */
             phone: string | null;
@@ -5687,8 +5693,11 @@ export interface components {
             description?: string | null;
             /** Location */
             location?: string | null;
-            /** Logo Url */
-            logo_url?: string | null;
+            /**
+             * Logo Media Id
+             * @description A ready upload of your own with the purpose provider_logo. Null removes the logo.
+             */
+            logo_media_id?: string | null;
             /** Phone */
             phone?: string | null;
         };
@@ -19043,6 +19052,27 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `MEDIA_NOT_READY`: The file is not processed yet. Wait for status `ready`.
+             *     - `MEDIA_ALREADY_ATTACHED`: The file is already in use.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
             413: {
                 headers: {
@@ -19061,7 +19091,10 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            /**
+             * @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.
+             *     - `MEDIA_WRONG_PURPOSE`: No such upload purpose, or the file is for another.
+             */
             422: {
                 headers: {
                     [name: string]: unknown;

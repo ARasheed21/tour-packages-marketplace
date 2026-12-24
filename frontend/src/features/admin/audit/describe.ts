@@ -104,6 +104,8 @@ const FIELDS: Record<string, string> = {
   business_name: "Business name",
   contact_email: "Contact email",
   country_code: "Country",
+  logo_media_id: "Logo",
+  // From before logos were uploaded. Its history stays.
   logo_url: "Logo address",
   slug: "Web address",
   is_active: "In use",

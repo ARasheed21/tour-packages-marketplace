@@ -141,7 +141,18 @@ function Provider({ provider }: { provider: AdminProvider }) {
                 provider.contact_email ? <MailLink email={provider.contact_email} /> : null,
               ],
               ["Phone", provider.phone],
-              ["Logo address", provider.logo_url],
+              [
+                "Logo",
+                provider.logo_url ? (
+                  <img
+                    key="logo"
+                    src={provider.logo_url}
+                    alt={`Logo of ${provider.business_name}`}
+                    loading="lazy"
+                    className="size-14 rounded-button border border-border object-contain"
+                  />
+                ) : null,
+              ],
               ["Joined", formatMoment(provider.created_at)],
             ]}
           />

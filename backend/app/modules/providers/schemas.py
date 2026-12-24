@@ -1,16 +1,16 @@
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Self
 
-from pydantic import EmailStr, Field, HttpUrl, StringConstraints, UrlConstraints
+from pydantic import EmailStr, Field, StringConstraints
 
 from app.core.schemas import PatchModel, Phone, RequestModel, ResponseModel
-from app.modules.users.models import ApprovalStatus, UserStatus
+from app.modules.providers.logos import Logos
+from app.modules.users.models import ApprovalStatus, ProviderProfile, UserStatus
 
 BusinessName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)
 ]
-HttpsUrl = Annotated[HttpUrl, UrlConstraints(allowed_schemes=["https"], max_length=1024)]
 
 
 class ProviderProfileOut(ResponseModel):
@@ -20,15 +20,20 @@ class ProviderProfileOut(ResponseModel):
     phone: str | None
     location: str | None
     contact_email: str | None
-    logo_url: str | None
+    logo_url: str | None = Field(description="The uploaded logo, from our own storage.")
     approval_status: ApprovalStatus
     rejection_reason: str | None
     created_at: datetime
     updated_at: datetime
 
+    @classmethod
+    def build(cls, profile: ProviderProfile, logos: Logos) -> Self:
+        values = {n: getattr(profile, n) for n in cls.model_fields if n != "logo_url"}
+        return cls.model_validate({**values, "logo_url": logos.url(profile)})
+
 
 class ProviderProfileUpdate(PatchModel):
-    NULLABLE = frozenset({"description", "phone", "location", "contact_email", "logo_url"})
+    NULLABLE = frozenset({"description", "phone", "location", "contact_email", "logo_media_id"})
 
     business_name: BusinessName | None = None
     description: (
@@ -37,7 +42,11 @@ class ProviderProfileUpdate(PatchModel):
     phone: Phone | None = None
     location: Annotated[str, StringConstraints(strip_whitespace=True, max_length=160)] | None = None
     contact_email: EmailStr | None = None
-    logo_url: HttpsUrl | None = None
+    logo_media_id: uuid.UUID | None = Field(
+        default=None,
+        description="A ready upload of your own with the purpose provider_logo. Null removes the "
+        "logo.",
+    )
 
 
 class ProviderUserOut(ResponseModel):

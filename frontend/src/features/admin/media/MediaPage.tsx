@@ -208,6 +208,11 @@ function MediaRow({ item, onClosed }: { item: AdminMedia; onClosed: () => void }
             <li>
               In use on <TextLink to={onePath("tours", item.attached_id)}>a tour</TextLink>
             </li>
+          ) : item.attached_type === "provider" && item.attached_id ? (
+            <li>
+              In use as the logo of{" "}
+              <TextLink to={onePath("providers", item.attached_id)}>a provider</TextLink>
+            </li>
           ) : item.attached_type ? (
             <li>In use ({item.attached_type})</li>
           ) : (

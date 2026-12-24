@@ -51,14 +51,15 @@ async def ready_photo(
     user: User,
     drain: Callable[[], Awaitable[object]],
     data: bytes | None = None,
+    purpose: str = "tour_photo",
 ) -> str:
-    """A tour photo uploaded through the media API (proxy mode) and processed: its media_id."""
+    """A photo uploaded through the media API (proxy mode) and processed: its media_id."""
     data = image_bytes() if data is None else data
     created = await client.post(
         "/api/v1/media/uploads",
         headers=auth_headers(user),
         json={
-            "purpose": "tour_photo",
+            "purpose": purpose,
             "filename": "photo.jpg",
             "content_type": "image/jpeg",
             "size_bytes": len(data),

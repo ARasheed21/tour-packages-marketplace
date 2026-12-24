@@ -388,9 +388,16 @@ class PublicTourOut(ResponseModel):
 
     @classmethod
     def build(cls, tour: Tour, photos: Photos) -> Self:
-        values = {n: getattr(tour, n) for n in cls.model_fields if n != "images"}
+        values = {n: getattr(tour, n) for n in cls.model_fields if n not in ("images", "provider")}
         images = [TourImageOut.build(i, photos) for i in tour.images]
-        return cls.model_validate({**values, "images": images})
+        provider = PublicProviderOut(
+            id=tour.provider.id,
+            business_name=tour.provider.business_name,
+            description=tour.provider.description,
+            location=tour.provider.location,
+            logo_url=photos.logo_url(tour.provider),
+        )
+        return cls.model_validate({**values, "images": images, "provider": provider})
 
 
 class PublicTourDateOut(ResponseModel):

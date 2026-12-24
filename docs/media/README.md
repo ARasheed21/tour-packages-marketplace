@@ -1,7 +1,7 @@
 # The media service
 
-Uploads of any kind: tour photos now; provider logos, avatars, review photos and private
-documents when their features come. A feature never touches a bucket: it takes a `media_id` from
+Uploads of any kind: tour photos, provider logos and bank confirmations now; avatars, review
+photos and private documents when their features come. A feature never touches a bucket: it takes a `media_id` from
 the client and attaches it. The module is built to be copied into another project. The design
 and its reasons are in the [spec](../superpowers/specs/2026-12-20-media-service-design.md).
 
@@ -33,7 +33,7 @@ The website does all of this in `uploadMedia(file, purpose, {onProgress, signal}
 the same key, and maps `error_code` to words. `<MediaImage urls sizes>` shows the result with a
 `srcset` (320w, 960w, 2048w), so a phone loads the small version. Since the upload goes straight
 to the bucket, the website's `Content-Security-Policy` must allow the bucket's address in
-`connect-src` (`frontend/public/_headers`).
+`connect-src`, and in `img-src` to show the photos (`frontend/public/_headers`).
 
 To try it without the website, `scripts/upload_media.py` does all of this for one file, in
 either mode, with an access token from `POST /auth/login`:
@@ -47,28 +47,28 @@ uv run python scripts/upload_media.py photo.jpg \
 
 ## Statuses
 
-| Status | Meaning |
-| --- | --- |
-| `pending` | The item exists; the file has not arrived. Removed after 1 hour. |
-| `uploaded` | The file is in quarantine (`raw/{id}` in the private bucket), waiting for the worker. |
-| `processing` | The worker has it. Back to `uploaded` if the worker dies (after 10 minutes). |
-| `ready` | Versions stored; `urls` filled. Unattached ready items are removed after 24 hours. |
-| `failed` | `error_code`: `unsupported_content`, `too_many_pixels`, `too_large`, `missing_upload`, `storage_error`. Removed after 24 hours. Never served. |
-| `deleted` | Let go by its feature or owner. The cleanup job removes files, then the row. |
+| Status       | Meaning                                                                                                                                       |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pending`    | The item exists; the file has not arrived. Removed after 1 hour.                                                                              |
+| `uploaded`   | The file is in quarantine (`raw/{id}` in the private bucket), waiting for the worker.                                                         |
+| `processing` | The worker has it. Back to `uploaded` if the worker dies (after 10 minutes).                                                                  |
+| `ready`      | Versions stored; `urls` filled. Unattached ready items are removed after 24 hours.                                                            |
+| `failed`     | `error_code`: `unsupported_content`, `too_many_pixels`, `too_large`, `missing_upload`, `storage_error`. Removed after 24 hours. Never served. |
+| `deleted`    | Let go by its feature or owner. The cleanup job removes files, then the row.                                                                  |
 
 ## Purposes
 
 Each kind of upload is configuration in `app/media_config.py`; a new kind needs no code.
 
-| Purpose | Types | Max | Versions | Visibility | Quota per owner | Who may upload |
-| --- | --- | --- | --- | --- | --- | --- |
-| `tour_photo` | JPEG, PNG, WebP | 10 MB | thumb 320, medium 960, large 2048 | public | 500 MB | approved providers |
-| `provider_logo` | JPEG, PNG, WebP | 5 MB | thumb, medium (square) | public | 10 MB | providers |
-| `avatar` | JPEG, PNG, WebP | 5 MB | thumb, medium (square) | public | 10 MB | anyone signed in |
-| `review_photo` | JPEG, PNG, WebP | 10 MB | thumb, medium, large | public | 50 MB | anyone signed in |
-| `document` | PDF | 5 MB | none | private (10-minute links) | 25 MB | providers |
-| `payout_proof` | PDF | 5 MB | none | private (10-minute links) | none | admins |
-| `payout_proof_image` | JPEG, PNG, WebP | 10 MB | large | private (10-minute links) | none | admins |
+| Purpose              | Types           | Max   | Versions                          | Visibility                | Quota per owner | Who may upload     |
+| -------------------- | --------------- | ----- | --------------------------------- | ------------------------- | --------------- | ------------------ |
+| `tour_photo`         | JPEG, PNG, WebP | 10 MB | thumb 320, medium 960, large 2048 | public                    | 500 MB          | approved providers |
+| `provider_logo`      | JPEG, PNG, WebP | 5 MB  | thumb, medium (square)            | public                    | 10 MB           | providers          |
+| `avatar`             | JPEG, PNG, WebP | 5 MB  | thumb, medium (square)            | public                    | 10 MB           | anyone signed in   |
+| `review_photo`       | JPEG, PNG, WebP | 10 MB | thumb, medium, large              | public                    | 50 MB           | anyone signed in   |
+| `document`           | PDF             | 5 MB  | none                              | private (10-minute links) | 25 MB           | providers          |
+| `payout_proof`       | PDF             | 5 MB  | none                              | private (10-minute links) | none            | admins             |
+| `payout_proof_image` | JPEG, PNG, WebP | 10 MB | large                             | private (10-minute links) | none            | admins             |
 
 Who may upload what is the host's decision, in `app/integrations/media.py`.
 The provider who was paid can open the two proofs of a payout too.
@@ -107,12 +107,12 @@ this as **Admin → Media**.
 
 ## Storage
 
-| Where | What | Key |
-| --- | --- | --- |
-| Private bucket (`S3_PRIVATE_BUCKET`) | raw uploads in quarantine | `raw/{media_id}` |
-| Private bucket | private files (documents) | `d/{media_id}/{sha8}.pdf` |
-| Public bucket (`S3_BUCKET`) | processed image versions | `m/{media_id}/{name}-{sha8}.webp` |
-| Public bucket | photos from before the media service | `tours/...` |
+| Where                                | What                                 | Key                               |
+| ------------------------------------ | ------------------------------------ | --------------------------------- |
+| Private bucket (`S3_PRIVATE_BUCKET`) | raw uploads in quarantine            | `raw/{media_id}`                  |
+| Private bucket                       | private files (documents)            | `d/{media_id}/{sha8}.pdf`         |
+| Public bucket (`S3_BUCKET`)          | processed image versions             | `m/{media_id}/{name}-{sha8}.webp` |
+| Public bucket                        | photos from before the media service | `tours/...`                       |
 
 Keys are never reused, so every file is stored with `Cache-Control: public, max-age=31536000,
 immutable`. Without `S3_BUCKET` (development, tests), both stores are local folders
@@ -164,7 +164,7 @@ and `app/core/images.py`, and `frontend/src/features/media/`. Create the table f
 5. In the app: a `MediaContext` on `app.state.media` (with `audit` and `removed_hooks` for the
    admin routes), `MediaProcess` in the worker, `cleanup_media`, `backfill_media` and
    `reconcile_media` in the scheduler, both routers, and a body limit for `/media/{id}/content`.
-6. On the website: the bucket's address in `connect-src`.
+6. On the website: the bucket's address in `connect-src` and `img-src`.
 
 Then, in a feature, take a `media_id` from the client and call `attach()` in the same
 transaction as the feature's own row.
