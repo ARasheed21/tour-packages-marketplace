@@ -1,7 +1,7 @@
 import datetime as dt
 import uuid
 
-from sqlalchemy import Select, select, update
+from sqlalchemy import Select, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.interfaces import ORMOption
@@ -85,6 +85,15 @@ class TourRepository:
             .with_for_update(of=ProviderProfile, read=True)
         )
         return (await self.session.execute(stmt)).scalar_one_or_none()
+
+    async def count_of_provider(self, provider_id: uuid.UUID) -> int:
+        """Holds a lock until the commit, so that two new tours are counted one after another."""
+        await self.session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+            {"key": f"tours-of:{provider_id}"},
+        )
+        stmt = select(func.count()).select_from(Tour).where(Tour.provider_id == provider_id)
+        return (await self.session.execute(stmt)).scalar_one()
 
     async def unpublish_all(self, provider_id: uuid.UUID) -> list[uuid.UUID]:
         """Take every published tour of a provider offline. Returns their ids."""

@@ -1,5 +1,6 @@
 import secrets
 import uuid
+from datetime import timedelta
 from typing import Any
 
 from fastapi import Request
@@ -25,6 +26,8 @@ from app.modules.tours.times import place, start_of, validate_zone
 from app.modules.tours.workflow import apply_action
 from app.modules.users.models import User
 
+MAX_TOURS = 200  # of one provider, whatever their status
+DATES_AHEAD = timedelta(days=730)  # one date a day at most, so this also limits how many
 _SUFFIX_BYTES = 3  # 6 hex characters
 
 
@@ -76,9 +79,16 @@ class TourService:
         await self._check_catalog(values)
         if values["time_zone"] is not None:
             validate_zone(values["time_zone"])
+        provider_id = provider_id_of(user)
+        if await self.repo.count_of_provider(provider_id) >= MAX_TOURS:
+            raise ConflictError(
+                "TOO_MANY_TOURS",
+                f"You can have at most {MAX_TOURS} tours. Delete a draft you don't need first.",
+                {"limit": MAX_TOURS},
+            )
         slug = await self._free_slug(data.title)
         tour = Tour(
-            provider_id=provider_id_of(user),
+            provider_id=provider_id,
             slug=slug,
             cancellation_policy_id=(await default_policy(self.session)).id,
             **values,
@@ -211,6 +221,13 @@ class TourService:
     ) -> tuple[TourDate, Tour]:
         tour = await self.get_own(user, tour_id, for_update=True)
         self._check_dates_unlocked(tour.status)
+        latest = (utc_now() + DATES_AHEAD).date()
+        if data.date > latest:
+            raise UnprocessableError(
+                "DATE_TOO_FAR",
+                "Dates can be at most two years ahead.",
+                {"latest": latest.isoformat()},
+            )
         item = TourDate(
             tour_id=tour_id,
             date=data.date,

@@ -24,6 +24,10 @@ class SubjectResolver(Protocol):
         """What to call these subjects in a report. Left out: those that are gone."""
         ...
 
+    async def known(self, session: AsyncSession, prop: str, values: Collection[str]) -> set[str]:
+        """Which of these values of a property (EventSpec.known) really exist."""
+        ...
+
 
 class HistorySource(Protocol):
     kind: str

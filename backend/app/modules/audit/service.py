@@ -20,12 +20,12 @@ def _size(entry: AuditEntry) -> int:
 
 
 def _within_limit(entry: AuditEntry) -> AuditEntry:
-    """Refuse an entry that is too large, or in production keep only its field names: auditing
-    must never break what is being audited."""
+    """Refuse an entry that is too large while we develop. When hosted, keep only its field
+    names: auditing must never break what is being audited."""
     size = _size(entry)
     if size <= MAX_ENTRY_SIZE:
         return entry
-    if get_settings().environment != "production":
+    if get_settings().environment in ("local", "test"):
         raise ValueError(f"The audit entry {entry.action} is too large ({size} characters).")
     log.error("audit_entry_too_large", action=entry.action, size=size)
     return entry.model_copy(

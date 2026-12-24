@@ -35,6 +35,7 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 409 | `MEDIA_NOT_READY` | The file is not processed yet. Wait for status `ready`. |
 | 409 | `MEDIA_NOT_UPLOADED` | Complete was called before the file arrived. |
 | 409 | `MEDIA_QUOTA_EXCEEDED` | The owner has no storage left for this kind of upload. |
+| 409 | `MEDIA_STORAGE_FULL` | The storage for all uploads is nearly full. |
 | 409 | `NAME_TAKEN` | Another category or cancellation policy has this name. |
 | 409 | `NOTHING_TO_REFUND` | Nothing was paid, or all of it went back already. |
 | 409 | `NOTHING_TO_RETRY` | The notification has no failed email to send again. |
@@ -70,12 +71,14 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 409 | `TOUR_DATE_UNAVAILABLE` | The tour date is closed, cancelled or in the past. |
 | 409 | `TOUR_NOT_DELETABLE` | Only draft tours can be deleted. |
 | 409 | `TOUR_NOT_EDITABLE` | The tour cannot be edited in its current status. |
+| 409 | `TOO_MANY_TOURS` | The provider has the most tours that are allowed. |
 | 409 | `TOUR_NOT_PUBLISHED` | Only published tours can be featured. |
 | 413 | `MEDIA_TOO_LARGE` | The file is larger than this kind of upload takes. |
 | 413 | `PAYLOAD_TOO_LARGE` | The body is over 1 MB, the image over 5 MB or the file over 10 MB. |
 | 415 | `MEDIA_TYPE_NOT_ALLOWED` | This kind of upload does not take this file type. |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | The body is not JSON, or the image is not a JPEG, PNG or WebP file. |
 | 422 | `DATE_IN_PAST` | A tour date must start in the future. |
+| 422 | `DATE_TOO_FAR` | A tour date can be at most two years ahead. |
 | 422 | `GROUP_TOO_LARGE` | The tour does not take groups of this size. |
 | 422 | `IMAGE_TOO_LARGE` | The image has too many pixels. |
 | 422 | `INVALID_CATEGORY` | The category does not exist or is inactive. |

@@ -46,6 +46,7 @@ export const FAILURE_LABEL: Record<string, string> = {
   too_large: "Too large",
   missing_upload: "The file never arrived",
   storage_error: "Could not be stored",
+  processing_stopped: "Processing stopped every time",
   unknown_purpose: "Unknown kind of upload",
   backfill_failed: "Old photo: smaller sizes could not be made",
 };

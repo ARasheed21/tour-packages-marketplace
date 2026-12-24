@@ -36,6 +36,7 @@ from app.modules.analytics.context import AnalyticsContext
 from app.modules.analytics.ports import AnalyticsMetrics
 from app.modules.cancellation.models import CancellationPolicy
 from app.modules.cancellation.terms import free_hours
+from app.modules.catalog.models import Category, Destination
 from app.modules.tours.browse import visible
 from app.modules.tours.models import Tour, TourDate, TourDateStatus
 from app.modules.tours.service import provider_id_of
@@ -117,6 +118,10 @@ class TourSubjects:
     async def labels(self, session: AsyncSession, ids: Collection[UUID]) -> dict[UUID, str]:
         rows = await session.execute(select(Tour.id, Tour.title).where(Tour.id.in_(ids)))
         return {row.id: row.title for row in rows}
+
+    async def known(self, session: AsyncSession, prop: str, values: Collection[str]) -> set[str]:
+        slug = {"destination": Destination.slug, "category": Category.slug}[prop]
+        return set(await session.scalars(select(slug).where(slug.in_(values))))
 
 
 # --- whose reports ---------------------------------------------------------------------

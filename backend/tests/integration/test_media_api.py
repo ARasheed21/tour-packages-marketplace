@@ -1,5 +1,6 @@
 """The media API in proxy mode (local disk), as the website and other clients use it."""
 
+from collections.abc import AsyncIterator
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -149,11 +150,11 @@ async def test_what_is_refused_up_front(client: AsyncClient, provider: User) -> 
         (UserRole.traveler, None, "tour_photo", False),
         (UserRole.provider, ApprovalStatus.pending, "tour_photo", False),
         (UserRole.provider, ApprovalStatus.pending, "provider_logo", True),
-        (UserRole.provider, ApprovalStatus.approved, "document", True),
-        (UserRole.traveler, None, "document", False),
-        (UserRole.traveler, None, "avatar", True),
-        (UserRole.traveler, None, "review_photo", True),
-        (UserRole.admin, None, "avatar", True),
+        # No feature uses these yet.
+        (UserRole.provider, ApprovalStatus.approved, "document", False),
+        (UserRole.traveler, None, "avatar", False),
+        (UserRole.traveler, None, "review_photo", False),
+        (UserRole.admin, None, "avatar", False),
     ],
 )
 async def test_who_may_upload_what(
@@ -210,6 +211,53 @@ async def test_the_quota(client: AsyncClient, db_session: AsyncSession, provider
     assert r.json()["error"]["details"] == {"quota_bytes": 500 * MB, "used_bytes": 500 * MB}
 
 
+async def test_the_quota_counts_what_may_still_take_space(
+    client: AsyncClient, db_session: AsyncSession, provider: User
+) -> None:
+    now = utc_now()
+    # Removed, but its files wait for the cleanup.
+    await make_media(
+        db_session, provider, status="deleted", size_bytes=100 * MB, expires_at=now, raw_key=None
+    )
+    # Made small already, but the form may bring the announced size again.
+    await make_media(db_session, provider, size_bytes=MB, declared_size=300 * MB)
+    # Older: only what is stored.
+    await make_media(
+        db_session,
+        provider,
+        size_bytes=100 * MB,
+        declared_size=400 * MB,
+        created_at=now - timedelta(hours=2),
+    )
+    r = await _create(client, provider, b"x")
+    assert (r.status_code, r.json()["error"]["code"]) == (409, "MEDIA_QUOTA_EXCEEDED")
+    assert r.json()["error"]["details"]["used_bytes"] == 500 * MB
+
+
+async def test_no_uploads_when_the_storage_is_nearly_full(
+    app: FastAPI, client: AsyncClient, db_session: AsyncSession, provider: User
+) -> None:
+    app.state.media.budget_bytes = 100 * MB
+    someone = await make_provider(db_session)
+    await make_media(db_session, someone, size_bytes=90 * MB)
+    r = await _create(client, provider, b"x")
+    assert (r.status_code, r.json()["error"]["code"]) == (409, "MEDIA_STORAGE_FULL")
+    # The bank confirmations of admins still have room.
+    admin = await make_user(db_session, role=UserRole.admin)
+    r = await _create(client, admin, b"x", purpose="payout_proof", content_type="application/pdf")
+    assert r.status_code == 201
+
+
+async def test_a_finished_upload_gives_no_second_form(
+    client: AsyncClient, provider: User, drain: Drain
+) -> None:
+    data = image_bytes()
+    first = await _create(client, provider, data, key="abc")
+    await client.put(first.json()["upload"]["url"], headers=auth_headers(provider), content=data)
+    again = await _create(client, provider, data, key="abc")
+    assert (again.status_code, again.json()["error"]["code"]) == (409, "IDEMPOTENCY_CONFLICT")
+
+
 async def test_items_of_others_do_not_exist(
     client: AsyncClient, db_session: AsyncSession, provider: User
 ) -> None:
@@ -248,14 +296,48 @@ async def test_the_proxy_upload_size_limit(
     app: FastAPI, client: AsyncClient, provider: User
 ) -> None:
     data = b"x" * 100
-    created = await _create(client, provider, data, purpose="avatar")
+    created = await _create(client, provider, data, purpose="provider_logo")
     url = created.json()["upload"]["url"]
-    big = b"x" * (5 * MB + 1)  # an avatar takes 5 MB
+    big = b"x" * (5 * MB + 1)  # a logo takes 5 MB
     r = await client.put(url, headers=auth_headers(provider), content=big)
     assert (r.status_code, r.json()["error"]["code"]) == (413, "MEDIA_TOO_LARGE")
     huge = b"x" * (10 * MB + 65_537)  # over every purpose: the middleware stops it
     r = await client.put(url, headers=auth_headers(provider), content=huge)
     assert (r.status_code, r.json()["error"]["code"]) == (413, "PAYLOAD_TOO_LARGE")
+
+
+async def test_direct_mode_takes_no_file_through_the_api(
+    app: FastAPI, client: AsyncClient, provider: User
+) -> None:
+    created = await _create(client, provider, b"x")
+    app.state.media.mode = "direct"
+    url = created.json()["upload"]["url"]
+    r = await client.put(url, headers=auth_headers(provider), content=b"x")
+    assert r.status_code == 404
+
+
+async def test_a_slow_file_holds_no_connection(
+    client: AsyncClient, db_session: AsyncSession, provider: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    created = await _create(client, provider, b"xy")
+    events: list[str] = []
+    commit = db_session.commit
+
+    async def watched() -> None:
+        events.append("commit")
+        await commit()
+
+    async def body() -> AsyncIterator[bytes]:
+        for part in (b"x", b"y"):
+            events.append("body")
+            yield part
+
+    monkeypatch.setattr(db_session, "commit", watched)
+    url = created.json()["upload"]["url"]
+    r = await client.put(url, headers=auth_headers(provider), content=body())
+    assert r.status_code == 202, r.text
+    # httpx's test transport sends each part only when the API asks for it.
+    assert events[:3] == ["commit", "body", "body"]
 
 
 async def test_a_bad_file_fails_with_a_reason(
@@ -272,19 +354,20 @@ async def test_a_bad_file_fails_with_a_reason(
 
 
 async def test_documents_are_private_and_download(
-    client: AsyncClient, db_session: AsyncSession, provider: User, drain: Drain, media_root: Path
+    client: AsyncClient, db_session: AsyncSession, drain: Drain, media_root: Path
 ) -> None:
+    admin = await make_user(db_session, role=UserRole.admin)
     pdf = b"%PDF-1.4\n%fake but signed\n"
     item = await _upload(
         client,
-        provider,
+        admin,
         pdf,
-        purpose="document",
+        purpose="payout_proof",
         content_type="application/pdf",
         filename="Licence 2026.pdf",
     )
     await drain()
-    view = (await client.get(f"{MEDIA}/{item['id']}", headers=auth_headers(provider))).json()
+    view = (await client.get(f"{MEDIA}/{item['id']}", headers=auth_headers(admin))).json()
     assert view["status"] == "ready", view
     link = view["urls"]["file"]
     assert "/media-private/d/" in link and "sig=" in link
@@ -300,10 +383,10 @@ async def test_documents_are_private_and_download(
     assert not list(media_root.rglob("*.pdf"))  # never in the public store  # noqa: ASYNC240
 
     fake = await _upload(
-        client, provider, b"MZ not a pdf", purpose="document", content_type="application/pdf"
+        client, admin, b"MZ not a pdf", purpose="payout_proof", content_type="application/pdf"
     )
     await drain()
-    failed = (await client.get(f"{MEDIA}/{fake['id']}", headers=auth_headers(provider))).json()
+    failed = (await client.get(f"{MEDIA}/{fake['id']}", headers=auth_headers(admin))).json()
     assert (failed["status"], failed["error_code"]) == ("failed", "unsupported_content")
 
 

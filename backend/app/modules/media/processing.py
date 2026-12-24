@@ -27,14 +27,13 @@ from app.core.storage import (
     delete_files,
 )
 from app.core.worker import Sessions, Step, StepResult, backoff_delay
-from app.modules.media.context import MediaContext
+from app.modules.media.context import MAX_ATTEMPTS, MediaContext
 from app.modules.media.models import Media
 from app.modules.media.service import variant_key
 
 log = structlog.get_logger()
 
 BATCH_SIZE = 2  # decoding is slow and memory-hungry; the worker comes back for more
-MAX_ATTEMPTS = 3
 
 # What the image checks answer, as the item's error_code.
 _CONTENT_ERRORS = {
@@ -151,8 +150,8 @@ class MediaProcess(Step):
                 raise ContentError("unknown_purpose")
             result = await self._make(item, spec)
         except ContentError as exc:
-            await delete_files(self.ctx.private, [item.raw_key])
             await self._fail(sessions, item, exc.code)
+            await self.forget_raw(sessions, item.id, item.raw_key)
             return "failed"
         except Exception as exc:  # the store could not be reached: try again later
             log.warning("media_storage_failed", media_id=str(item.id), exc_info=exc)

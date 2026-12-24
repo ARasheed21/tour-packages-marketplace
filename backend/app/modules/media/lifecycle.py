@@ -5,9 +5,10 @@ holds (an attach in progress). Phase 2 deletes their files with no transaction o
 deletes the rows whose files are all gone; the rest stay `deleted` for the next tick.
 """
 
+import asyncio
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -39,60 +40,108 @@ from app.core.storage import (
 from app.core.worker import Sessions
 from app.modules.media.context import MediaContext
 from app.modules.media.models import Media
-from app.modules.media.service import file_keys, reset_stuck, variant_key
+from app.modules.media.service import file_keys, mark_deleted, reset_stuck, variant_key
 
 log = structlog.get_logger()
 
 BATCH = 200
+DELETES_AT_ONCE = 8
+RAW_LISTED = 1000
 STUCK_AFTER = timedelta(minutes=10)  # processing this long: the worker died
 FAILED_KEPT = timedelta(hours=24)  # so the owner can see why
 
 
 async def cleanup(
-    sessions: Sessions, ctx: MediaContext, now: datetime, limit: int = BATCH
+    sessions: Sessions,
+    ctx: MediaContext,
+    now: datetime,
+    limit: int = BATCH,
+    seconds: float = 15.0,
+    clock: Callable[[], float] = time.monotonic,
 ) -> dict[str, int]:
+    """Batch after batch, while there is time and something left."""
+    stop = clock() + seconds
     async with sessions() as session, session.begin():
         reset = await reset_stuck(session, now - STUCK_AFTER, now)
+    deleted = 0
+    failed: set[uuid.UUID] = set()  # their files could not be deleted: the next tick tries again
+    while True:
+        files = await _take_due(sessions, now, limit, failed)
+        gone = await _delete_files_of(ctx, files)
+        failed |= files.keys() - gone
+        if gone:
+            async with sessions() as session, session.begin():
+                result = await session.execute(
+                    delete(Media).where(Media.id.in_(gone), Media.status == MediaStatus.DELETED)
+                )
+                deleted += int(result.rowcount)  # type: ignore[attr-defined]
+        if len(files) < limit or clock() >= stop:
+            break
+    swept = await _sweep_raw(sessions, ctx, now, limit)
+    swept += await _sweep_unknown_raw(sessions, ctx, now)
+    return {"media_deleted": deleted, "media_reset": reset, "media_raw_swept": swept}
+
+
+Files = dict[uuid.UUID, tuple[str, list[str]]]
+
+
+async def _take_due(
+    sessions: Sessions, now: datetime, limit: int, skip: Collection[uuid.UUID]
+) -> Files:
+    """Mark the next due items as deleted. What an admin removed goes first. After that the
+    owners take turns, so one with a lot to remove does not keep the others waiting."""
+    is_due = or_(
+        Media.status == MediaStatus.DELETED,
+        and_(Media.status == MediaStatus.PENDING, Media.expires_at < now),
+        and_(
+            Media.status == MediaStatus.READY,
+            Media.attached_type.is_(None),
+            Media.expires_at < now,
+        ),
+        and_(Media.status == MediaStatus.FAILED, Media.updated_at < now - FAILED_KEPT),
+    )
+    turns = (
+        select(
+            Media.id,
+            func.row_number()
+            .over(partition_by=Media.owner_id, order_by=(Media.expires_at, Media.id))
+            .label("turn"),
+        )
+        .where(
+            is_due,
+            Media.id.not_in(skip),
+        )
+        .subquery()
+    )
+    by_admin = and_(Media.status == MediaStatus.DELETED, Media.expires_at.is_(None))
+    async with sessions() as session, session.begin():
         due = (
             select(Media)
-            .where(
-                or_(
-                    Media.status == MediaStatus.DELETED,
-                    and_(Media.status == MediaStatus.PENDING, Media.expires_at < now),
-                    and_(
-                        Media.status == MediaStatus.READY,
-                        Media.attached_type.is_(None),
-                        Media.expires_at < now,
-                    ),
-                    and_(Media.status == MediaStatus.FAILED, Media.updated_at < now - FAILED_KEPT),
-                )
-            )
-            .order_by(Media.expires_at.nulls_first(), Media.id)
+            .join(turns, turns.c.id == Media.id)
+            # Again: an item that was attached a moment ago is checked as it is once locked.
+            .where(is_due)
+            .order_by(by_admin.desc(), turns.c.turn, Media.expires_at.nulls_first(), Media.id)
             .limit(limit)
-            .with_for_update(skip_locked=True)
+            .with_for_update(of=Media, skip_locked=True)
         )
-        items = list((await session.execute(due)).scalars())
-        files: dict[uuid.UUID, tuple[str, list[str]]] = {}
-        for item in items:
+        files: Files = {}
+        for item in (await session.execute(due)).scalars():
             files[item.id] = (item.visibility, file_keys(item))
-            item.status = MediaStatus.DELETED
-            item.attached_type = item.attached_id = item.attached_at = None
-        await session.flush()
+            if item.status != MediaStatus.DELETED:
+                mark_deleted(item, now)
+    return files
 
-    gone: list[uuid.UUID] = []
-    for media_id, (visibility, keys) in files.items():
-        if await _delete_all(ctx, visibility, keys, media_id):
-            gone.append(media_id)
 
-    deleted = 0
-    if gone:
-        async with sessions() as session, session.begin():
-            result = await session.execute(
-                delete(Media).where(Media.id.in_(gone), Media.status == MediaStatus.DELETED)
-            )
-            deleted = int(result.rowcount)  # type: ignore[attr-defined]
-    swept = await _sweep_raw(sessions, ctx, now, limit)
-    return {"media_deleted": deleted, "media_reset": reset, "media_raw_swept": swept}
+async def _delete_files_of(ctx: MediaContext, files: Files) -> set[uuid.UUID]:
+    """The items whose files are all gone."""
+    some = asyncio.Semaphore(DELETES_AT_ONCE)
+
+    async def one(media_id: uuid.UUID, visibility: str, keys: list[str]) -> bool:
+        async with some:
+            return await _delete_all(ctx, visibility, keys, media_id)
+
+    done = await asyncio.gather(*(one(i, *found) for i, found in files.items()))
+    return {media_id for media_id, ok in zip(files, done, strict=True) if ok}
 
 
 async def _delete_all(
@@ -114,13 +163,13 @@ async def _delete_all(
 
 
 async def _sweep_raw(sessions: Sessions, ctx: MediaContext, now: datetime, limit: int) -> int:
-    """Ready items whose raw upload could not be deleted after processing."""
+    """Processed or failed items whose raw upload could not be deleted then."""
     async with sessions() as session, session.begin():
         rows = (
             await session.execute(
                 select(Media.id, Media.raw_key)
                 .where(
-                    Media.status == MediaStatus.READY,
+                    Media.status.in_((MediaStatus.READY, MediaStatus.FAILED)),
                     Media.raw_key.is_not(None),
                     Media.updated_at < now - STUCK_AFTER,
                 )
@@ -143,6 +192,21 @@ async def _sweep_raw(sessions: Sessions, ctx: MediaContext, now: datetime, limit
             )
         swept += 1
     return swept
+
+
+async def _sweep_unknown_raw(sessions: Sessions, ctx: MediaContext, now: datetime) -> int:
+    """Raw files that no waiting upload names: a form can be used again until it expires, also
+    after its item was processed or removed. Keys sort by age, so the oldest are seen first."""
+    found = await ctx.private.list_objects("raw/", RAW_LISTED)
+    old = [o.key for o in found if o.modified < now - STUCK_AFTER]
+    if not old:
+        return 0
+    async with sessions() as session:
+        rows = await session.execute(select(Media.raw_key).where(Media.raw_key.in_(old)))
+        known = set(rows.scalars())
+    unknown = [key for key in old if key not in known]
+    await delete_files(ctx.private, unknown)
+    return len(unknown)
 
 
 # --- media_backfill (M§9.3) ------------------------------------------------------------

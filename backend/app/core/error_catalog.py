@@ -55,6 +55,7 @@ CATALOG = (
     ErrorInfo(
         409, "MEDIA_QUOTA_EXCEEDED", "The owner has no storage left for this kind of upload."
     ),
+    ErrorInfo(409, "MEDIA_STORAGE_FULL", "The storage for all uploads is nearly full."),
     ErrorInfo(409, "NAME_TAKEN", "Another category or cancellation policy has this name."),
     ErrorInfo(409, "NOTHING_TO_REFUND", "Nothing was paid, or all of it went back already."),
     ErrorInfo(409, "NOTHING_TO_RETRY", "The notification has no failed email to send again."),
@@ -117,6 +118,7 @@ CATALOG = (
     ErrorInfo(409, "TOUR_DATE_UNAVAILABLE", "The tour date is closed, cancelled or in the past."),
     ErrorInfo(409, "TOUR_NOT_DELETABLE", "Only draft tours can be deleted."),
     ErrorInfo(409, "TOUR_NOT_EDITABLE", "The tour cannot be edited in its current status."),
+    ErrorInfo(409, "TOO_MANY_TOURS", "The provider has the most tours that are allowed."),
     ErrorInfo(409, "TOUR_NOT_PUBLISHED", "Only published tours can be featured."),
     ErrorInfo(413, "MEDIA_TOO_LARGE", "The file is larger than this kind of upload takes."),
     ErrorInfo(
@@ -131,6 +133,7 @@ CATALOG = (
         "The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
     ),
     ErrorInfo(422, "DATE_IN_PAST", "A tour date must start in the future."),
+    ErrorInfo(422, "DATE_TOO_FAR", "A tour date can be at most two years ahead."),
     ErrorInfo(422, "GROUP_TOO_LARGE", "The tour does not take groups of this size."),
     ErrorInfo(422, "IMAGE_TOO_LARGE", "The image has too many pixels."),
     ErrorInfo(422, "INVALID_CATEGORY", "The category does not exist or is inactive."),

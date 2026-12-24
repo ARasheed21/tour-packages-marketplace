@@ -80,7 +80,9 @@ class AdminDeliveryOut(ResponseModel):
     status: DeliveryStatus
     skip_reason: Annotated[
         str | None,
-        Field(description="`preference_off`, `daily_cap` or `no_address`, when skipped."),
+        Field(
+            description="`preference_off`, `daily_cap`, `sender_cap` or `no_address`, if skipped."
+        ),
     ]
     attempts: int
     provider: str | None

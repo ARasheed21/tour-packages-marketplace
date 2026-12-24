@@ -170,9 +170,8 @@ async def test_suspending_a_provider_rejects_pending_bookings(
         assert item.reserved_capacity == reserved
 
     stmt = select(AuditEvent).where(AuditEvent.action == "provider.suspended")
-    metadata = (await db_session.execute(stmt)).scalar_one().metadata_
-    assert metadata is not None
-    assert sorted(metadata["rejected_booking_ids"]) == sorted(str(b.id) for b in rejected)
+    # Numbers only: each request that is closed has an entry of its own.
+    assert (await db_session.execute(stmt)).scalar_one().metadata_ == {"unpublished_tours": 1}
     stmt = select(AuditEvent).where(AuditEvent.action == "booking.rejected")
     events = list((await db_session.execute(stmt)).scalars())
     assert {e.entity_id for e in events} == {b.id for b in rejected}

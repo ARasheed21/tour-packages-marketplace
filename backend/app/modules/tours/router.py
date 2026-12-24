@@ -102,7 +102,11 @@ async def list_own_tours(
 @provider_router.post(
     "/tours",
     responses=documents(
-        *UNAPPROVED, "INVALID_CATEGORY", "INVALID_DESTINATION", "INVALID_TIME_ZONE"
+        *UNAPPROVED,
+        "INVALID_CATEGORY",
+        "INVALID_DESTINATION",
+        "INVALID_TIME_ZONE",
+        "TOO_MANY_TOURS",
     ),
     status_code=status.HTTP_201_CREATED,
     response_model=TourOut,
@@ -193,6 +197,7 @@ async def list_own_tour_dates(
         "TOUR_NOT_EDITABLE",
         "TOUR_TIME_ZONE_MISSING",
         "DATE_IN_PAST",
+        "DATE_TOO_FAR",
         "TIME_NOT_IN_ZONE",
     ),
     status_code=status.HTTP_201_CREATED,

@@ -91,6 +91,9 @@ class Settings(BaseSettings):
     site_url: str = "http://localhost:5173"
     # Emails to one address per UTC day. Over it, more are recorded as skipped.
     notification_email_daily_cap: int = 50
+    # Emails per UTC day that one traveler's own actions can cause, to them and to others. Over
+    # it, more are recorded as skipped: everybody shares the email provider's day.
+    traveler_email_daily_cap: int = Field(default=20, ge=1)
     # Password reset emails per 24 hours, to one account and to everybody together. The total keeps
     # a part of the email provider's day (100 at Gmail) for bookings and alerts.
     reset_email_account_daily_cap: int = Field(default=10, ge=1)

@@ -209,7 +209,5 @@ async def test_suspending_a_provider_unpublishes_their_tours(
     assert by_id[str(unrelated.id)]["status"] == "published"
     event = (await _events(db_session, profile_id))[-1]
     assert event.metadata_ is not None
-    unpublished = event.metadata_.pop("unpublished_tour_ids")
-    assert sorted(unpublished) == sorted(str(t.id) for t in live)
-    assert event.metadata_ == {"rejected_booking_ids": []}
+    assert event.metadata_ == {"unpublished_tours": len(live)}
     assert event.changes == {"status": ["approved", "suspended"]}

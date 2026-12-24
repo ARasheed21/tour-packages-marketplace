@@ -117,11 +117,12 @@ async def test_a_too_large_entry_is_an_error(db_session: AsyncSession) -> None:
     assert await db_session.scalar(select(func.count()).select_from(AuditEvent)) == 0
 
 
-async def test_in_production_it_is_cut_down(
-    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("environment", ["staging", "production"])
+async def test_when_hosted_it_is_cut_down(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, environment: str
 ) -> None:
-    production = get_settings().model_copy(update={"environment": "production"})
-    monkeypatch.setattr("app.modules.audit.service.get_settings", lambda: production)
+    hosted = get_settings().model_copy(update={"environment": environment})
+    monkeypatch.setattr("app.modules.audit.service.get_settings", lambda: hosted)
     with capture_logs() as logs:
         row = await record(db_session, _too_large())
     hidden = [REDACTED, REDACTED]

@@ -166,9 +166,10 @@ export function eventTitle({ action, actor, changes, reason }: AuditEvent): stri
   return text ? `${who} ${text}` : `${who}: ${action}`;
 }
 
-function count(ids: unknown, one: string, many: string): string | null {
-  if (!Array.isArray(ids) || ids.length === 0) return null;
-  return `${ids.length} ${ids.length === 1 ? one : many}`;
+function count(found: unknown, one: string, many: string): string | null {
+  const total = Array.isArray(found) ? found.length : found;
+  if (typeof total !== "number" || total === 0) return null;
+  return `${total} ${total === 1 ? one : many}`;
 }
 
 /** What else is worth reading, one line each. */
@@ -176,6 +177,7 @@ export function eventLines(event: AuditEvent): string[] {
   const { action, reason, note } = event;
   const { name, role, travelers, unpublished_tour_ids, rejected_booking_ids } =
     event.metadata ?? {};
+  const { unpublished_tours } = event.metadata ?? {};
   const { base, quote, rate } = event.metadata ?? {};
   const { cancelled_by, rules, penalty_percent, penalty_amount } = event.metadata ?? {};
   const { refund_amount, refund_currency } = event.metadata ?? {};
@@ -201,7 +203,8 @@ export function eventLines(event: AuditEvent): string[] {
   if (typeof payout_total === "string")
     lines.push(`Total: ${formatPrice(payout_total, String(payout_currency))}`);
   const closed = [
-    count(unpublished_tour_ids, "tour went offline", "tours went offline"),
+    // Entries from before December 2026 have the ids instead of the number.
+    count(unpublished_tours ?? unpublished_tour_ids, "tour went offline", "tours went offline"),
     count(rejected_booking_ids, "request was closed", "requests were closed"),
   ].filter(Boolean);
   if (closed.length) lines.push(closed.join(", "));

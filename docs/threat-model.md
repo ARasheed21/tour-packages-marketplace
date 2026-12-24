@@ -90,10 +90,13 @@ hold a file name. Files are served with `nosniff`.
   match the announced size exactly. Pixels are limited in Pillow (bombs fail as
   `too_many_pixels`).
 - **Quota exhaustion**: each owner has a quota per purpose (500 MB of tour photos), and starting
-  an upload is limited to 30 a minute per user. Uploads that never complete are removed after an
-  hour, unused ones after 24 hours, by the scheduled cleanup.
+  an upload is limited to 30 a minute per user. The quota counts what may still take space: the
+  announced size while a form works, and removed files until they are deleted. At 90% of the
+  storage, uploads with a quota stop, and a purpose that no feature uses is closed. Uploads that
+  never complete are removed after an hour, unused ones after 24 hours, by the scheduled cleanup.
 - **Presign replay**: a form is for one key, `raw/{media_id}`, of the caller's own item, for 10
-  minutes. Replaying it only overwrites the caller's own raw file, which complete checks again.
+  minutes. It takes no more than the announced size. A file sent again after processing is never
+  read, and the cleanup removes it.
 - **Private files** (PDF documents, checked by signature) stay in the private bucket and are only
   served through 10-minute links after an access check, as downloads.
 
@@ -215,8 +218,10 @@ booking. The provider's email does not contain the traveler's name or contact de
 for the emails about a booking that an admin cancelled or a suspension ended. A traveler who cancels
 gets a receipt at the address of their account. When an admin cancels, both sides then read the
 reason the admin typed for the cancellation. The same goes for the reason of a provider who cancels,
-and they can cancel 10 bookings a minute (`integration/test_provider_cancellation.py`). A person can cause at most 50 booking emails a day, and
-get at most 50, so nobody can flood an inbox or use up the emails that password resets need.
+and they can cancel 10 bookings a minute (`integration/test_provider_cancellation.py`). A traveler's
+actions can cause at most 20 emails a day, to everybody together, and one address gets at most 50
+(`integration/test_closing_emails.py`). So one person can't flood an inbox or use up the emails that
+password resets need. Over the limit, the notification still appears on the website.
 
 ### Can someone find out who has an account?
 
@@ -335,7 +340,8 @@ once somebody switched counting off or the browser asks for it (`src/analytics/c
 decide about money by themselves. An address may send 60 calls a minute and everyone together 6,000 a
 day, each at most 20 events and 16 KB. Unknown events, tours that are not public and obvious robots
 are dropped, the server's own price and places replace what the browser says, and a visit with more
-than 300 events in a day is left out of the totals. Over 600,000 raw events the oldest go early; the
+than 300 events in a day is left out of the totals. A place or category that doesn't exist is kept as
+"other", so made-up ones get no totals of their own. Over 600,000 raw events the oldest go early; the
 totals stay. Someone who uses up the daily limit stops the counting of visits for that day, and
 nothing else: bookings are counted on the server. The country is believed only from the edge, which
 removes what a visitor sends (`frontend/worker/index.test.ts`).
