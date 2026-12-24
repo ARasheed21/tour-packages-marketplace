@@ -16,7 +16,15 @@ from app.contracts.payments import (
     RefundView,
 )
 from app.core.clock import utc_now
-from app.core.schemas import LocalTime, Name, Phone, RequestModel, ResponseModel
+from app.core.schemas import (
+    DialablePhone,
+    LocalTime,
+    Name,
+    Phone,
+    RequestModel,
+    ResponseModel,
+    dialable,
+)
 from app.modules.bookings.models import (
     Booking,
     BookingStatus,
@@ -216,7 +224,7 @@ class ProviderBookingOut(_BookingBase):
 
 
 class BookingPaymentStart(RequestModel):
-    phone: Phone | None = Field(
+    phone: DialablePhone | None = Field(
         default=None,
         description="The payment company needs one (422 PHONE_REQUIRED). It is saved on a "
         "booking that has none.",
@@ -325,7 +333,7 @@ class BookingPaymentOut(ResponseModel):
             and view.amount is not None
             and due_at is not None
             and utc_now() < due_at,
-            phone_needed=waits and booking.contact_phone is None,
+            phone_needed=waits and dialable(booking.contact_phone) is None,
             waiting=view.waiting,
             declined=view.declined,
             paid_at=view.paid_at,

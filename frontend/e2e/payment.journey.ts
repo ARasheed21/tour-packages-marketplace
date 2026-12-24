@@ -152,6 +152,7 @@ test("a traveler pays for a booking, and only then it is confirmed", async ({
     await provider.getByLabel("Account holder").fill(`Paid Trails ${size}`);
     await provider.getByLabel("Bank", { exact: true }).fill("Banque Misr");
     await provider.getByLabel("IBAN").fill("EG38 0019 0005 0000 0000 2631 8000 2");
+    await provider.getByLabel("Your password").fill(PASSWORD);
     await looksRight(provider);
     await provider.getByRole("button", { name: "Save bank account" }).click();
     await expect(provider.getByText("Account ending in 0002")).toBeVisible();

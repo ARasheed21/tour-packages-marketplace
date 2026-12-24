@@ -61,7 +61,9 @@ def _check(payable: Payable | None, now: datetime) -> Payable:
     if payable.due_at is None or now >= payable.due_at:
         raise ConflictError("PAYMENT_DEADLINE_PASSED", "The time to pay is over.")
     if not payable.payer.phone:
-        raise UnprocessableError("PHONE_REQUIRED", "A phone number is needed to pay online.")
+        raise UnprocessableError(
+            "PHONE_REQUIRED", "A phone number, with digits only, is needed to pay online."
+        )
     return payable
 
 
@@ -231,13 +233,7 @@ async def _create_page(
         await session.commit()
         ctx.count("start", "refused" if isinstance(exc, GatewayRefused) else "unavailable")
         if isinstance(exc, GatewayRefused):
-            await ctx.alert(
-                "payment_refused",
-                "The payment company refuses our requests",
-                f"Making a payment page was answered with {exc.status}. Nobody can pay until "
-                "this is fixed. Usually a key or an integration ID is wrong or belongs to the "
-                "other mode (test or live).",
-            )
+            await ctx.alert(*_refused(exc.status))
         raise unavailable() from exc
     opened = await _attempt_for_update(session, attempt_id)
     assert opened is not None
@@ -250,6 +246,24 @@ async def _create_page(
     await session.commit()
     ctx.count("start", "opened")
     return checkout.url
+
+
+def _refused(status: int) -> tuple[str, str, str]:
+    """Two kinds, so that one payer's odd details can't hide that nobody can pay."""
+    if status in (401, 403):
+        return (
+            "payment_refused",
+            "The payment company refuses our requests",
+            f"Making a payment page was answered with {status}. Nobody can pay until this is "
+            "fixed. Usually a key is wrong or belongs to the other mode (test or live).",
+        )
+    return (
+        "payment_page_refused",
+        "The payment company refused to make a payment page",
+        f"It answered with {status}. If other people can pay, something about this one payer's "
+        "details was refused. If nobody can, an integration ID is usually wrong or belongs to "
+        "the other mode (test or live).",
+    )
 
 
 # --- applying a result ------------------------------------------------------------------------

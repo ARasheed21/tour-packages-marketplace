@@ -67,6 +67,9 @@ class Template:
     in_app: Mapping[str, jinja2.Template]
     email: Mapping[str, jinja2.Template] | None
     variables: frozenset[str]
+    # Emailed also over the daily cap per address. Only for a warning that must arrive, and only
+    # where something else limits how often it is sent.
+    uncapped: bool = False
 
 
 def _as_date(value: Any) -> date:
@@ -198,7 +201,7 @@ def _compile(env: SandboxedEnvironment, path: Path) -> Template:
         raise TemplateConfigError(f"{path.name}: name it <type>.<locale>.toml")
     with path.open("rb") as f:
         raw = tomllib.load(f)
-    unknown = set(raw) - {"category", "channels", "in_app", "email"}
+    unknown = set(raw) - {"category", "channels", "uncapped", "in_app", "email"}
     if unknown:
         raise TemplateConfigError(f"{path.name}: unknown keys {sorted(unknown)}")
     category = Category(raw["category"])
@@ -231,6 +234,7 @@ def _compile(env: SandboxedEnvironment, path: Path) -> Template:
     if Channel.email in channels and email is None:
         raise TemplateConfigError(f"{path.name}: lists the email channel but has no [email]")
     return Template(
+        uncapped=raw.get("uncapped", False) is True,
         type=type_,
         locale=locale,
         category=category,

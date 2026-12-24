@@ -1,5 +1,6 @@
 """Everything the payments module runs with, built once by the host (app/main.py)."""
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -45,6 +46,9 @@ class PaymentsContext:
     payee_type: str = "payee"  # what the audit log calls one
     charge_currency: str = "EGP"
     clock: Callable[[], datetime] = utc_now
+    # The last time a rate was looked for because somebody waited (rates.py).
+    rate_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    rate_tried_at: datetime | None = None
 
     @property
     def on(self) -> bool:

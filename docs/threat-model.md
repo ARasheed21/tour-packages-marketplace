@@ -246,7 +246,9 @@ website charges no penalties yet.
 Not without Paymob's secret. Only two things confirm a booking: a message signed with HMAC-SHA512,
 compared in constant time, and Paymob's own answer when we ask it. The address a traveler comes back
 to is open to everybody, so what it says is ignored. A message is matched by the order number, which
-is signed, and never by our own reference, which isn't. Its amount, currency, integration and mode
+is signed, and never by our own reference, which isn't. Paymob signs its values one after another
+without anything between them, so each must also have its documented type and form: then one signature
+fits one message. Its amount, currency, integration and mode
 have to be the ones we asked for, so a payment of one pound, or a test card on a live platform,
 confirms nothing. Each message counts once, and the same one again changes nothing
 (`unit/test_paymob.py`, `integration/test_payments.py`, `integration/test_payment_races.py`). The amount
@@ -261,7 +263,8 @@ tests, and a hosted API refuses to start with it (`unit/test_config.py`).
 
 A message can be late or never come. So Paymob is asked when the traveler comes back, before a second
 link is made, and before an unpaid booking expires. One link is open at a time. If money still arrives
-twice, or for a booking that has closed, the booking is marked and our team gets an email.
+twice, or for a booking that has closed, it goes back. Before a second payment is returned, Paymob is
+asked whether the first one is really there (`integration/test_refund_step.py`).
 
 ### What does the payment data say about people?
 
@@ -361,8 +364,9 @@ the copies for up to 30 days. Each copy is restored and compared before it is ke
 Bank accounts are encrypted before they reach the database, with a key that is only in the server's
 settings. So a copy of the database or a backup shows the last four characters
 (`unit/test_payout_vault.py`). The provider's own page never shows the rest either, so a stolen sign-in
-can't read it. It could enter another account: then the provider gets an email they can't turn off, and
-nothing is paid out for 3 days. An admin can read the whole account to send the money, and each look is
+can't read it. Entering another account needs the password again, ten times a day at most. Then the
+provider gets an email that they can't turn off and that no daily cap holds back, and nothing is paid out
+for 3 days. With real money an admin can't open the new account before that either. After it an admin can read the whole account to send the money, and each look is
 in the audit log before the answer leaves (`integration/test_earnings.py`). No account is ever logged.
 
 ### Can somebody change what a provider is owed?

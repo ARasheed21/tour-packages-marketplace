@@ -28,6 +28,8 @@ PRICE_CURRENCY = "USD"
 MAX_AGE_DAYS = 3
 MAX_JUMP = Decimal("0.20")  # further from the last rate than this needs a person
 FETCH_EVERY = dt.timedelta(hours=20)
+# After a try for somebody who waits, whatever came of it.
+TRY_AGAIN = dt.timedelta(minutes=5)
 _STEP = Decimal("0.00000001")  # as the column stores it
 
 
@@ -84,9 +86,14 @@ async def held(session: AsyncSession, base: str, quote: str) -> ExchangeRate | N
 
 
 async def _save(session: AsyncSession, ctx: PaymentsContext, base: str, quote: str) -> bool:
-    """Fetch the newest rate and save it. Commits. Whether there is a new one."""
+    """Fetch the newest rate and save it. Commits, also before it asks: no connection is held
+    while the service answers. Whether there is a new one."""
     assert ctx.rates is not None
+    await session.commit()
     found = await ctx.rates.fetch(base, quote)
+    if found.day > ctx.clock().date() + dt.timedelta(days=1):
+        # It would look new for as long as that, and hide every later one.
+        raise ValueError("a rate from the future")
     last = await latest(session, base, quote)
     if last is not None and last.day > found.day:
         await session.commit()
@@ -156,10 +163,14 @@ async def current(session: AsyncSession, ctx: PaymentsContext, base: str) -> Exc
         return ExchangeRate(base=base, quote=quote, day=now.date(), rate=Decimal(1))
     found = await latest(session, base, quote)
     if not usable(found, now) and ctx.rates is not None:
-        try:
-            await _save(session, ctx, base, quote)
-        except (httpx.HTTPError, GatewayError, TimeoutError, ValueError) as exc:
-            log.warning("exchange_rate_failed", error=type(exc).__name__)
+        await session.commit()  # no connection is held while waiting
+        async with ctx.rate_lock:  # one asks, and the others use its answer
+            if ctx.rate_tried_at is None or now - ctx.rate_tried_at >= TRY_AGAIN:
+                ctx.rate_tried_at = now
+                try:
+                    await _save(session, ctx, base, quote)
+                except (httpx.HTTPError, GatewayError, TimeoutError, ValueError) as exc:
+                    log.warning("exchange_rate_failed", error=type(exc).__name__)
         found = await latest(session, base, quote)
     await session.commit()
     return found if usable(found, now) else None

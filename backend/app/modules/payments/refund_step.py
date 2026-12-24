@@ -15,19 +15,28 @@ from datetime import datetime, timedelta
 
 import structlog
 from sqlalchemy import Select, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.contracts.payments import RefundStatus
+from app.contracts.payments import RefundReason, RefundStatus
 from app.core.worker import Sessions, Step, StepResult
 from app.modules.payments.context import PaymentsContext
-from app.modules.payments.models import Payment, PaymentRefund
+from app.modules.payments.models import AttemptStatus, Payment, PaymentAttempt, PaymentRefund
 from app.modules.payments.ports import (
     GatewayRefused,
     GatewayTransaction,
     GatewayUnavailable,
     PaymentGateway,
 )
-from app.modules.payments.refunds import OPEN, complete, give_up, known_total, lock_refund
+from app.modules.payments.refunds import (
+    FAILED,
+    NO_ANSWER,
+    OPEN,
+    complete,
+    give_up,
+    known_total,
+    lock_refund,
+)
 
 log = structlog.get_logger()
 
@@ -50,6 +59,8 @@ class _Claimed:
     created_at: datetime
     gateway_refund_id: str | None
     known: int  # what went back of the transaction, as far as we know
+    # Of a second payment that goes back: the order and the transaction that stay.
+    kept: tuple[str | None, str | None] | None = None
 
 
 class RefundStep(Step):
@@ -68,7 +79,7 @@ class RefundStep(Step):
                 outcome = await self._try(sessions, ctx, claimed)
             except Exception as exc:  # the claim runs out, and then it is asked about first
                 log.error("refund_failed", refund_id=str(claimed.id), exc_info=exc)
-                outcome = "error"
+                outcome = await self._failed(sessions, ctx, claimed)
             ctx.count("refund", outcome)
             log.info("refund_result", refund_id=str(claimed.id), outcome=outcome)
         async with sessions() as session, session.begin():
@@ -97,23 +108,52 @@ class RefundStep(Step):
                 created_at=refund.created_at,
                 gateway_refund_id=refund.gateway_refund_id,
                 known=await known_total(session, refund),
+                kept=await _kept(session, refund),
             )
+
+    async def _failed(self, sessions: Sessions, ctx: PaymentsContext, item: _Claimed) -> str:
+        """An error of our own counts as a try too: a person has to hear of one that stays."""
+        try:
+            return await self._save(sessions, ctx, item, FAILED)
+        except Exception as exc:  # such as no database: the claim runs out
+            log.error("refund_failed", refund_id=str(item.id), exc_info=exc)
+            return FAILED
 
     async def _try(self, sessions: Sessions, ctx: PaymentsContext, item: _Claimed) -> str:
         assert ctx.gateway is not None
         state = await self._look(ctx, ctx.gateway, item)
+        if state == "not_sent" and item.kept is not None:
+            state = await self._second(ctx.gateway, item)
         if state == "not_sent":
             if not await self._mark_sending(sessions, ctx, item):
                 return "stale"
             try:
                 answer = await ctx.gateway.refund(item.transaction_id, item.amount)
             except GatewayUnavailable:
-                state = "no_answer"
+                state = NO_ANSWER
             except GatewayRefused as exc:
                 state = f"refused_{exc.status}"
             else:
                 state = await self._answered(sessions, ctx, ctx.gateway, item, answer)
         return await self._save(sessions, ctx, item, state)
+
+    async def _second(self, gateway: PaymentGateway, item: _Claimed) -> str:
+        """Before a second payment goes back: is the first one there as well? Otherwise the only
+        one would go back, and the payer would keep what it paid for."""
+        assert item.kept is not None
+        order_id, transaction_id = item.kept
+        if transaction_id is None or transaction_id == item.transaction_id:
+            return "not_twice"
+        try:
+            first = await gateway.get_transaction(transaction_id)
+        except GatewayUnavailable:
+            return "waiting"
+        except GatewayRefused as exc:
+            return "not_twice" if exc.status == 404 else f"refused_{exc.status}"
+        except ValueError:  # not a number that the gateway could have given
+            return "not_twice"
+        there = first.id == transaction_id and first.order_id == order_id
+        return "not_sent" if there and first.success and not first.child else "not_twice"
 
     async def _look(self, ctx: PaymentsContext, gateway: PaymentGateway, item: _Claimed) -> str:
         """Where the refund stands, by the gateway's own word: not_sent, done, waiting,
@@ -184,13 +224,15 @@ class RefundStep(Step):
                 await complete(session, ctx, payment, refund)
                 return state
             refund.problem = state
+            if state == FAILED:
+                refund.tries += 1
             if state.startswith("refused"):  # a clear no: nothing happened
                 refund.status, refund.gateway_refund_id = R.due.value, None
                 refund.next_try_at = now + REFUSED_AGAIN
             else:
                 refund.next_try_at = now + ASK_AGAIN
             tried_enough = refund.tries >= MAX_TRIES and state != "waiting"
-            if state in ("unexpected_total", "unclear") or tried_enough:
+            if state in ("unexpected_total", "unclear", "not_twice") or tried_enough:
                 give_up(payment, refund, state)
                 alert = _gave_up(payment, state)
             elif state.startswith("refused") and refund.tries == 1:
@@ -224,6 +266,24 @@ def _open(ctx: PaymentsContext) -> Select[PaymentRefund]:
     )
 
 
+async def _kept(
+    session: AsyncSession, refund: PaymentRefund
+) -> tuple[str | None, str | None] | None:
+    if refund.reason != RefundReason.paid_twice:
+        return None
+    stmt = select(PaymentAttempt.gateway_order_id, PaymentAttempt.gateway_transaction_id).where(
+        PaymentAttempt.payment_id == refund.payment_id,
+        PaymentAttempt.status == AttemptStatus.paid,
+    )
+    # Two orders may both be paid. Any other of them that is really there will do, and the first
+    # is the one the payment was marked paid with.
+    found = (await session.execute(stmt.order_by(PaymentAttempt.finished_at))).all()
+    for order_id, transaction_id in found:
+        if transaction_id != refund.transaction_id:
+            return order_id, transaction_id
+    return None, None
+
+
 def _outcome(refund: GatewayTransaction, item: _Claimed) -> str:
     """What the refund's own transaction says."""
     if refund.pending:
@@ -238,6 +298,8 @@ def _gave_up(payment: Payment, state: str) -> tuple[str, str, str]:
         "unexpected_total": "The payment company says that another amount went back than we know "
         "of. Perhaps somebody refunded it in the dashboard.",
         "unclear": "The payment company didn't say for days what went back.",
+        "not_twice": "It was to return a second payment, but the payment company doesn't know "
+        "the first one. Compare the order there with this payment before you send anything.",
     }.get(state, f"It was tried {MAX_TRIES} times. The last result: {state}.")
     return (
         "stuck",

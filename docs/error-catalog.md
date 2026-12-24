@@ -49,6 +49,7 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 409 | `PROVIDER_NOT_APPROVED` | The provider of this tour is not approved. |
 | 409 | `REFUND_LEFT_CHANGED` | Another refund was made after the admin opened the payment. |
 | 409 | `REFUND_NOT_STUCK` | The refund doesn't need an admin's decision any more. |
+| 409 | `REFUND_MAY_ARRIVE` | The last try got no answer. Wait until `details.until`. |
 | 409 | `REVIEW_ALREADY_EXISTS` | This booking already has a review. |
 | 409 | `REVIEW_NOT_ALLOWED` | Only completed bookings can be reviewed. |
 | 409 | `SLUG_TAKEN` | Another item has this slug. |
@@ -100,6 +101,7 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 503 | `SERVER_BUSY` | Too many requests at once. Try again after `Retry-After`. |
 | 403 | `PASSWORD_SIGN_IN_REQUIRED` | Sign in with the password to connect Google. |
 | 403 | `WRONG_PASSWORD` | The password sent to confirm this change is wrong. |
+| 409 | `PASSWORD_NOT_SET` | This needs a password. Set one with the password reset. |
 | 403 | `ADMIN_PASSWORD_ONLY` | Admins sign in with their password, not with Google. |
 | 409 | `ACCOUNT_EXISTS_LINK_REQUIRED` | The Google account's email has an account. Sign in with its password, then connect. |
 | 409 | `IDENTITY_ALREADY_LINKED` | That Google account is connected to an account. |

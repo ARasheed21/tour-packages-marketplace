@@ -1,4 +1,5 @@
 import datetime as dt
+import re
 from typing import Annotated, Any, ClassVar
 
 from pydantic import (
@@ -72,6 +73,26 @@ SearchText = Annotated[
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 Password = Annotated[str, Field(min_length=8, max_length=128)]
 Phone = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=32)]
+
+
+def dialable(phone: str | None) -> str | None:
+    """The number as another system takes it: an optional + and 7 to 15 digits. None for text that
+    isn't one, such as "ask at the desk"."""
+    if phone is None or not re.fullmatch(r"\s*\+?[\d\s().\-/]+", phone):
+        return None
+    digits = "".join(str(int(char)) for char in phone if char.isdecimal())  # in any script
+    if not 7 <= len(digits) <= 15:
+        return None
+    return f"+{digits}" if phone.lstrip().startswith("+") else digits
+
+
+def _dialable(phone: str) -> str:
+    if dialable(phone) is None:
+        raise ValueError("Enter a phone number, such as +20 100 000 0000.")
+    return phone
+
+
+DialablePhone = Annotated[Phone, AfterValidator(_dialable)]
 
 
 def _hh_mm(value: dt.time) -> str:

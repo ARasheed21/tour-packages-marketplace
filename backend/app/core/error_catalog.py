@@ -92,6 +92,7 @@ CATALOG = (
         409, "REFUND_LEFT_CHANGED", "Another refund was made after the admin opened the payment."
     ),
     ErrorInfo(409, "REFUND_NOT_STUCK", "The refund doesn't need an admin's decision any more."),
+    ErrorInfo(409, "REFUND_MAY_ARRIVE", "The last try got no answer. Wait until `details.until`."),
     ErrorInfo(409, "REVIEW_ALREADY_EXISTS", "This booking already has a review."),
     ErrorInfo(409, "REVIEW_NOT_ALLOWED", "Only completed bookings can be reviewed."),
     ErrorInfo(409, "SLUG_TAKEN", "Another item has this slug."),
@@ -164,6 +165,7 @@ CATALOG = (
     ErrorInfo(503, "SERVER_BUSY", "Too many requests at once. Try again after `Retry-After`."),
     ErrorInfo(403, "PASSWORD_SIGN_IN_REQUIRED", "Sign in with the password to connect Google."),
     ErrorInfo(403, "WRONG_PASSWORD", "The password sent to confirm this change is wrong."),
+    ErrorInfo(409, "PASSWORD_NOT_SET", "This needs a password. Set one with the password reset."),
     ErrorInfo(403, "ADMIN_PASSWORD_ONLY", "Admins sign in with their password, not with Google."),
     ErrorInfo(
         409,

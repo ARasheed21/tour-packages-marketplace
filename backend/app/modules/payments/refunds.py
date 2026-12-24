@@ -5,6 +5,7 @@ The payment's lock guards how much is left: whoever adds a refund, or ends one, 
 
 import uuid
 from collections.abc import Sequence
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -30,6 +31,9 @@ from app.modules.payments.split import split
 
 R = RefundStatus
 OPEN = (R.due, R.sending, R.needs_attention)
+# Results of a try after which the refund may have happened (PaymentRefund.problem).
+NO_ANSWER = "no_answer"
+FAILED = "error"  # of our own, at any point
 
 
 def left_of(payment: Payment, refunds: Sequence[PaymentRefund]) -> int:
@@ -287,12 +291,22 @@ async def clear_attention(session: AsyncSession, payment: Payment) -> None:
         payment.needs_attention = None
 
 
+def _may_arrive_until(refund: PaymentRefund, ctx: PaymentsContext) -> datetime | None:
+    """The last try got no answer, so the refund may be under way without showing yet. The worker
+    set `next_try_at` to when that is clear."""
+    if refund.problem in (NO_ANSWER, FAILED) and refund.next_try_at > ctx.clock():
+        return refund.next_try_at
+    return None
+
+
 async def retry_refund(
     session: AsyncSession, ctx: PaymentsContext, refund_id: uuid.UUID, admin_id: uuid.UUID
 ) -> Payment:
-    """Let the worker try again. It asks the gateway first what went back meanwhile. Commits."""
+    """Let the worker try again. It asks the gateway first what went back meanwhile, and not
+    before a refund without an answer has had the time to show up there. Commits."""
     payment, refund = await _stuck(session, refund_id)
-    refund.status, refund.tries, refund.next_try_at = R.due.value, 0, ctx.clock()
+    refund.next_try_at = _may_arrive_until(refund, ctx) or ctx.clock()
+    refund.status, refund.tries = R.due.value, 0
     await clear_attention(session, payment)
     await audit(session, ctx, payment, refund, "refund_retried", admin_id)
     await session.commit()
@@ -316,6 +330,12 @@ async def finish_by_hand(
     """An admin dealt with it. What the gateway says went back since is what counts, whatever
     amount that is. If it is nothing, the money was returned another way. Commits."""
     _, refund = await _stuck(session, refund_id)
+    if (until := _may_arrive_until(refund, ctx)) is not None:
+        raise ConflictError(
+            "REFUND_MAY_ARRIVE",
+            "The last try got no answer, so the money may still be on its way.",
+            {"until": until.isoformat()},
+        )
     gateway, transaction_id = refund.gateway, refund.transaction_id
     await session.commit()  # nothing stays locked while the gateway answers
     if ctx.gateway is None or ctx.gateway.name != gateway:

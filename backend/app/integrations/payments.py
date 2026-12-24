@@ -31,10 +31,12 @@ from app.core.errors import ForbiddenError, NotFoundError
 from app.core.metrics import Metrics
 from app.core.outbox import publish
 from app.core.pagination import Page, PageInfo, PageParamsDep, id_from_cursor, split_page
+from app.core.schemas import dialable
 from app.gateway import RateLimiterDep, ResilientClient, RetryPolicy
 from app.integrations.gateway import API_PREFIX, PAYMENT_CALLBACK_PATH
 from app.integrations.payouts import ProviderPayees
 from app.modules.audit.service import record
+from app.modules.auth.service import confirm_password
 from app.modules.bookings.closing import close_unpaid
 from app.modules.bookings.events import publish_refund
 from app.modules.bookings.models import Booking, BookingStatus
@@ -92,7 +94,9 @@ def payable_of(booking: Booking, tour: Tour) -> Payable:
         due_at=booking.payment_due_at,
         commission_percent=booking.commission_percent or 0,
         payer=Payer(
-            name=booking.contact_name, email=booking.contact_email, phone=booking.contact_phone
+            name=booking.contact_name,
+            email=booking.contact_email,
+            phone=dialable(booking.contact_phone),
         ),
         open=booking.status is BookingStatus.awaiting_payment,
     )
@@ -348,7 +352,7 @@ async def start_booking_payment(
     booking = await _own(session, user, booking_id)
     if (
         body.phone is not None
-        and booking.contact_phone is None
+        and dialable(booking.contact_phone) is None
         and booking.status is BookingStatus.awaiting_payment
     ):
         await BookingRepository(session).set_phone(booking.id, body.phone)
@@ -470,16 +474,33 @@ async def list_provider_earnings(
     )
 
 
+class PayoutDetailsSave(PayoutDetailsIn):
+    password: Annotated[str, Field(max_length=128, description="The provider's own.")]
+
+
+async def _limit_details(user: ProviderUser, limiter: RateLimiterDep, request: Request) -> None:
+    await limiter.hit(rate_policies.PAYOUT_DETAILS, str(user.id), request=request)
+
+
 @earnings_router.put(
     "/payout-details",
-    responses=documents("PROVIDER_SUSPENDED", "PAYOUT_DETAILS_UNAVAILABLE"),
+    responses=documents(
+        "PROVIDER_SUSPENDED",
+        "PAYOUT_DETAILS_UNAVAILABLE",
+        "PASSWORD_NOT_SET",
+        "WRONG_PASSWORD",
+        "RATE_LIMITED",
+    ),
     response_model=BalanceOut,
+    dependencies=[Depends(_limit_details)],
 )
 async def save_payout_details(
-    body: PayoutDetailsIn, user: ActiveProvider, session: SessionDep, payments: PaymentsDep
+    body: PayoutDetailsSave, user: ActiveProvider, session: SessionDep, payments: PaymentsDep
 ) -> BalanceOut:
-    """The bank account for payouts. After a change nothing is paid out for 3 days, and the
-    provider gets an email. Only the last 4 characters can be read again."""
+    """The bank account for payouts, with the password sent again. After a change nothing is paid
+    out for 3 days, and the provider gets an email. Only the last 4 characters can be read
+    again."""
+    await confirm_password(session, user, body.password)
     provider = await ProviderService(session).get(_business(user).id, for_update=True)
     _refuse_suspended(provider)  # again, now that nobody can change it
     await payments_api.save_details(session, payments, provider.id, body.account(), user.id)
@@ -496,13 +517,14 @@ async def get_balance_of_provider(
 
 @earnings_admin_router.post(
     "/payout-details/reveal",
-    responses=documents("PAYOUT_DETAILS_UNAVAILABLE"),
+    responses=documents("PAYOUT_DETAILS_UNAVAILABLE", "PAYOUT_ACCOUNT_NOT_READY"),
     response_model=BankAccountOut,
 )
 async def reveal_payout_details(
     provider_id: uuid.UUID, admin: AdminUser, session: SessionDep, payments: PaymentsDep
 ) -> BankAccountOut:
-    """The whole bank account, to send a payout. Every look is in the audit log."""
+    """The whole bank account, to send a payout. With real money not in the first 3 days after a
+    change. Every look is in the audit log."""
     provider = await ProviderService(session).get(provider_id)
     account = await payments_api.reveal_details(session, payments, provider.id, admin.id)
     return BankAccountOut.model_validate(account)

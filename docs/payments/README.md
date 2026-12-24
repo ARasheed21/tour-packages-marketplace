@@ -74,8 +74,9 @@ commission of the booking is ours, the rest is the provider's. Their share then 
 
 **Bank accounts** need the variable `PAYOUT_DETAILS_KEY` ([how](../runbooks/deploy.md)). Without it everything else works,
 and providers read that an account can't be saved right now. The provider only ever sees the last four
-characters again. After a change they get an email, and nothing is paid out for 3 days. An admin can open
-the whole account, and every look is in the audit log.
+characters again. A change needs their password. Then they get an email, and nothing is paid out for 3
+days. An admin can open the whole account, with real money only after those 3 days, and every look is in
+the audit log.
 
 **To test it** (test mode): under Admin → **Settings** set the days before a payout to 0. Pay for two
 bookings on a date that starts soon, and once it has started, complete one and mark the other as a no-show:

@@ -1,5 +1,6 @@
 # To the provider: a warning, in case it wasn't them.
 category = "account"
+uncapped = true  # rate_policies.PAYOUT_DETAILS limits how many
 channels = ["in_app", "email"]
 
 [in_app]

@@ -7,7 +7,8 @@ import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.audit import AuditEntry
-from app.core.errors import NotFoundError
+from app.contracts.payments import PaymentMode
+from app.core.errors import ConflictError, NotFoundError
 from app.modules.payments.context import PaymentsContext
 from app.modules.payments.models import PayoutDetails
 from app.modules.payments.vault import BankAccount, Unreadable, unavailable
@@ -22,6 +23,17 @@ PAUSE = timedelta(days=3)
 def paused_until(details: PayoutDetails, now: datetime) -> datetime | None:
     until = details.changed_at + PAUSE
     return until if now < until else None
+
+
+def check_pause(ctx: PaymentsContext, mode: PaymentMode | None, details: PayoutDetails) -> None:
+    """Test payouts send no money, so they wait for none."""
+    until = paused_until(details, ctx.clock())
+    if mode == PaymentMode.live and until is not None:
+        raise ConflictError(
+            "PAYOUT_ACCOUNT_NOT_READY",
+            "The bank account is new, so nothing is paid out to it for 3 days.",
+            {"paused_until": until.isoformat()},
+        )
 
 
 async def details_of(session: AsyncSession, payee_id: uuid.UUID) -> PayoutDetails | None:
@@ -60,10 +72,12 @@ async def save_details(
 async def reveal_details(
     session: AsyncSession, ctx: PaymentsContext, payee_id: uuid.UUID, admin_id: uuid.UUID
 ) -> BankAccount:
-    """For the admin who sends the money. Who looked is in the audit log before they see it."""
+    """For the admin who sends the money, so not while the account is paused. Who looked is in
+    the audit log before they see it."""
     details = await details_of(session, payee_id)
     if details is None:
         raise NotFoundError("There are no bank details yet.")
+    check_pause(ctx, ctx.mode, details)
     try:
         account = ctx.vault.open(payee_id, details.secret)
     except Unreadable as exc:

@@ -119,6 +119,8 @@ const MESSAGES: Record<string, string> = {
   PASSWORD_SIGN_IN_REQUIRED:
     "To connect Google, log out and log in with your email and password first.",
   WRONG_PASSWORD: "The password is wrong.",
+  PASSWORD_NOT_SET:
+    'Your account has no password yet. Log out and set one with "Forgot password" first.',
   ADMIN_PASSWORD_ONLY: "Admins log in with their email and password, not with Google.",
   INSUFFICIENT_SCOPE: "This key may not do that.",
   FORBIDDEN: "Your account can't open this page.",
@@ -191,6 +193,8 @@ const MESSAGES: Record<string, string> = {
     "Another refund was made meanwhile. Look at what is left before you refund more.",
   REFUND_TOO_LARGE: "That is more than what is left.",
   REFUND_NOT_STUCK: "This refund doesn't need a decision any more. Here is how it stands now.",
+  REFUND_MAY_ARRIVE:
+    "The last try got no answer, so the money may still be on its way. Try again in half an hour.",
   PAYOUT_DETAILS_UNAVAILABLE: "Bank accounts can't be saved or read right now. Try again later.",
   PAYOUT_ACCOUNT_NOT_READY:
     "The provider has no bank account that can be paid now. It is missing, or newer than 3 days.",
