@@ -177,6 +177,7 @@ test("pages for admins", async ({ page, context }) => {
     "/admin/analytics?tab=traffic",
     "/admin/analytics?tab=demand",
     "/admin/analytics?tab=health",
+    "/admin/pricing",
     "/admin/settings",
     "/admin/blocks",
     "/admin/api-keys",

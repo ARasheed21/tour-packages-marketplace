@@ -204,6 +204,7 @@ _OPERATIONS: dict[Access, str] = {
         POST /api/v1/admin/payouts/{payout_id}/issue
         POST /api/v1/admin/payouts/{payout_id}/cancel
         POST /api/v1/admin/payouts/{payout_id}/solve
+        GET /api/v1/admin/pricing/report
         GET /api/v1/admin/providers
         GET /api/v1/admin/providers/{provider_id}
         POST /api/v1/admin/providers/{provider_id}/approve

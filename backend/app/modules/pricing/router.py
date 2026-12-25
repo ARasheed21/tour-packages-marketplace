@@ -1,20 +1,25 @@
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Query, Request, status
 
 from app import rate_policies
-from app.core.deps import ApprovedProvider, SessionDep
+from app.core.clock import utc_now
+from app.core.deps import AdminUser, ApprovedProvider, SessionDep
 from app.core.error_catalog import UNAPPROVED, documents
 from app.gateway import RateLimiterDep
+from app.modules.pricing.report import report
 from app.modules.pricing.schemas import (
     LowestPriceChoice,
     PriceSuggestionDismiss,
+    PricingReportOut,
     TourPriceSuggestionsOut,
 )
 from app.modules.pricing.service import PricingService
 from app.modules.tours.schemas import TourDateOut
 
 provider_router = APIRouter(prefix="/provider", tags=["provider: price suggestions"])
+admin_router = APIRouter(prefix="/admin/pricing", tags=["admin: price suggestions"])
 
 
 async def _limit_suggestions(
@@ -76,3 +81,16 @@ async def set_lowest_price(
 ) -> None:
     """Suggestions for this tour never go below this price. You can still set a lower one."""
     await PricingService(session).set_lowest_price(user, tour_id, body.lowest_price)
+
+
+@admin_router.get("/report", response_model=PricingReportOut)
+async def pricing_report(
+    _: AdminUser,
+    session: SessionDep,
+    days: Annotated[
+        int, Query(ge=1, le=366, description="Suggestions made in the last so many days.")
+    ] = 90,
+) -> PricingReportOut:
+    """How many price suggestions were used and dismissed, and the bookings before and after. It
+    shows what happened next, not what a suggestion caused."""
+    return await report(session, utc_now(), days)

@@ -16,17 +16,12 @@ import {
   forgetSuggestions,
   type OwnDate,
 } from "../api";
+import { DISMISS_REASON } from "./dismiss-reasons";
 import { LowerPrice } from "./TourPrice";
 
-const REASONS: Record<DismissReason, string> = {
-  too_high: "The price is too high",
-  too_low: "The price is too low",
-  wrong_time: "Not at this time",
-  other: "Another reason",
-};
 const reasonSchema = z
   .string()
-  .transform((value) => (value in REASONS ? (value as DismissReason) : null));
+  .transform((value) => (value in DISMISS_REASON ? (value as DismissReason) : null));
 
 type Suggestion = NonNullable<DatePrice["suggestion"]>;
 
@@ -202,7 +197,7 @@ function Offer({ name, suggestion, open, currency, cut, using, onUse, ...answers
             input: (
               <Select>
                 <option value="">No answer</option>
-                {Object.entries(REASONS).map(([value, text]) => (
+                {Object.entries(DISMISS_REASON).map(([value, text]) => (
                   <option key={value} value={value}>
                     {text}
                   </option>

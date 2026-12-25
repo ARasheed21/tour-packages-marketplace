@@ -167,6 +167,7 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `POST /api/v1/admin/payouts/{payout_id}/issue` | Admin |  |
 | `POST /api/v1/admin/payouts/{payout_id}/cancel` | Admin |  |
 | `POST /api/v1/admin/payouts/{payout_id}/solve` | Admin |  |
+| `GET /api/v1/admin/pricing/report` | Admin |  |
 | `GET /api/v1/admin/providers` | Admin |  |
 | `GET /api/v1/admin/providers/{provider_id}` | Admin |  |
 | `POST /api/v1/admin/providers/{provider_id}/approve` | Admin |  |

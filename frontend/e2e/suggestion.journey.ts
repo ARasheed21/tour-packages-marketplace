@@ -1,4 +1,4 @@
-import { expect, signIn, test } from "./support";
+import { ADMIN, expect, signIn, test } from "./support";
 
 /** The two sizes run side by side, so each has a provider of its own (serve_journeys.py). */
 const SIZES = { desktop: "Desktop", phone: "Phone" };
@@ -49,5 +49,17 @@ test("a provider uses one suggested price and dismisses another, and travelers s
     await visitor.getByRole("article").getByRole("link", { name: title }).click();
     await expect(visitor.getByText("From $65 per person")).toBeVisible();
     await expect(visitor.getByRole("region", { name: "Dates" }).getByText("$70")).toHaveCount(1);
+  });
+
+  await test.step("our team sees what became of the suggestions", async () => {
+    const admin = await newPerson();
+    await signIn(admin.context(), ADMIN);
+    await admin.goto("/admin/pricing");
+    await expect(admin.getByRole("row", { name: /^Filling fast [1-9]/ })).toBeVisible();
+    await expect(admin.getByRole("row", { name: /^The price is too low [1-9]/ })).toBeVisible();
+    // The answers are from today, so what happened next isn't known yet.
+    await expect(
+      admin.getByRole("row", { name: /^Used, higher price Too few Too few 0 / }),
+    ).toBeVisible();
   });
 });
