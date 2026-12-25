@@ -33,11 +33,15 @@ export function Rating({
   );
 }
 
-/** For a tour card: a tour that nobody has reviewed yet is new, not badly rated. */
-export function CardRating({ average, count }: { average: string; count: number }) {
-  if (count > 0) return <Rating average={average} count={count} />;
+/** On the photo of a tour that nobody has reviewed yet: it is new, not badly rated. */
+export function NewBadge({ className }: { className?: string }) {
   return (
-    <span className="rounded-full bg-primary-soft px-2 py-0.5 text-caption font-semibold text-primary">
+    <span
+      className={cn(
+        "rounded-full bg-primary px-3 py-1 text-caption font-semibold text-accent ring-1 ring-white/30",
+        className,
+      )}
+    >
       New<span className="sr-only">, no reviews yet</span>
     </span>
   );

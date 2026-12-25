@@ -38,11 +38,11 @@ export function NotificationBell() {
       <DropdownMenu.Trigger
         // The same words as on screen, as WCAG 2.5.3 asks for.
         aria-label={count ? `Notifications, ${shown} unread` : "Notifications"}
-        className="relative grid size-[42px] place-items-center rounded-full text-primary hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2 data-[state=open]:bg-primary-soft"
+        className="relative grid size-[42px] place-items-center rounded-full text-primary hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2 data-[state=open]:bg-primary-soft over-hero:text-white over-hero:hover:bg-white/15 over-hero:focus-visible:outline-white over-hero:data-[state=open]:bg-white/15"
       >
         <Bell className="size-5" aria-hidden />
         {count ? (
-          <span className="absolute top-0 right-0 grid h-5 min-w-5 place-items-center rounded-full border-2 border-background bg-primary px-1 text-[0.6875rem] leading-none font-semibold text-accent">
+          <span className="absolute top-0 right-0 grid h-5 min-w-5 place-items-center rounded-full border-2 border-surface bg-primary px-1 text-[0.6875rem] leading-none font-semibold text-accent">
             {shown}
           </span>
         ) : null}

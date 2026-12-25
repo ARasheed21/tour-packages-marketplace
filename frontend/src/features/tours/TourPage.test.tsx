@@ -1,10 +1,11 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 
-import { API, apiError, page } from "@/test/handlers";
+import { FLEXIBLE } from "@/test/cancellation";
+import { API, apiError, makeUser, page, signedInAs } from "@/test/handlers";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/server";
-import { makeTour } from "@/test/tours";
+import { makeCard, makeTour } from "@/test/tours";
 
 const ID = "01a26763-cfcd-7502-80a1-227baac96ac5";
 const PATH = `/tours/${ID}/valley-of-the-kings-day-tour-124a5a`;
@@ -41,6 +42,13 @@ function serveTour({
   );
 }
 
+/** The price in the booking card. The bar on phones has its own. */
+function headline() {
+  return within(screen.getByRole("complementary", { name: "Book this tour" })).getByText(
+    /per person/,
+  );
+}
+
 describe("Tour page", () => {
   it("shows everything a visitor needs to decide", async () => {
     serveTour();
@@ -61,7 +69,7 @@ describe("Tour page", () => {
       "Nile Adventures",
     ])
       expect(main).toHaveTextContent(text);
-    const dates = screen.getByRole("region", { name: "Dates" });
+    const dates = screen.getByRole("region", { name: "Choose a date" });
     expect(await within(dates).findByText("Sun, Dec 20, 2026")).toBeInTheDocument();
     expect(dates).toHaveTextContent("3 places left");
     const reviews = screen.getByRole("region", { name: "Reviews" });
@@ -98,10 +106,10 @@ describe("Tour page", () => {
     ];
     serveTour({ tour: makeTour({ from_price: "60.00" }), dates });
     const { queryClient } = renderApp(PATH);
-    const list = await screen.findByRole("region", { name: "Dates" });
+    const list = await screen.findByRole("region", { name: "Choose a date" });
     expect(await within(list).findByText("$80")).toBeInTheDocument();
     expect(within(list).getByText("$60")).toBeInTheDocument();
-    expect(screen.getByText(/per person/)).toHaveTextContent("From $60 per person");
+    expect(headline()).toHaveTextContent("From $60 per person");
 
     // The cheaper date is sold out. The tour's "from" price follows only within the hour.
     const soldOut = dates.map((date) => ({
@@ -111,7 +119,7 @@ describe("Tour page", () => {
     server.use(http.get(`${API}/tours/${ID}/dates`, () => HttpResponse.json(soldOut)));
     await act(() => queryClient.refetchQueries({ queryKey: ["tours", "dates"] }));
     expect(await within(list).findByText("Sold out")).toBeInTheDocument();
-    expect(screen.getByText(/per person/)).toHaveTextContent(/^\$80 per person$/);
+    expect(headline()).toHaveTextContent(/^\$80 per person$/);
   });
 
   it("names the price once when every date has the same", async () => {
@@ -124,10 +132,10 @@ describe("Tour page", () => {
       })),
     });
     renderApp(PATH);
-    const list = await screen.findByRole("region", { name: "Dates" });
+    const list = await screen.findByRole("region", { name: "Choose a date" });
     expect(await within(list).findAllByText("3 places left")).toHaveLength(2);
     expect(list).not.toHaveTextContent("$");
-    expect(screen.getByText(/per person/)).toHaveTextContent(/^\$65 per person$/);
+    expect(headline()).toHaveTextContent(/^\$65 per person$/);
   });
 
   it("shows the cancellation policy", async () => {
@@ -135,8 +143,138 @@ describe("Tour page", () => {
     renderApp(PATH);
     const policy = await screen.findByRole("region", { name: "Cancellation" });
     expect(policy).toHaveTextContent("Flexible. Free cancellation until 24 hours");
-    expect(policy).toHaveTextContent("Up to 24 hours before the startFree");
-    expect(policy).toHaveTextContent("After that, until the start100%");
+    const [free, full] = within(policy).getAllByRole("listitem");
+    expect(free).toHaveTextContent("FreeUp to 24 hours before the start");
+    expect(full).toHaveTextContent("Full priceAfter that, until the start");
+  });
+
+  it("shows a policy with many periods as a table", async () => {
+    const rules = [168, 72, 24, 0].map((min_hours_before, i) => ({
+      min_hours_before,
+      penalty_percent: [0, 25, 50, 100][i] ?? 0,
+    }));
+    serveTour({ tour: makeTour({ cancellation_terms: { ...FLEXIBLE, rules } }) });
+    renderApp(PATH);
+    const policy = await screen.findByRole("region", { name: "Cancellation" });
+    expect(within(policy).getAllByRole("row")).toHaveLength(5);
+  });
+
+  it("chooses the first date with places, and books the one that is chosen", async () => {
+    serveTour({
+      dates: [
+        { id: "a", date: "2026-12-20", available_capacity: 0 },
+        { id: "b", date: "2026-12-21", available_capacity: 3, price_per_person: "65.00" },
+        { id: "c", date: "2026-12-22", available_capacity: 1, price_per_person: "80.00" },
+      ],
+    });
+    const { user } = renderApp(PATH);
+    const [soldOut, first, second] = await screen.findAllByRole("radio");
+    expect(soldOut).toBeDisabled();
+    expect(first).toBeChecked();
+    const bar = screen.getByRole("region", { name: "Your choice" });
+    const book = () =>
+      screen.getAllByRole("link", { name: "Request to book" }).map((a) => a.getAttribute("href"));
+    expect(bar).toHaveTextContent("$65 per person");
+    expect(book()).toEqual([`${PATH}/book?date=b`, `${PATH}/book?date=b`]);
+
+    await user.click(second as HTMLElement);
+    expect(bar).toHaveTextContent("$80 per person");
+    expect(bar).toHaveTextContent("Tue, Dec 22");
+    expect(book()).toEqual([`${PATH}/book?date=c`, `${PATH}/book?date=c`]);
+  });
+
+  it("says so when the chosen date sells out, and doesn't choose another day by itself", async () => {
+    const dates = ["a", "b", "c"].map((id, i) => ({
+      id,
+      date: `2026-12-2${i}`,
+      available_capacity: 3,
+    }));
+    serveTour({ dates });
+    const { user, queryClient } = renderApp(PATH);
+    await user.click((await screen.findAllByRole("radio"))[1] as HTMLElement);
+    server.use(
+      http.get(`${API}/tours/${ID}/dates`, () =>
+        HttpResponse.json(dates.map((d) => (d.id === "b" ? { ...d, available_capacity: 0 } : d))),
+      ),
+    );
+    await act(() => queryClient.refetchQueries({ queryKey: ["tours", "dates"] }));
+    await screen.findByText("Sold out");
+    const card = screen.getByRole("complementary", { name: "Book this tour" });
+    expect(within(card).getByRole("status")).toHaveTextContent(
+      "That date can't be booked any more. Choose another one.",
+    );
+    expect(screen.queryByRole("radio", { checked: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Request to book" })).not.toBeInTheDocument();
+
+    // The bar on phones leads to the dates that are left.
+    const bar = screen.getByRole("region", { name: "Your choice" });
+    await user.click(within(bar).getByRole("button", { name: "Choose a date" }));
+    const [first] = screen.getAllByRole("radio");
+    expect(first).toHaveFocus();
+    await user.click(first as HTMLElement);
+    expect(within(card).getByRole("status")).toBeEmptyDOMElement();
+    expect(within(bar).getByRole("link", { name: "Request to book" })).toBeInTheDocument();
+  });
+
+  it("remembers the chosen date in the address", async () => {
+    serveTour({
+      dates: ["a", "b"].map((id, i) => ({ id, date: `2026-12-2${i}`, available_capacity: 3 })),
+    });
+    // The old name in the address gets corrected without losing the date.
+    const { user, router } = renderApp(`/tours/${ID}?date=b`);
+    const [first, second] = await screen.findAllByRole("radio");
+    expect(second).toBeChecked();
+    await waitFor(() => expect(router.state.location.pathname).toBe(PATH));
+    expect(router.state.location.search).toBe("?date=b");
+    await user.click(first as HTMLElement);
+    expect(router.state.location.search).toBe("?date=a");
+  });
+
+  it("shows the chosen date also when the first six are sold out", async () => {
+    serveTour({
+      dates: Array.from({ length: 8 }, (_, i) => ({
+        id: `d${i}`,
+        date: `2026-12-${20 + i}`,
+        available_capacity: i < 7 ? 0 : 5,
+      })),
+    });
+    renderApp(PATH);
+    expect(await screen.findByRole("radio", { checked: true })).toBeEnabled();
+  });
+
+  it("offers nothing to book when every date is sold out", async () => {
+    serveTour({ dates: [{ id: "a", date: "2026-12-20", available_capacity: 0 }] });
+    renderApp(PATH);
+    await screen.findByText("Sold out");
+    expect(screen.queryByRole("link", { name: "Request to book" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Your choice" })).not.toBeInTheDocument();
+  });
+
+  it("shows dates to a provider, without a choice", async () => {
+    serveTour();
+    server.use(...signedInAs(makeUser({ role: "provider" })));
+    renderApp(PATH);
+    expect(await screen.findByText("Only traveler accounts can book tours.")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Dates" })).toHaveTextContent("3 places left");
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  });
+
+  it("shows other tours in the same place, without this one", async () => {
+    serveTour();
+    let asked = "";
+    server.use(
+      http.get(`${API}/tours`, ({ request }) => {
+        asked = new URL(request.url).search;
+        return HttpResponse.json(
+          page([makeCard({ id: ID }), makeCard({ id: "t2", title: "Balloon ride" })]),
+        );
+      }),
+    );
+    renderApp(PATH);
+    const more = await screen.findByRole("region", { name: "More tours in Luxor" });
+    expect(within(more).getAllByRole("article")).toHaveLength(1);
+    expect(more).toHaveTextContent("Balloon ride");
+    expect(asked).toContain("destination=luxor");
   });
 
   it("marks full dates and folds a long list", async () => {
@@ -148,12 +286,12 @@ describe("Tour page", () => {
       })),
     });
     const { user } = renderApp(PATH);
-    const dates = await screen.findByRole("region", { name: "Dates" });
+    const dates = await screen.findByRole("region", { name: "Choose a date" });
 
     expect(await within(dates).findByText("Sold out")).toBeInTheDocument();
-    expect(within(dates).getAllByRole("listitem")).toHaveLength(6);
+    expect(within(dates).getAllByRole("radio")).toHaveLength(6);
     await user.click(within(dates).getByRole("button", { name: "Show all 9 dates" }));
-    expect(within(dates).getAllByRole("listitem")).toHaveLength(9);
+    expect(within(dates).getAllByRole("radio")).toHaveLength(9);
   });
 
   it("folds a provider's very long description", async () => {
@@ -234,7 +372,7 @@ describe("Tour page", () => {
     serveTour();
     server.use(http.get(`${API}/tours/${ID}/dates`, () => apiError(500, "INTERNAL_ERROR")));
     renderApp(PATH);
-    const dates = await screen.findByRole("region", { name: "Dates" });
+    const dates = await screen.findByRole("region", { name: "Choose a date" });
     expect(await within(dates).findByRole("alert")).toHaveTextContent("req-123");
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
   });

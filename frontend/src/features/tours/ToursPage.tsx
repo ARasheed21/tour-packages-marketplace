@@ -49,7 +49,7 @@ export function ToursPage() {
   const focusHeading = useCallback(() => heading.current?.focus({ preventScroll: true }), []);
 
   return (
-    <div className="mx-auto max-w-page px-4 py-8 sm:px-6 sm:py-10">
+    <div data-paper className="mx-auto max-w-page px-4 py-8 sm:px-6 sm:py-10">
       <h1
         ref={heading}
         tabIndex={-1}
@@ -181,7 +181,7 @@ function PhoneFilters({ filters, onChange }: { filters: TourFilters; onChange: C
   );
 }
 
-const GRID = "grid gap-5 sm:grid-cols-2 xl:grid-cols-3";
+const GRID = "grid gap-x-6 gap-y-8 sm:grid-cols-2 xl:grid-cols-3";
 
 function countLabel(count: number, more: boolean): string {
   if (more) return `Showing the first ${count} tours`;

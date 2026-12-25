@@ -11,7 +11,7 @@ import { categoriesQuery } from "@/features/tours/api";
 import { toursPath } from "@/features/tours/paths";
 import { MAX_QUERY_LENGTH, readFilters } from "@/features/tours/search";
 
-/** The white search box over the bottom edge of the hero. */
+/** The white search box on the picture at the top. */
 export function HeroSearch() {
   const navigate = useNavigate();
   const categories = useQuery(categoriesQuery);
@@ -28,9 +28,9 @@ export function HeroSearch() {
     <form
       role="search"
       onSubmit={onSubmit}
-      className="mx-auto grid max-w-4xl gap-4 rounded-panel border border-border bg-surface p-5 shadow-overlay sm:p-6 md:grid-cols-[1fr_15rem_auto] md:items-end"
+      className="grid gap-3.5 rounded-[20px] bg-surface p-4.5 text-left shadow-panel md:grid-cols-[1fr_14rem_auto] md:items-end"
     >
-      <FormField label="Place or tour">
+      <FormField label="Where to?">
         <Input
           name="q"
           type="search"
@@ -48,7 +48,7 @@ export function HeroSearch() {
           ))}
         </Select>
       </FormField>
-      <Button type="submit" size="lg">
+      <Button type="submit" size="lg" variant="accent" className="font-bold">
         <Search aria-hidden />
         Search
       </Button>

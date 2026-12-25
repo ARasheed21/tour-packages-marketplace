@@ -7,7 +7,7 @@ export function Logo({ tone = "dark" }: { tone?: "dark" | "light" }) {
   return (
     <Link
       to="/"
-      className="flex items-center gap-2 rounded-control focus-visible:outline-2 focus-visible:outline-offset-4"
+      className="flex items-center gap-2 rounded-control focus-visible:outline-2 focus-visible:outline-offset-4 over-hero:focus-visible:outline-white"
     >
       <span
         aria-hidden
@@ -29,7 +29,9 @@ export function Logo({ tone = "dark" }: { tone?: "dark" | "light" }) {
       </span>
       <span
         className={
-          tone === "dark" ? "text-lg font-bold text-primary" : "text-lg font-bold text-white"
+          tone === "dark"
+            ? "text-lg font-bold text-primary over-hero:text-white"
+            : "text-lg font-bold text-white"
         }
       >
         {SITE_NAME}

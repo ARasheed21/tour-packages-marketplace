@@ -21,11 +21,17 @@ interface PenaltyTableProps {
 export function CancellationTerms({ terms, ...rest }: PenaltyTableProps & { terms: Terms }) {
   return (
     <div className="grid gap-3">
-      <p className="max-w-prose leading-relaxed wrap-anywhere whitespace-pre-line">
-        <span className="font-semibold">{terms.name}.</span> {terms.description}
-      </p>
+      <PolicyText terms={terms} />
       <PenaltyTable terms={terms} {...rest} />
     </div>
+  );
+}
+
+export function PolicyText({ terms }: { terms: Terms }) {
+  return (
+    <p className="max-w-prose leading-relaxed wrap-anywhere whitespace-pre-line">
+      <span className="font-semibold">{terms.name}.</span> {terms.description}
+    </p>
   );
 }
 

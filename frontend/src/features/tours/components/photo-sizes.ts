@@ -8,10 +8,12 @@ const PHONE = "(min-resolution: 2dppx) 20rem, 100vw";
 export const PHOTO_SIZES = {
   /** A small square in a row of a list. */
   row: "8rem",
-  /** A tour card in the grid: one, two, three or four in a row. */
-  card: `(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, ${PHONE}`,
+  /** A tour card in the grid: one, two or three in a row. */
+  card: `(min-width: 1024px) 33vw, (min-width: 640px) 50vw, ${PHONE}`,
   /** The large featured card. */
   featured: `(min-width: 1024px) 50vw, (min-width: 640px) 100vw, ${PHONE}`,
+  /** A place on the home page. The first one is twice as wide as the others. */
+  destination: `(min-width: 1024px) 40vw, (min-width: 640px) 100vw, ${PHONE}`,
   /** The first photo of a tour page. */
   cover: `(min-width: 768px) 66vw, (min-width: 640px) 100vw, ${PHONE}`,
   /** One of the smaller photos beside it. */

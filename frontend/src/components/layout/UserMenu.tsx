@@ -21,11 +21,11 @@ export function UserMenu({ user }: { user: User }) {
   return (
     // Not modal, and inside the header: the rest of the page stays there for screen readers.
     <DropdownMenu.Root modal={false}>
-      <DropdownMenu.Trigger className="flex items-center gap-2 rounded-full py-1 pr-2 pl-1 text-primary hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2 data-[state=open]:bg-primary-soft">
+      <DropdownMenu.Trigger className="flex items-center gap-2 rounded-full py-1 pr-2 pl-1 text-primary hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2 data-[state=open]:bg-primary-soft over-hero:text-white over-hero:hover:bg-white/15 over-hero:focus-visible:outline-white over-hero:data-[state=open]:bg-white/15">
         <span className="sr-only">Account menu for {user.name}</span>
         <span
           aria-hidden
-          className="grid size-9 place-items-center rounded-full border-2 border-primary bg-surface text-xs font-semibold"
+          className="grid size-9 place-items-center rounded-full border-2 border-primary bg-surface text-xs font-semibold text-primary"
         >
           {initials(user.name)}
         </span>
