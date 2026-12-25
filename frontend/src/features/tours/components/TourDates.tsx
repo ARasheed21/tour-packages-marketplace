@@ -7,9 +7,10 @@ import { Button } from "@/components/ui/button";
 import { LoadError, Skeleton } from "@/components/ui/states";
 import { bookPath } from "@/features/bookings/paths";
 import { cn } from "@/lib/cn";
-import { formatClock, formatDate, formatPlaces, zoneCity } from "@/lib/format";
+import { formatClock, formatDate, formatPlaces, formatPrice, zoneCity } from "@/lib/format";
 
 import { type Tour, tourDatesQuery } from "../api";
+import { priceOf, pricesDiffer } from "../price";
 import { useCanBook } from "../use-can-book";
 
 const FIRST = 6;
@@ -47,11 +48,13 @@ export function TourDates({ tour }: { tour: Tour }) {
       </p>
     );
   }
+  const differ = pricesDiffer(tour, dates.data);
   const shown = all ? dates.data : dates.data.slice(0, FIRST);
   return (
     <>
       <ul className={cn("grid gap-2", all && "max-h-96 overflow-y-auto")}>
-        {shown.map(({ id, date, starts_at, time_zone, available_capacity: places }) => {
+        {shown.map((item) => {
+          const { id, date, starts_at, time_zone, available_capacity: places } = item;
           const row =
             "flex items-center gap-3 rounded-button border border-border px-3 py-2.5 text-sm";
           const text = (
@@ -60,8 +63,13 @@ export function TourDates({ tour }: { tour: Tour }) {
                 {formatDate(date)}
               </time>
               <span className="text-muted-foreground">{formatClock(starts_at, time_zone)}</span>
-              <span className={cn("ml-auto shrink-0", places > 0 && "text-accent-text")}>
-                {formatPlaces(places)}
+              <span className="ml-auto grid shrink-0 justify-items-end">
+                {differ ? (
+                  <span className="font-semibold">
+                    {formatPrice(priceOf(tour, item), tour.currency)}
+                  </span>
+                ) : null}
+                <span className={cn(places > 0 && "text-accent-text")}>{formatPlaces(places)}</span>
               </span>
             </>
           );
