@@ -11,6 +11,7 @@ export const ENTITIES = [
   ["user", "Accounts"],
   ["provider", "Providers"],
   ["tour", "Tours"],
+  ["tour_date", "Tour dates"],
   ["booking", "Bookings"],
   ["review", "Reviews"],
   ["category", "Categories"],
@@ -45,6 +46,9 @@ const ACTIONS: Record<string, string> = {
   "tour.featured": "featured a tour",
   "tour.unfeatured": "stopped featuring a tour",
   "tour.policy_changed": "chose another cancellation policy for a tour",
+  "tour.price_changed": "changed the price of a tour",
+  "tour_date.price_changed": "changed the price of a tour date",
+  "tour_date.updated": "moved the start of a tour date",
   "booking.created": "asked for places on a tour",
   "booking.awaiting_payment": "accepted a booking request, which now waits for its payment",
   "booking.accepted": "accepted a booking request",
@@ -120,6 +124,10 @@ function fieldName(field: string): string {
 }
 
 function valueText(type: string, field: string, value: unknown): string {
+  if (field === "price_per_person") {
+    if (typeof value === "string") return formatPrice(value, "USD");
+    if (type === "tour_date" && value === null) return "the tour's price";
+  }
   if (value === null || value === "") return "nothing";
   if (typeof value === "boolean") return value ? "yes" : "no";
   if (typeof value !== "string") return JSON.stringify(value);
@@ -215,6 +223,7 @@ export function eventLines(event: AuditEvent): string[] {
 export function eventLink({
   entity_type: type,
   entity_id: id,
+  metadata,
 }: AuditEvent): readonly [to: string, text: string] | null {
   if (type === "settings") return [listPath("settings"), "Open the settings"];
   if (type === "exchange_rate") return [listPath("settings"), "Open the settings"];
@@ -226,6 +235,11 @@ export function eventLink({
   if (type === "user") return [onePath("users", id), "Open the account"];
   if (type === "provider") return [onePath("providers", id), "Open the provider"];
   if (type === "tour") return [onePath("tours", id), "Open the tour"];
+  // A date has no page of its own. Older entries don't name its tour.
+  if (type === "tour_date")
+    return typeof metadata?.tour_id === "string"
+      ? [onePath("tours", metadata.tour_id), "Open the tour"]
+      : null;
   if (type === "payout") return [onePath("payouts", id), "Open the payout"];
   if (type === "booking") return [onePath("bookings", id), "Open the booking"];
   return null;

@@ -8,10 +8,13 @@ import type { OwnTour } from "../api";
 export function TourFacts({
   tour,
   withPolicy = true,
+  withPrice = true,
 }: {
   tour: OwnTour;
   /** Off where the policy has a section of its own. */
   withPolicy?: boolean;
+  /** The same for the price. */
+  withPrice?: boolean;
 }) {
   return (
     <Section title="Details">
@@ -28,7 +31,7 @@ export function TourFacts({
           ["Usual start time", tour.default_start_time],
           [
             "Price per person",
-            tour.price_per_person === null
+            !withPrice || tour.price_per_person === null
               ? null
               : formatPrice(tour.price_per_person, tour.currency),
           ],

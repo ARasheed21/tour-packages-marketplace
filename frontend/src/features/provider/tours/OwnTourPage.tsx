@@ -26,6 +26,7 @@ import { TourCancellation } from "./TourCancellation";
 import { TourEditor } from "./TourEditor";
 import { TourFacts } from "./TourFacts";
 import { TourPhotos } from "./TourPhotos";
+import { TourPrice } from "./TourPrice";
 
 export function OwnTourPage() {
   return <OwnTourFrame>{(tour) => <Manage tour={tour} />}</OwnTourFrame>;
@@ -114,9 +115,11 @@ function StatusCard({
 
 /** The details without a form, for a tour that can't be changed now. */
 function LockedTour({ tour }: { tour: OwnTour }) {
+  const live = tour.status === "published";
   return (
     <>
-      <TourFacts tour={tour} withPolicy={false} />
+      {live ? <TourPrice tour={tour} /> : null}
+      <TourFacts tour={tour} withPolicy={false} withPrice={!live} />
       <TourCancellation tour={tour} />
       {tour.images.length ? <TourPhotos tour={tour} editable={false} /> : null}
     </>

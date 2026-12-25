@@ -3,7 +3,15 @@ import { delay, http, HttpResponse } from "msw";
 
 import { FLEXIBLE, MODERATE } from "@/test/cancellation";
 import { API, apiError, page } from "@/test/handlers";
-import { asProvider, catalog, makeOwnTour, makePhoto, nothingSold, TOUR_ID } from "@/test/provider";
+import {
+  asProvider,
+  catalog,
+  makeOwnDate,
+  makeOwnTour,
+  makePhoto,
+  nothingSold,
+  TOUR_ID,
+} from "@/test/provider";
 import { serveMedia } from "@/test/media";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/server";
@@ -33,7 +41,29 @@ function serveTour(overrides: Partial<Tour> = {}) {
 
 beforeEach(() => server.use(...asProvider().handlers, ...catalog, ...nothingSold));
 
+/** The dates of the tour, for the warning about a lower price. */
+const serveDates = (...dates: ReturnType<typeof makeOwnDate>[]) =>
+  server.use(http.get(`${TOUR_API}/dates`, () => HttpResponse.json(dates)));
+
 describe("My tours", () => {
+  it("names the listed price when a date of a live tour is cheaper", async () => {
+    const tour = { price_per_person: "65.00", from_price: "50.00" };
+    server.use(
+      http.get(`${API}/provider/tours`, () =>
+        HttpResponse.json(
+          page([
+            makeOwnTour({ ...tour, id: "a", status: "published" }),
+            makeOwnTour({ ...tour, id: "b", status: "unpublished" }),
+            makeOwnTour({ ...tour, id: "c", status: "published", from_price: "65.00" }),
+          ]),
+        ),
+      ),
+    );
+    renderApp("/provider/tours");
+    const [cheaper, offline, same] = await screen.findAllByRole("article");
+    expect(cheaper).toHaveTextContent("$65 per person, listed at $50");
+    for (const row of [offline, same]) expect(row).not.toHaveTextContent("listed at");
+  });
   it("lists tours with their status, and filters them", async () => {
     server.use(
       http.get(`${API}/provider/tours`, ({ request }) =>
@@ -235,6 +265,53 @@ describe("Tour editor", () => {
     const live = await screen.findByRole("region", { name: "Cancellation" });
     expect(live).toHaveTextContent("Flexible. Free cancellation");
     expect(screen.getByRole("region", { name: "Details" })).not.toHaveTextContent("Flexible");
+  });
+
+  it("changes the price of a live tour, and warns when it goes down", async () => {
+    const state = serveTour({ status: "published" });
+    // The second date has a price of its own, so the tour's price doesn't matter there.
+    serveDates(makeOwnDate(), makeOwnDate({ id: "own", price_per_person: "99.00" }));
+    const sent: unknown[] = [];
+    server.use(
+      http.put(`${TOUR_API}/price`, async ({ request }) => {
+        const body = (await request.json()) as { price_per_person: string };
+        sent.push(body);
+        state.tour = { ...state.tour, ...body };
+        return HttpResponse.json(state.tour);
+      }),
+    );
+    const { user } = renderApp(PATH);
+    const section = await screen.findByRole("region", { name: "Price" });
+    expect(section).toHaveTextContent("$65 per person");
+    expect(screen.getAllByText(/\$65/)).toHaveLength(1);
+    await user.click(within(section).getByRole("button", { name: "Change price" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const price = dialog.getByLabelText("Price per person");
+    await user.clear(price);
+    await user.type(price, "70");
+    expect(dialog.queryByText(/at the lower price/)).not.toBeInTheDocument();
+    await user.clear(price);
+    await user.type(price, "60");
+    expect(dialog.getByText(/may cancel and book again at the lower price/)).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Save price" }));
+    await waitFor(() => expect(section).toHaveTextContent("$60 per person"));
+    expect(sent).toEqual([{ price_per_person: "60" }]);
+  });
+
+  it("doesn't warn when nobody has a place at the tour's price", async () => {
+    serveTour({ status: "published" });
+    serveDates(
+      makeOwnDate({ reserved_capacity: 0 }),
+      makeOwnDate({ id: "own", price_per_person: "99.00" }),
+      makeOwnDate({ id: "past", starts_at: "2020-01-01T07:00:00Z" }),
+    );
+    const { user } = renderApp(PATH);
+    await user.click(await screen.findByRole("button", { name: "Change price" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const price = dialog.getByLabelText("Price per person");
+    await user.clear(price);
+    await user.type(price, "60");
+    await waitFor(() => expect(dialog.queryByText(/at the lower price/)).not.toBeInTheDocument());
   });
 
   it("changes the policy of a live tour, after showing what it says", async () => {

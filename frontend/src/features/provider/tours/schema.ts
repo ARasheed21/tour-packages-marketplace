@@ -24,6 +24,18 @@ function optionalCount(max: number, message: string) {
     .transform((value) => (value ? Number(value) : null));
 }
 
+const PRICE_PROBLEM = "Enter a price above 0, such as 65 or 65.50.";
+const isPrice = (value: string) => /^\d{1,8}(\.\d{1,2})?$/.test(value) && Number(value) > 0;
+
+/** A price as typed. */
+export const requiredPrice = z.string().trim().refine(isPrice, PRICE_PROBLEM);
+
+export const optionalPrice = z
+  .string()
+  .trim()
+  .refine((value) => value === "" || isPrice(value), PRICE_PROBLEM)
+  .transform((value) => value || null);
+
 const MOST_ITEMS = 50;
 const ITEM_MAX = 200;
 
@@ -63,14 +75,7 @@ export const tourSchema = z.object({
       "Enter a time such as 09:00.",
     )
     .transform((value) => value || null),
-  price_per_person: z
-    .string()
-    .trim()
-    .refine(
-      (value) => value === "" || (/^\d{1,8}(\.\d{1,2})?$/.test(value) && Number(value) > 0),
-      "Enter a price above 0, such as 65 or 65.50.",
-    )
-    .transform((value) => value || null),
+  price_per_person: optionalPrice,
   included_items: lines,
   excluded_items: lines,
 });

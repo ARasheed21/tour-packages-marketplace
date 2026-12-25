@@ -139,6 +139,16 @@ export function choosePolicy(tourId: string, policyId: string) {
   );
 }
 
+/** The same for the price. Dates with a price of their own keep it. */
+export function setPrice(tourId: string, price: string) {
+  return unwrap(
+    api.PUT("/api/v1/provider/tours/{tour_id}/price", {
+      params: { path: { tour_id: tourId } },
+      body: { price_per_person: price },
+    }),
+  );
+}
+
 // --- photos -------------------------------------------------------------------------
 
 /** Adds a photo that was uploaded and processed (features/media) to the tour. */

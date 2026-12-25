@@ -16,16 +16,27 @@ import { Section } from "@/components/ui/section";
 import { LoadError, Skeleton } from "@/components/ui/states";
 import { cn } from "@/lib/cn";
 import { applyApiError } from "@/lib/form-errors";
-import { formatClock, formatDate, nextDay, readDay, zoneCity } from "@/lib/format";
+import { formatClock, formatDate, formatPrice, nextDay, readDay, zoneCity } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { stopLoading } from "@/lib/query";
 
-import { addDate, type OwnDate, ownDatesQuery, type OwnTour, updateDate } from "../api";
+import {
+  addDate,
+  forgetTourLists,
+  type OwnDate,
+  ownDatesQuery,
+  type OwnTour,
+  ownTourQuery,
+  updateDate,
+} from "../api";
 import { utcToday } from "../bookings/status";
 import { ownTourPath, providerBookingsPath } from "../paths";
 import { useCanSell } from "../use-profile";
 import { OwnTourFrame } from "./OwnTour";
+import { priceField } from "./price-field";
+import { optionalPrice } from "./schema";
 import { datesLocked } from "./status";
+import { LowerPrice } from "./TourPrice";
 
 const MOST_PLACES = 10_000;
 
@@ -105,7 +116,7 @@ function Dates({ tour }: { tour: OwnTour }) {
           {coming.length ? (
             <ul className="divide-y divide-border">
               {coming.map((date) => (
-                <DateRow key={date.id} date={date} editable={editable} />
+                <DateRow key={date.id} tour={tour} date={date} editable={editable} />
               ))}
             </ul>
           ) : (
@@ -121,7 +132,7 @@ function Dates({ tour }: { tour: OwnTour }) {
             </summary>
             <ul className="mt-3 divide-y divide-border">
               {past.map((date) => (
-                <DateRow key={date.id} date={date} editable={false} />
+                <DateRow key={date.id} tour={tour} date={date} editable={false} />
               ))}
             </ul>
           </details>
@@ -157,7 +168,9 @@ function useKeepDate() {
           )
         : old,
     );
-    void queryClient.invalidateQueries({ queryKey: ["tours"] });
+    // The lowest price of the tour can be another one now.
+    void queryClient.invalidateQueries({ queryKey: ownTourQuery(changed.tour_id).queryKey });
+    forgetTourLists(queryClient);
   };
 }
 
@@ -178,6 +191,7 @@ function AddDate({ tour, dates }: { tour: OwnTour; dates: OwnDate[] }) {
       ),
     start_time: startTimeSchema,
     capacity: placesSchema(0),
+    price_per_person: optionalPrice,
   });
   const usual = tour.default_start_time ?? "09:00";
   const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
@@ -186,22 +200,28 @@ function AddDate({ tour, dates }: { tour: OwnTour; dates: OwnDate[] }) {
       date: "",
       start_time: usual,
       capacity: tour.max_group_size?.toString() ?? "",
+      price_per_person: "",
     },
   });
   const { errors, isSubmitting } = form.formState;
 
-  const onSubmit = form.handleSubmit(async (values) => {
+  const onSubmit = form.handleSubmit(async ({ price_per_person: price, ...values }) => {
     setProblem(null);
     setAdded(null);
     try {
-      const item = await addDate(tour.id, values);
+      const item = await addDate(tour.id, price ? { ...values, price_per_person: price } : values);
       keep(item);
       setAdded(item.date);
       // Most tours run on several days, so the form is ready for the next free one.
       const taken = new Set(dates.map(({ date }) => date));
       let next = nextDay(item.date);
       while (taken.has(next)) next = nextDay(next);
-      form.reset({ date: next, start_time: values.start_time, capacity: String(values.capacity) });
+      form.reset({
+        date: next,
+        start_time: values.start_time,
+        capacity: String(values.capacity),
+        price_per_person: price ?? "",
+      });
     } catch (error) {
       const code = error instanceof ApiError ? error.code : null;
       if (code === "TOUR_DATE_EXISTS" || code === "DATE_IN_PAST") {
@@ -209,7 +229,14 @@ function AddDate({ tour, dates }: { tour: OwnTour; dates: OwnDate[] }) {
       } else if (code === "TIME_NOT_IN_ZONE") {
         form.setError("start_time", { type: "server", message: errorMessage(error) });
       } else {
-        setProblem(applyApiError(error, form.setError, ["date", "start_time", "capacity"]));
+        setProblem(
+          applyApiError(error, form.setError, [
+            "date",
+            "start_time",
+            "capacity",
+            "price_per_person",
+          ]),
+        );
       }
       if (error instanceof ApiError && [403, 404, 409].includes(error.status)) {
         void queryClient.invalidateQueries({ queryKey: ["provider"] });
@@ -237,6 +264,18 @@ function AddDate({ tour, dates }: { tour: OwnTour; dates: OwnDate[] }) {
         >
           <Input inputMode="numeric" autoComplete="off" {...form.register("capacity")} />
         </FormField>
+        <FormField
+          label="Price per person"
+          optional
+          hint={
+            tour.price_per_person
+              ? `Only if this date doesn't cost ${formatPrice(tour.price_per_person, tour.currency)} like the tour. In US dollars.`
+              : "Only if this date doesn't cost what the tour costs. In US dollars."
+          }
+          error={errors.price_per_person?.message}
+        >
+          <Input inputMode="decimal" autoComplete="off" {...form.register("price_per_person")} />
+        </FormField>
         {problem ? <Alert tone="danger">{problem}</Alert> : null}
         <Button type="submit" loading={isSubmitting}>
           <CalendarPlus aria-hidden />
@@ -250,7 +289,7 @@ function AddDate({ tour, dates }: { tour: OwnTour; dates: OwnDate[] }) {
   );
 }
 
-function DateRow({ date, editable }: { date: OwnDate; editable: boolean }) {
+function DateRow({ tour, date, editable }: { tour: OwnTour; date: OwnDate; editable: boolean }) {
   const keep = useKeepDate();
   const queryClient = useQueryClient();
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["provider"] });
@@ -263,6 +302,12 @@ function DateRow({ date, editable }: { date: OwnDate; editable: boolean }) {
     onSuccess: keep,
     onError: refresh,
   });
+  const own = date.price_per_person ?? null;
+  // From the tour itself, which is newer than the dates after its price has changed.
+  const price = own ?? tour.price_per_person;
+  const money = (amount: string) => formatPrice(amount, tour.currency);
+  const lowers = (next: string) =>
+    price !== null && date.reserved_capacity > 0 && Number(next) < Number(price);
   const state = !open ? "Closed" : date.available_capacity > 0 ? "Open" : "Full";
   return (
     <li className="grid gap-3 py-4 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
@@ -279,6 +324,11 @@ function DateRow({ date, editable }: { date: OwnDate; editable: boolean }) {
           >
             {state}
           </span>
+        </p>
+        <p className="mt-0.5 text-sm">
+          {price === null
+            ? "No price yet"
+            : `${money(price)} per person${own === null ? ", the tour's price" : ""}`}
         </p>
         <div
           aria-hidden
@@ -326,6 +376,34 @@ function DateRow({ date, editable }: { date: OwnDate; editable: boolean }) {
               input: <Input inputMode="numeric" autoComplete="off" />,
             }}
             run={async (capacity) => keep(await updateDate(date.id, { capacity }))}
+            onRefused={refresh}
+          />
+          <ActionDialog
+            label="Change price"
+            confirmLabel="Save price"
+            button={{ size: "sm", variant: "outline", "aria-label": `Change price of ${name}` }}
+            title="Change price"
+            description={`${name}. Only this date gets the new price.`}
+            notice={(typed) => (lowers(typed) ? <LowerPrice /> : null)}
+            field={priceField(price)}
+            run={async (price_per_person) => keep(await updateDate(date.id, { price_per_person }))}
+            onRefused={refresh}
+          />
+          <ActionDialog
+            label="Use the tour's price"
+            confirmLabel={tour.price_per_person ? `Use ${money(tour.price_per_person)}` : "Use it"}
+            button={{
+              size: "sm",
+              variant: "outline",
+              "aria-label": `Use the tour's price on ${name}`,
+            }}
+            offered={own !== null}
+            title="Use the tour's price?"
+            description={`${name}. It then costs what the tour costs, also when that changes. Bookings you already have keep their price.`}
+            notice={
+              tour.price_per_person && lowers(tour.price_per_person) ? <LowerPrice /> : undefined
+            }
+            run={async () => keep(await updateDate(date.id, { price_per_person: null }))}
             onRefused={refresh}
           />
           {movable ? (

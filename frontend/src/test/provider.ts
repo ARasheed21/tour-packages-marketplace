@@ -82,6 +82,8 @@ export function makeOwnDate(overrides: Partial<OwnDate> = {}): OwnDate {
     starts_at: "2099-12-20T07:00:00Z",
     ends_at: "2099-12-20T22:00:00Z",
     time_zone: "Africa/Cairo",
+    price_per_person: null,
+    effective_price: "65.00",
     capacity,
     reserved_capacity: reserved,
     available_capacity: capacity - reserved,
