@@ -62,8 +62,30 @@ The email comes once a week from 70% of `DATABASE_LIMIT_MB` and every day from 8
 The daily check compares the places taken on each date (`tour_dates.reserved_capacity`) and the bookings of each tour (`tours.booking_count`) with the bookings themselves. The email and `counts_wrong` in the log name the rows. It is a bug, or somebody changed a row by hand.
 
 1. For a date, close it for new bookings while you look, if it is in the future. Too few taken places means that it can be sold twice.
-2. Add up its bookings: `SELECT sum(number_of_travelers) FROM bookings WHERE tour_date_id = '…' AND status NOT IN ('rejected', 'cancelled', 'expired');`
-3. Find out what changed it in the audit log, then correct the number.
+2. Find out what changed it, in the audit log. Otherwise it happens again.
+3. Neon → SQL Editor: count again. Run each block as a whole, so that no booking gets in between. The first is for a date, the second for a tour.
+
+```sql
+BEGIN;
+SELECT id FROM tour_dates WHERE id = '…' FOR UPDATE;
+UPDATE tour_dates SET reserved_capacity = (
+  SELECT coalesce(sum(number_of_travelers), 0) FROM bookings
+  WHERE tour_date_id = tour_dates.id AND status NOT IN ('rejected', 'cancelled', 'expired')
+) WHERE id = '…';
+COMMIT;
+```
+
+```sql
+BEGIN;
+SELECT id FROM tours WHERE id = '…' FOR UPDATE;
+UPDATE tours SET booking_count = (
+  SELECT count(*) FROM bookings
+  WHERE tour_id = tours.id AND status IN ('accepted', 'completed', 'no_show')
+) WHERE id = '…';
+COMMIT;
+```
+
+A date that is overbooked refuses the new number (`reserved_in_range`): raise its capacity, or cancel a booking first.
 
 ## A payment needs a person
 

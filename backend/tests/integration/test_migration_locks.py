@@ -41,7 +41,8 @@ async def test_it_lets_others_pass_and_tries_again(engine: AsyncEngine) -> None:
             await asyncio.sleep(1)  # now it waits
             async with engine.connect() as visitor:
                 started = time.monotonic()
-                await visitor.execute(READ)
+                async with asyncio.timeout(10):
+                    await visitor.execute(READ)
                 waited = time.monotonic() - started
             assert not moving.done()
         await moving
@@ -57,5 +58,9 @@ async def test_it_gives_up_with_nothing_changed(engine: AsyncEngine) -> None:
     async with engine.connect() as reader:
         await reader.execute(READ)
         with pytest.raises(DBAPIError, match="lock timeout"):
-            await _move(engine, "downgrade", "0031", 1)
+            moving = asyncio.create_task(_move(engine, "downgrade", "0031", 1))
+            done, _ = await asyncio.wait({moving}, timeout=10)
+            if not done:  # it would wait as long as the reader reads
+                await reader.rollback()
+            await moving
     assert await _revision(engine) == head

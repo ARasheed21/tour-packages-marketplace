@@ -1,5 +1,6 @@
 """Old refresh tokens, sessions and reset codes are deleted; nothing that still counts is."""
 
+import asyncio
 from datetime import timedelta
 from uuid import UUID, uuid4
 
@@ -111,8 +112,25 @@ async def test_rows_that_someone_holds_wait_for_the_next_run(sessions: Sessions)
     async with sessions() as holder:
         stmt = select(RefreshToken).where(RefreshToken.family_id == family).with_for_update()
         await holder.execute(stmt)
-        assert await delete_old_sign_ins(sessions, utc_now()) == 0
+        async with asyncio.timeout(10):
+            assert await delete_old_sign_ins(sessions, utc_now()) == 0
     assert await delete_old_sign_ins(sessions, utc_now()) == 2
+
+
+async def test_a_held_token_that_was_replaced_is_not_waited_for(sessions: Sessions) -> None:
+    """Deleting its successor changes it too. The request that holds it may want that one next."""
+    async with sessions() as s:
+        user = await make_user(s)
+        family = await _sign_in(s, user, JUST_OVER + timedelta(hours=1), JUST_OVER)
+        await s.commit()
+    tokens = select(RefreshToken).where(RefreshToken.family_id == family)
+    async with sessions() as holder:
+        first = tokens.where(RefreshToken.replaced_by_id.is_not(None)).with_for_update()
+        assert (await holder.scalars(first)).one()
+        async with asyncio.timeout(10):
+            assert await delete_old_sign_ins(sessions, utc_now()) == 0
+        assert len((await holder.scalars(tokens.with_for_update(nowait=True))).all()) == 2
+    assert await delete_old_sign_ins(sessions, utc_now()) == 3
 
 
 async def test_a_session_in_use_goes_on_after_the_clean_up(
