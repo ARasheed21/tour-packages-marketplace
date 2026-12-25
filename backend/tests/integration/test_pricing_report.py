@@ -236,10 +236,13 @@ async def test_19_are_too_few_and_20_are_enough(world: World) -> None:
     assert (await world.result("used", "cut"))["suggestions"] == 0
 
 
-async def test_dates_made_at_the_moment_of_the_answer_have_no_days_before(world: World) -> None:
+@pytest.mark.parametrize("later", [timedelta(0), SECOND])  # the database's clock can be ahead
+async def test_dates_made_at_the_moment_of_the_answer_have_no_days_before(
+    world: World, later: timedelta
+) -> None:
     for _ in range(MIN_RESULTS):
         date = await world.date()
-        date.created_at = world.now - 20 * DAY
+        date.created_at = world.now - 20 * DAY + later
         await world.suggest(date, answered=20)
     found = await world.result()
     assert (found["bookings_per_day_before"], found["bookings_per_day_after"]) == (None, 0)

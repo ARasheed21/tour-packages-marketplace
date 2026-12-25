@@ -101,7 +101,8 @@ async def _reasons(
 async def _windows(session: AsyncSession, since: datetime, now: datetime) -> Sequence[Row[Any]]:
     """Bookings and days, before and after the answer, added up."""
     # A date can't sell before it exists, or once it has started.
-    first = func.greatest(P.answered_at - WINDOW, TourDate.created_at)
+    # The two clocks aren't the same: made just before the answer can look like just after it.
+    first = func.least(func.greatest(P.answered_at - WINDOW, TourDate.created_at), P.answered_at)
     last = func.least(P.answered_at + WINDOW, TourDate.starts_at)
     before = func.count(Booking.id).filter(Booking.created_at < P.answered_at)
     after = func.count(Booking.id).filter(Booking.created_at >= P.answered_at)
