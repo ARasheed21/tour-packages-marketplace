@@ -43,6 +43,24 @@ describe("Tour list", () => {
     expect(screen.getByRole("status")).toHaveTextContent("1 tour");
   });
 
+  it('says "From" only when the dates have different prices', async () => {
+    server.use(
+      http.get(`${API}/tours`, () =>
+        HttpResponse.json(
+          page([
+            makeCard({ id: "a", from_price: "50.00", prices_differ: true }),
+            makeCard({ id: "b", from_price: "80.00", prices_differ: false }),
+          ]),
+        ),
+      ),
+    );
+    renderApp("/tours");
+    const [differs, same] = await screen.findAllByRole("article");
+    expect(differs).toHaveTextContent("From $50 per person");
+    expect(same).toHaveTextContent("$80 per person");
+    expect(same).not.toHaveTextContent("From");
+  });
+
   it("asks the API for the filters in the address", async () => {
     const searches = recordSearches();
     renderApp("/tours?q=nile&destination=luxor&length=2-3&min_price=abc&sort=price_asc");

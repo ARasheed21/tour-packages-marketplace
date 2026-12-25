@@ -1,9 +1,11 @@
 import secrets
 import uuid
 from datetime import timedelta
+from decimal import Decimal
 from typing import Any
 
 from fastapi import Request
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,9 +21,10 @@ from app.modules.catalog.service import CatalogService
 from app.modules.media import api as media_api
 from app.modules.media.api import MediaContext
 from app.modules.tours.models import REQUIRED_FOR_REVIEW, Tour, TourDate, TourStatus
+from app.modules.tours.pricing import refresh_from_price, set_date_price, set_tour_price
 from app.modules.tours.repository import TourRepository
 from app.modules.tours.schemas import TourCreate, TourDateCreate, TourDateUpdate, TourUpdate
-from app.modules.tours.states import DATES_LOCKED, EDITABLE, POLICY_CHOICE, TourAction, next_status
+from app.modules.tours.states import DATES_LOCKED, EDITABLE, LIVE_CHANGES, TourAction, next_status
 from app.modules.tours.times import place, start_of, validate_zone
 from app.modules.tours.workflow import apply_action
 from app.modules.users.models import User
@@ -129,12 +132,14 @@ class TourService:
         # Checked before anything changes: dates that haven't started move with the zone or
         # the duration, and travelers who booked one must not find it moved.
         dates = await self._dates_to_move(tour) if moves_dates else []
+        if tour.published_at is not None and "price_per_person" in values:
+            # Travelers have seen its price, so the change is logged. A draft's isn't.
+            await set_tour_price(self.session, tour, values.pop("price_per_person"), user.id)
         for field, value in values.items():
             setattr(tour, field, value)
         for item in dates:  # dates that have started keep their instants: they are history
             place(item, tour)
-        await self.session.commit()
-        return await self._reload(tour)
+        return await self._save_prices(tour)
 
     async def _dates_to_move(self, tour: Tour) -> list[TourDate]:
         dates = await self.repo.lock_dates_not_started(tour.id, utc_now())
@@ -156,7 +161,7 @@ class TourService:
         """The policy that new bookings get, also while the tour is live. The tour's lock waits
         for bookings being made, so each of them has either the old or the new one."""
         tour = await self.get_own(user, tour_id, for_update=True)
-        if tour.status not in POLICY_CHOICE:
+        if tour.status not in LIVE_CHANGES:
             raise _not_editable(tour.status)
         policy = await get_policy(self.session, policy_id)
         if policy.id == tour.cancellation_policy_id:
@@ -179,6 +184,20 @@ class TourService:
                 metadata={"policy_id": str(policy.id)},
             ),
         )
+        await self.session.commit()
+        return await self._reload(tour)
+
+    async def set_price(self, user: User, tour_id: uuid.UUID, price: Decimal) -> Tour:
+        """What new bookings cost on dates without a price of their own, also while the tour is
+        live. The tour's lock waits for bookings being made, like in choose_policy."""
+        tour = await self.get_own(user, tour_id, for_update=True)
+        if tour.status not in LIVE_CHANGES:
+            raise _not_editable(tour.status)
+        await set_tour_price(self.session, tour, price, user.id)
+        return await self._save_prices(tour)
+
+    async def _save_prices(self, tour: Tour) -> Tour:
+        await refresh_from_price(self.session, tour, utc_now())
         await self.session.commit()
         return await self._reload(tour)
 
@@ -233,6 +252,10 @@ class TourService:
             date=data.date,
             start_time=start_of(tour, data.start_time),
             capacity=data.capacity,
+            price_per_person=data.price_per_person,
+            # After the tour's lock, like the log of prices: the date starts with the price that
+            # the tour has now, not with the one from before the wait.
+            created_at=func.clock_timestamp(),
         )
         place(item, tour)
         if item.starts_at <= utc_now():
@@ -241,6 +264,7 @@ class TourService:
             raise _date_exists()
         self.session.add(item)
         try:
+            await refresh_from_price(self.session, tour, utc_now())
             await self.session.commit()
         except IntegrityError as exc:  # another request added the same date first
             await self.session.rollback()
@@ -275,8 +299,12 @@ class TourService:
             place(item, tour)
             if item.starts_at <= utc_now():
                 raise UnprocessableError("DATE_IN_PAST", "The tour date must start in the future.")
+        if "price_per_person" in values:
+            price = values.pop("price_per_person")
+            await set_date_price(self.session, tour, item, price, user.id)
         for field, value in values.items():
             setattr(item, field, value)
+        await refresh_from_price(self.session, tour, utc_now())
         await self.session.commit()
         await self.session.refresh(item)
         return item, tour

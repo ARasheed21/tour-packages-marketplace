@@ -35,6 +35,7 @@ from app.modules.bookings.workflow import apply_action
 from app.modules.cancellation.service import policy_terms
 from app.modules.settings.service import load_settings
 from app.modules.tours.models import Tour, TourDate, TourDateStatus
+from app.modules.tours.pricing import price_of
 from app.modules.tours.repository import TourRepository
 from app.modules.tours.service import provider_id_of
 from app.modules.users.models import User, UserStatus
@@ -117,12 +118,12 @@ class BookingService:
                 "This tour has another cancellation policy now. Read it before you book.",
                 {"cancellation_terms": terms.model_dump(mode="json")},
             )
-        assert tour.price_per_person is not None
-        if data.price_per_person not in (None, tour.price_per_person):
+        price = price_of(tour, date)  # the same locks keep the price
+        if data.price_per_person not in (None, price):
             raise ConflictError(
                 "PRICE_CHANGED",
-                "This tour has another price now. Look at it before you book.",
-                {"price_per_person": str(tour.price_per_person), "currency": tour.currency},
+                "This date has another price now. Look at it before you book.",
+                {"price_per_person": str(price), "currency": tour.currency},
             )
         settings = await load_settings(self.session)
         await self._check_open_requests(
@@ -130,7 +131,7 @@ class BookingService:
         )
         seats_before = date.available_capacity
         date.reserved_capacity += data.number_of_travelers
-        total = tour.price_per_person * data.number_of_travelers
+        total = price * data.number_of_travelers
         pay_online = (
             payments_on and total > 0 and await self.repo.provider_takes_payments(tour.provider_id)
         )
@@ -138,7 +139,7 @@ class BookingService:
             **data.model_dump(exclude=_SEEN),
             traveler_id=traveler_id,
             idempotency_key=idempotency_key,
-            unit_price=tour.price_per_person,
+            unit_price=price,
             total_price=total,
             cancellation_terms=terms.model_dump(mode="json"),
             payment_required=pay_online,

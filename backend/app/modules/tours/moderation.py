@@ -13,6 +13,7 @@ from app.modules.bookings.events import publish_tour_time_changed
 from app.modules.bookings.repository import BookingRepository
 from app.modules.tours.events import publish_tour_decision
 from app.modules.tours.models import Tour, TourDate, TourStatus
+from app.modules.tours.pricing import refresh_from_price
 from app.modules.tours.repository import TourRepository
 from app.modules.tours.states import TourAction, next_status
 from app.modules.tours.times import place
@@ -157,6 +158,7 @@ class TourModerationService:
             )
             await BookingRepository(self.session).start_moved(item.id, item.starts_at)
             await publish_tour_time_changed(self.session, item, old_starts_at, actor_id=admin.id)
+        await refresh_from_price(self.session, tour, now)
         await self.session.commit()
         await self.session.refresh(item)
         return item, tour

@@ -2,7 +2,7 @@
 
 from decimal import Decimal
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.modules.bookings.models import BookingStatus
@@ -40,8 +40,13 @@ async def test_ratings_count_confirmed_travelers_and_come_back(
 
     async def ratings() -> list[tuple[int, Decimal]]:
         async with sessions() as s:
-            found = [await s.get_one(Tour, t.id) for t in (mixed, only_unknown)]
-            return [(t.review_count, t.average_rating) for t in found]
+            # Only these columns: before this migration the others of today don't all exist.
+            columns = select(Tour.review_count, Tour.average_rating)
+            found = [
+                (await s.execute(columns.where(Tour.id == t.id))).one()
+                for t in (mixed, only_unknown)
+            ]
+            return [(count, average) for count, average in found]
 
     try:
         await _migrate(engine, "downgrade", "0030")

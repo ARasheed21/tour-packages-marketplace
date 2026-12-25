@@ -22,8 +22,9 @@ import type { CancellationTerms } from "@/features/cancellation/terms";
 import { type Tour, type TourDate, tourDatesQuery, tourQuery } from "@/features/tours/api";
 import { TourGone } from "@/features/tours/components/TourGone";
 import { tourPath } from "@/features/tours/paths";
+import { listedPrice, priceOf, pricesDiffer } from "@/features/tours/price";
 import { applyApiError } from "@/lib/form-errors";
-import { formatClock, formatDate, formatPlaces } from "@/lib/format";
+import { formatClock, formatDate, formatPlaces, formatPrice } from "@/lib/format";
 import { isUuid } from "@/lib/uuid";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
@@ -86,19 +87,22 @@ function BookTour({ tour, dates, user }: { tour: Tour; dates: TourDate[]; user: 
   const [newer, setNewer] = useState<{ than: string | null; terms: CancellationTerms } | null>(
     null,
   );
-  // The same for the price.
-  const [newPrice, setNewPrice] = useState<{ than: string | null; price: string } | null>(null);
+  // The same for the prices, each for the date it is about.
+  const [newPrices, setNewPrices] = useState<Record<string, { than: string; price: string }>>({});
   const loaded = tour.cancellation_terms;
   const current = {
     ...tour,
     ...(newer && loaded && newer.than === loaded.policy_id
       ? { cancellation_terms: newer.terms }
       : {}),
-    ...(newPrice && newPrice.than === tour.price_per_person
-      ? { price_per_person: newPrice.price }
-      : {}),
   };
-  const shown = asked ?? { tour: current, dates };
+  const priced = dates.map((date) => {
+    const newPrice = newPrices[date.id];
+    return newPrice && newPrice.than === priceOf(tour, date)
+      ? { ...date, price_per_person: newPrice.price }
+      : date;
+  });
+  const shown = asked ?? { tour: current, dates: priced };
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
       <Link
@@ -120,7 +124,13 @@ function BookTour({ tour, dates, user }: { tour: Tour; dates: TourDate[]; user: 
             onSend={() => setAsked(shown)}
             onRefused={() => setAsked(null)}
             onPolicyChanged={(terms) => setNewer({ than: loaded?.policy_id ?? null, terms })}
-            onPriceChanged={(price) => setNewPrice({ than: tour.price_per_person, price })}
+            onPriceChanged={(dateId, price) => {
+              const than = priceOf(
+                tour,
+                dates.find(({ id }) => id === dateId),
+              );
+              setNewPrices((old) => ({ ...old, [dateId]: { than, price } }));
+            }}
           />
         ) : (
           <EmptyState
@@ -194,7 +204,7 @@ function BookingForm({
   onRefused: () => void;
   /** The provider chose another policy meanwhile. It is shown before the traveler asks again. */
   onPolicyChanged: (terms: CancellationTerms) => void;
-  onPriceChanged: (price: string) => void;
+  onPriceChanged: (dateId: string, price: string) => void;
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -230,13 +240,13 @@ function BookingForm({
   useSeen(tour.id, () => ({
     name: "booking_form_opened",
     subjectId: tour.id,
-    props: { price: tour.price_per_person },
+    props: { price: listedPrice(tour) },
   }));
   const count = TRAVELER_COUNT.test(typedCount.trim()) ? Number(typedCount) : null;
-  const quoteSeen = useQuoteSeen(tour, date?.id ?? null, count && count <= most ? count : null);
+  const quoteSeen = useQuoteSeen(tour, date ?? null, count && count <= most ? count : null);
 
   /** Explains a refusal next to the field it is about, and loads the places that are left now. */
-  const explain = (error: unknown) => {
+  const explain = (error: unknown, askedFor: string) => {
     // The fields are still locked by the sending button's state in this moment.
     const focus = (field: (typeof FIELDS)[number]) => setTimeout(() => form.setFocus(field));
     const code = error instanceof ApiError ? error.code : null;
@@ -290,9 +300,9 @@ function BookingForm({
       }
       case "PRICE_CHANGED": {
         const price = details?.price_per_person;
-        if (price) onPriceChanged(price);
+        if (price) onPriceChanged(askedFor, price);
         setProblem({
-          text: "Your request was not sent, because the price of this tour has changed. Look at the new price, then send your request again.",
+          text: "Your request was not sent, because the price of this date has changed. Look at the new price, then send your request again.",
         });
         void queryClient.invalidateQueries({ queryKey: ["tours"] });
         return;
@@ -321,11 +331,15 @@ function BookingForm({
 
   const onSubmit = form.handleSubmit(async (values) => {
     setProblem(null);
+    const price = priceOf(
+      tour,
+      dates.find(({ id }) => id === values.tour_date_id),
+    );
     const body: BookingInput = {
       tour_id: tour.id,
       ...values,
       cancellation_policy_id: tour.cancellation_terms?.policy_id,
-      price_per_person: tour.price_per_person,
+      price_per_person: price,
     };
     onSend();
     const choice = { item_id: values.tour_date_id, group: values.number_of_travelers };
@@ -335,7 +349,7 @@ function BookingForm({
       track({
         name: "booking_sent",
         subjectId: tour.id,
-        props: { ...choice, price: tour.price_per_person },
+        props: { ...choice, price },
       });
       keepBooking(queryClient, booking);
       // Going back from the confirmation leads to the tour, not to a form that was already sent.
@@ -349,7 +363,7 @@ function BookingForm({
         // The form stays to explain an earlier request that took the last places itself.
         if (error instanceof ApiError && error.code !== "IDEMPOTENCY_CONFLICT") onRefused();
       }
-      explain(error);
+      explain(error, values.tour_date_id);
     }
   });
 
@@ -364,6 +378,7 @@ function BookingForm({
           <h2 className="text-lg font-semibold">Your trip</h2>
           <FormField label="Date" error={errors.tour_date_id?.message}>
             <DateSelect
+              tour={tour}
               dates={dates}
               {...form.register("tour_date_id", {
                 // Another date can have room for the same group.
@@ -422,7 +437,7 @@ function BookingForm({
           </FormField>
         </Card>
       </div>
-      <BookingSummary tour={tour} date={date ?? null} typedCount={typedCount}>
+      <BookingSummary tour={tour} date={date ?? null} dates={dates} typedCount={typedCount}>
         {/* Next to the button, so it is on screen on a phone too. */}
         {problem ? (
           <Alert tone="danger">
@@ -443,18 +458,23 @@ function BookingForm({
 }
 
 function DateSelect({
+  tour,
   dates,
   ...select
-}: { dates: TourDate[] } & Omit<React.ComponentProps<typeof Select>, "children">) {
+}: { tour: Tour; dates: TourDate[] } & Omit<React.ComponentProps<typeof Select>, "children">) {
+  const differ = pricesDiffer(tour, dates);
   return (
     <Select {...select}>
       <option value="">Choose a date</option>
-      {dates.map(({ id, date, starts_at, time_zone, available_capacity: places }) => (
-        <option key={id} value={id} disabled={places <= 0}>
-          {formatDate(date)}, {formatClock(starts_at, time_zone)} (
-          {formatPlaces(places).toLowerCase()})
-        </option>
-      ))}
+      {dates.map((item) => {
+        const { id, date, starts_at, time_zone, available_capacity: places } = item;
+        const price = differ ? `, ${formatPrice(priceOf(tour, item), tour.currency)}` : "";
+        return (
+          <option key={id} value={id} disabled={places <= 0}>
+            {`${formatDate(date)}, ${formatClock(starts_at, time_zone)}${price} (${formatPlaces(places).toLowerCase()})`}
+          </option>
+        );
+      })}
     </Select>
   );
 }

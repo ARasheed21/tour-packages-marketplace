@@ -97,6 +97,7 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `PATCH /api/v1/provider/tours/{tour_id}` | Approved provider | yes |
 | `DELETE /api/v1/provider/tours/{tour_id}` | Approved provider | yes |
 | `PUT /api/v1/provider/tours/{tour_id}/cancellation-policy` | Approved provider | yes |
+| `PUT /api/v1/provider/tours/{tour_id}/price` | Approved provider | yes |
 | `POST /api/v1/provider/tours/{tour_id}/submit-review` | Approved provider | yes |
 | `POST /api/v1/provider/tours/{tour_id}/unpublish` | Approved provider | yes |
 | `POST /api/v1/provider/tours/{tour_id}/dates` | Approved provider | yes |

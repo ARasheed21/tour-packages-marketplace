@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { type ComponentProps, type ReactElement, type ReactNode, useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 
 import { ApiError } from "@/api/errors";
@@ -37,8 +37,9 @@ interface ActionDialogProps<T> {
   keepLabel?: string;
   /** The same button once the API has refused, when there is nothing left to keep. */
   backLabel?: string;
-  /** What the person has to know before they confirm, such as the price of it. */
-  notice?: ReactNode;
+  /** What the person has to know before they confirm, such as the price of it. It can depend on
+   * what is typed in the field. */
+  notice?: ReactNode | ((typed: string) => ReactNode);
   field?: DialogField<T>;
   /** Whether the action is possible now. Without it only an open window stays. */
   offered?: boolean;
@@ -136,6 +137,7 @@ function ActionForm<T>({
     defaultValues: { value: field?.initial ?? "" },
   });
   const { errors, isSubmitting } = form.formState;
+  const typed = useWatch({ control: form.control, name: "value" });
 
   const onSubmit = form.handleSubmit(async ({ value }) => {
     setProblem(null);
@@ -172,7 +174,7 @@ function ActionForm<T>({
   return (
     <form onSubmit={onSubmit} noValidate className="grid gap-4">
       {problem ? <Alert tone="danger">{problem}</Alert> : null}
-      {refused ? null : notice}
+      {refused ? null : typeof notice === "function" ? notice(typed) : notice}
       {refused || !field ? null : (
         <FormField
           label={field.label}

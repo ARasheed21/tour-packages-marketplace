@@ -15,7 +15,7 @@ import { SAME_PAGE } from "@/lib/same-page";
 import { isUuid } from "@/lib/uuid";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
-import { type Tour, tourQuery } from "./api";
+import { type Tour, tourDatesQuery, tourQuery } from "./api";
 import { BookTour } from "./components/BookTour";
 import { Gallery } from "./components/Gallery";
 import { Rating } from "./components/Rating";
@@ -23,6 +23,7 @@ import { TourDates } from "./components/TourDates";
 import { TourGone } from "./components/TourGone";
 import { TourReviews } from "./components/TourReviews";
 import { tourPath, toursPath } from "./paths";
+import { bookablePrice, listedPrice } from "./price";
 
 export function TourPage() {
   const { tourId = "" } = useParams();
@@ -80,10 +81,12 @@ function useCorrectAddress(tour: Tour) {
 function TourDetails({ tour }: { tour: Tour }) {
   useDocumentTitle(tour.title);
   useCorrectAddress(tour);
+  const { data: dates } = useQuery(tourDatesQuery(tour.id));
+  const { price, differs } = bookablePrice(tour, dates);
   useSeen(tour.id, () => ({
     name: "tour_viewed",
     subjectId: tour.id,
-    props: { price: tour.price_per_person },
+    props: { price: listedPrice(tour) },
   }));
 
   return (
@@ -118,8 +121,9 @@ function TourDetails({ tour }: { tour: Tour }) {
         <aside className="lg:sticky lg:top-20 lg:col-start-2 lg:row-start-1">
           <Card className="p-5">
             <p className="text-sm text-muted-foreground">
+              {differs ? "From " : null}
               <span className="text-3xl font-bold text-accent-text">
-                {formatPrice(tour.price_per_person, tour.currency)}
+                {formatPrice(price, tour.currency)}
               </span>{" "}
               per person
             </p>

@@ -3,6 +3,7 @@
 import asyncio
 from collections import Counter
 from datetime import timedelta
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -360,3 +361,18 @@ async def test_the_ledger_is_checked_once_a_day_and_again_after_a_failure(
     assert (await tick())["ledger_wrong"] == 2
     assert "ledger_wrong" not in await tick()
     assert len(results) == 1
+
+
+async def test_a_tick_corrects_the_from_prices(
+    client: AsyncClient, db_session: AsyncSession, token: None
+) -> None:
+    tour = await make_tour(
+        db_session,
+        await make_provider(db_session),
+        status=TourStatus.published,
+        from_price=Decimal("40.00"),
+    )
+    assert (await client.post(URL, headers=AUTH)).json()["jobs"]["from_prices"] == 1
+    await db_session.refresh(tour)
+    assert tour.from_price == 50
+    assert "from_prices" not in (await client.post(URL, headers=AUTH)).json()["jobs"]

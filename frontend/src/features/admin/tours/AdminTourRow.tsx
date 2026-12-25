@@ -1,6 +1,7 @@
 import { Star } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { listedAt } from "@/features/provider/tours/status";
 import { TourStatusBadge } from "@/features/provider/tours/TourStatusBadge";
 import { PHOTO_SIZES } from "@/features/tours/components/photo-sizes";
 import { TourPhoto } from "@/features/tours/components/TourPhoto";
@@ -24,7 +25,9 @@ export function AdminTourRow({ tour, heading }: { tour: AdminTour; heading?: "h2
   const facts = [
     tour.destination?.name,
     tour.duration_days === null ? null : formatDays(tour.duration_days),
-    tour.price_per_person === null ? null : formatPrice(tour.price_per_person, tour.currency),
+    tour.price_per_person === null
+      ? null
+      : formatPrice(tour.price_per_person, tour.currency) + listedAt(tour),
   ].filter(Boolean);
   return (
     <RowCard

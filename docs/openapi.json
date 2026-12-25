@@ -1966,6 +1966,18 @@
             "title": "Excluded Items",
             "type": "array"
           },
+          "from_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The lowest price among the dates that can be booked, or `price_per_person` when there is none. When a date sells out or starts, it follows within the hour.",
+            "title": "From Price"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -3138,7 +3150,7 @@
                 "type": "null"
               }
             ],
-            "description": "The price that the traveler saw. If the tour has another price by now, nothing is booked and the answer is 409 PRICE_CHANGED. Not checked when left out.",
+            "description": "The price that the traveler saw. If the date has another price by now, nothing is booked and the answer is 409 PRICE_CHANGED. Not checked when left out.",
             "title": "Price Per Person"
           },
           "tour_date_id": {
@@ -7494,6 +7506,18 @@
             "title": "Id",
             "type": "string"
           },
+          "price_per_person": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What this date costs. Send it back when you book.",
+            "title": "Price Per Person"
+          },
           "start_time": {
             "description": "Local time of day, `HH:MM`, in the tour's time zone.",
             "examples": [
@@ -7567,6 +7591,18 @@
             },
             "title": "Excluded Items",
             "type": "array"
+          },
+          "from_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The lowest price among the dates that can be booked, or `price_per_person` when there is none. When a date sells out or starts, it follows within the hour.",
+            "title": "From Price"
           },
           "id": {
             "format": "uuid",
@@ -8781,6 +8817,18 @@
             "title": "Duration Days",
             "type": "integer"
           },
+          "from_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The lowest price among the dates that can be booked, or `price_per_person` when there is none. When a date sells out or starts, it follows within the hour.",
+            "title": "From Price"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -8793,6 +8841,18 @@
           "price_per_person": {
             "title": "Price Per Person",
             "type": "string"
+          },
+          "prices_differ": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether some dates that can be booked cost something else than `from_price`.",
+            "title": "Prices Differ"
           },
           "provider": {
             "$ref": "#/components/schemas/ProviderRef"
@@ -9032,6 +9092,22 @@
             "title": "Date",
             "type": "string"
           },
+          "price_per_person": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only if this date costs something else than the tour.",
+            "title": "Price Per Person"
+          },
           "start_time": {
             "anyOf": [
               {
@@ -9072,6 +9148,18 @@
             "title": "Date",
             "type": "string"
           },
+          "effective_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What a traveler pays. Empty only while the tour has no price.",
+            "title": "Effective Price"
+          },
           "ends_at": {
             "description": "Local midnight after the tour's last day, in UTC. Auto-complete counts from here.",
             "format": "date-time",
@@ -9082,6 +9170,18 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "price_per_person": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The date's own price. Empty: it costs what the tour costs.",
+            "title": "Price Per Person"
           },
           "reserved_capacity": {
             "title": "Reserved Capacity",
@@ -9141,13 +9241,28 @@
       },
       "TourDateUpdate": {
         "additionalProperties": false,
-        "description": "`start_time` can't change once the date has started (409 TOUR_DATE_PASSED), or while it\nhas pending or accepted bookings (409 DATE_HAS_BOOKINGS: an admin can change it then).",
+        "description": "`start_time` can't change once the date has started (409 TOUR_DATE_PASSED), or while it\nhas pending or accepted bookings (409 DATE_HAS_BOOKINGS: an admin can change it then).\n\n`price_per_person` can change until the date starts, also with bookings: they keep their\nprice. Null removes it, and the date costs what the tour costs.",
         "properties": {
           "capacity": {
             "maximum": 10000.0,
             "minimum": 1.0,
             "title": "Capacity",
             "type": "integer"
+          },
+          "price_per_person": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Per Person"
           },
           "start_time": {
             "description": "Local time of day, `HH:MM`, in the tour's time zone.",
@@ -9342,6 +9457,18 @@
             "title": "Excluded Items",
             "type": "array"
           },
+          "from_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The lowest price among the dates that can be booked, or `price_per_person` when there is none. When a date sells out or starts, it follows within the hour.",
+            "title": "From Price"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -9522,6 +9649,28 @@
           "policy_id"
         ],
         "title": "TourPolicyChoice",
+        "type": "object"
+      },
+      "TourPriceChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "price_per_person": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Price Per Person"
+          }
+        },
+        "required": [
+          "price_per_person"
+        ],
+        "title": "TourPriceChoice",
         "type": "object"
       },
       "TourRejectRequest": {
@@ -22855,7 +23004,7 @@
                 }
               }
             },
-            "description": "- `CANCELLATION_POLICY_CHANGED`: The tour has another cancellation policy now. `details.cancellation_terms` has it.\n- `IDEMPOTENCY_CONFLICT`: The key was already used for a different request.\n- `INSUFFICIENT_CAPACITY`: The tour date does not have enough places left.\n- `TOO_MANY_OPEN_REQUESTS`: The traveler has as many open requests as allowed.\n- `DATE_ALREADY_REQUESTED`: The traveler has an open request: `details.booking_id`.\n- `PRICE_CHANGED`: The tour has the price in `details` now.\n- `TOUR_DATE_UNAVAILABLE`: The tour date is closed, cancelled or in the past.",
+            "description": "- `CANCELLATION_POLICY_CHANGED`: The tour has another cancellation policy now. `details.cancellation_terms` has it.\n- `IDEMPOTENCY_CONFLICT`: The key was already used for a different request.\n- `INSUFFICIENT_CAPACITY`: The tour date does not have enough places left.\n- `TOO_MANY_OPEN_REQUESTS`: The traveler has as many open requests as allowed.\n- `DATE_ALREADY_REQUESTED`: The traveler has an open request: `details.booking_id`.\n- `PRICE_CHANGED`: The tour date has the price in `details` now.\n- `TOUR_DATE_UNAVAILABLE`: The tour date is closed, cancelled or in the past.",
             "x-error-codes": [
               "CANCELLATION_POLICY_CHANGED",
               "IDEMPOTENCY_CONFLICT",
@@ -30258,6 +30407,174 @@
           }
         ],
         "summary": "Delete Tour Image",
+        "tags": [
+          "provider: tours"
+        ]
+      }
+    },
+    "/api/v1/provider/tours/{tour_id}/price": {
+      "put": {
+        "description": "Change what new bookings cost, on dates without a price of their own. Allowed while the\ntour is live, and without a new approval. Bookings that exist keep their price.",
+        "operationId": "set_tour_price_api_v1_provider_tours__tour_id__price_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tour_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tour Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TourPriceChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `BAD_REQUEST`: The body could not be read, for example a broken file upload.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.\n- `PROVIDER_NOT_APPROVED`: The provider profile is pending or rejected.\n- `PROVIDER_SUSPENDED`: An admin suspended this provider.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN",
+              "PROVIDER_NOT_APPROVED",
+              "PROVIDER_SUSPENDED"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `TOUR_NOT_EDITABLE`: The tour cannot be edited in its current status.",
+            "x-error-codes": [
+              "TOUR_NOT_EDITABLE"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Tour Price",
         "tags": [
           "provider: tours"
         ]

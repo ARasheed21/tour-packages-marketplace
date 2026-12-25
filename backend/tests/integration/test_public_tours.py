@@ -50,7 +50,8 @@ async def test_list_item_shape(
     assert body["page"] == {"limit": 20, "next_cursor": None, "prev_cursor": None}
     item = body["items"][0]
     assert item["title"] == "Luxor Day Tour"
-    assert item["price_per_person"] == "50.00"
+    assert (item["price_per_person"], item["from_price"]) == ("50.00", "50.00")
+    assert item["prices_differ"] is False
     assert item["provider"] == {"id": str(tour.provider_id), "business_name": "Nile Tours"}
     assert item["destination"]["country_code"] == "EG"
     assert item["cover_image"]["url"].startswith("http://test/media/")
@@ -273,6 +274,100 @@ async def test_public_dates(client: AsyncClient, db_session: AsyncSession, provi
             "ends_at": f"{end}T00:00:00Z",
             "time_zone": "UTC",
             "available_capacity": places,
+            "price_per_person": "50.00",
         }
 
     assert body == [listed(soon, 7), listed(later, 0)]
+
+
+# --- the "from" price ----------------------------------------------------------------
+
+
+async def test_price_sort_and_filters_use_the_from_price(
+    client: AsyncClient, db_session: AsyncSession, provider: User
+) -> None:
+    a = await make_tour(db_session, provider, status=LIVE, from_price=Decimal("90.00"))
+    b = await make_tour(
+        db_session,
+        provider,
+        status=LIVE,
+        price_per_person=Decimal("80.00"),
+        from_price=Decimal("80.00"),
+    )
+    assert await _ids(client, sort="price_asc") == [str(b.id), str(a.id)]
+    assert await _ids(client, sort="price_desc") == [str(a.id), str(b.id)]
+    assert await _ids(client, max_price=85) == [str(b.id)]
+    assert await _ids(client, min_price=85) == [str(a.id)]
+    item = (await client.get(f"{URL}/{a.id}")).json()
+    assert (item["price_per_person"], item["from_price"]) == ("50.00", "90.00")
+
+
+@pytest.mark.parametrize("sort", ["price_asc", "price_desc"])
+async def test_paging_by_price_shows_every_tour_once(
+    client: AsyncClient, db_session: AsyncSession, provider: User, sort: str
+) -> None:
+    # The own price goes the other way, and one tour has no "from" price yet: its own 65 counts.
+    prices = [("90", "60.00"), ("80", "70.00"), ("70", "70.00"), ("60", "80.00"), ("65.00", None)]
+    tours = [
+        await make_tour(
+            db_session,
+            provider,
+            status=LIVE,
+            price_per_person=Decimal(own),
+            from_price=Decimal(low) if low else None,
+        )
+        for own, low in prices
+    ]
+    seen: list[tuple[str, str]] = []
+    cursor: str | None = None
+    for _ in range(4):
+        params: dict[str, Any] = {"sort": sort, "limit": 2} | ({"cursor": cursor} if cursor else {})
+        body = (await client.get(URL, params=params)).json()
+        seen += [(t["from_price"], t["id"]) for t in body["items"]]
+        cursor = body["page"]["next_cursor"]
+        if cursor is None:
+            break
+    assert [price for price, _ in seen] == sorted(
+        ("60.00", "65.00", "70.00", "70.00", "80.00"), reverse=sort == "price_desc"
+    )
+    assert sorted(i for _, i in seen) == sorted(str(t.id) for t in tours)
+
+
+async def test_public_dates_carry_their_price(
+    client: AsyncClient, db_session: AsyncSession, provider: User
+) -> None:
+    tour = await make_tour(db_session, provider, status=LIVE)
+    await make_tour_date(db_session, tour, days_from_now=1, price_per_person=Decimal(80))
+    await make_tour_date(db_session, tour, days_from_now=2)
+    body = (await client.get(f"{URL}/{tour.id}/dates")).json()
+    assert [d["price_per_person"] for d in body] == ["80.00", "50.00"]
+
+
+async def test_the_list_says_whose_dates_have_different_prices(
+    client: AsyncClient, db_session: AsyncSession, provider: User
+) -> None:
+    """Only dates that can be booked count, like for the "from" price."""
+    differ, same, sold_out = [await make_tour(db_session, provider, status=LIVE) for _ in range(3)]
+    for tour, own, reserved in ((differ, 80, 0), (same, 50, 0), (sold_out, 80, 10)):
+        await make_tour_date(db_session, tour, days_from_now=3)
+        await make_tour_date(
+            db_session, tour, days_from_now=4, price_per_person=Decimal(own), reserved=reserved
+        )
+    items = (await client.get(URL)).json()["items"]
+    assert {t["id"]: t["prices_differ"] for t in items} == {
+        str(differ.id): True,
+        str(same.id): False,
+        str(sold_out.id): False,
+    }
+
+
+async def test_a_lowest_price_that_just_sold_out_still_says_from(
+    client: AsyncClient, db_session: AsyncSession, provider: User
+) -> None:
+    """Until the scheduled run, the list has a price that no date has any more. Without "From" it
+    would look like the price of every date."""
+    tour = await make_tour(db_session, provider, status=LIVE)
+    await make_tour_date(db_session, tour, days_from_now=3, reserved=10)
+    await make_tour_date(db_session, tour, days_from_now=4, price_per_person=Decimal(80))
+    [item] = (await client.get(URL)).json()["items"]
+    assert (item["from_price"], item["prices_differ"]) == ("50.00", True)

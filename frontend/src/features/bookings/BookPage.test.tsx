@@ -242,13 +242,63 @@ describe("Booking form", () => {
     const { user, queryClient } = renderApp(`${PATH}?date=b`);
     await screen.findByLabelText("Date");
     await user.click(send());
-    expect(await screen.findByRole("alert")).toHaveTextContent("price of this tour has changed");
+    expect(await screen.findByRole("alert")).toHaveTextContent("price of this date has changed");
     await queryClient.refetchQueries({ queryKey: ["tours"] });
     expect(screen.getAllByText(/\$99/).length).toBeGreaterThan(0);
     expect(sent).toHaveLength(1);
     await user.click(send());
     await screen.findByRole("heading", { name: "Your request is sent" });
     expect(sent.map(({ body }) => body.price_per_person)).toEqual([TOUR.price_per_person, "99.00"]);
+  });
+
+  it("follows the price of the chosen date", async () => {
+    serve([
+      { ...FIRST, price_per_person: "80.00" },
+      { ...SECOND, price_per_person: "60.00" },
+    ]);
+    const sent = answer(booked);
+    const { user } = renderApp(PATH);
+    const summary = await screen.findByRole("complementary", { name: "Summary" });
+    expect(summary).toHaveTextContent("From $60 per person");
+    expect(summary).not.toHaveTextContent("Total");
+    expect(screen.getByRole("option", { name: /Dec 20, 2099.*\$80/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "One more traveler" }));
+    await user.selectOptions(screen.getByLabelText("Date"), "b");
+    expect(summary).toHaveTextContent("Total$120");
+    await user.selectOptions(screen.getByLabelText("Date"), "a");
+    expect(summary).toHaveTextContent("2 travelers, $80 each");
+    expect(summary).toHaveTextContent("Total$160");
+    expect(summary).toHaveTextContent("After that, until the start$160 (100%)");
+    await user.click(send());
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]?.body.price_per_person).toBe("80.00");
+  });
+
+  it("keeps a new price for the date it is about, and not for the others", async () => {
+    serve([
+      { ...FIRST, price_per_person: "80.00" },
+      { ...SECOND, price_per_person: "60.00" },
+    ]);
+    const sent = answer(
+      () => apiError(409, "PRICE_CHANGED", { price_per_person: "99.00", currency: "USD" }),
+      () => apiError(409, "PRICE_CHANGED", { price_per_person: "70.00", currency: "USD" }),
+      booked,
+    );
+    const { user } = renderApp(`${PATH}?date=a`);
+    const summary = await screen.findByRole("complementary", { name: "Summary" });
+    await user.click(send());
+    await waitFor(() => expect(summary).toHaveTextContent("Total$99"));
+    await user.selectOptions(screen.getByLabelText("Date"), "b");
+    expect(summary).toHaveTextContent("Total$60");
+    await user.click(send());
+    await waitFor(() => expect(summary).toHaveTextContent("Total$70"));
+    // Both answers count, each for its own date.
+    await user.selectOptions(screen.getByLabelText("Date"), "a");
+    expect(summary).toHaveTextContent("Total$99");
+    await user.click(send());
+    await waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent.map(({ body }) => body.price_per_person)).toEqual(["80.00", "60.00", "99.00"]);
   });
 
   it("sends the same policy again while it is unclear whether the first request arrived", async () => {

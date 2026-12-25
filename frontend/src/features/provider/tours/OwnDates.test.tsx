@@ -146,6 +146,95 @@ describe("Tour dates", () => {
     await waitFor(() => expect(screen.queryByText("Closed")).not.toBeInTheDocument());
   });
 
+  /** Keeps what is sent, and answers as the API does. */
+  function answerPrices(state: ReturnType<typeof serveDates>) {
+    const sent: unknown[] = [];
+    server.use(
+      http.patch(`${API}/provider/tour-dates/date-1`, async ({ request }) => {
+        const body = (await request.json()) as Pick<OwnDate, "price_per_person">;
+        sent.push(body);
+        state.dates = state.dates.map((date) => ({ ...date, ...body }));
+        return HttpResponse.json(state.dates[0]);
+      }),
+    );
+    return sent;
+  }
+  const LOWER = /may cancel and book again at the lower price/;
+
+  it("gives a date its own price, and goes back to the tour's", async () => {
+    const state = serveDates([makeOwnDate({ reserved_capacity: 0 })]);
+    const sent = answerPrices(state);
+    const { user } = renderApp(PATH);
+    expect(await screen.findByText("$65 per person, the tour's price")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Use the tour's price/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^Change price of/ }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const price = dialog.getByLabelText("Price per person");
+    expect(price).toHaveValue("65.00");
+    await user.clear(price);
+    await user.click(dialog.getByRole("button", { name: "Save price" }));
+    expect(await dialog.findByText(/Enter a price above 0/)).toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+    // Nobody has a place, so nobody would book again.
+    await user.type(price, "50");
+    expect(dialog.queryByText(LOWER)).not.toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Save price" }));
+    expect(await screen.findByText("$50 per person")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^Use the tour's price/ }));
+    const question = within(await screen.findByRole("dialog"));
+    await user.click(question.getByRole("button", { name: "Use $65" }));
+    expect(await screen.findByText("$65 per person, the tour's price")).toBeInTheDocument();
+    expect(sent).toEqual([{ price_per_person: "50" }, { price_per_person: null }]);
+  });
+
+  it("warns about a lower price only when travelers have places", async () => {
+    serveDates([makeOwnDate({ price_per_person: "80.00", effective_price: "80.00" })]);
+    const { user } = renderApp(PATH);
+    await user.click(await screen.findByRole("button", { name: /^Change price of/ }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const price = dialog.getByLabelText("Price per person");
+    expect(dialog.queryByText(LOWER)).not.toBeInTheDocument();
+    await user.clear(price);
+    expect(dialog.queryByText(LOWER)).not.toBeInTheDocument();
+    await user.type(price, "79.99");
+    expect(dialog.getByText(LOWER)).toBeInTheDocument();
+    await user.clear(price);
+    await user.type(price, "80");
+    expect(dialog.queryByText(LOWER)).not.toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Not now" }));
+
+    await user.click(await screen.findByRole("button", { name: /^Use the tour's price/ }));
+    expect(await screen.findByText(LOWER)).toBeInTheDocument();
+  });
+
+  it("adds a date with a price of its own, which the next one starts with", async () => {
+    serveDates([]);
+    const sent: unknown[] = [];
+    server.use(
+      http.post(`${API}/provider/tours/${TOUR_ID}/dates`, async ({ request }) => {
+        const body = (await request.json()) as Partial<OwnDate>;
+        sent.push(body);
+        return HttpResponse.json(makeOwnDate({ id: "new", ...body }), { status: 201 });
+      }),
+    );
+    const { user } = renderApp(PATH);
+    await user.type(await screen.findByLabelText("Date"), "2099-12-21");
+    const price = screen.getByLabelText(/^Price per person/);
+    await user.type(price, "0");
+    await user.click(screen.getByRole("button", { name: "Add date" }));
+    expect(await screen.findByText(/Enter a price above 0/)).toBeInTheDocument();
+    await user.clear(price);
+    await user.type(price, "90.50");
+    await user.click(screen.getByRole("button", { name: "Add date" }));
+    expect(await screen.findByText(/is added\./)).toBeInTheDocument();
+    expect(sent).toEqual([
+      { date: "2099-12-21", start_time: "09:00", capacity: 12, price_per_person: "90.50" },
+    ]);
+    expect(price).toHaveValue("90.50");
+  });
+
   it("links to the bookings of a date, and folds past dates", async () => {
     serveDates([
       makeOwnDate({ id: "old", date: "2020-01-01", starts_at: "2020-01-01T07:00:00Z" }),

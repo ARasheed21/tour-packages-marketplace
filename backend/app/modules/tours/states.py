@@ -8,8 +8,9 @@ from app.modules.tours.models import TourStatus
 S = TourStatus
 
 EDITABLE = frozenset({S.draft, S.rejected, S.unpublished})
-# A policy is already checked by an admin, so choosing another needs no new approval.
-POLICY_CHOICE = EDITABLE | {S.published}
+# What can also change while the tour is live, without a new approval: the policy, which an admin
+# has checked already, and the price.
+LIVE_CHANGES = EDITABLE | {S.published}
 DATES_LOCKED = frozenset({S.hidden, S.archived})
 
 

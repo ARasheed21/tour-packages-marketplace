@@ -6,6 +6,7 @@ import { formatDays, formatPrice } from "@/lib/format";
 
 import type { TourCardData } from "../api";
 import { tourPath } from "../paths";
+import { listedPrice } from "../price";
 import { Rating } from "./Rating";
 import { PHOTO_SIZES } from "./photo-sizes";
 import { TourPhoto } from "./TourPhoto";
@@ -44,8 +45,9 @@ export function TourCard({
           <Rating average={tour.average_rating} count={tour.review_count} />
         </div>
         <p className="mt-auto pt-4 text-sm text-muted-foreground">
+          {tour.prices_differ ? "From " : null}
           <span className="text-lg font-bold text-accent-text">
-            {formatPrice(tour.price_per_person, tour.currency)}
+            {formatPrice(listedPrice(tour), tour.currency)}
           </span>{" "}
           per person
         </p>
@@ -82,8 +84,9 @@ export function FeaturedTourCard({ tour, eager }: { tour: TourCardData; eager?: 
           {tour.destination.name}, {formatDays(tour.duration_days)}
         </p>
         <p className="mt-2 text-sm text-white/90">
+          {tour.prices_differ ? "From " : null}
           <span className="text-lg font-bold text-accent">
-            {formatPrice(tour.price_per_person, tour.currency)}
+            {formatPrice(listedPrice(tour), tour.currency)}
           </span>{" "}
           per person
         </p>

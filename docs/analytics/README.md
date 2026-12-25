@@ -45,6 +45,8 @@ POST /api/v1/analytics/events
   public, `late` (over an hour old), `bot`, `off`; else `stored`, or `duplicate` for a repeated id.
 - The server fills in or replaces the currency, days ahead, places left and owner. The price the page
   showed stays, with `price_current: false` if it was no longer right.
+- `tour_viewed` and `booking_form_opened` are about the whole tour, so they carry its listed "from"
+  price. The events about a date (`quote_seen`, `booking_sent`) carry what that date costs.
 
 ## The website's part
 

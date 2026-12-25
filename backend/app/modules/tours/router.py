@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Request, status
 
 from app import rate_policies
+from app.core.clock import utc_now
 from app.core.deps import AdminUser, ApprovedProvider, ProviderUser, SessionDep
 from app.core.error_catalog import UNAPPROVED, documents
 from app.core.pagination import AdminPage, AdminPageInfo, Page, PageInfo, PageParamsDep
@@ -14,6 +15,7 @@ from app.modules.tours.images import TourImageService
 from app.modules.tours.models import TourStatus
 from app.modules.tours.moderation import TourModerationService
 from app.modules.tours.photos import Photos, build_many, build_one
+from app.modules.tours.pricing import price_of, with_different_prices
 from app.modules.tours.schemas import (
     AdminTourDateUpdate,
     AdminTourOut,
@@ -30,6 +32,7 @@ from app.modules.tours.schemas import (
     TourImageOut,
     TourOut,
     TourPolicyChoice,
+    TourPriceChoice,
     TourRejectRequest,
     TourSearch,
     TourUpdate,
@@ -52,8 +55,12 @@ async def browse_tours(
     params: Annotated[TourSearch, Query()], session: SessionDep, media: MediaDep
 ) -> Page[TourCardOut]:
     rows, next_cursor = await TourBrowser(session).search(params)
+    items = await build_many(TourCardOut, session, media, rows)
+    different = await with_different_prices(session, [t.id for t in rows], utc_now())
+    for item in items:
+        item.prices_differ = item.id in different
     return Page[TourCardOut](
-        items=await build_many(TourCardOut, session, media, rows),
+        items=items,
         page=PageInfo(limit=params.limit, next_cursor=next_cursor),
     )
 
@@ -76,6 +83,7 @@ async def list_tour_dates(tour_id: uuid.UUID, session: SessionDep) -> list[Publi
             ends_at=i.ends_at,
             time_zone=tour.time_zone or "UTC",
             available_capacity=i.available_capacity,
+            price_per_person=price_of(tour, i),
         )
         for i in items
     ]
@@ -181,12 +189,30 @@ async def choose_cancellation_policy(
     return await build_one(TourOut, session, media, tour)
 
 
+@provider_router.put(
+    "/tours/{tour_id}/price",
+    responses=documents(*UNAPPROVED, "TOUR_NOT_EDITABLE"),
+    response_model=TourOut,
+)
+async def set_tour_price(
+    tour_id: uuid.UUID,
+    body: TourPriceChoice,
+    user: ApprovedProvider,
+    session: SessionDep,
+    media: MediaDep,
+) -> TourOut:
+    """Change what new bookings cost, on dates without a price of their own. Allowed while the
+    tour is live, and without a new approval. Bookings that exist keep their price."""
+    tour = await TourService(session).set_price(user, tour_id, body.price_per_person)
+    return await build_one(TourOut, session, media, tour)
+
+
 @provider_router.get("/tours/{tour_id}/dates", response_model=list[TourDateOut])
 async def list_own_tour_dates(
     tour_id: uuid.UUID, user: ProviderUser, session: SessionDep
 ) -> list[TourDateOut]:
     tour, items = await TourService(session).list_dates(user, tour_id)
-    return [TourDateOut.build(i, tour.time_zone or "UTC") for i in items]
+    return [TourDateOut.build(i, tour) for i in items]
 
 
 @provider_router.post(
@@ -207,7 +233,7 @@ async def add_tour_date(
     tour_id: uuid.UUID, body: TourDateCreate, user: ApprovedProvider, session: SessionDep
 ) -> TourDateOut:
     item, tour = await TourService(session).add_date(user, tour_id, body)
-    return TourDateOut.build(item, tour.time_zone or "UTC")
+    return TourDateOut.build(item, tour)
 
 
 @provider_router.patch(
@@ -228,7 +254,7 @@ async def update_tour_date(
     tour_date_id: uuid.UUID, body: TourDateUpdate, user: ApprovedProvider, session: SessionDep
 ) -> TourDateOut:
     item, tour = await TourService(session).update_date(user, tour_date_id, body)
-    return TourDateOut.build(item, tour.time_zone or "UTC")
+    return TourDateOut.build(item, tour)
 
 
 async def _limit_uploads(user: ApprovedProvider, limiter: RateLimiterDep, request: Request) -> None:
@@ -361,7 +387,7 @@ async def list_tour_dates_for_admin(
     tour_id: uuid.UUID, _: AdminUser, session: SessionDep
 ) -> list[TourDateOut]:
     tour, items = await TourModerationService(session).list_dates(tour_id)
-    return [TourDateOut.build(i, tour.time_zone or "UTC") for i in items]
+    return [TourDateOut.build(i, tour) for i in items]
 
 
 @admin_router.patch(
@@ -382,7 +408,7 @@ async def move_tour_date(
     item, tour = await TourModerationService(session).move_date(
         tour_id, tour_date_id, body.start_time, admin, request
     )
-    return TourDateOut.build(item, tour.time_zone or "UTC")
+    return TourDateOut.build(item, tour)
 
 
 @admin_router.get("/{tour_id}", response_model=AdminTourOut)

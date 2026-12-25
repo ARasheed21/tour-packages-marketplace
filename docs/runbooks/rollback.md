@@ -8,6 +8,31 @@
 
 This works without touching the database, because migrations only add things in the release that introduces them. The older version sees that the database is ahead of it, says so in the deploy log, and starts anyway. Versions from before 2026-12-12 cannot do that: they refuse to start once a migration after `0006` is applied, so do not roll back past that day. Do not run `alembic downgrade` on the hosted database: it deletes data.
 
+### Back past prices per date (migration `0033`)
+
+Older versions don't know that a date can have its own price: they show and book every date at the tour's price. Look first which dates that is about, and close those that would sell for too little, or tell the provider:
+
+```sql
+SELECT t.title, d.date, d.price_per_person AS own, t.price_per_person AS tour
+FROM tour_dates d JOIN tours t ON t.id = d.tour_id
+WHERE d.price_per_person IS NOT NULL AND d.starts_at > now() AND d.status = 'open';
+```
+
+If the older version stays for longer, save that list and clear the prices, so that they don't come back by surprise with the next deploy. The price log has to know about it:
+
+```sql
+WITH own AS (
+  SELECT id, tour_id, price_per_person FROM tour_dates
+  WHERE price_per_person IS NOT NULL AND starts_at > now() FOR UPDATE
+), logged AS (
+  INSERT INTO price_changes (id, tour_id, tour_date_id, old_price, new_price)
+  SELECT gen_random_uuid(), tour_id, id, price_per_person, NULL FROM own
+)
+UPDATE tour_dates SET price_per_person = NULL WHERE id IN (SELECT id FROM own);
+```
+
+The first scheduled tick of the newer version, once it is back, corrects the "from" prices.
+
 ## The website can't reach the API after a change of the edge
 
 Railway → Variables: set `ORIGIN_LOCK` to `report`. The API then answers calls without the edge secret again, about a minute later. This is also needed before rolling the website back to a version from before 2026-12-22 if that version has no secret. To stop the bot check, remove `TURNSTILE_SECRET`.

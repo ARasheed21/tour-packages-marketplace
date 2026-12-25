@@ -39,6 +39,7 @@ from app.modules.cancellation.terms import free_hours
 from app.modules.catalog.models import Category, Destination
 from app.modules.tours.browse import visible
 from app.modules.tours.models import Tour, TourDate, TourDateStatus
+from app.modules.tours.pricing import DATE_PRICE, LISTED_PRICE
 from app.modules.tours.service import provider_id_of
 
 COUNTRY_HEADER = "X-Edge-Country"
@@ -82,7 +83,7 @@ class TourSubjects:
     async def resolve(
         self, session: AsyncSession, refs: Sequence[SubjectRef], *, public_only: bool
     ) -> dict[SubjectRef, Subject]:
-        stmt = select(Tour.id, Tour.provider_id, Tour.price_per_person, Tour.currency).where(
+        stmt = select(Tour.id, Tour.provider_id, LISTED_PRICE.label("price"), Tour.currency).where(
             Tour.id.in_({ref.subject_id for ref in refs})
         )
         tours = {
@@ -90,12 +91,17 @@ class TourSubjects:
         }
         dates = {}
         if items := {ref.item_id for ref in refs if ref.item_id is not None}:
-            date_stmt = select(
-                TourDate.id,
-                TourDate.tour_id,
-                TourDate.starts_at,
-                (TourDate.capacity - TourDate.reserved_capacity).label("left"),
-            ).where(TourDate.id.in_(items))
+            date_stmt = (
+                select(
+                    TourDate.id,
+                    TourDate.tour_id,
+                    TourDate.starts_at,
+                    DATE_PRICE.label("price"),
+                    (TourDate.capacity - TourDate.reserved_capacity).label("left"),
+                )
+                .join(Tour, Tour.id == TourDate.tour_id)
+                .where(TourDate.id.in_(items))
+            )
             dates = {row.id: row for row in await session.execute(date_stmt)}
         now = utc_now()
         found = {}
@@ -107,7 +113,7 @@ class TourSubjects:
             ):
                 continue
             facts = TourFacts(
-                price=tour.price_per_person,
+                price=date.price if date else tour.price,  # what the page showed
                 currency=tour.currency,
                 days_ahead=days_ahead(date.starts_at, now) if date else None,
                 places_left=date.left if date else None,
@@ -162,7 +168,7 @@ class OfferSource:
                     TourDate.id,
                     TourDate.tour_id,
                     Tour.provider_id,
-                    Tour.price_per_person,
+                    DATE_PRICE.label("price"),
                     Tour.currency,
                     Tour.cancellation_policy_id,
                     TourDate.capacity,
@@ -186,7 +192,7 @@ class OfferSource:
                 subject_id=row.tour_id,
                 owner_id=row.provider_id,
                 values=OfferValues(
-                    price=row.price_per_person,
+                    price=row.price,
                     currency=row.currency,
                     capacity=row.capacity,
                     reserved=row.reserved_capacity,

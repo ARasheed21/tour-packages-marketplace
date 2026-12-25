@@ -118,6 +118,33 @@ describe("Audit log", () => {
     );
   });
 
+  it("tells what a price was and is, and leads to the tour of a date", async () => {
+    const { handler } = serveList("/admin/audit-events", () =>
+      adminPage([
+        makeEvent({ action: "tour.price_changed", changes: { price_per_person: ["65.00", "60"] } }),
+        makeEvent({
+          id: "e2",
+          action: "tour_date.price_changed",
+          entity_type: "tour_date",
+          entity_id: "d1",
+          changes: { price_per_person: [null, "80.00"] },
+          metadata: { tour_id: TOUR_ID },
+        }),
+      ]),
+    );
+    server.use(handler);
+    renderApp("/admin/audit-log");
+    expect(await screen.findByText("Price per person: $65 → $60")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Ahmed Admin changed the price of a tour date" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Price per person: the tour's price → $80")).toBeInTheDocument();
+    const links = screen.getAllByRole("link", { name: "Open the tour" });
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(
+      Array(2).fill(`/admin/tours/${TOUR_ID}`),
+    );
+  });
+
   it("says what changed, but not the personal part", async () => {
     const { handler } = serveList("/admin/audit-events", () =>
       adminPage([

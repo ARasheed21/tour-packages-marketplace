@@ -26,7 +26,12 @@ function serveTour({
   reviews = [review(1)],
 }: {
   tour?: ReturnType<typeof makeTour>;
-  dates?: { id: string; date: string; available_capacity: number }[];
+  dates?: {
+    id: string;
+    date: string;
+    available_capacity: number;
+    price_per_person?: string;
+  }[];
   reviews?: ReturnType<typeof review>[];
 } = {}) {
   server.use(
@@ -62,6 +67,45 @@ describe("Tour page", () => {
     const reviews = screen.getByRole("region", { name: "Reviews" });
     expect(await within(reviews).findByText("Comment 1")).toBeInTheDocument();
     expect(reviews).toHaveTextContent("Mona H.");
+  });
+
+  it('says "From", and names the price of each date, only when prices differ', async () => {
+    const dates = [
+      { id: "a", date: "2026-12-20", available_capacity: 3, price_per_person: "80.00" },
+      { id: "b", date: "2026-12-21", available_capacity: 3, price_per_person: "60.00" },
+    ];
+    serveTour({ tour: makeTour({ from_price: "60.00" }), dates });
+    const { queryClient } = renderApp(PATH);
+    const list = await screen.findByRole("region", { name: "Dates" });
+    expect(await within(list).findByText("$80")).toBeInTheDocument();
+    expect(within(list).getByText("$60")).toBeInTheDocument();
+    expect(screen.getByText(/per person/)).toHaveTextContent("From $60 per person");
+
+    // The cheaper date is sold out. The tour's "from" price follows only within the hour.
+    const soldOut = dates.map((date) => ({
+      ...date,
+      available_capacity: date.id === "b" ? 0 : 3,
+    }));
+    server.use(http.get(`${API}/tours/${ID}/dates`, () => HttpResponse.json(soldOut)));
+    await act(() => queryClient.refetchQueries({ queryKey: ["tours", "dates"] }));
+    expect(await within(list).findByText("Sold out")).toBeInTheDocument();
+    expect(screen.getByText(/per person/)).toHaveTextContent(/^\$80 per person$/);
+  });
+
+  it("names the price once when every date has the same", async () => {
+    serveTour({
+      dates: ["a", "b"].map((id, i) => ({
+        id,
+        date: `2026-12-2${i}`,
+        available_capacity: 3,
+        price_per_person: "65.00",
+      })),
+    });
+    renderApp(PATH);
+    const list = await screen.findByRole("region", { name: "Dates" });
+    expect(await within(list).findAllByText("3 places left")).toHaveLength(2);
+    expect(list).not.toHaveTextContent("$");
+    expect(screen.getByText(/per person/)).toHaveTextContent(/^\$65 per person$/);
   });
 
   it("shows the cancellation policy", async () => {

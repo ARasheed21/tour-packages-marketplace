@@ -6,6 +6,7 @@ import { formatDays, formatPrice } from "@/lib/format";
 
 import type { OwnTour } from "../api";
 import { ownDatesPath, ownTourPath } from "../paths";
+import { listedAt } from "./status";
 import { TourStatusBadge } from "./TourStatusBadge";
 
 /** One of the provider's tours. The title's link covers the card; "Dates" lies above it. */
@@ -40,7 +41,7 @@ export function OwnTourRow({ tour }: { tour: OwnTour }) {
                 <span className="font-semibold text-accent-text">
                   {formatPrice(tour.price_per_person, tour.currency)}
                 </span>{" "}
-                per person
+                per person{listedAt(tour)}
               </>
             )}
           </p>

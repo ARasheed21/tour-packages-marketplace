@@ -13,6 +13,7 @@ from app.core.slugs import MAX_SLUG_LENGTH, SLUG_PATTERN
 from app.modules.cancellation.schemas import CancellationTermsOut
 from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourImage, TourStatus
 from app.modules.tours.photos import Photos
+from app.modules.tours.pricing import effective_price, listed_price
 from app.modules.users.models import ApprovalStatus
 
 
@@ -109,6 +110,10 @@ class TourPolicyChoice(RequestModel):
     policy_id: uuid.UUID
 
 
+class TourPriceChoice(RequestModel):
+    price_per_person: Price
+
+
 class CategoryRef(ResponseModel):
     id: uuid.UUID
     name: str
@@ -161,6 +166,19 @@ class ImageOrder(RequestModel):
     image_ids: Annotated[list[uuid.UUID], Field(max_length=100)]
 
 
+_FROM_PRICE = Field(
+    default=None,
+    description="The lowest price among the dates that can be booked, or `price_per_person` when "
+    "there is none. When a date sells out or starts, it follows within the hour.",
+)
+
+
+def _values(model: type[ResponseModel], tour: Tour, *others: str) -> dict[str, object]:
+    """What the model takes from the tour as it is, and the "from" price. Not the others."""
+    names = model.model_fields.keys() - {"from_price", *others}
+    return {n: getattr(tour, n) for n in names} | {"from_price": listed_price(tour)}
+
+
 class TourOut(ResponseModel):
     """The provider's own view of a tour."""
 
@@ -175,6 +193,7 @@ class TourOut(ResponseModel):
     destination: DestinationRef | None
     duration_days: int | None
     price_per_person: Decimal | None
+    from_price: Decimal | None = _FROM_PRICE
     currency: str
     max_group_size: int | None
     meeting_point: str | None
@@ -197,7 +216,7 @@ class TourOut(ResponseModel):
 
     @classmethod
     def build(cls, tour: Tour, photos: Photos) -> Self:
-        values = {name: getattr(tour, name) for name in cls.model_fields if name != "images"}
+        values = _values(cls, tour, "images")
         return cls.model_validate(
             {**values, "images": [TourImageOut.build(i, photos) for i in tour.images]}
         )
@@ -215,15 +234,24 @@ class TourDateCreate(RequestModel):
         default=None, description="Defaults to the tour's `default_start_time`, else 09:00."
     )
     capacity: Capacity
+    price_per_person: Price | None = Field(
+        default=None, description="Only if this date costs something else than the tour."
+    )
 
 
 class TourDateUpdate(PatchModel):
     """`start_time` can't change once the date has started (409 TOUR_DATE_PASSED), or while it
-    has pending or accepted bookings (409 DATE_HAS_BOOKINGS: an admin can change it then)."""
+    has pending or accepted bookings (409 DATE_HAS_BOOKINGS: an admin can change it then).
+
+    `price_per_person` can change until the date starts, also with bookings: they keep their
+    price. Null removes it, and the date costs what the tour costs."""
+
+    NULLABLE = frozenset({"price_per_person"})
 
     capacity: Capacity | None = None
     status: TourDateStatus | None = None
     start_time: LocalTime | None = None
+    price_per_person: Price | None = None
 
 
 class TourDateOut(ResponseModel):
@@ -241,11 +269,23 @@ class TourDateOut(ResponseModel):
     reserved_capacity: int
     available_capacity: int
     status: TourDateStatus
+    price_per_person: Decimal | None = Field(
+        default=None, description="The date's own price. Empty: it costs what the tour costs."
+    )
+    effective_price: Decimal | None = Field(
+        default=None, description="What a traveler pays. Empty only while the tour has no price."
+    )
 
     @classmethod
-    def build(cls, item: TourDate, time_zone: str) -> Self:
-        values = {n: getattr(item, n) for n in cls.model_fields if n != "time_zone"}
-        return cls.model_validate({**values, "time_zone": time_zone})
+    def build(cls, item: TourDate, tour: Tour) -> Self:
+        names = cls.model_fields.keys() - {"time_zone", "effective_price"}
+        return cls.model_validate(
+            {n: getattr(item, n) for n in names}
+            | {
+                "time_zone": tour.time_zone or "UTC",
+                "effective_price": effective_price(tour, item),
+            }
+        )
 
 
 class AdminTourDateUpdate(RequestModel):
@@ -345,6 +385,11 @@ class TourCardOut(ResponseModel):
     cover_image: TourImageOut | None
     duration_days: int
     price_per_person: Decimal
+    from_price: Decimal | None = _FROM_PRICE
+    prices_differ: bool | None = Field(
+        default=None,
+        description="Whether some dates that can be booked cost something else than `from_price`.",
+    )
     currency: str
     average_rating: Decimal
     review_count: int
@@ -353,7 +398,7 @@ class TourCardOut(ResponseModel):
 
     @classmethod
     def build(cls, tour: Tour, photos: Photos) -> Self:
-        values = {n: getattr(tour, n) for n in cls.model_fields if n != "cover_image"}
+        values = _values(cls, tour, "cover_image", "prices_differ")
         cover = TourImageOut.build(tour.images[0], photos) if tour.images else None
         return cls.model_validate({**values, "cover_image": cover})
 
@@ -372,6 +417,7 @@ class PublicTourOut(ResponseModel):
     images: list[TourImageOut]
     duration_days: int
     price_per_person: Decimal
+    from_price: Decimal | None = _FROM_PRICE
     currency: str
     max_group_size: int
     meeting_point: str
@@ -388,7 +434,7 @@ class PublicTourOut(ResponseModel):
 
     @classmethod
     def build(cls, tour: Tour, photos: Photos) -> Self:
-        values = {n: getattr(tour, n) for n in cls.model_fields if n not in ("images", "provider")}
+        values = _values(cls, tour, "images", "provider")
         images = [TourImageOut.build(i, photos) for i in tour.images]
         provider = PublicProviderOut(
             id=tour.provider.id,
@@ -408,3 +454,6 @@ class PublicTourDateOut(ResponseModel):
     ends_at: datetime
     time_zone: str
     available_capacity: int
+    price_per_person: Decimal | None = Field(
+        default=None, description="What this date costs. Send it back when you book."
+    )

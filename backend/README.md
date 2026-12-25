@@ -63,6 +63,7 @@ CI runs all of these on every pull request against a fresh Postgres 16, then bui
 - A provider creates a draft, adds at least one image, and submits it. An admin approves or rejects it. Only published tours of approved providers are public.
 - Allowed status changes live in one table: `app/modules/tours/states.py`.
 - Uploaded images are re-encoded to WebP. Locally they are stored in `uploads/` and served at `/media`. With `S3_BUCKET` set, they go to a public S3-compatible bucket instead.
+- A provider can change the price of a live tour (`PUT /provider/tours/{tour_id}/price`) and give a date a price of its own. Only `app/modules/tours/pricing.py` decides what a date costs ([ADR 14](../docs/adr/0014-prices.md)).
 
 ## Bookings in short
 
