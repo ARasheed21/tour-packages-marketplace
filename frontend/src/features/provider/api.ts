@@ -395,5 +395,6 @@ export function keepProviderBooking(queryClient: QueryClient, booking: ProviderB
   void queryClient.invalidateQueries({ queryKey: ["provider", "bookings", "agenda"] });
   void queryClient.invalidateQueries({ queryKey: ["provider", "earnings"] });
   void queryClient.invalidateQueries({ queryKey: ["provider", "tours", "dates"] });
+  void forgetSuggestions(queryClient); // they count accepted bookings
   void queryClient.invalidateQueries({ queryKey: ["tours"] });
 }

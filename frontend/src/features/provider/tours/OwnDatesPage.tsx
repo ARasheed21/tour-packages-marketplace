@@ -71,6 +71,9 @@ function earliestDay(now: Date): string {
   return utcToday(new Date(now.getTime() - 24 * 60 * 60 * 1000));
 }
 
+/** For how many dates the API makes suggestions (MAX_DATES in modules/pricing/service.py). */
+const MOST_SUGGESTIONS = 100;
+
 export function OwnDatesPage() {
   return <OwnTourFrame>{(tour) => <Dates tour={tour} />}</OwnTourFrame>;
 }
@@ -125,6 +128,9 @@ function Dates({ tour }: { tour: OwnTour }) {
             <div className="mb-4 text-sm text-muted-foreground">
               <p>
                 Suggestions use your bookings and the public prices of similar tours. You decide.
+                {suggested.items.length >= MOST_SUGGESTIONS
+                  ? ` They cover the next ${MOST_SUGGESTIONS} dates.`
+                  : null}
               </p>
               <LowestPrice tour={tour} lowest={suggested.lowest_price} />
             </div>

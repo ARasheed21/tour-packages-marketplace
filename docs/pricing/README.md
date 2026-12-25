@@ -43,7 +43,7 @@ saved suggestion says which rules made it.
 
 ## What happens to a suggestion
 
-`open` when it is made. It ends (`expired`) after 48 hours, earlier when it would no longer be allowed, or when
+A tour gets them for its next 100 open dates. One is `open` when it is made. It ends (`expired`) after 48 hours, earlier when it would no longer be allowed, or when
 asking again gives another answer. "Use" works everything out again under the tour's lock: if the answer
 is now another one, nothing changes and the provider gets `409 SUGGESTION_OUTDATED`. The scheduled run
 (`price_suggestions`) ends the ones nobody answered and deletes all after 25 months.

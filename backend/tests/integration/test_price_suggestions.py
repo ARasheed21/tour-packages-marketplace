@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 from httpx import AsyncClient, Response
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -21,7 +21,7 @@ from app.modules.pricing.retention import KEEP, clean_up_suggestions
 from app.modules.pricing.service import MAX_DATES, PricingService
 from app.modules.settings.models import PlatformSetting
 from app.modules.tours.models import PriceChange, Tour, TourDate, TourDateStatus, TourStatus
-from app.modules.users.models import ApprovalStatus, User
+from app.modules.users.models import ApprovalStatus, ProviderProfile, User
 from tests.factories import (
     make_booking,
     make_catalog,
@@ -208,6 +208,22 @@ async def test_the_same_price_a_booking_later_says_the_new_numbers(world: World)
     assert saved.facts["sold"] == 17
 
 
+async def test_the_saved_facts_are_the_latest(world: World) -> None:
+    first = await world.suggestion()
+    # A request takes places, and no sentence says so.
+    world.date.reserved_capacity += 3
+    await world.session.flush()
+    assert (await world.suggestion())["id"] == first["id"]
+    saved = await world.session.get_one(PriceSuggestion, first["id"], populate_existing=True)
+    assert saved.facts["places_left"] == world.date.available_capacity
+    world.date.reserved_capacity -= 1
+    await world.session.flush()
+    assert await world.answer("use", first["id"]) == (200, None)
+    await world.session.refresh(saved)
+    await world.session.refresh(world.date)
+    assert saved.facts["places_left"] == world.date.available_capacity
+
+
 async def test_an_open_suggestion_ends_with_its_reason(world: World) -> None:
     await world.suggestion()
     await book(world.session, world.tour, world.date, 5)
@@ -283,8 +299,8 @@ async def test_no_answer_names_another_provider(world: World) -> None:
     secret = [str(b.id) for b in bookings] + ["Secret Rival", "Hidden Gem"]
     secret += [str(x) for t in others for x in (t.id, t.provider_id, t.slug)]
     saved = (await world.session.scalars(select(PriceSuggestion))).one()
-    for text in (r.text, str(saved.facts), str(saved.reasons)):
-        assert not [s for s in secret if s in text]
+    for shown in (r.text, str(saved.facts), str(saved.reasons)):
+        assert not [s for s in secret if s in shown]
 
 
 async def test_the_admins_switch(world: World) -> None:
@@ -520,6 +536,11 @@ async def _ask(sessions: Sessions, provider: User, tour: Tour) -> str | None:
         return str(item.suggestion.id) if item.suggestion else None
 
 
+async def _ask_all(sessions: Sessions, provider: User, tour: Tour) -> int:
+    async with sessions() as s:
+        return len((await PricingService(s).suggest(provider, tour.id)).items)
+
+
 async def _use(sessions: Sessions, provider: User, id: Any) -> str:
     async with sessions() as s:
         try:
@@ -563,6 +584,32 @@ async def test_listing_using_and_the_scheduled_run_at_once_all_finish(sessions: 
             for row in await s.scalars(select(PriceChange)):
                 await s.delete(row)
             await s.commit()
+
+
+async def test_asking_never_stops_a_suspension(sessions: Sessions) -> None:
+    provider, tour, _ = await _live(sessions)
+    assert provider.provider_profile is not None
+    async with sessions() as s:
+        # What a suspension does first: it holds the provider, and then takes their tours.
+        await s.execute(
+            select(ProviderProfile.id)
+            .where(ProviderProfile.id == provider.provider_profile.id)
+            .with_for_update()
+        )
+        asking = asyncio.create_task(_ask_all(sessions, provider, tour))
+        waiting = text(
+            "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+            " AND datname = current_database()"
+        )
+        async with asyncio.timeout(10):
+            while not await s.scalar(waiting):
+                await asyncio.sleep(0.02)
+                await s.execute(text("SELECT pg_stat_clear_snapshot()"))
+        await s.execute(
+            update(Tour).where(Tour.id == tour.id).values(status=TourStatus.unpublished)
+        )
+        await s.commit()
+    assert await asking == 0
 
 
 # --- the scheduled run ---------------------------------------------------------------

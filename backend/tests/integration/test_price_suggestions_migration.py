@@ -5,8 +5,9 @@ from decimal import Decimal
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from app.modules.pricing.models import PriceLowest
 from app.modules.tours.models import PriceChange, TourStatus
-from tests.factories import make_provider, make_tour, make_tour_date
+from tests.factories import make_provider, make_suggestion, make_tour, make_tour_date
 from tests.integration.test_audit_migration import _migrate
 
 
@@ -14,11 +15,21 @@ async def test_the_price_log_survives_both_directions(
     engine: AsyncEngine, sessions: async_sessionmaker[AsyncSession]
 ) -> None:
     async with sessions() as s:
-        tour = await make_tour(
-            s, await make_provider(s), status=TourStatus.published, with_image=False
-        )
+        provider = await make_provider(s)
+        tour = await make_tour(s, provider, status=TourStatus.published, with_image=False)
         date = await make_tour_date(s, tour)
-        s.add(PriceChange(tour_id=tour.id, tour_date_id=date.id, new_price=Decimal(60)))
+        suggestion = await make_suggestion(s, date, provider)
+        s.add_all(
+            [
+                PriceLowest(tour_id=tour.id, lowest_price=Decimal(40)),
+                PriceChange(
+                    tour_id=tour.id,
+                    tour_date_id=date.id,
+                    new_price=Decimal(60),
+                    suggestion_id=suggestion.id,
+                ),
+            ]
+        )
         await s.commit()
     try:
         await _migrate(engine, "downgrade", "0033")

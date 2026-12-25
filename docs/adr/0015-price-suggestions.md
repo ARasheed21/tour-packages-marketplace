@@ -12,9 +12,11 @@ One that only suggests can't do harm that nobody notices.
 
 **Consequences.**
 
-- Whoever reads or writes suggestions first takes the tour's full lock, then the date's, then the
-  suggestion's. The scheduled run skips rows that somebody holds.
-- "Use" collects the facts again and goes through only if the engine gives the same answer.
+- Whoever reads or writes suggestions takes the tour's full lock, then the date's, then the
+  suggestion's. Asking for them holds the provider's row before the tour's, because saving one refers to
+  it: a suspension takes the two in that order. The scheduled run skips rows that somebody holds.
+- "Use" collects the facts again and goes through only if the engine still gives that price, from the same
+  current price. The reasons may have other numbers by then, and are saved as they are at that moment.
 - Requests that wait for an answer never raise a price: anybody can send them.
 - Other providers appear only as the middle of their public prices, from five of them or more.
 - Views of a tour aren't used: they can be faked.

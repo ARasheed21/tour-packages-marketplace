@@ -54,6 +54,7 @@ function serve(answer: Answer, date: Partial<OwnDate> = {}, tour = {}) {
       state.answer = makeSuggestions(null);
       return new HttpResponse(null, { status: 204 });
     }),
+    http.patch(`${API}/provider/tour-dates/date-1`, () => HttpResponse.json(state.date)),
     http.put(`${API}/provider/tours/${TOUR_ID}/lowest-price`, async ({ request }) => {
       const body = (await request.json()) as { lowest_price: string | null };
       state.lowest.push(body);
@@ -119,6 +120,65 @@ describe("Price suggestions", () => {
     expect(await screen.findByText("The price is now $70.")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(state.used).toEqual(["s1", "s2"]);
+  });
+
+  it.each([
+    ["the lower price", /^Use \$60/, "Use $60"],
+    ["dismissing", /^Dismiss the suggestion for/, "Dismiss"],
+  ])("explains a refusal in the window for %s, when none is left", async (_, open, confirm) => {
+    const state = serve(makeSuggestions(makeSuggestion({ suggested_price: "60.00" })));
+    const { user } = renderApp(PATH);
+    await user.click(await screen.findByRole("button", { name: open }));
+    const dialog = within(await screen.findByRole("dialog"));
+    state.refuse = true;
+    state.answer = makeSuggestions(null);
+    await user.click(dialog.getByRole("button", { name: confirm }));
+    // The page behind the window has the new answer, and the window still says why.
+    const none = await screen.findByText(/^No price suggestion\./);
+    expect(dialog.getByText(/This suggestion is out of date/)).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(none.closest("[tabindex]")).toHaveFocus());
+    expect(screen.queryByRole("button", { name: open })).not.toBeInTheDocument();
+  });
+
+  it("keeps the keyboard's place when a refused suggestion goes away", async () => {
+    const state = serve(makeSuggestions(makeSuggestion()));
+    const { user } = renderApp(PATH);
+    const button = await screen.findByRole("button", { name: /^Use \$75/ });
+    state.refuse = true;
+    state.answer = makeSuggestions(null);
+    await user.click(button);
+    const none = await screen.findByText(/^No price suggestion\./);
+    expect(screen.getByRole("alert")).toHaveTextContent("This suggestion is out of date.");
+    expect(none.closest("[tabindex]")).toHaveFocus();
+  });
+
+  it("stops saying what the price is once it is another one", async () => {
+    const state = serve(makeSuggestions(makeSuggestion()));
+    const { user } = renderApp(PATH);
+    await user.click(await screen.findByRole("button", { name: /^Use \$75/ }));
+    expect(await screen.findByText("The price is now $75.")).toBeInTheDocument();
+    state.date = { ...state.date, price_per_person: "99.00", effective_price: "99.00" };
+    await user.click(screen.getByRole("button", { name: /^Change price of/ }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.clear(dialog.getByLabelText(/^Price per person/));
+    await user.type(dialog.getByLabelText(/^Price per person/), "99");
+    await user.click(dialog.getByRole("button", { name: "Save price" }));
+    expect(await screen.findByText("$99 per person")).toBeInTheDocument();
+    expect(screen.queryByText("The price is now $75.")).not.toBeInTheDocument();
+  });
+
+  it("says that only the next 100 dates are covered", async () => {
+    const dates = Array.from({ length: 101 }, (_, i) => makeOwnDate({ id: `date-${i}` }));
+    const items = dates.slice(0, 100).map(({ id }) => ({
+      tour_date_id: id,
+      suggestion: null,
+      none: { reason: "no_rule", message: "Nothing to change now." },
+    }));
+    serve(makeSuggestions(null, { items }));
+    server.use(http.get(`${API}/provider/tours/${TOUR_ID}/dates`, () => HttpResponse.json(dates)));
+    renderApp(PATH);
+    expect(await screen.findByText(/They cover the next 100 dates\./)).toBeInTheDocument();
   });
 
   it("dismisses one, with a reason or without", async () => {

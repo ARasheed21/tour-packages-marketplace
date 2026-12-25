@@ -1,8 +1,10 @@
 """Price suggestions for a provider's own dates. Nothing here changes a price by itself: `use`
 does, when the provider presses the button, through the same function as a normal price edit.
 
-Everything that reads or writes suggestions of a tour first takes the tour's full lock, so two
-tabs can't save two of them, and `use` can't meet `suggest` in the opposite order."""
+Everything that reads or writes suggestions of a tour takes the tour's full lock before them, so
+two tabs can't save two of them, and `use` can't meet `suggest` in the opposite order. `suggest`
+holds the provider before the tour, as the platform's lock order asks: saving a suggestion refers
+to the provider, and a suspension takes the two in that order."""
 
 import uuid
 from collections.abc import Mapping
@@ -36,7 +38,7 @@ from app.modules.tours.pricing import refresh_from_price, set_date_price
 from app.modules.tours.repository import TourRepository
 from app.modules.tours.schemas import CENTS
 from app.modules.tours.service import TourService, provider_id_of
-from app.modules.users.models import User
+from app.modules.users.models import ProviderProfile, User
 from app.pricing_config import DISMISSED, TOUR_PRICING, TourFacts
 
 MAX_DATES = 100
@@ -77,11 +79,20 @@ def _same(saved: PriceSuggestion, found: Suggestion) -> bool:
     )
 
 
+def _bring_up_to_date(saved: PriceSuggestion, found: Suggestion, facts: TourFacts) -> None:
+    reasons, latest = _reasons(found), _facts(facts)
+    if saved.reasons != reasons or saved.facts != latest:
+        saved.reasons, saved.facts = reasons, latest
+
+
 class PricingService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
     async def suggest(self, user: User, tour_id: uuid.UUID) -> TourPriceSuggestionsOut:
+        # The lock that saving a suggestion would take on the provider later, after the tour's.
+        provider = select(ProviderProfile.id).where(ProviderProfile.id == provider_id_of(user))
+        await self.session.execute(provider.with_for_update(read=True, key_share=True))
         tour = await TourService(self.session).get_own(user, tour_id, for_update=True)
         enabled = (await load_settings(self.session)).price_suggestions
         lowest = select(PriceLowest.lowest_price).where(PriceLowest.tour_id == tour.id)
@@ -174,9 +185,8 @@ class PricingService:
             date_id = saved.tour_date_id
             answer = found.get(date_id)
             if isinstance(answer, Suggestion) and saved.expires_at > now and _same(saved, answer):
-                if saved.reasons != (reasons := _reasons(answer)):
-                    # The same price for the same reasons, but a day or a booking later.
-                    saved.reasons, saved.facts = reasons, _facts(facts[date_id])
+                # The same price for the same reasons, but maybe a day or a booking later.
+                _bring_up_to_date(saved, answer, facts[date_id])
                 kept[date_id] = saved
             else:
                 saved.status = SuggestionStatus.expired
@@ -222,6 +232,7 @@ class PricingService:
         ):
             raise _outdated()
         await set_date_price(self.session, tour, date, saved.suggested_price, user.id, saved.id)
+        _bring_up_to_date(saved, answer, facts[date.id])
         saved.status, saved.answered_at = SuggestionStatus.used, now
         await refresh_from_price(self.session, tour, now)
         await self.session.commit()
