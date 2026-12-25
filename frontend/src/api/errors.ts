@@ -167,6 +167,7 @@ const MESSAGES: Record<string, string> = {
   INVALID_CATEGORY: "This type of tour isn't offered any more. Choose another one.",
   INVALID_DESTINATION: "This destination isn't offered any more. Choose another one.",
   CAPACITY_BELOW_RESERVED: "More places than that are already taken.",
+  SUGGESTION_OUTDATED: "This suggestion is out of date. Here is how it stands now.",
   TOUR_DATE_EXISTS: "This tour already has this date.",
   DATE_TOO_FAR: "Dates can be at most two years ahead. Choose an earlier day.",
   TOO_MANY_TOURS: "You have the most tours we allow. Delete a draft you don't need first.",

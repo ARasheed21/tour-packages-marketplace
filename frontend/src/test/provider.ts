@@ -92,6 +92,44 @@ export function makeOwnDate(overrides: Partial<OwnDate> = {}): OwnDate {
   };
 }
 
+type Suggestions = Schemas["TourPriceSuggestionsOut"];
+type Suggestion = Schemas["PriceSuggestionOut"];
+
+export function makeSuggestion(overrides: Partial<Suggestion> = {}): Suggestion {
+  return {
+    id: "s1",
+    current_price: "65.00",
+    suggested_price: "75.00",
+    currency: "USD",
+    evidence: "good",
+    reasons: [
+      { code: "filling_fast", message: "15 of 20 places are sold with 21 days left." },
+      { code: "below_similar", message: "Similar tours cost about $90." },
+    ],
+    expires_at: "2099-12-01T10:00:00Z",
+    ...overrides,
+  };
+}
+
+/** The answer for a tour with one date, `date-1`. */
+export function makeSuggestions(
+  suggestion: Suggestion | null,
+  overrides: Partial<Suggestions> = {},
+): Suggestions {
+  const none = suggestion ? null : { reason: "no_rule", message: "Nothing to change now." };
+  return {
+    enabled: true,
+    lowest_price: null,
+    items: [{ tour_date_id: "date-1", suggestion, none }],
+    ...overrides,
+  };
+}
+
+/** Our team has switched them off. */
+export const noSuggestions = http.post(`${API}/provider/tours/${TOUR_ID}/price-suggestions`, () =>
+  HttpResponse.json(makeSuggestions(null, { enabled: false, items: [] })),
+);
+
 export function makeProviderBooking(overrides: Partial<ProviderBooking> = {}): ProviderBooking {
   return {
     id: OWN_BOOKING_ID,

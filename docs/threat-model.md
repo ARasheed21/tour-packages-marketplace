@@ -404,6 +404,22 @@ receipt shows the last four characters of the account and no traveler. The bank'
 file with links that last 10 minutes, for admins and that provider (`integration/test_payouts.py`). An admin who
 records a transfer that never happened isn't stopped by the site: the provider's answer is the check.
 
+### Can someone push another provider's prices up or down?
+
+Only suggestions, and only so far. No price changes without the provider pressing "Use"
+(`integration/test_price_suggestions.py`). Requests that wait for an answer don't count as sold, so a rival
+would need bookings that the provider accepted, two of them or more. Page views aren't used at all. A
+false low price counts as one voice among at least five approved providers, however many tours it has, and
+moves a suggestion by 5%. All reasons together stay within 15% in 30 days. Five providers who agree could
+still move it by that 5%.
+
+### Do price suggestions tell a provider about others?
+
+Only the middle price of similar tours, rounded, and only from five other providers or more. It is made from
+prices that anyone sees on the site, never from their bookings or places
+(`integration/test_pricing_facts.py`). A suggestion of somebody else's date answers `404`. The lowest price a
+provider sets is shown to them only, and stays out of the audit log.
+
 ## Known gaps
 
 | Gap                                                                         | What it means                                                                                                                                                  | Plan                                                                                                                                                                                                                                                                                                                                                  |

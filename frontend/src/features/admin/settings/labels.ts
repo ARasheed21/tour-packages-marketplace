@@ -8,5 +8,6 @@ export const SETTING_LABEL: Record<keyof Settings, string> = {
   commission_percent: "Commission on online payments, in percent",
   payout_wait_days: "Days before a provider can be paid out",
   max_images_per_tour: "Photos per tour",
+  price_suggestions: "Suggest prices to providers",
   show_provider_contact_to_travelers: "Show travelers how to contact the provider",
 };

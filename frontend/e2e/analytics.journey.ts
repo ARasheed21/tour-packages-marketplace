@@ -33,7 +33,7 @@ test("a visit is counted from the search to the request, until the visitor turns
   const found = page
     .getByRole("main")
     .getByRole("status")
-    .getByText(/^\d+ tours?$/);
+    .getByText(/^(\d+|Showing the first \d+) tours?$/);
   await page.goto("/tours");
   await expect(found).toBeVisible();
   await page.getByLabel("Place or tour").fill("valley");

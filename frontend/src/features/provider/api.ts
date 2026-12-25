@@ -13,6 +13,8 @@ export type TourStatus = Schemas["TourStatus"];
 export type TourInput = Schemas["TourUpdate"];
 export type OwnDate = Schemas["TourDateOut"];
 export type OwnDateInput = Schemas["TourDateUpdate"];
+export type DatePrice = Schemas["DatePriceOut"];
+export type DismissReason = Schemas["DismissReason"];
 export type ProviderBooking = Schemas["ProviderBookingOut"];
 
 const PER_PAGE = 10;
@@ -120,6 +122,7 @@ export function keepTour(queryClient: QueryClient, tour: OwnTour): void {
 export function forgetTourLists(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: ["provider", "tours", "list"] });
   void queryClient.invalidateQueries({ queryKey: ["tours"] });
+  void forgetSuggestions(queryClient);
 }
 
 /** The policies our team offers, the default first. */
@@ -208,6 +211,57 @@ export function updateDate(id: string, body: OwnDateInput) {
     api.PATCH("/api/v1/provider/tour-dates/{tour_date_id}", {
       params: { path: { tour_date_id: id } },
       body,
+    }),
+  );
+}
+
+// --- price suggestions --------------------------------------------------------------
+
+const SUGGESTIONS = ["provider", "tours", "suggestions"];
+
+/** For a live tour. Asking changes no price, though the API saves what it suggested. */
+export function suggestionsQuery(tourId: string) {
+  return queryOptions({
+    queryKey: [...SUGGESTIONS, tourId],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.POST("/api/v1/provider/tours/{tour_id}/price-suggestions", {
+          params: { path: { tour_id: tourId } },
+          signal,
+        }),
+      ),
+    ...FRESH,
+  });
+}
+
+/** Has them made again. Done when the ones on the page are new. */
+export function forgetSuggestions(queryClient: QueryClient): Promise<void> {
+  return queryClient.invalidateQueries({ queryKey: SUGGESTIONS });
+}
+
+/** Gives the date the suggested price. */
+export function applySuggestion(id: string) {
+  return unwrap(
+    api.POST("/api/v1/provider/price-suggestions/{suggestion_id}/use", {
+      params: { path: { suggestion_id: id } },
+    }),
+  );
+}
+
+export function dismissSuggestion(id: string, reason: DismissReason | null) {
+  return unwrap(
+    api.POST("/api/v1/provider/price-suggestions/{suggestion_id}/dismiss", {
+      params: { path: { suggestion_id: id } },
+      body: { reason },
+    }),
+  );
+}
+
+export function setLowestPrice(tourId: string, price: string | null) {
+  return unwrap(
+    api.PUT("/api/v1/provider/tours/{tour_id}/lowest-price", {
+      params: { path: { tour_id: tourId } },
+      body: { lowest_price: price },
     }),
   );
 }

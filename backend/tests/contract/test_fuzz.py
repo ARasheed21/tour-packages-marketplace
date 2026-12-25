@@ -62,6 +62,7 @@ from tests.factories import (
     make_payout,
     make_provider,
     make_review,
+    make_suggestion,
     make_tour,
     make_tour_date,
     make_user,
@@ -193,6 +194,7 @@ async def _rows(session: AsyncSession) -> tuple[dict[Access, dict[str, str]], di
         changed_at=now,
     )
     session.add_all([attempt, refund, earning, details])
+    suggestion = await make_suggestion(session, date, provider)
     receipt = await make_payout(session, provider)
     prepared = await make_payout(
         session, spare, status="draft", number=None, issued_at=None, transfer_date=None,
@@ -233,6 +235,7 @@ async def _rows(session: AsyncSession) -> tuple[dict[Access, dict[str, str]], di
         "refund_id": refund.id,
         "payout_id": prepared.id,
         "receipt_id": receipt.id,
+        "suggestion_id": suggestion.id,
     }
     return accounts, {name: str(value) for name, value in ids.items()}
 

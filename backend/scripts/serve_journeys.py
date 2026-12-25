@@ -131,8 +131,9 @@ async def seed_visits(session: AsyncSession) -> None:
 
 async def seed_paid(session: AsyncSession, storage: "Storage") -> None:
     """For each size of the browser, a provider with one tour for e2e/payment.journey.ts, which
-    switches online payments on, and one with two paid bookings that are over for
-    e2e/payout.journey.ts. The other journeys book with a provider who gets the money on the day."""
+    switches online payments on, one with two paid bookings that are over for
+    e2e/payout.journey.ts, and one with a date that sells fast for e2e/suggestion.journey.ts.
+    The other journeys book with a provider who gets the money on the day."""
     from sqlalchemy import select
 
     from app.core.security import hash_password
@@ -143,7 +144,8 @@ async def seed_paid(session: AsyncSession, storage: "Storage") -> None:
     categories = {row.name: row for row in await session.scalars(select(Category))}
     destinations = {row.name: row for row in await session.scalars(select(Destination))}
     index = len(seed.TOURS)
-    for kind, name in (("paid", "Luxor Felucca"), ("payout", "Aswan Sunset")):
+    names = {"paid": "Luxor Felucca", "payout": "Aswan Sunset", "suggest": "Karnak Lights"}
+    for kind, name in names.items():
         for size in ("Desktop", "Phone"):
             user, _ = await seed.add_account(
                 session,
@@ -161,7 +163,43 @@ async def seed_paid(session: AsyncSession, storage: "Storage") -> None:
             index += 1
             if kind == "payout":
                 await seed_ended(session, sample.title)
+            if kind == "suggest":
+                await seed_busy(session, sample.title)
     await session.commit()
+
+
+async def seed_busy(session: AsyncSession, title: str) -> None:
+    """Accepted bookings for 9 of the 12 places on the tour's third date, four weeks ahead."""
+    from sqlalchemy import select
+
+    from app.modules.bookings.models import Booking, BookingStatus
+    from app.modules.cancellation.service import policy_terms
+    from app.modules.tours.models import Tour, TourDate
+    from app.modules.users.models import User
+
+    tour = (await session.scalars(select(Tour).where(Tour.title == title))).one()
+    query = select(TourDate).where(TourDate.tour_id == tour.id).order_by(TourDate.date)
+    date = (await session.scalars(query)).all()[2]
+    emails = ["seed-traveler@example.com", "seed-traveler-2@example.com"]
+    travelers = (await session.scalars(select(User).where(User.email.in_(emails)))).all()
+    assert tour.cancellation_policy_id is not None
+    terms = (await policy_terms(session, tour.cancellation_policy_id)).model_dump(mode="json")
+    for traveler, people in zip(travelers, (5, 4), strict=True):
+        session.add(
+            Booking(
+                tour_id=tour.id,
+                tour_date_id=date.id,
+                traveler_id=traveler.id,
+                number_of_travelers=people,
+                unit_price=tour.price_per_person,
+                total_price=tour.price_per_person * people,
+                status=BookingStatus.accepted,
+                contact_name=traveler.name,
+                contact_email=traveler.email,
+                cancellation_terms=terms,
+            )
+        )
+        date.reserved_capacity += people
 
 
 async def seed_ended(session: AsyncSession, title: str) -> None:

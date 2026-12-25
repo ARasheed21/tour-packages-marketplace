@@ -22,18 +22,22 @@ import { stopLoading } from "@/lib/query";
 
 import {
   addDate,
+  type DatePrice,
   forgetTourLists,
   type OwnDate,
   ownDatesQuery,
   type OwnTour,
   ownTourQuery,
+  suggestionsQuery,
   updateDate,
 } from "../api";
 import { utcToday } from "../bookings/status";
 import { ownTourPath, providerBookingsPath } from "../paths";
 import { useCanSell } from "../use-profile";
+import { LowestPrice } from "./LowestPrice";
 import { OwnTourFrame } from "./OwnTour";
 import { priceField } from "./price-field";
+import { PriceSuggestion } from "./PriceSuggestion";
 import { isLowerPrice, optionalPrice } from "./schema";
 import { datesLocked } from "./status";
 import { LowerPrice } from "./TourPrice";
@@ -76,6 +80,10 @@ function Dates({ tour }: { tour: OwnTour }) {
   const canSell = useCanSell();
   const editable = canSell && !datesLocked(tour);
   const query = useQuery(ownDatesQuery(tour.id));
+  // Beside the dates, which never wait for it.
+  const suggesting = editable && tour.status === "published";
+  const suggestions = useQuery({ ...suggestionsQuery(tour.id), enabled: suggesting });
+  const suggested = suggesting && suggestions.data?.enabled ? suggestions.data : null;
 
   if (query.isPending) {
     return (
@@ -113,10 +121,37 @@ function Dates({ tour }: { tour: OwnTour }) {
               Start times are {zoneCity(tour.time_zone)} time, where the tour happens.
             </p>
           ) : null}
+          {coming.length && suggested ? (
+            <div className="mb-4 text-sm text-muted-foreground">
+              <p>
+                Suggestions use your bookings and the public prices of similar tours. You decide.
+              </p>
+              <LowestPrice tour={tour} lowest={suggested.lowest_price} />
+            </div>
+          ) : null}
+          {coming.length && suggesting && suggestions.isLoadingError ? (
+            <p className="mb-4 text-sm text-muted-foreground">
+              The price suggestions didn't load.{" "}
+              <Button
+                type="button"
+                variant="link"
+                aria-busy={suggestions.isFetching || undefined}
+                onClick={() => void suggestions.refetch()}
+              >
+                Try again
+              </Button>
+            </p>
+          ) : null}
           {coming.length ? (
             <ul className="divide-y divide-border">
               {coming.map((date) => (
-                <DateRow key={date.id} tour={tour} date={date} editable={editable} />
+                <DateRow
+                  key={date.id}
+                  tour={tour}
+                  date={date}
+                  editable={editable}
+                  suggestion={suggested?.items.find((item) => item.tour_date_id === date.id)}
+                />
               ))}
             </ul>
           ) : (
@@ -289,7 +324,17 @@ function AddDate({ tour, dates }: { tour: OwnTour; dates: OwnDate[] }) {
   );
 }
 
-function DateRow({ tour, date, editable }: { tour: OwnTour; date: OwnDate; editable: boolean }) {
+function DateRow({
+  tour,
+  date,
+  editable,
+  suggestion = null,
+}: {
+  tour: OwnTour;
+  date: OwnDate;
+  editable: boolean;
+  suggestion?: DatePrice | null;
+}) {
   const keep = useKeepDate();
   const queryClient = useQueryClient();
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["provider"] });
@@ -357,6 +402,16 @@ function DateRow({ tour, date, editable }: { tour: OwnTour; date: OwnDate; edita
           <p role="alert" className="mt-1.5 text-sm font-medium text-danger">
             {errorMessage(toggle.error)}
           </p>
+        ) : null}
+        {editable ? (
+          <PriceSuggestion
+            name={name}
+            item={suggestion}
+            price={price}
+            currency={tour.currency}
+            lowers={lowers}
+            onUsed={keep}
+          />
         ) : null}
       </div>
       {editable ? (
