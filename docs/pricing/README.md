@@ -66,14 +66,17 @@ sells well. How it counts:
 - The time before begins when the date was made, if that is less than 14 days before the answer. The
   time after ends when the date starts. Bookings and days are added up over all suggestions, and then divided.
 - Before and after are about the same suggestions: those whose time after the answer is over.
+- A date that sells out gets no more bookings, but its time after still runs for 14 days. So the number
+  after can fall even when a date sold well: look at the places sold too.
+- Two answers for one date within 14 days share some days, and a booking then counts for both.
 - A date with two answers of the same kind counts once among the past dates.
 - Under 20 suggestions (or dates) there is no average.
 
 ## When a model could help
 
 The first check makes sense at about **300 answered suggestions and 500 bookings, with several prices for
-the same tours**. That threshold is a guess, and the counts on Admin → Pricing show how far away it is. A
-simple model would learn that higher prices sell more, because prices go up when demand is high. One way
+the same tours**. That threshold is a guess. Admin → Pricing shows only the first number (used and
+dismissed together, for up to 365 days); the other two need a look at the database. A simple model would learn that higher prices sell more, because prices go up when demand is high. One way
 around that is to use the suggestions themselves and the time until providers follow them, which is why
 each suggestion is saved with the time of its answer
 ([the spec, "When AI comes in"](../superpowers/specs/2026-12-24-pricing-design.md)). A model would then join as

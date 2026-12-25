@@ -71,7 +71,7 @@ describe("What became of the price suggestions, for admins", () => {
     const compared = await screen.findByRole("region", { name: "Before and after the answer" });
     expect(
       within(compared).getByRole("row", {
-        name: "Used, higher price 24 0.14 under 0.01 21 84%",
+        name: "Used, higher price 0.14 under 0.01 24 21 84%",
       }),
     ).toBeVisible();
     expect(
@@ -96,9 +96,9 @@ describe("What became of the price suggestions, for admins", () => {
     renderApp("/admin/pricing");
     const compared = await screen.findByRole("region", { name: "Before and after the answer" });
     const row = (name: string) => within(compared).getByRole("row", { name });
-    expect(row("Dismissed, higher price 6 Too few Too few 0 Too few")).toBeVisible();
+    expect(row("Dismissed, higher price Too few Too few 6 0 Too few")).toBeVisible();
     // Enough of them, but their dates were all new: there is no time before.
-    expect(row("Used, lower price 20 Not known 0.00 19 Too few")).toBeVisible();
+    expect(row("Used, lower price Not known 0.00 20 19 Too few")).toBeVisible();
   });
 
   it("says when nothing was suggested, and when nothing was dismissed", async () => {

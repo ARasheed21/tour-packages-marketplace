@@ -117,9 +117,9 @@ function BeforeAndAfter({ data: { results, min_results: enough } }: { data: Pric
         <NumberTable
           head={[
             "Answer",
+            "Bookings per day, before",
+            "Bookings per day, after",
             "Suggestions",
-            "Bookings a day before",
-            "Bookings a day after",
             "Past dates",
             "Places sold",
           ]}
@@ -127,9 +127,9 @@ function BeforeAndAfter({ data: { results, min_results: enough } }: { data: Pric
             id: `${row.answer}-${row.direction}`,
             name: ANSWER[row.answer][row.direction],
             values: [
-              number(row.suggestions),
               average(row.bookings_per_day_before, row.suggestions, perDay),
               average(row.bookings_per_day_after, row.suggestions, perDay),
+              number(row.suggestions),
               number(row.past_dates),
               average(row.share_sold, row.past_dates, percent),
             ],
@@ -137,9 +137,14 @@ function BeforeAndAfter({ data: { results, min_results: enough } }: { data: Pric
         />
       </ScrollBox>
       <Note>
-        Accepted bookings per date and day, in the 14 days before and after the answer. A suggestion
-        is counted here once its 14 days are over or its date has started. Averages appear from{" "}
-        {number(enough)} on.
+        Accepted bookings for one date in one day, in the 14 days before and after the answer. A
+        suggestion is counted here once its 14 days are over or its date has started. A date that
+        sells out gets no more bookings, so the number after can fall even when it sold well.
+      </Note>
+      <Note>
+        Past dates are those that have started, and places sold says how full they were. Averages
+        need at least {number(enough)} suggestions, and places sold at least {number(enough)} past
+        dates.
       </Note>
     </Section>
   );

@@ -282,6 +282,49 @@ async def test_a_date_that_is_still_to_come_isnt_a_past_date(world: World) -> No
     assert (found["suggestions"], found["past_dates"]) == (1, 0)
 
 
+async def test_averages_are_all_bookings_over_all_days(world: World) -> None:
+    for n in range(MIN_RESULTS):
+        new = n < 10  # half of them: one day before, one booking in it, sold to 10 of 10
+        date = await world.date(starts_in=-1, made=21 if new else 100, capacity=10 if new else 30)
+        at = (await world.suggest(date, answered=20)).answered_at
+        assert at is not None
+        if new:
+            await world.book(date, at - DAY / 2, travelers=10)
+            await world.book(date, at + DAY, BookingStatus.cancelled)
+    found = await world.result()
+    # 10 bookings in 10 * 1 + 10 * 14 days, not the middle of 1 a day and 0 a day
+    assert found["bookings_per_day_before"] == pytest.approx(10 / 150, abs=0.001)
+    assert found["share_sold"] == pytest.approx(100 / 400)
+
+
+async def test_averages_after_are_over_all_days_too(world: World) -> None:
+    for n in range(MIN_RESULTS):
+        soon = n < 10  # half of them start four days after the answer
+        date = await world.date(starts_in=-10 if soon else 60)
+        answered = date.starts_at - 4 * DAY if soon else world.now - 20 * DAY
+        await world.suggest(date, answered_at=answered, created_at=answered)
+        if soon:
+            await world.book(date, answered + DAY)
+    assert (await world.result())["bookings_per_day_after"] == pytest.approx(10 / 180, abs=0.001)
+
+
+async def test_nothing_in_the_report_is_older_than_the_period(world: World) -> None:
+    old = await world.date(starts_in=-1)
+    await world.suggest(old, S.dismissed, answered=91, dismiss_reason="too_high")
+    report = await world.report()
+    assert (report["dismiss_reasons"], report["reasons"]) == ([], [])
+    assert {(r["suggestions"], r["past_dates"]) for r in report["results"]} == {(0, 0)}
+
+
+async def test_enough_suggestions_can_be_about_too_few_dates(world: World) -> None:
+    dates = [await world.date(starts_in=-1) for _ in range(MIN_RESULTS - 1)]
+    for date in [*dates, dates[0]]:
+        await world.suggest(date)
+    found = await world.result()
+    assert (found["suggestions"], found["past_dates"]) == (20, 19)
+    assert (found["bookings_per_day_after"], found["share_sold"]) == (0, None)
+
+
 @pytest.mark.parametrize("days", [0, 367])
 async def test_the_period_has_limits(world: World, days: int) -> None:
     r = await world.client.get(URL, headers=auth_headers(world.admin), params={"days": days})

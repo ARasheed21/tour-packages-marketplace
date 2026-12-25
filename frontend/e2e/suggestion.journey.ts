@@ -58,6 +58,8 @@ test("a provider uses one suggested price and dismisses another, and travelers s
     await expect(admin.getByRole("row", { name: /^Filling fast [1-9]/ })).toBeVisible();
     await expect(admin.getByRole("row", { name: /^The price is too low [1-9]/ })).toBeVisible();
     // The answers are from today, so what happened next isn't known yet.
-    await expect(admin.getByRole("row", { name: /^Used, higher price 0 Too few/ })).toBeVisible();
+    await expect(
+      admin.getByRole("row", { name: /^Used, higher price Too few Too few 0 / }),
+    ).toBeVisible();
   });
 });
