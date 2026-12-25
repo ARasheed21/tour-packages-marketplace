@@ -13,6 +13,7 @@ dependencies = [
     "jinja2>=3.1",
     "limits>=5.8.0",
     "pillow>=13.0.0",
+    "pricing-engine",
     "prometheus-client>=0.26.0",
     "pwdlib[argon2]>=0.4.2",
     "pydantic-settings>=2.16.4",
@@ -39,6 +40,9 @@ dev = [
 
 [tool.uv]
 package = false
+
+[tool.uv.sources]
+pricing-engine = { url = "https://github.com/ARasheed21/pricing-engine/releases/download/v0.1.0/pricing_engine-0.1.0-py3-none-any.whl" }
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
