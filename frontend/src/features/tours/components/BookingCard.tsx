@@ -29,7 +29,7 @@ export function BookingCard({
     <aside
       aria-label="Book this tour"
       // Never taller than the screen, so that the button stays in view. The dates scroll instead.
-      className="flex flex-col gap-5 lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:max-h-[calc(100dvh-6rem)] lg:min-h-96 lg:rounded-panel lg:bg-surface lg:p-6 lg:shadow-booking"
+      className="flex flex-col gap-5 lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:max-h-[max(24rem,calc(100dvh-6rem))] lg:rounded-panel lg:bg-surface lg:p-6 lg:shadow-booking"
     >
       <p className="text-[0.9375rem] text-muted-foreground">
         {differs ? "From " : null}
