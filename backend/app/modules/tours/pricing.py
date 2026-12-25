@@ -5,9 +5,10 @@ A tour's "from" price is the lowest one that can be booked. It is saved on the t
 public list can sort on it. Whoever changes a price, a date or its places brings it up to date.
 A booking doesn't, or travelers of one tour would wait for each other."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime
 from decimal import Decimal
+from uuid import UUID
 
 from sqlalchemy import ColumnElement, ScalarSelect, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,8 +19,13 @@ LISTED_PRICE: ColumnElement[Decimal] = func.coalesce(Tour.from_price, Tour.price
 DATE_PRICE: ColumnElement[Decimal] = func.coalesce(TourDate.price_per_person, Tour.price_per_person)
 
 
+def effective_price(tour: Tour, date: TourDate) -> Decimal | None:
+    """None only while the tour is offline and has no price yet."""
+    return date.price_per_person if date.price_per_person is not None else tour.price_per_person
+
+
 def price_of(tour: Tour, date: TourDate) -> Decimal:
-    price = date.price_per_person if date.price_per_person is not None else tour.price_per_person
+    price = effective_price(tour, date)
     assert price is not None  # a published tour is complete
     return price
 
@@ -32,16 +38,19 @@ def listed_price(tour: Tour) -> Decimal | None:
 # --- the "from" price --------------------------------------------------------------------
 
 
+def _bookable(now: datetime) -> tuple[ColumnElement[bool], ...]:
+    return (
+        TourDate.status == TourDateStatus.open,
+        TourDate.starts_at > now,
+        TourDate.reserved_capacity < TourDate.capacity,
+    )
+
+
 def _right_from_price(now: datetime) -> ColumnElement[Decimal | None]:
     """What the "from" price of the tour in the surrounding query has to be."""
     lowest: ScalarSelect[Decimal] = (
         select(func.min(DATE_PRICE))
-        .where(
-            TourDate.tour_id == Tour.id,
-            TourDate.status == TourDateStatus.open,
-            TourDate.starts_at > now,
-            TourDate.reserved_capacity < TourDate.capacity,
-        )
+        .where(TourDate.tour_id == Tour.id, *_bookable(now))
         .correlate(Tour)
         .scalar_subquery()
     )
@@ -52,6 +61,20 @@ async def refresh_from_price(session: AsyncSession, tour: Tour, now: datetime) -
     """The caller holds the tour's full lock, and commits."""
     await session.flush()
     tour.from_price = await session.scalar(select(_right_from_price(now)).where(Tour.id == tour.id))
+
+
+async def with_different_prices(
+    session: AsyncSession, tour_ids: Collection[UUID], now: datetime
+) -> set[UUID]:
+    """Those of the tours whose dates that can be booked don't all cost the same."""
+    stmt = (
+        select(TourDate.tour_id)
+        .join(Tour, Tour.id == TourDate.tour_id)
+        .where(TourDate.tour_id.in_(tour_ids), *_bookable(now))
+        .group_by(TourDate.tour_id)
+        .having(func.min(DATE_PRICE) < func.max(DATE_PRICE))
+    )
+    return set(await session.scalars(stmt)) if tour_ids else set()
 
 
 # --- the log -----------------------------------------------------------------------------

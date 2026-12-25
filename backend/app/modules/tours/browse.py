@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from sqlalchemy import Select, literal, or_, select, tuple_
+from sqlalchemy import ColumnElement, Select, literal, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
@@ -17,6 +17,7 @@ from app.core.errors import NotFoundError
 from app.core.pagination import decode_cursor, encode_cursor, invalid_cursor
 from app.modules.catalog.models import Category, Destination
 from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourStatus
+from app.modules.tours.pricing import LISTED_PRICE, listed_price
 from app.modules.tours.repository import WITH_RELATIONS
 from app.modules.tours.schemas import CENTS, TourSearch, TourSort
 from app.modules.users.models import ApprovalStatus, ProviderProfile
@@ -51,18 +52,21 @@ def _to_int(raw: Any) -> int:
 
 @dataclass(frozen=True)
 class _Order:
-    column: InstrumentedAttribute[Any]
+    column: InstrumentedAttribute[Any] | ColumnElement[Any]
+    read: Callable[[Tour], Any]  # the column's value of a loaded tour
     descending: bool
     parse: Callable[[Any], Any]  # cursor value back to a column value
     dump: Callable[[Any], Any] = str
 
 
 _ORDERS = {
-    TourSort.newest: _Order(Tour.published_at, True, _to_datetime, lambda v: v.isoformat()),
-    TourSort.price_asc: _Order(Tour.price_per_person, False, _to_decimal),
-    TourSort.price_desc: _Order(Tour.price_per_person, True, _to_decimal),
-    TourSort.rating: _Order(Tour.average_rating, True, _to_decimal),
-    TourSort.popularity: _Order(Tour.booking_count, True, _to_int, int),
+    TourSort.newest: _Order(
+        Tour.published_at, lambda t: t.published_at, True, _to_datetime, lambda v: v.isoformat()
+    ),
+    TourSort.price_asc: _Order(LISTED_PRICE, listed_price, False, _to_decimal),
+    TourSort.price_desc: _Order(LISTED_PRICE, listed_price, True, _to_decimal),
+    TourSort.rating: _Order(Tour.average_rating, lambda t: t.average_rating, True, _to_decimal),
+    TourSort.popularity: _Order(Tour.booking_count, lambda t: t.booking_count, True, _to_int, int),
 }
 
 
@@ -94,7 +98,7 @@ class TourBrowser:
         if len(rows) <= params.limit:
             return items, None
         tail = items[-1]
-        value = order.dump(getattr(tail, order.column.key))
+        value = order.dump(order.read(tail))
         return items, encode_cursor({"s": params.sort.value, "v": value, "id": str(tail.id)})
 
     async def get(self, tour_id: uuid.UUID) -> Tour:
@@ -139,9 +143,9 @@ class TourBrowser:
                 Tour.category_id.in_(select(Category.id).where(Category.slug == params.category))
             )
         if params.min_price is not None:
-            stmt = stmt.where(Tour.price_per_person >= params.min_price)
+            stmt = stmt.where(params.min_price <= LISTED_PRICE)
         if params.max_price is not None:
-            stmt = stmt.where(Tour.price_per_person <= params.max_price)
+            stmt = stmt.where(params.max_price >= LISTED_PRICE)
         if params.min_duration is not None:
             stmt = stmt.where(Tour.duration_days >= params.min_duration)
         if params.max_duration is not None:
