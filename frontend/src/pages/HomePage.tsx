@@ -51,8 +51,9 @@ export function HomePage() {
 }
 
 /**
- * The pyramids of Giza. The photo is CC0, so it needs no credit. On wide screens the photo fills the hero, and the header
- * lies on top of it. Below that it is under the search, and fades into the navy above.
+ * The pyramids of Giza. The photo is CC0, so it needs no credit. On wide screens it fills the
+ * hero, and the header lies on top of it. Below that it is under the search, and fades into the
+ * navy above.
  */
 function Hero() {
   return (
@@ -71,7 +72,7 @@ function Hero() {
             src={heroPhone}
             alt=""
             fetchPriority="high"
-            className="size-full object-cover object-bottom md:object-[50%_60%]"
+            className="size-full object-cover object-[50%_30%] md:object-[50%_45%]"
           />
         </picture>
         <div className="absolute inset-0 bg-linear-to-b from-primary to-transparent to-55% md:bg-[linear-gradient(to_bottom,rgb(0_30_60/0.7),transparent_45%),linear-gradient(to_right,rgb(0_30_60/0.78),rgb(0_30_60/0.6)_50%,transparent_88%)]" />
