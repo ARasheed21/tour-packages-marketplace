@@ -51,8 +51,9 @@ export function HomePage() {
 }
 
 /**
- * Sailing boats on the Nile at Aswan. On wide screens the photo fills the hero, and the header
- * lies on top of it. Below that it is under the search, and fades into the navy above.
+ * The pyramids of Giza. The photo is CC0, so it needs no credit. On wide screens it fills the
+ * hero, and the header lies on top of it. Below that it is under the search, and fades into the
+ * navy above.
  */
 function Hero() {
   return (
@@ -71,10 +72,10 @@ function Hero() {
             src={heroPhone}
             alt=""
             fetchPriority="high"
-            className="size-full object-cover object-bottom md:object-[50%_40%]"
+            className="size-full object-cover object-[50%_30%] md:object-[50%_45%]"
           />
         </picture>
-        <div className="absolute inset-0 bg-linear-to-b from-primary to-transparent to-55% md:bg-[linear-gradient(to_bottom,rgb(0_30_60/0.7),transparent_45%),linear-gradient(to_right,rgb(0_30_60/0.78),rgb(0_30_60/0.55)_45%,transparent_85%)]" />
+        <div className="absolute inset-0 bg-linear-to-b from-primary to-transparent to-55% md:bg-[linear-gradient(to_bottom,rgb(0_30_60/0.7),transparent_45%),linear-gradient(to_right,rgb(0_30_60/0.78),rgb(0_30_60/0.6)_50%,transparent_88%)]" />
       </div>
       <div className="mx-auto grid max-w-page gap-4.5 px-4 pt-7 pb-68 sm:px-6 md:gap-5.5 md:pt-14 md:pb-18">
         <h1 className="max-w-105 text-[2.25rem] leading-[1.1] font-bold tracking-[-0.02em] text-white md:text-[2.75rem] lg:max-w-155 lg:text-[3.75rem]">
@@ -87,30 +88,7 @@ function Hero() {
           <HeroSearch />
         </div>
       </div>
-      <PhotoCredit />
     </section>
-  );
-}
-
-/** The photo's license asks for its author, the license and what was changed. */
-function PhotoCredit() {
-  const link =
-    "inline-block py-2 underline underline-offset-2 hover:no-underline focus-visible:outline-2";
-  return (
-    <p className="absolute right-0 bottom-0 rounded-tl-control bg-[rgb(0_20_40/0.72)] px-2.5 text-xs text-white">
-      Photo:{" "}
-      <a
-        href="https://commons.wikimedia.org/wiki/File:Nile_River,_Feluccas,_Aswan,_Egypt.jpg"
-        className={link}
-      >
-        Vyacheslav Argenberg
-      </a>
-      ,{" "}
-      <a href="https://creativecommons.org/licenses/by/4.0/" className={link}>
-        CC BY 4.0
-      </a>
-      , cropped
-    </p>
   );
 }
 

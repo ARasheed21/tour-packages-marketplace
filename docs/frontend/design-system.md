@@ -124,8 +124,8 @@ Icons: [Lucide](https://lucide.dev), which matches the reference site's thin str
 5. **Hover-only prices** on home cards are shown all the time, since phones have no
    hover.
 6. **Motion** is reduced to nearly nothing when the visitor's system asks for reduced motion.
-7. **The hero picture** is a photo of the Nile at Aswan by Vyacheslav Argenberg, under
-   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), from
-   [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Nile_River,_Feluccas,_Aswan,_Egypt.jpg).
-   The license asks for the credit in its corner, so a new photo needs a new credit. Real photos
+7. **The hero picture** is a photo of the pyramids of Giza by Warren LeMay, from
+   [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Pyramids_of_Giza,_Giza,_GG,_EGY_(47850616922).jpg>).
+   It is dedicated to the public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)),
+   so the page names no source. A photo that asks for a credit can't take its place. Real photos
    only: no drawings.

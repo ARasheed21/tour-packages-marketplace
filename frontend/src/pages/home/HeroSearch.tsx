@@ -58,7 +58,7 @@ export function HeroSearch() {
           ))}
         </Select>
       </FormField>
-      <Button type="submit" size="lg" variant="accent" className="font-bold">
+      <Button type="submit" size="lg" className="font-bold">
         <Search aria-hidden />
         Search
       </Button>
