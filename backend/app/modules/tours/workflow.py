@@ -7,6 +7,7 @@ from app.contracts.audit import AuditEntry
 from app.core.clock import utc_now
 from app.modules.audit.service import record
 from app.modules.tours.models import Tour, TourStatus
+from app.modules.tours.pricing import refresh_from_price
 from app.modules.tours.states import TourAction, next_status
 
 _AUDIT_ACTIONS = {
@@ -40,6 +41,8 @@ async def apply_action(
     if tour.status is TourStatus.published:
         # First publication only, so resubmitting can't bump a tour to the top of "newest".
         tour.published_at = tour.published_at or utc_now()
+        # While it was offline its dates could pass or sell out, and nothing corrected this.
+        await refresh_from_price(session, tour, utc_now())
     else:
         tour.is_featured = False
     await record(

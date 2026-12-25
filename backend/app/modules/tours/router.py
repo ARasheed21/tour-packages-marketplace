@@ -32,6 +32,7 @@ from app.modules.tours.schemas import (
     TourImageOut,
     TourOut,
     TourPolicyChoice,
+    TourPriceChoice,
     TourRejectRequest,
     TourSearch,
     TourUpdate,
@@ -185,6 +186,24 @@ async def choose_cancellation_policy(
     """Choose the cancellation policy that new bookings get. Allowed while the tour is live, and
     without a new approval. Bookings that exist keep their own terms."""
     tour = await TourService(session).choose_policy(user, tour_id, body.policy_id)
+    return await build_one(TourOut, session, media, tour)
+
+
+@provider_router.put(
+    "/tours/{tour_id}/price",
+    responses=documents(*UNAPPROVED, "TOUR_NOT_EDITABLE"),
+    response_model=TourOut,
+)
+async def set_tour_price(
+    tour_id: uuid.UUID,
+    body: TourPriceChoice,
+    user: ApprovedProvider,
+    session: SessionDep,
+    media: MediaDep,
+) -> TourOut:
+    """Change what new bookings cost, on dates without a price of their own. Allowed while the
+    tour is live, and without a new approval. Bookings that exist keep their price."""
+    tour = await TourService(session).set_price(user, tour_id, body.price_per_person)
     return await build_one(TourOut, session, media, tour)
 
 

@@ -101,6 +101,29 @@ async def test_a_quote_carries_the_servers_facts(
     }
 
 
+async def test_a_quote_at_the_dates_price_is_current(
+    client: AsyncClient, db_session: AsyncSession, tour: Tour, date: TourDate
+) -> None:
+    """With a date it is the date's price. With only the tour it is the "from" price."""
+    date.price_per_person, tour.from_price = Decimal("80.00"), Decimal("45.00")
+    await db_session.flush()
+    choice = {"item_id": str(date.id), "group": 2}
+    await post(
+        client,
+        event("quote_seen", tour, price="80.00", **choice),
+        event("quote_seen", tour, price="50.00", **choice),
+        event("tour_viewed", tour, price="45.00"),
+        event("tour_viewed", tour, price="50.00"),
+    )
+    rows = await stored(db_session)
+    assert [(r.props["price"], r.props["price_current"]) for r in rows] == [
+        ("80.00", True),
+        ("50.00", False),
+        ("45.00", True),
+        ("50.00", False),
+    ]
+
+
 async def test_every_website_event_is_accepted(
     client: AsyncClient, db_session: AsyncSession, tour: Tour, date: TourDate
 ) -> None:
@@ -422,6 +445,16 @@ async def test_the_history_of_a_date(
     assert {(r.item_id, r.subject_id, r.owner_id) for r in rows} == {
         (date.id, tour.id, tour.provider_id)
     }
+
+
+async def test_offer_history_has_the_dates_price(
+    app: FastAPI, db_session: AsyncSession, tour: Tour, date: TourDate
+) -> None:
+    date.price_per_person = Decimal("80.00")
+    await db_session.flush()
+    assert await compare_offers(app.state.worker.sessions, app.state.analytics, utc_now()) == 1
+    (row,) = await db_session.scalars(select(AnalyticsHistory))
+    assert row.values["price"] == "80.00"
 
 
 async def test_the_history_has_the_policy(

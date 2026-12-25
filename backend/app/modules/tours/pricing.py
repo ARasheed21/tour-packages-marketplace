@@ -13,6 +13,10 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, ScalarSelect, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.audit import AuditEntry
+from app.core.clock import utc_now
+from app.core.errors import ConflictError
+from app.modules.audit.service import record
 from app.modules.tours.models import PriceChange, Tour, TourDate, TourDateStatus
 
 LISTED_PRICE: ColumnElement[Decimal] = func.coalesce(Tour.from_price, Tour.price_per_person)
@@ -75,6 +79,61 @@ async def with_different_prices(
         .having(func.min(DATE_PRICE) < func.max(DATE_PRICE))
     )
     return set(await session.scalars(stmt)) if tour_ids else set()
+
+
+# --- changing a price ----------------------------------------------------------------------
+
+
+async def _log_change(
+    session: AsyncSession, tour: Tour, date: TourDate | None, price: Decimal | None, actor_id: UUID
+) -> None:
+    old = (date or tour).price_per_person
+    session.add(
+        PriceChange(
+            tour_id=tour.id,
+            tour_date_id=date.id if date else None,
+            old_price=old,
+            new_price=price,
+            actor_id=actor_id,
+        )
+    )
+    await record(
+        session,
+        AuditEntry(
+            actor_id=actor_id,
+            action="tour_date.price_changed" if date else "tour.price_changed",
+            entity_type="tour_date" if date else "tour",
+            entity_id=(date or tour).id,
+            changes={"price_per_person": [None if p is None else str(p) for p in (old, price)]},
+            metadata={"tour_id": str(tour.id)} if date else None,
+        ),
+    )
+
+
+async def set_tour_price(
+    session: AsyncSession, tour: Tour, price: Decimal | None, actor_id: UUID
+) -> bool:
+    """Whether it changed. The caller holds the tour's full lock, refreshes the "from" price and
+    commits."""
+    if price == tour.price_per_person:
+        return False
+    await _log_change(session, tour, None, price, actor_id)
+    tour.price_per_person = price
+    return True
+
+
+async def set_date_price(
+    session: AsyncSession, tour: Tour, date: TourDate, price: Decimal | None, actor_id: UUID
+) -> bool:
+    """The same for a date's own price. None: it costs what the tour costs. The caller holds the
+    full locks of the tour and the date."""
+    if price == date.price_per_person:
+        return False
+    if date.starts_at <= utc_now():
+        raise ConflictError("TOUR_DATE_PASSED", "This date has already started.")
+    await _log_change(session, tour, date, price, actor_id)
+    date.price_per_person = price
+    return True
 
 
 # --- the log -----------------------------------------------------------------------------

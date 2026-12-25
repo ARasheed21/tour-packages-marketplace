@@ -110,6 +110,10 @@ class TourPolicyChoice(RequestModel):
     policy_id: uuid.UUID
 
 
+class TourPriceChoice(RequestModel):
+    price_per_person: Price
+
+
 class CategoryRef(ResponseModel):
     id: uuid.UUID
     name: str
@@ -230,15 +234,24 @@ class TourDateCreate(RequestModel):
         default=None, description="Defaults to the tour's `default_start_time`, else 09:00."
     )
     capacity: Capacity
+    price_per_person: Price | None = Field(
+        default=None, description="Only if this date costs something else than the tour."
+    )
 
 
 class TourDateUpdate(PatchModel):
     """`start_time` can't change once the date has started (409 TOUR_DATE_PASSED), or while it
-    has pending or accepted bookings (409 DATE_HAS_BOOKINGS: an admin can change it then)."""
+    has pending or accepted bookings (409 DATE_HAS_BOOKINGS: an admin can change it then).
+
+    `price_per_person` can change until the date starts, also with bookings: they keep their
+    price. Null removes it, and the date costs what the tour costs."""
+
+    NULLABLE = frozenset({"price_per_person"})
 
     capacity: Capacity | None = None
     status: TourDateStatus | None = None
     start_time: LocalTime | None = None
+    price_per_person: Price | None = None
 
 
 class TourDateOut(ResponseModel):

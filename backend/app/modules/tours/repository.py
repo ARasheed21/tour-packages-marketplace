@@ -118,8 +118,9 @@ class TourRepository:
     async def lock_own_date(
         self, date_id: uuid.UUID, provider_id: uuid.UUID | None
     ) -> tuple[TourDate, Tour] | None:
-        """Lock one date (of this provider's tours, or any with None) and share-lock its tour
-        first, in the platform's lock order. Capacity and time changes must hold these."""
+        """Lock one date (of this provider's tours, or any with None) and its tour
+        first, in the platform's lock order. Every change of a date must hold both: its price,
+        places, status and start can all move the tour's "from" price."""
         stmt = (
             select(Tour).join(TourDate, TourDate.tour_id == Tour.id).where(TourDate.id == date_id)
         )
@@ -127,8 +128,8 @@ class TourRepository:
             stmt = stmt.where(Tour.provider_id == provider_id)
         tour = (
             await self.session.execute(
-                # Only the tour: two requests sharing the date's lock can't both get the full one.
-                stmt.with_for_update(of=Tour, read=True).execution_options(populate_existing=True)
+                # Only the tour here: the date is locked after it.
+                stmt.with_for_update(of=Tour).execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
         if tour is None:

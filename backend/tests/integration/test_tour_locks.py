@@ -5,17 +5,22 @@ Each test proves the second request waits and then sees the first one's result."
 import asyncio
 from collections.abc import Coroutine
 from datetime import timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.clock import utc_now
 from app.core.errors import AppError
 from app.core.storage import LocalStorage
+from app.modules.bookings.repository import BookingRepository
 from app.modules.media.models import Media
 from app.modules.tours.images import TourImageService
-from app.modules.tours.models import Tour, TourDate, TourStatus
+from app.modules.tours.models import PriceChange, Tour, TourDate, TourStatus
+from app.modules.tours.pricing import price_at
 from app.modules.tours.schemas import TourDateCreate, TourDateUpdate, TourUpdate
 from app.modules.tours.service import TourService
 from app.modules.users.models import User
@@ -121,3 +126,84 @@ async def test_many_changes_of_one_date_all_succeed(sessions: Sessions) -> None:
 
     for _ in range(5):
         await asyncio.gather(*(change(capacity) for capacity in range(5, 13)))
+
+
+# --- prices --------------------------------------------------------------------------
+
+
+async def test_a_price_change_waits_for_a_booking_in_progress(sessions: Sessions) -> None:
+    provider, tour, date = await _setup(sessions)
+    async with sessions() as s:
+        live = await s.get_one(Tour, tour.id)
+        live.status, live.published_at = TourStatus.published, utc_now()
+        await s.commit()
+    changes = (
+        lambda s: TourService(s).set_price(provider, tour.id, Decimal(60)),
+        lambda s: TourService(s).update_date(
+            provider, date.id, TourDateUpdate(price_per_person=Decimal(70))
+        ),
+    )
+    for change in changes:
+        async with sessions() as booking, sessions() as pricing:
+            held = await BookingRepository(booking).lock_public_tour(tour.id)
+            assert held is not None
+            task = asyncio.create_task(change(pricing))
+            await asyncio.sleep(0.4)
+            assert not task.done()
+            await booking.commit()
+            await task
+    async with sessions() as s:
+        fresh = await s.get_one(Tour, tour.id)
+        assert (fresh.price_per_person, fresh.from_price) == (60, 70)
+
+
+async def test_overlapping_changes_are_logged_in_their_real_order(sessions: Sessions) -> None:
+    """The one that began first gets the lock second. By the time its transaction began, its
+    change would be the earlier one, and the price in between would come out wrong."""
+    provider, tour, date = await _setup(sessions)
+    async with sessions() as early, sessions() as late:
+        await early.connection()
+        await early.scalar(select(func.now()))  # its transaction begins here
+        await asyncio.sleep(0.05)
+        await TourService(late).set_price(provider, tour.id, Decimal(60))
+        between = utc_now()
+        await asyncio.sleep(0.05)
+        await TourService(early).set_price(provider, tour.id, Decimal(70))
+    async with sessions() as s:
+        fresh, day = await s.get_one(Tour, tour.id), await s.get_one(TourDate, date.id)
+        log = await s.scalars(select(PriceChange).order_by(PriceChange.created_at))
+        assert [(r.old_price, r.new_price) for r in log] == [(50, 60), (60, 70)]
+        assert await price_at(s, fresh, day, between) == 60
+        assert await price_at(s, fresh, day, between - timedelta(days=1)) == 50
+
+
+async def test_a_date_made_during_a_price_change_starts_with_the_new_price(
+    sessions: Sessions,
+) -> None:
+    provider, tour, date = await _setup(sessions)
+    async with sessions() as adding, sessions() as pricing:
+        await adding.scalar(select(func.now()))
+        await asyncio.sleep(0.05)
+        await TourService(pricing).set_price(provider, tour.id, Decimal(60))
+        body = TourDateCreate(date=date.date + timedelta(days=1), capacity=5)
+        new, _ = await TourService(adding).add_date(provider, tour.id, body)
+    async with sessions() as s:
+        fresh, day = await s.get_one(Tour, tour.id), await s.get_one(TourDate, new.id)
+        assert await price_at(s, fresh, day, utc_now() - timedelta(days=30)) == 60
+
+
+async def test_two_date_edits_at_once_leave_the_right_from_price(sessions: Sessions) -> None:
+    provider, tour, first = await _setup(sessions)
+    async with sessions() as s:
+        second = await make_tour_date(s, await s.get_one(Tour, tour.id), days_from_now=8)
+        await s.commit()
+
+    async def price(date: TourDate, value: int) -> None:
+        async with sessions() as s:
+            body = TourDateUpdate(price_per_person=Decimal(value))
+            await TourService(s).update_date(provider, date.id, body)
+
+    for low, high in ((30, 40), (45, 35), (70, 80), (95, 90)):
+        await asyncio.gather(price(first, low), price(second, high))
+        async with sessions() as s:
+            assert (await s.get_one(Tour, tour.id)).from_price == min(low, high)
