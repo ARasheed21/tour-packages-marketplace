@@ -43,7 +43,8 @@ def listed_price(tour: Tour) -> Decimal | None:
 # --- the "from" price --------------------------------------------------------------------
 
 
-def _bookable(now: datetime) -> tuple[ColumnElement[bool], ...]:
+def bookable(now: datetime) -> tuple[ColumnElement[bool], ...]:
+    """The conditions for a date that a traveler can book now."""
     return (
         TourDate.status == TourDateStatus.open,
         TourDate.starts_at > now,
@@ -55,7 +56,7 @@ def _right_from_price(now: datetime) -> ColumnElement[Decimal | None]:
     """What the "from" price of the tour in the surrounding query has to be."""
     lowest: ScalarSelect[Decimal] = (
         select(func.min(DATE_PRICE))
-        .where(TourDate.tour_id == Tour.id, *_bookable(now))
+        .where(TourDate.tour_id == Tour.id, *bookable(now))
         .correlate(Tour)
         .scalar_subquery()
     )
@@ -102,7 +103,7 @@ async def with_different_prices(
     stmt = (
         select(TourDate.tour_id)
         .join(Tour, Tour.id == TourDate.tour_id)
-        .where(TourDate.tour_id.in_(tour_ids), *_bookable(now))
+        .where(TourDate.tour_id.in_(tour_ids), *bookable(now))
         .group_by(TourDate.tour_id, Tour.id)
         .having(
             or_(

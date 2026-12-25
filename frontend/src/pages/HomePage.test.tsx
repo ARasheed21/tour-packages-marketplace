@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 
+import { comingMonths } from "@/lib/months";
 import { API, apiError, makeUser, page, signedInAs } from "@/test/handlers";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/server";
@@ -15,11 +16,13 @@ describe("Home", () => {
     await within(search).findByRole("option", { name: "City Tours" });
     await user.type(within(search).getByLabelText("Where to?"), " nile cruise ");
     await user.selectOptions(within(search).getByLabelText("Type of tour"), "City Tours");
+    const [month = ""] = comingMonths(3).slice(-1);
+    await user.selectOptions(within(search).getByLabelText("Month"), month);
     await user.click(within(search).getByRole("button", { name: "Search" }));
 
     await screen.findByRole("heading", { level: 1, name: /tours/i });
     expect(router.state.location.pathname).toBe("/tours");
-    expect(router.state.location.search).toBe("?q=nile+cruise&category=city-tours");
+    expect(router.state.location.search).toBe(`?q=nile+cruise&category=city-tours&month=${month}`);
   });
 
   it("shows featured and newest tours, and links destinations to their tours", async () => {

@@ -353,6 +353,15 @@ class TourSearch(BaseModel):
     min_duration: _DaysBound | None = None
     max_duration: _DaysBound | None = None
     min_rating: _Rating | None = None
+    month: Annotated[
+        str | None,
+        StringConstraints(pattern=r"^20[0-9]{2}-(0[1-9]|1[0-2])$"),
+        Field(
+            description="Only tours with a date in this month that can be booked, such as "
+            "`2027-03`. Months follow the calendar where the tour happens. "
+            "`min_price` and `max_price` then count for the dates in it.",
+        ),
+    ] = None
     featured: bool | None = None
     sort: TourSort = TourSort.newest
     limit: Annotated[int, Field(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT

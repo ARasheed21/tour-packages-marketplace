@@ -2,17 +2,24 @@ import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { bookPath } from "@/features/bookings/paths";
-import { formatPrice, formatSoonDate } from "@/lib/format";
+import { formatMonth, formatPrice, formatSoonDate } from "@/lib/format";
 
-import type { Tour, TourDate } from "../api";
+import type { Tour } from "../api";
 import { priceOf } from "../price";
+import type { DateChoice } from "../use-chosen-date";
 import { focusDates } from "./focus-dates";
 
 /**
  * Below the desktop width: the chosen date, its price and the button, always within reach. Without
- * a date, because the chosen one is gone, it leads to the others.
+ * a date, because the chosen one is gone or the month has none, it leads to the others.
  */
-export function BookingBar({ tour, date }: { tour: Tour; date: TourDate | null }) {
+export function BookingBar({
+  tour,
+  choice: { chosen: date, missing, shown },
+}: {
+  tour: Tour;
+  choice: DateChoice;
+}) {
   return (
     <section
       aria-label="Your choice"
@@ -27,14 +34,18 @@ export function BookingBar({ tour, date }: { tour: Tour; date: TourDate | null }
             per person <span className="block text-sm">{formatSoonDate(date.date)}</span>
           </p>
           <Button asChild size="lg" className="px-5">
-            <Link to={bookPath(tour, date.id)}>Request to book</Link>
+            <Link to={bookPath(tour, date)}>Request to book</Link>
           </Button>
         </>
       ) : (
         <>
-          <p className="min-w-0 text-sm font-medium">Your date can't be booked any more.</p>
+          <p className="min-w-0 text-sm font-medium">
+            {missing === "month" && shown
+              ? `No places in ${formatMonth(shown.month)}.`
+              : "Your date can't be booked any more."}
+          </p>
           <Button size="lg" className="px-5" onClick={focusDates}>
-            Choose a date
+            {shown?.open ? "Choose a date" : "Choose a month"}
           </Button>
         </>
       )}

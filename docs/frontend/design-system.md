@@ -91,7 +91,7 @@ Widths: page content 1320px, header 1400px. Gutters 16px on phones and 24px from
 | Stepper                             | `components/ui/stepper.tsx`                       | A small number with minus and plus                                                                                                                                                |
 | TourCard, TourPhoto, Rating         | `features/tours/components/`                      | A photo with the text under it, without a box; a navy stand-in when a photo is missing or fails; "New" on the photo until there is a review                                       |
 | ApprovedProvider                    | `features/tours/components/`                      | The provider's name with the approval mark                                                                                                                                        |
-| BookingCard, DatePicker, BookingBar | `features/tours/components/`                      | Price, dates as radio buttons, and the way to the form. Below 1024px the button sits in a bar at the bottom of the screen                                                         |
+| BookingCard, DatePicker, BookingBar | `features/tours/components/`                      | Price, a month with its dates as a list, and the way to the form. Below 1024px the button sits in a bar at the bottom of the screen                                               |
 | CancellationBar                     | `features/cancellation/`                          | The periods of a policy as a bar; a table above three periods                                                                                                                     |
 | Destinations, FeaturedTours         | `pages/home/`                                     | Four places as picture tiles, each with a photo of a tour there, and up to eight as links; the navy band of featured tours                                                        |
 | FilterPanel, ActiveFilters          | `features/tours/components/`                      | Side panel on desktop, bottom sheet on phones; each filter in use can be removed                                                                                                  |
@@ -124,5 +124,8 @@ Icons: [Lucide](https://lucide.dev), which matches the reference site's thin str
 5. **Hover-only prices** on home cards are shown all the time, since phones have no
    hover.
 6. **Motion** is reduced to nearly nothing when the visitor's system asks for reduced motion.
-7. **The hero picture** and the one behind the provider call-out are our own drawings
-   (`frontend/src/assets/`) until there are real photos to show.
+7. **The hero picture** is a photo of the Nile at Aswan by Vyacheslav Argenberg, under
+   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), from
+   [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Nile_River,_Feluccas,_Aswan,_Egypt.jpg).
+   The license asks for the credit in its corner, so a new photo needs a new credit. Real photos
+   only: no drawings.

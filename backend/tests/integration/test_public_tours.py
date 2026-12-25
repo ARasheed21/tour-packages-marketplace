@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -7,6 +7,7 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid6 import uuid7
 
+from app.core.clock import utc_today
 from app.core.pagination import encode_cursor
 from app.modules.catalog.models import Category, Destination
 from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourStatus
@@ -141,8 +142,80 @@ async def test_filters(client: AsyncClient, db_session: AsyncSession, provider: 
         {"min_duration": 10**12},
         {"sort": "secret"},
         {"limit": 101},
+        {"month": "2027-13"},
+        {"month": "2027-3"},
+        {"month": "2027-03\n"},
+        {"month": "20\u0662\u0667-03"},
+        {"month": ""},
     ):
         assert (await client.get(URL, params=bad)).status_code == 422, bad
+
+
+async def test_month_finds_tours_that_can_be_booked_then(
+    client: AsyncClient, db_session: AsyncSession, provider: User
+) -> None:
+    async def tour_on(day: date, **fields: Any) -> str:
+        tour = await make_tour(db_session, provider, status=LIVE)
+        days = (day - utc_today()).days
+        await make_tour_date(db_session, tour, days_from_now=days, **fields)
+        return str(tour.id)
+
+    year = utc_today().year + 1
+    first = await tour_on(date(year, 12, 1))
+    last = await tour_on(date(year, 12, 31))
+    after = await tour_on(date(year + 1, 1, 1))
+    await tour_on(date(year, 11, 30))
+    await tour_on(date(year, 12, 5), capacity=4, reserved=4)
+    await tour_on(date(year, 12, 5), status=TourDateStatus.closed)
+    await make_tour(db_session, provider, status=LIVE)
+
+    assert set(await _ids(client, month=f"{year}-12")) == {first, last}
+    assert await _ids(client, month=f"{year + 1}-01") == [after]
+    assert await _ids(client, month=f"{year + 1}-02") == []
+    assert await _ids(client, month=f"{year}-12", max_price=1) == []
+
+
+async def test_month_and_price_have_to_fit_the_same_date(
+    client: AsyncClient, db_session: AsyncSession, provider: User
+) -> None:
+    year = utc_today().year + 1
+    tour = await make_tour(
+        db_session,
+        provider,
+        status=LIVE,
+        price_per_person=Decimal("90"),
+        from_price=Decimal("40"),
+    )
+    for month, price in ((1, Decimal("40")), (3, None)):
+        days = (date(year, month, 10) - utc_today()).days
+        await make_tour_date(db_session, tour, days_from_now=days, price_per_person=price)
+    january, march = f"{year}-01", f"{year}-03"
+    assert await _ids(client, month=january, max_price=50) == [str(tour.id)]
+    assert await _ids(client, month=march, max_price=50) == []
+    assert await _ids(client, month=march, min_price=50) == [str(tour.id)]
+    assert await _ids(client, month=january, min_price=50) == []
+    assert await _ids(client, max_price=50) == [str(tour.id)]
+
+
+async def test_month_leaves_out_dates_that_have_started(
+    client: AsyncClient, db_session: AsyncSession, provider: User
+) -> None:
+    tour = await make_tour(db_session, provider, status=LIVE)
+    started = await make_tour_date(db_session, tour, days_from_now=0)  # at 00:00 UTC today
+    assert await _ids(client, month=f"{started.date:%Y-%m}") == []
+
+
+async def test_month_is_the_one_where_the_tour_happens(
+    client: AsyncClient, db_session: AsyncSession, provider: User
+) -> None:
+    """The first of the month in Auckland still starts in the month before by UTC."""
+    tour = await make_tour(db_session, provider, status=LIVE, time_zone="Pacific/Auckland")
+    year = utc_today().year + 1
+    days = (date(year, 6, 1) - utc_today()).days
+    item = await make_tour_date(db_session, tour, days_from_now=days, start_time=time(9))
+    assert item.starts_at.month == 5
+    assert await _ids(client, month=f"{year}-06") == [str(tour.id)]
+    assert await _ids(client, month=f"{year}-05") == []
 
 
 async def test_odd_but_valid_numbers(

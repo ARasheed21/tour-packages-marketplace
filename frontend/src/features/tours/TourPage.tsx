@@ -171,8 +171,8 @@ function TourDetails({ tour }: { tour: Tour }) {
         </div>
       </div>
       <MoreTours tour={tour} />
-      {canBook && (choice.chosen || choice.gone) ? (
-        <BookingBar tour={tour} date={choice.chosen} />
+      {canBook && (choice.chosen || choice.missing) ? (
+        <BookingBar tour={tour} choice={choice} />
       ) : null}
     </div>
   );

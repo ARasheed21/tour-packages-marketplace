@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { categoriesQuery } from "@/features/tours/api";
 import { toursPath } from "@/features/tours/paths";
-import { MAX_QUERY_LENGTH, readFilters } from "@/features/tours/search";
+import { MAX_QUERY_LENGTH, monthOptions, readFilters } from "@/features/tours/search";
 
 /** The white search box on the picture at the top. */
 export function HeroSearch() {
@@ -28,7 +28,7 @@ export function HeroSearch() {
     <form
       role="search"
       onSubmit={onSubmit}
-      className="grid gap-3.5 rounded-[20px] bg-surface p-4.5 text-left shadow-panel md:grid-cols-[1fr_14rem_auto] md:items-end"
+      className="grid gap-3.5 rounded-[20px] bg-surface p-4.5 text-left shadow-panel sm:grid-cols-2 sm:items-end lg:grid-cols-[1fr_12rem_12rem_auto]"
     >
       <FormField label="Where to?">
         <Input
@@ -37,6 +37,16 @@ export function HeroSearch() {
           placeholder="Luxor, Nile cruise"
           maxLength={MAX_QUERY_LENGTH}
         />
+      </FormField>
+      <FormField label="Month">
+        <Select name="month">
+          <option value="">Any month</option>
+          {monthOptions().map(({ value, label }) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </Select>
       </FormField>
       <FormField label="Type of tour">
         <Select name="category">

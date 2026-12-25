@@ -78,6 +78,7 @@ function LoadedForm({ tourId }: { tourId: string }) {
 
 function BookTour({ tour, dates, user }: { tour: Tour; dates: TourDate[]; user: User }) {
   useDocumentTitle(`Request to book ${tour.title}`);
+  const [params] = useSearchParams();
   // The dates a request was sent with. They stay until there is a clear answer: a request that
   // arrived holds places itself, so newer numbers would stop the traveler from sending it again.
   // So does the policy, because the same request has to name the same one.
@@ -106,7 +107,7 @@ function BookTour({ tour, dates, user }: { tour: Tour; dates: TourDate[]; user: 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
       <Link
-        to={tourPath(tour)}
+        to={tourPath(tour, { month: params.get("month"), date: params.get("date") })}
         className="inline-flex items-center gap-1 rounded-control py-1 text-sm font-semibold text-primary underline-offset-4 hover:underline"
       >
         <ChevronLeft className="size-4" aria-hidden />
