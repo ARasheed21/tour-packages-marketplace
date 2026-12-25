@@ -8851,7 +8851,7 @@
                 "type": "null"
               }
             ],
-            "description": "Whether the dates that can be booked have different prices.",
+            "description": "Whether some dates that can be booked cost something else than `from_price`.",
             "title": "Prices Differ"
           },
           "provider": {

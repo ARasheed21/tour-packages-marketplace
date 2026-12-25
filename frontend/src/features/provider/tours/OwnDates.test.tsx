@@ -197,6 +197,7 @@ describe("Tour dates", () => {
     const price = dialog.getByLabelText("Price per person");
     expect(dialog.queryByText(LOWER)).not.toBeInTheDocument();
     await user.clear(price);
+    expect(dialog.queryByText(LOWER)).not.toBeInTheDocument();
     await user.type(price, "79.99");
     expect(dialog.getByText(LOWER)).toBeInTheDocument();
     await user.clear(price);

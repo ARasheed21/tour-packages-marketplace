@@ -387,7 +387,8 @@ class TourCardOut(ResponseModel):
     price_per_person: Decimal
     from_price: Decimal | None = _FROM_PRICE
     prices_differ: bool | None = Field(
-        default=None, description="Whether the dates that can be booked have different prices."
+        default=None,
+        description="Whether some dates that can be booked cost something else than `from_price`.",
     )
     currency: str
     average_rating: Decimal

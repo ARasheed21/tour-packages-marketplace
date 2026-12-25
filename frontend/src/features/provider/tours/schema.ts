@@ -27,6 +27,11 @@ function optionalCount(max: number, message: string) {
 const PRICE_PROBLEM = "Enter a price above 0, such as 65 or 65.50.";
 const isPrice = (value: string) => /^\d{1,8}(\.\d{1,2})?$/.test(value) && Number(value) > 0;
 
+/** Whether what is typed is a price, and a lower one than now. */
+export function isLowerPrice(typed: string, now: string | null): boolean {
+  return now !== null && isPrice(typed.trim()) && Number(typed) < Number(now);
+}
+
 /** A price as typed. */
 export const requiredPrice = z.string().trim().refine(isPrice, PRICE_PROBLEM);
 

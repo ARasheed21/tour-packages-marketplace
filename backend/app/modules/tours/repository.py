@@ -118,7 +118,7 @@ class TourRepository:
     async def lock_own_date(
         self, date_id: uuid.UUID, provider_id: uuid.UUID | None
     ) -> tuple[TourDate, Tour] | None:
-        """Lock one date (of this provider's tours, or any with None) and its tour
+        """Lock one date (of this provider's tours, or any with None), and its tour
         first, in the platform's lock order. Every change of a date must hold both: its price,
         places, status and start can all move the tour's "from" price."""
         stmt = (

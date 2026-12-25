@@ -8,6 +8,7 @@ import { formatPrice } from "@/lib/format";
 import { keepTour, type OwnTour, ownDatesQuery, setPrice } from "../api";
 import { useCanSell } from "../use-profile";
 import { priceField } from "./price-field";
+import { isLowerPrice } from "./schema";
 
 /** What a lower price can lead to when travelers already have places. */
 export function LowerPrice() {
@@ -54,7 +55,7 @@ export function TourPrice({ tour }: { tour: OwnTour }) {
             confirmLabel="Save price"
             title="Change the price"
             description="Travelers see the new price within a minute. Dates with a price of their own keep it."
-            notice={(typed) => (booked && Number(typed) < Number(price) ? <LowerPrice /> : null)}
+            notice={(typed) => (booked && isLowerPrice(typed, price) ? <LowerPrice /> : null)}
             field={priceField(price)}
             run={async (value) => keepTour(queryClient, await setPrice(tour.id, value))}
             onRefused={() => void queryClient.invalidateQueries({ queryKey: ["provider"] })}

@@ -50,28 +50,31 @@ export function BookingSummary({
               )}
             </p>
           </div>
-          {date ? null : (
-            <p className="border-t border-border pt-4 text-sm text-muted-foreground">
-              {lowest.differs ? "From " : null}
-              <span className="text-lg font-bold text-accent-text">
-                {formatPrice(lowest.price, tour.currency)}
-              </span>{" "}
-              per person
-            </p>
-          )}
-          {total && count ? (
-            <div className="border-t border-border pt-4 text-sm" aria-live="polite">
+          {/* Always there, because screen readers only read out what changes inside of it. */}
+          <div className="border-t border-border pt-4 text-sm" aria-live="polite">
+            {date ? null : (
               <p className="text-muted-foreground">
-                {formatTravelers(count)}, {formatPrice(price, tour.currency)} each
+                {lowest.differs ? "From " : null}
+                <span className="text-lg font-bold text-accent-text">
+                  {formatPrice(lowest.price, tour.currency)}
+                </span>{" "}
+                per person
               </p>
-              <p className="mt-1 flex items-baseline justify-between gap-3">
-                <span className="font-semibold">Total</span>
-                <span className="text-2xl font-bold text-accent-text">
-                  {formatPrice(total, tour.currency)}
-                </span>
-              </p>
-            </div>
-          ) : null}
+            )}
+            {total && count ? (
+              <>
+                <p className="text-muted-foreground">
+                  {formatTravelers(count)}, {formatPrice(price, tour.currency)} each
+                </p>
+                <p className="mt-1 flex items-baseline justify-between gap-3">
+                  <span className="font-semibold">Total</span>
+                  <span className="text-2xl font-bold text-accent-text">
+                    {formatPrice(total, tour.currency)}
+                  </span>
+                </p>
+              </>
+            ) : null}
+          </div>
           {children}
           <p className="text-sm text-muted-foreground">
             You don't pay now, and nothing is booked until the provider accepts.

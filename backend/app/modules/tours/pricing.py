@@ -10,7 +10,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, ScalarSelect, func, select, update
+from sqlalchemy import ColumnElement, ScalarSelect, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.audit import AuditEntry
@@ -97,13 +97,19 @@ async def refresh_from_prices(sessions: Sessions, now: datetime, batch: int = 20
 async def with_different_prices(
     session: AsyncSession, tour_ids: Collection[UUID], now: datetime
 ) -> set[UUID]:
-    """Those of the tours whose dates that can be booked don't all cost the same."""
+    """Those of the tours whose dates that can be booked don't all cost what the list shows. That
+    includes a tour whose cheapest date just sold out, until its "from" price is corrected."""
     stmt = (
         select(TourDate.tour_id)
         .join(Tour, Tour.id == TourDate.tour_id)
         .where(TourDate.tour_id.in_(tour_ids), *_bookable(now))
-        .group_by(TourDate.tour_id)
-        .having(func.min(DATE_PRICE) < func.max(DATE_PRICE))
+        .group_by(TourDate.tour_id, Tour.id)
+        .having(
+            or_(
+                func.min(DATE_PRICE) < func.max(DATE_PRICE),
+                func.min(DATE_PRICE) != LISTED_PRICE,
+            )
+        )
     )
     return set(await session.scalars(stmt)) if tour_ids else set()
 

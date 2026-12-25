@@ -34,7 +34,7 @@ import { ownTourPath, providerBookingsPath } from "../paths";
 import { useCanSell } from "../use-profile";
 import { OwnTourFrame } from "./OwnTour";
 import { priceField } from "./price-field";
-import { optionalPrice } from "./schema";
+import { isLowerPrice, optionalPrice } from "./schema";
 import { datesLocked } from "./status";
 import { LowerPrice } from "./TourPrice";
 
@@ -306,8 +306,7 @@ function DateRow({ tour, date, editable }: { tour: OwnTour; date: OwnDate; edita
   // From the tour itself, which is newer than the dates after its price has changed.
   const price = own ?? tour.price_per_person;
   const money = (amount: string) => formatPrice(amount, tour.currency);
-  const lowers = (next: string) =>
-    price !== null && date.reserved_capacity > 0 && Number(next) < Number(price);
+  const lowers = (next: string) => date.reserved_capacity > 0 && isLowerPrice(next, price);
   const state = !open ? "Closed" : date.available_capacity > 0 ? "Open" : "Full";
   return (
     <li className="grid gap-3 py-4 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">

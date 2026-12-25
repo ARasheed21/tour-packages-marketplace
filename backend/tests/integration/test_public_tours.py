@@ -359,3 +359,15 @@ async def test_the_list_says_whose_dates_have_different_prices(
         str(same.id): False,
         str(sold_out.id): False,
     }
+
+
+async def test_a_lowest_price_that_just_sold_out_still_says_from(
+    client: AsyncClient, db_session: AsyncSession, provider: User
+) -> None:
+    """Until the scheduled run, the list has a price that no date has any more. Without "From" it
+    would look like the price of every date."""
+    tour = await make_tour(db_session, provider, status=LIVE)
+    await make_tour_date(db_session, tour, days_from_now=3, reserved=10)
+    await make_tour_date(db_session, tour, days_from_now=4, price_per_person=Decimal(80))
+    [item] = (await client.get(URL)).json()["items"]
+    assert (item["from_price"], item["prices_differ"]) == ("50.00", True)

@@ -288,6 +288,7 @@ describe("Tour editor", () => {
     const dialog = within(await screen.findByRole("dialog"));
     const price = dialog.getByLabelText("Price per person");
     await user.clear(price);
+    expect(dialog.queryByText(/at the lower price/)).not.toBeInTheDocument();
     await user.type(price, "70");
     expect(dialog.queryByText(/at the lower price/)).not.toBeInTheDocument();
     await user.clear(price);

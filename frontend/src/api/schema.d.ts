@@ -6454,7 +6454,7 @@ export interface components {
             price_per_person: string;
             /**
              * Prices Differ
-             * @description Whether the dates that can be booked have different prices.
+             * @description Whether some dates that can be booked cost something else than `from_price`.
              */
             prices_differ?: boolean | null;
             provider: components["schemas"]["ProviderRef"];
