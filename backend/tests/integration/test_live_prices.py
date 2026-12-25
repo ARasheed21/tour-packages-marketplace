@@ -241,7 +241,7 @@ async def test_an_admin_who_moves_a_date_keeps_the_from_price_right(
     client: AsyncClient, db_session: AsyncSession, tour: Tour
 ) -> None:
     date = await make_tour_date(db_session, tour, days_from_now=5, price_per_person=Decimal(40))
-    assert tour.from_price is None
+    assert tour.from_price == 50
     admin = await make_user(db_session, role=UserRole.admin)
     r = await client.patch(
         f"{API}/admin/tours/{tour.id}/dates/{date.id}",

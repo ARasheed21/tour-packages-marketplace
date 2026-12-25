@@ -40,6 +40,7 @@ from app.modules.media.api import MediaContext
 from app.modules.reviews.models import Review
 from app.modules.reviews.repository import ReviewRepository
 from app.modules.tours.models import Tour, TourDate, TourImage, TourStatus
+from app.modules.tours.pricing import price_of
 from app.modules.tours.service import make_slug
 from app.modules.tours.times import place, start_of
 from app.modules.users.models import ApprovalStatus, ProviderProfile, User, UserRole
@@ -224,7 +225,7 @@ async def _add_bookings(session: AsyncSession, provider_id: uuid.UUID, traveler:
     )
     tours = list((await session.execute(stmt)).scalars())
     for tour, (status, travelers, days) in zip(tours, BOOKINGS, strict=False):
-        assert tour.price_per_person is not None and tour.cancellation_policy_id is not None
+        assert tour.cancellation_policy_id is not None
         day = utc_today() + timedelta(days=days)
         stmt_date = select(TourDate).where(TourDate.tour_id == tour.id, TourDate.date == day)
         date = (await session.execute(stmt_date.with_for_update())).scalar_one_or_none()
@@ -239,6 +240,7 @@ async def _add_bookings(session: AsyncSession, provider_id: uuid.UUID, traveler:
             place(date, tour)
             session.add(date)
             await session.flush()
+        price = price_of(tour, date)
         date.capacity = max(date.capacity, date.reserved_capacity + travelers)
         date.reserved_capacity += travelers
         if status is not BookingStatus.pending:
@@ -249,8 +251,8 @@ async def _add_bookings(session: AsyncSession, provider_id: uuid.UUID, traveler:
                 tour_date_id=date.id,
                 traveler_id=traveler.id,
                 number_of_travelers=travelers,
-                unit_price=tour.price_per_person,
-                total_price=tour.price_per_person * travelers,
+                unit_price=price,
+                total_price=price * travelers,
                 status=status,
                 contact_name=traveler.name,
                 contact_email=traveler.email,

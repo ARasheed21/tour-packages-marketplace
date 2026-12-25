@@ -10,14 +10,15 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, ScalarSelect, func, select
+from sqlalchemy import ColumnElement, ScalarSelect, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.audit import AuditEntry
 from app.core.clock import utc_now
 from app.core.errors import ConflictError
+from app.core.worker import Sessions
 from app.modules.audit.service import record
-from app.modules.tours.models import PriceChange, Tour, TourDate, TourDateStatus
+from app.modules.tours.models import PriceChange, Tour, TourDate, TourDateStatus, TourStatus
 
 LISTED_PRICE: ColumnElement[Decimal] = func.coalesce(Tour.from_price, Tour.price_per_person)
 DATE_PRICE: ColumnElement[Decimal] = func.coalesce(TourDate.price_per_person, Tour.price_per_person)
@@ -65,6 +66,32 @@ async def refresh_from_price(session: AsyncSession, tour: Tour, now: datetime) -
     """The caller holds the tour's full lock, and commits."""
     await session.flush()
     tour.from_price = await session.scalar(select(_right_from_price(now)).where(Tour.id == tour.id))
+
+
+async def refresh_from_prices(sessions: Sessions, now: datetime, batch: int = 200) -> int:
+    """Corrects the live tours whose cheapest date sold out, started or got places back. Returns
+    how many. A tour that a booking or an edit holds has its turn in the next run."""
+    wrong = (
+        select(Tour.id)
+        .where(
+            Tour.status == TourStatus.published,
+            Tour.from_price.is_distinct_from(_right_from_price(now)),
+        )
+        .order_by(Tour.id)
+        .limit(batch)
+        .with_for_update(of=Tour, skip_locked=True)
+    )
+    async with sessions() as session, session.begin():
+        ids = (await session.scalars(wrong)).all()
+        if ids:
+            # Counted again under the locks. Nobody edited the tour, so it keeps its updated_at.
+            await session.execute(
+                update(Tour)
+                .where(Tour.id.in_(ids))
+                .values(from_price=_right_from_price(now), updated_at=Tour.updated_at)
+                .execution_options(synchronize_session=False)
+            )
+    return len(ids)
 
 
 async def with_different_prices(

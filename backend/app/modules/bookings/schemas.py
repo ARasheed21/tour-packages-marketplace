@@ -62,7 +62,7 @@ class BookingCreate(RequestModel):
         ge=0,
         max_digits=10,
         decimal_places=2,
-        description="The price that the traveler saw. If the tour has another price by now, "
+        description="The price that the traveler saw. If the date has another price by now, "
         "nothing is booked and the answer is 409 PRICE_CHANGED. Not checked when left out.",
     )
 

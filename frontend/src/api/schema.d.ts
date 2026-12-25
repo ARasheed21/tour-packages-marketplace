@@ -2633,6 +2633,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/provider/tours/{tour_id}/price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Tour Price
+         * @description Change what new bookings cost, on dates without a price of their own. Allowed while the
+         *     tour is live, and without a new approval. Bookings that exist keep their price.
+         */
+        put: operations["set_tour_price_api_v1_provider_tours__tour_id__price_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/provider/tours/{tour_id}/submit-review": {
         parameters: {
             query?: never;
@@ -3522,6 +3543,11 @@ export interface components {
             /** Excluded Items */
             excluded_items: string[];
             /**
+             * From Price
+             * @description The lowest price among the dates that can be booked, or `price_per_person` when there is none. When a date sells out or starts, it follows within the hour.
+             */
+            from_price?: string | null;
+            /**
              * Id
              * Format: uuid
              */
@@ -3956,7 +3982,7 @@ export interface components {
             number_of_travelers: number;
             /**
              * Price Per Person
-             * @description The price that the traveler saw. If the tour has another price by now, nothing is booked and the answer is 409 PRICE_CHANGED. Not checked when left out.
+             * @description The price that the traveler saw. If the date has another price by now, nothing is booked and the answer is 409 PRICE_CHANGED. Not checked when left out.
              */
             price_per_person?: number | string | null;
             /**
@@ -5831,6 +5857,11 @@ export interface components {
              */
             id: string;
             /**
+             * Price Per Person
+             * @description What this date costs. Send it back when you book.
+             */
+            price_per_person?: string | null;
+            /**
              * Start Time
              * @description Local time of day, `HH:MM`, in the tour's time zone.
              * @example 09:00
@@ -5863,6 +5894,11 @@ export interface components {
             duration_days: number;
             /** Excluded Items */
             excluded_items: string[];
+            /**
+             * From Price
+             * @description The lowest price among the dates that can be booked, or `price_per_person` when there is none. When a date sells out or starts, it follows within the hour.
+             */
+            from_price?: string | null;
             /**
              * Id
              * Format: uuid
@@ -6403,6 +6439,11 @@ export interface components {
             /** Duration Days */
             duration_days: number;
             /**
+             * From Price
+             * @description The lowest price among the dates that can be booked, or `price_per_person` when there is none. When a date sells out or starts, it follows within the hour.
+             */
+            from_price?: string | null;
+            /**
              * Id
              * Format: uuid
              */
@@ -6411,6 +6452,11 @@ export interface components {
             is_featured: boolean;
             /** Price Per Person */
             price_per_person: string;
+            /**
+             * Prices Differ
+             * @description Whether the dates that can be booked have different prices.
+             */
+            prices_differ?: boolean | null;
             provider: components["schemas"]["ProviderRef"];
             /**
              * Published At
@@ -6482,6 +6528,11 @@ export interface components {
              */
             date: string;
             /**
+             * Price Per Person
+             * @description Only if this date costs something else than the tour.
+             */
+            price_per_person?: number | string | null;
+            /**
              * Start Time
              * @description Defaults to the tour's `default_start_time`, else 09:00.
              */
@@ -6499,6 +6550,11 @@ export interface components {
              */
             date: string;
             /**
+             * Effective Price
+             * @description What a traveler pays. Empty only while the tour has no price.
+             */
+            effective_price?: string | null;
+            /**
              * Ends At
              * Format: date-time
              * @description Local midnight after the tour's last day, in UTC. Auto-complete counts from here.
@@ -6509,6 +6565,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Price Per Person
+             * @description The date's own price. Empty: it costs what the tour costs.
+             */
+            price_per_person?: string | null;
             /** Reserved Capacity */
             reserved_capacity: number;
             /**
@@ -6541,10 +6602,15 @@ export interface components {
          * TourDateUpdate
          * @description `start_time` can't change once the date has started (409 TOUR_DATE_PASSED), or while it
          *     has pending or accepted bookings (409 DATE_HAS_BOOKINGS: an admin can change it then).
+         *
+         *     `price_per_person` can change until the date starts, also with bookings: they keep their
+         *     price. Null removes it, and the date costs what the tour costs.
          */
         TourDateUpdate: {
             /** Capacity */
             capacity?: number;
+            /** Price Per Person */
+            price_per_person?: number | string | null;
             /**
              * Start Time
              * @description Local time of day, `HH:MM`, in the tour's time zone.
@@ -6625,6 +6691,11 @@ export interface components {
             /** Excluded Items */
             excluded_items: string[];
             /**
+             * From Price
+             * @description The lowest price among the dates that can be booked, or `price_per_person` when there is none. When a date sells out or starts, it follows within the hour.
+             */
+            from_price?: string | null;
+            /**
              * Id
              * Format: uuid
              */
@@ -6674,6 +6745,11 @@ export interface components {
              * Format: uuid
              */
             policy_id: string;
+        };
+        /** TourPriceChoice */
+        TourPriceChoice: {
+            /** Price Per Person */
+            price_per_person: number | string;
         };
         /**
          * TourRejectRequest
@@ -20412,6 +20488,122 @@ export interface operations {
             };
             /** @description - `TOUR_NOT_EDITABLE`: The tour cannot be edited in its current status. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    set_tour_price_api_v1_provider_tours__tour_id__price_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tour_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TourPriceChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourOut"];
+                };
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             *     - `PROVIDER_NOT_APPROVED`: The provider profile is pending or rejected.
+             *     - `PROVIDER_SUSPENDED`: An admin suspended this provider.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `TOUR_NOT_EDITABLE`: The tour cannot be edited in its current status. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file. */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

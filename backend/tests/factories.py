@@ -16,6 +16,7 @@ from app.modules.media.models import Media
 from app.modules.payments.models import Payout
 from app.modules.reviews.models import Review, ReviewStatus
 from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourImage, TourStatus
+from app.modules.tours.pricing import price_of
 from app.modules.tours.times import place
 from app.modules.users.models import ApprovalStatus, ProviderProfile, User, UserRole, UserStatus
 
@@ -117,6 +118,7 @@ async def make_tour(
     if "cancellation_policy_id" not in fields:
         values["cancellation_policy_id"] = (await default_policy(session)).id
     values.update(fields)
+    values.setdefault("from_price", values["price_per_person"])
     tour = Tour(
         provider_id=provider.provider_profile.id,
         category_id=category.id,
@@ -216,7 +218,7 @@ async def make_booking(
     **fields: Any,
 ) -> Booking:
     """A booking in any state, with the date's places and the tour's counter kept right."""
-    assert tour.price_per_person is not None
+    price = price_of(tour, date)
     values: dict[str, Any] = {
         "contact_name": "Mona Adel",
         "contact_email": "mona@example.com",
@@ -244,8 +246,8 @@ async def make_booking(
         tour_date_id=date.id,
         traveler_id=traveler.id,
         number_of_travelers=travelers,
-        unit_price=tour.price_per_person,
-        total_price=tour.price_per_person * travelers,
+        unit_price=price,
+        total_price=price * travelers,
         status=status,
         **values,
     )

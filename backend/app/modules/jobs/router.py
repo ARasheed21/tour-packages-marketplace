@@ -53,6 +53,7 @@ from app.modules.payments.api import (
     refresh_rate,
     remind,
 )
+from app.modules.tours.pricing import refresh_from_prices
 from app.modules.tours.refresh import refresh_tour_times
 
 log = structlog.get_logger()
@@ -200,6 +201,10 @@ def tick_jobs(
                     await forget_today(sessions, "database_size")
         return {}
 
+    async def from_prices(_: float) -> dict[str, int]:
+        corrected = await refresh_from_prices(sessions, utc_now())
+        return {"from_prices": corrected} if corrected else {}
+
     async def analytics_rollup(_: float) -> int:
         return await roll_up_days(sessions, analytics, utc_now())
 
@@ -232,6 +237,7 @@ def tick_jobs(
         Job("session_details", session_details),
         Job("old_sign_ins", old_sign_ins),
         Job("database_size", database_size),
+        Job("from_prices", from_prices),
         # Last, so they never take the time of the bookings and emails above.
         Job("analytics_rollup", analytics_rollup),
         Job("analytics_history", analytics_history),
