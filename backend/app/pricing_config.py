@@ -26,6 +26,7 @@ MIN_PROVIDERS = 5  # other ones: fewer could be told apart
 
 MAX_CHANGE = 15  # percent, from the price of REFERENCE ago
 REFERENCE = timedelta(days=30)
+MAX_PRICE = Decimal("99999999.99")  # what the database has room for
 
 
 @dataclass(frozen=True)
@@ -128,7 +129,7 @@ def _above_similar(facts: TourFacts, now: datetime) -> Signal | None:
 def _max_change(facts: TourFacts, now: datetime) -> Band:
     before = facts.reference_price
     low, high = (before * (100 + change) / 100 for change in (-MAX_CHANGE, MAX_CHANGE))
-    return Band("max_change", low=low, high=high)
+    return Band("max_change", low=low, high=min(high, MAX_PRICE))
 
 
 def _lowest_price(facts: TourFacts, now: datetime) -> Band | None:

@@ -265,7 +265,7 @@ describe("Audit log", () => {
       fireEvent.change(to, { target: { value } });
     await waitFor(() => expect(router.state.location.search).toBe("?to=2026-12-11"));
     expect(screen.getByLabelText("To")).toHaveFocus();
-    expect(asked).toHaveLength(2);
+    await waitFor(() => expect(asked).toHaveLength(2));
   });
 
   it("says what a suspension did, and doesn't blame the platform for a deleted person", async () => {

@@ -208,6 +208,10 @@ class PriceChange(UUIDPkMixin, Base):
     old_price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
     new_price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
     actor_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # The price suggestion the provider used, if any (app/modules/pricing).
+    suggestion_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("price_suggestions.id", ondelete="SET NULL"), index=True
+    )
     # The moment of the change, under the tour's lock. now() is when the transaction began: of two
     # that overlap, the later change could get the earlier time.
     created_at: Mapped[dt.datetime] = mapped_column(server_default=func.clock_timestamp())

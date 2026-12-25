@@ -20,7 +20,7 @@ from app.modules.bookings.repository import BookingRepository
 from app.modules.media.models import Media
 from app.modules.tours.images import TourImageService
 from app.modules.tours.models import PriceChange, Tour, TourDate, TourStatus
-from app.modules.tours.pricing import price_at
+from app.modules.tours.pricing import price_at, price_log
 from app.modules.tours.schemas import TourDateCreate, TourDateUpdate, TourUpdate
 from app.modules.tours.service import TourService
 from app.modules.users.models import User
@@ -173,8 +173,8 @@ async def test_overlapping_changes_are_logged_in_their_real_order(sessions: Sess
         fresh, day = await s.get_one(Tour, tour.id), await s.get_one(TourDate, date.id)
         log = await s.scalars(select(PriceChange).order_by(PriceChange.created_at))
         assert [(r.old_price, r.new_price) for r in log] == [(50, 60), (60, 70)]
-        assert await price_at(s, fresh, day, between) == 60
-        assert await price_at(s, fresh, day, between - timedelta(days=1)) == 50
+        assert price_at(await price_log(s, fresh), fresh, day, between) == 60
+        assert price_at(await price_log(s, fresh), fresh, day, between - timedelta(days=1)) == 50
 
 
 async def test_a_date_made_during_a_price_change_starts_with_the_new_price(
@@ -189,7 +189,7 @@ async def test_a_date_made_during_a_price_change_starts_with_the_new_price(
         new, _ = await TourService(adding).add_date(provider, tour.id, body)
     async with sessions() as s:
         fresh, day = await s.get_one(Tour, tour.id), await s.get_one(TourDate, new.id)
-        assert await price_at(s, fresh, day, utc_now() - timedelta(days=30)) == 60
+        assert price_at(await price_log(s, fresh), fresh, day, utc_now() - timedelta(days=30)) == 60
 
 
 async def test_two_date_edits_at_once_leave_the_right_from_price(sessions: Sessions) -> None:

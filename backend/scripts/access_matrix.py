@@ -133,6 +133,10 @@ _OPERATIONS: dict[Access, str] = {
         DELETE /api/v1/provider/tours/{tour_id}
         PUT /api/v1/provider/tours/{tour_id}/cancellation-policy
         PUT /api/v1/provider/tours/{tour_id}/price
+        PUT /api/v1/provider/tours/{tour_id}/lowest-price
+        POST /api/v1/provider/tours/{tour_id}/price-suggestions
+        POST /api/v1/provider/price-suggestions/{suggestion_id}/dismiss
+        POST /api/v1/provider/price-suggestions/{suggestion_id}/use
         POST /api/v1/provider/tours/{tour_id}/submit-review
         POST /api/v1/provider/tours/{tour_id}/unpublish
         POST /api/v1/provider/tours/{tour_id}/dates

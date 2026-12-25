@@ -4337,6 +4337,43 @@
         "title": "CrossCheckOut",
         "type": "object"
       },
+      "DatePriceOut": {
+        "description": "A suggestion for one date, or why there is none.",
+        "properties": {
+          "none": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoPriceSuggestionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "suggestion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PriceSuggestionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tour_date_id": {
+            "format": "uuid",
+            "title": "Tour Date Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tour_date_id",
+          "suggestion",
+          "none"
+        ],
+        "title": "DatePriceOut",
+        "type": "object"
+      },
       "DayCount": {
         "properties": {
           "day": {
@@ -4758,6 +4795,16 @@
         ],
         "title": "DirectNotificationOut",
         "type": "object"
+      },
+      "DismissReason": {
+        "enum": [
+          "too_high",
+          "too_low",
+          "wrong_time",
+          "other"
+        ],
+        "title": "DismissReason",
+        "type": "string"
       },
       "DropCount": {
         "properties": {
@@ -5425,6 +5472,32 @@
         "title": "LoginRequest",
         "type": "object"
       },
+      "LowestPriceChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "lowest_price": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null removes it.",
+            "title": "Lowest Price"
+          }
+        },
+        "required": [
+          "lowest_price"
+        ],
+        "title": "LowestPriceChoice",
+        "type": "object"
+      },
       "MediaRemove": {
         "additionalProperties": false,
         "properties": {
@@ -5635,6 +5708,24 @@
           "previous"
         ],
         "title": "MoneyFigure",
+        "type": "object"
+      },
+      "NoPriceSuggestionOut": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "message"
+        ],
+        "title": "NoPriceSuggestionOut",
         "type": "object"
       },
       "NonceResponse": {
@@ -6472,6 +6563,12 @@
             "title": "Pending Booking Expiry Hours",
             "type": "integer"
           },
+          "price_suggestions": {
+            "default": true,
+            "description": "Suggest prices to providers on the page with their dates. Off: none are made, and none can be used.",
+            "title": "Price Suggestions",
+            "type": "boolean"
+          },
           "show_provider_contact_to_travelers": {
             "default": false,
             "description": "Show travelers the provider's email and phone on their own accepted and completed bookings.",
@@ -6487,7 +6584,8 @@
           "show_provider_contact_to_travelers",
           "commission_percent",
           "payment_window_hours",
-          "payout_wait_days"
+          "payout_wait_days",
+          "price_suggestions"
         ],
         "title": "PlatformSettings",
         "type": "object"
@@ -6543,6 +6641,11 @@
             "minimum": 1.0,
             "title": "Pending Booking Expiry Hours",
             "type": "integer"
+          },
+          "price_suggestions": {
+            "description": "Suggest prices to providers on the page with their dates. Off: none are made, and none can be used.",
+            "title": "Price Suggestions",
+            "type": "boolean"
           },
           "show_provider_contact_to_travelers": {
             "description": "Show travelers the provider's email and phone on their own accepted and completed bookings.",
@@ -6628,6 +6731,94 @@
           "items"
         ],
         "title": "PreferencesUpdate",
+        "type": "object"
+      },
+      "PriceReasonOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "PriceReasonOut",
+        "type": "object"
+      },
+      "PriceSuggestionDismiss": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DismissReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "PriceSuggestionDismiss",
+        "type": "object"
+      },
+      "PriceSuggestionOut": {
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "current_price": {
+            "title": "Current Price",
+            "type": "string"
+          },
+          "evidence": {
+            "description": "`good` when both the sales of the date and similar tours point the same way.",
+            "enum": [
+              "good",
+              "limited"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/PriceReasonOut"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "suggested_price": {
+            "title": "Suggested Price",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "current_price",
+          "suggested_price",
+          "currency",
+          "reasons",
+          "evidence",
+          "expires_at"
+        ],
+        "title": "PriceSuggestionOut",
         "type": "object"
       },
       "ProviderBookingCancel": {
@@ -9671,6 +9862,42 @@
           "price_per_person"
         ],
         "title": "TourPriceChoice",
+        "type": "object"
+      },
+      "TourPriceSuggestionsOut": {
+        "properties": {
+          "enabled": {
+            "description": "False while our team has switched suggestions off.",
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "items": {
+            "description": "The open dates that haven't started, the soonest 100. Empty while the tour isn't live.",
+            "items": {
+              "$ref": "#/components/schemas/DatePriceOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "lowest_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Suggestions never go below it. Only the provider sees it.",
+            "title": "Lowest Price"
+          }
+        },
+        "required": [
+          "enabled",
+          "lowest_price",
+          "items"
+        ],
+        "title": "TourPriceSuggestionsOut",
         "type": "object"
       },
       "TourRejectRequest": {
@@ -28354,6 +28581,286 @@
         ]
       }
     },
+    "/api/v1/provider/price-suggestions/{suggestion_id}/dismiss": {
+      "post": {
+        "description": "Say no. A change in the same direction isn't suggested again for this date for 14 days.",
+        "operationId": "dismiss_price_suggestion_api_v1_provider_price_suggestions__suggestion_id__dismiss_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "suggestion_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Suggestion Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceSuggestionDismiss"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `BAD_REQUEST`: The body could not be read, for example a broken file upload.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.\n- `PROVIDER_NOT_APPROVED`: The provider profile is pending or rejected.\n- `PROVIDER_SUSPENDED`: An admin suspended this provider.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN",
+              "PROVIDER_NOT_APPROVED",
+              "PROVIDER_SUSPENDED"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `SUGGESTION_OUTDATED`: The price suggestion was used or ended, or is another one now.",
+            "x-error-codes": [
+              "SUGGESTION_OUTDATED"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Dismiss Price Suggestion",
+        "tags": [
+          "provider: price suggestions"
+        ]
+      }
+    },
+    "/api/v1/provider/price-suggestions/{suggestion_id}/use": {
+      "post": {
+        "description": "Give the date the suggested price. It is worked out again first: when it would be another\none by now, nothing changes and you get 409 SUGGESTION_OUTDATED.",
+        "operationId": "use_price_suggestion_api_v1_provider_price_suggestions__suggestion_id__use_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "suggestion_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Suggestion Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourDateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.\n- `PROVIDER_NOT_APPROVED`: The provider profile is pending or rejected.\n- `PROVIDER_SUSPENDED`: An admin suspended this provider.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN",
+              "PROVIDER_NOT_APPROVED",
+              "PROVIDER_SUSPENDED"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `SUGGESTION_OUTDATED`: The price suggestion was used or ended, or is another one now.",
+            "x-error-codes": [
+              "SUGGESTION_OUTDATED"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Use Price Suggestion",
+        "tags": [
+          "provider: price suggestions"
+        ]
+      }
+    },
     "/api/v1/provider/profile": {
       "get": {
         "operationId": "get_profile_api_v1_provider_profile_get",
@@ -30412,6 +30919,154 @@
         ]
       }
     },
+    "/api/v1/provider/tours/{tour_id}/lowest-price": {
+      "put": {
+        "description": "Suggestions for this tour never go below this price. You can still set a lower one.",
+        "operationId": "set_lowest_price_api_v1_provider_tours__tour_id__lowest_price_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tour_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tour Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LowestPriceChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `BAD_REQUEST`: The body could not be read, for example a broken file upload.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.\n- `PROVIDER_NOT_APPROVED`: The provider profile is pending or rejected.\n- `PROVIDER_SUSPENDED`: An admin suspended this provider.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN",
+              "PROVIDER_NOT_APPROVED",
+              "PROVIDER_SUSPENDED"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Lowest Price",
+        "tags": [
+          "provider: price suggestions"
+        ]
+      }
+    },
     "/api/v1/provider/tours/{tour_id}/price": {
       "put": {
         "description": "Change what new bookings cost, on dates without a price of their own. Allowed while the\ntour is live, and without a new approval. Bookings that exist keep their price.",
@@ -30577,6 +31232,125 @@
         "summary": "Set Tour Price",
         "tags": [
           "provider: tours"
+        ]
+      }
+    },
+    "/api/v1/provider/tours/{tour_id}/price-suggestions": {
+      "post": {
+        "description": "A suggested price for each coming date, or the reason why there is none. It changes no\nprice. Asking again returns the same suggestions while they still hold.",
+        "operationId": "suggest_prices_api_v1_provider_tours__tour_id__price_suggestions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tour_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tour Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourPriceSuggestionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.\n- `PROVIDER_NOT_APPROVED`: The provider profile is pending or rejected.\n- `PROVIDER_SUSPENDED`: An admin suspended this provider.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN",
+              "PROVIDER_NOT_APPROVED",
+              "PROVIDER_SUSPENDED"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds.",
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Suggest Prices",
+        "tags": [
+          "provider: price suggestions"
         ]
       }
     },

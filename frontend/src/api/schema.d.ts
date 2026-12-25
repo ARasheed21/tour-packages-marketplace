@@ -2450,6 +2450,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/provider/price-suggestions/{suggestion_id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss Price Suggestion
+         * @description Say no. A change in the same direction isn't suggested again for this date for 14 days.
+         */
+        post: operations["dismiss_price_suggestion_api_v1_provider_price_suggestions__suggestion_id__dismiss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/provider/price-suggestions/{suggestion_id}/use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Use Price Suggestion
+         * @description Give the date the suggested price. It is worked out again first: when it would be another
+         *     one by now, nothing changes and you get 409 SUGGESTION_OUTDATED.
+         */
+        post: operations["use_price_suggestion_api_v1_provider_price_suggestions__suggestion_id__use_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/provider/profile": {
         parameters: {
             query?: never;
@@ -2633,6 +2674,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/provider/tours/{tour_id}/lowest-price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Lowest Price
+         * @description Suggestions for this tour never go below this price. You can still set a lower one.
+         */
+        put: operations["set_lowest_price_api_v1_provider_tours__tour_id__lowest_price_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/provider/tours/{tour_id}/price": {
         parameters: {
             query?: never;
@@ -2648,6 +2709,27 @@ export interface paths {
          */
         put: operations["set_tour_price_api_v1_provider_tours__tour_id__price_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/provider/tours/{tour_id}/price-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest Prices
+         * @description A suggested price for each coming date, or the reason why there is none. It changes no
+         *     price. Asking again returns the same suggestions while they still hold.
+         */
+        post: operations["suggest_prices_api_v1_provider_tours__tour_id__price_suggestions_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4484,6 +4566,19 @@ export interface components {
             /** Web Event */
             web_event: string;
         };
+        /**
+         * DatePriceOut
+         * @description A suggestion for one date, or why there is none.
+         */
+        DatePriceOut: {
+            none: components["schemas"]["NoPriceSuggestionOut"] | null;
+            suggestion: components["schemas"]["PriceSuggestionOut"] | null;
+            /**
+             * Tour Date Id
+             * Format: uuid
+             */
+            tour_date_id: string;
+        };
         /** DayCount */
         DayCount: {
             /**
@@ -4659,6 +4754,11 @@ export interface components {
              */
             id: string;
         };
+        /**
+         * DismissReason
+         * @enum {string}
+         */
+        DismissReason: "too_high" | "too_low" | "wrong_time" | "other";
         /** DropCount */
         DropCount: {
             /** Events */
@@ -4957,6 +5057,14 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** LowestPriceChoice */
+        LowestPriceChoice: {
+            /**
+             * Lowest Price
+             * @description Null removes it.
+             */
+            lowest_price: number | string | null;
+        };
         /** MediaRemove */
         MediaRemove: {
             /**
@@ -5030,6 +5138,13 @@ export interface components {
             currency: string;
             /** Previous */
             previous: string | null;
+        };
+        /** NoPriceSuggestionOut */
+        NoPriceSuggestionOut: {
+            /** Message */
+            message: string;
+            /** Reason */
+            reason: string;
         };
         /** NonceResponse */
         NonceResponse: {
@@ -5401,6 +5516,12 @@ export interface components {
              */
             pending_booking_expiry_hours: number;
             /**
+             * Price Suggestions
+             * @description Suggest prices to providers on the page with their dates. Off: none are made, and none can be used.
+             * @default true
+             */
+            price_suggestions: boolean;
+            /**
              * Show Provider Contact To Travelers
              * @description Show travelers the provider's email and phone on their own accepted and completed bookings.
              * @default false
@@ -5445,6 +5566,11 @@ export interface components {
              */
             pending_booking_expiry_hours?: number;
             /**
+             * Price Suggestions
+             * @description Suggest prices to providers on the page with their dates. Off: none are made, and none can be used.
+             */
+            price_suggestions?: boolean;
+            /**
              * Show Provider Contact To Travelers
              * @description Show travelers the provider's email and phone on their own accepted and completed bookings.
              */
@@ -5482,6 +5608,44 @@ export interface components {
         PreferencesUpdate: {
             /** Items */
             items: components["schemas"]["PreferenceIn"][];
+        };
+        /** PriceReasonOut */
+        PriceReasonOut: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /** PriceSuggestionDismiss */
+        PriceSuggestionDismiss: {
+            reason?: components["schemas"]["DismissReason"] | null;
+        };
+        /** PriceSuggestionOut */
+        PriceSuggestionOut: {
+            /** Currency */
+            currency: string;
+            /** Current Price */
+            current_price: string;
+            /**
+             * Evidence
+             * @description `good` when both the sales of the date and similar tours point the same way.
+             * @enum {string}
+             */
+            evidence: "good" | "limited";
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reasons */
+            reasons: components["schemas"]["PriceReasonOut"][];
+            /** Suggested Price */
+            suggested_price: string;
         };
         /**
          * ProviderBookingCancel
@@ -6750,6 +6914,24 @@ export interface components {
         TourPriceChoice: {
             /** Price Per Person */
             price_per_person: number | string;
+        };
+        /** TourPriceSuggestionsOut */
+        TourPriceSuggestionsOut: {
+            /**
+             * Enabled
+             * @description False while our team has switched suggestions off.
+             */
+            enabled: boolean;
+            /**
+             * Items
+             * @description The open dates that haven't started, the soonest 100. Empty while the tour isn't live.
+             */
+            items: components["schemas"]["DatePriceOut"][];
+            /**
+             * Lowest Price
+             * @description Suggestions never go below it. Only the provider sees it.
+             */
+            lowest_price: string | null;
         };
         /**
          * TourRejectRequest
@@ -19028,6 +19210,205 @@ export interface operations {
             };
         };
     };
+    dismiss_price_suggestion_api_v1_provider_price_suggestions__suggestion_id__dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                suggestion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceSuggestionDismiss"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             *     - `PROVIDER_NOT_APPROVED`: The provider profile is pending or rejected.
+             *     - `PROVIDER_SUSPENDED`: An admin suspended this provider.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `SUGGESTION_OUTDATED`: The price suggestion was used or ended, or is another one now. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    use_price_suggestion_api_v1_provider_price_suggestions__suggestion_id__use_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                suggestion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourDateOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             *     - `PROVIDER_NOT_APPROVED`: The provider profile is pending or rejected.
+             *     - `PROVIDER_SUSPENDED`: An admin suspended this provider.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `SUGGESTION_OUTDATED`: The price suggestion was used or ended, or is another one now. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     get_profile_api_v1_provider_profile_get: {
         parameters: {
             query?: never;
@@ -20515,6 +20896,111 @@ export interface operations {
             };
         };
     };
+    set_lowest_price_api_v1_provider_tours__tour_id__lowest_price_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tour_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LowestPriceChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             *     - `PROVIDER_NOT_APPROVED`: The provider profile is pending or rejected.
+             *     - `PROVIDER_SUSPENDED`: An admin suspended this provider.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     set_tour_price_api_v1_provider_tours__tour_id__price_put: {
         parameters: {
             query?: never;
@@ -20613,6 +21099,91 @@ export interface operations {
             };
             /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    suggest_prices_api_v1_provider_tours__tour_id__price_suggestions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tour_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourPriceSuggestionsOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             *     - `PROVIDER_NOT_APPROVED`: The provider profile is pending or rejected.
+             *     - `PROVIDER_SUSPENDED`: An admin suspended this provider.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

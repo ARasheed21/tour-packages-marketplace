@@ -14,6 +14,7 @@ from app.modules.cancellation.service import default_policy, policy_terms
 from app.modules.catalog.models import Category, Destination
 from app.modules.media.models import Media
 from app.modules.payments.models import Payout
+from app.modules.pricing.models import PriceSuggestion
 from app.modules.reviews.models import Review, ReviewStatus
 from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourImage, TourStatus
 from app.modules.tours.pricing import price_of
@@ -280,6 +281,30 @@ async def make_review(
     session.add(review)
     await session.flush()
     return review
+
+
+async def make_suggestion(session: AsyncSession, date: TourDate, provider: User) -> PriceSuggestion:
+    """An open price suggestion, for tests about who may do what."""
+    assert provider.provider_profile is not None
+    now = utc_now()
+    suggestion = PriceSuggestion(
+        tour_id=date.tour_id,
+        tour_date_id=date.id,
+        provider_id=provider.provider_profile.id,
+        current_price=Decimal(50),
+        suggested_price=Decimal(55),
+        currency="USD",
+        reasons=[],
+        evidence="limited",
+        facts={},
+        engine_version="0",
+        policy_version="0",
+        created_at=now,
+        expires_at=now + timedelta(hours=48),
+    )
+    session.add(suggestion)
+    await session.flush()
+    return suggestion
 
 
 async def make_payout(session: AsyncSession, provider: User, **fields: Any) -> Payout:

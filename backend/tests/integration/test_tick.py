@@ -21,7 +21,14 @@ from app.modules.bookings import closing
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.notifications.models import DeliveryStatus, NotificationDelivery
 from app.modules.tours.models import TourStatus
-from tests.factories import make_booking, make_provider, make_tour, make_tour_date, make_user
+from tests.factories import (
+    make_booking,
+    make_provider,
+    make_suggestion,
+    make_tour,
+    make_tour_date,
+    make_user,
+)
 from tests.integration.test_payments import World
 from tests.payments import Payments
 
@@ -376,3 +383,17 @@ async def test_a_tick_corrects_the_from_prices(
     await db_session.refresh(tour)
     assert tour.from_price == 50
     assert "from_prices" not in (await client.post(URL, headers=AUTH)).json()["jobs"]
+
+
+async def test_a_tick_ends_price_suggestions(
+    client: AsyncClient, db_session: AsyncSession, token: None
+) -> None:
+    provider = await make_provider(db_session)
+    tour = await make_tour(db_session, provider, status=TourStatus.published)
+    found = await make_suggestion(db_session, await make_tour_date(db_session, tour), provider)
+    assert "price_suggestions" not in (await client.post(URL, headers=AUTH)).json()["jobs"]
+    found.expires_at = utc_now()
+    await db_session.flush()
+    assert (await client.post(URL, headers=AUTH)).json()["jobs"]["price_suggestions"] == 1
+    await db_session.refresh(found)
+    assert found.status == "expired"

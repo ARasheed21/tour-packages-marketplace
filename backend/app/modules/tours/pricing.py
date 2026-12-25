@@ -118,7 +118,12 @@ async def with_different_prices(
 
 
 async def _log_change(
-    session: AsyncSession, tour: Tour, date: TourDate | None, price: Decimal | None, actor_id: UUID
+    session: AsyncSession,
+    tour: Tour,
+    date: TourDate | None,
+    price: Decimal | None,
+    actor_id: UUID,
+    suggestion_id: UUID | None = None,
 ) -> None:
     old = (date or tour).price_per_person
     session.add(
@@ -128,6 +133,7 @@ async def _log_change(
             old_price=old,
             new_price=price,
             actor_id=actor_id,
+            suggestion_id=suggestion_id,
         )
     )
     await record(
@@ -156,7 +162,12 @@ async def set_tour_price(
 
 
 async def set_date_price(
-    session: AsyncSession, tour: Tour, date: TourDate, price: Decimal | None, actor_id: UUID
+    session: AsyncSession,
+    tour: Tour,
+    date: TourDate,
+    price: Decimal | None,
+    actor_id: UUID,
+    suggestion_id: UUID | None = None,
 ) -> bool:
     """The same for a date's own price. None: it costs what the tour costs. The caller holds the
     full locks of the tour and the date."""
@@ -164,7 +175,7 @@ async def set_date_price(
         return False
     if date.starts_at <= utc_now():
         raise ConflictError("TOUR_DATE_PASSED", "This date has already started.")
-    await _log_change(session, tour, date, price, actor_id)
+    await _log_change(session, tour, date, price, actor_id, suggestion_id)
     date.price_per_person = price
     return True
 
@@ -172,40 +183,39 @@ async def set_date_price(
 # --- the log -----------------------------------------------------------------------------
 
 
-async def _changes_after(
-    session: AsyncSession, tour: Tour, date: TourDate | None, at: datetime
+async def price_log(
+    session: AsyncSession, tour: Tour, since: datetime | None = None
 ) -> Sequence[PriceChange]:
-    """Changes of the date's own price, or of the tour's with None. The earliest first."""
-    of_date = PriceChange.tour_date_id == date.id if date else PriceChange.tour_date_id.is_(None)
+    """The price changes of the tour and its dates, the earliest first. Loaded once for all the
+    questions below, which only need the changes after the time they ask about."""
     stmt = (
         select(PriceChange)
-        .where(PriceChange.tour_id == tour.id, of_date, PriceChange.created_at > at)
-        .order_by(PriceChange.created_at)
+        .where(PriceChange.tour_id == tour.id)
+        .order_by(PriceChange.created_at, PriceChange.id)
     )
+    if since is not None:
+        stmt = stmt.where(PriceChange.created_at > since)
     return (await session.scalars(stmt)).all()
 
 
-async def price_at(session: AsyncSession, tour: Tour, date: TourDate, at: datetime) -> Decimal:
+def price_at(log: Sequence[PriceChange], tour: Tour, date: TourDate, at: datetime) -> Decimal:
     """What the date cost at an earlier time, worked back from the log. For a date that is newer
     than that, what it cost at first."""
     at = max(at, date.created_at)
-    changes = await _changes_after(session, tour, date, at)
-    own = changes[0].old_price if changes else date.price_per_person
+    later = [change for change in log if change.created_at > at]
+    own = next((c.old_price for c in later if c.tour_date_id == date.id), date.price_per_person)
     if own is not None:
         return own
     # Without a price the tour was offline and couldn't be booked. Then the next price counts.
-    for change in await _changes_after(session, tour, None, at):
-        if change.old_price is not None:
+    for change in later:
+        if change.tour_date_id is None and change.old_price is not None:
             return change.old_price
     assert tour.price_per_person is not None
     return tour.price_per_person
 
 
-async def last_change(session: AsyncSession, tour: Tour, date: TourDate) -> datetime | None:
+def last_change(log: Sequence[PriceChange], date: TourDate) -> datetime | None:
     """When the price of this date last changed. The tour's changes count while the date has no
     price of its own."""
-    ours = PriceChange.tour_date_id == date.id
-    if date.price_per_person is None:
-        ours |= PriceChange.tour_date_id.is_(None)
-    stmt = select(func.max(PriceChange.created_at)).where(PriceChange.tour_id == tour.id, ours)
-    return await session.scalar(stmt)
+    ids = {date.id} if date.price_per_person is not None else {date.id, None}
+    return max((c.created_at for c in log if c.tour_date_id in ids), default=None)
