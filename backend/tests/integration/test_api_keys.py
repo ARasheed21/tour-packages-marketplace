@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import utc_now
 from app.modules.audit.models import AuditEvent
-from app.modules.auth.models import AuthSession
+from app.modules.auth.models import AuthSession, RefreshToken
 from app.modules.gateway_admin.models import ApiKey
 from app.modules.users.models import User, UserRole
 from tests.factories import make_user
@@ -119,9 +119,10 @@ async def test_session_details_are_forgotten_after_90_days(
     user = await make_user(db_session)
     old = utc_now() - timedelta(days=91)
     for created in (old, utc_now()):
+        session_id = uuid4()
         db_session.add(
             AuthSession(
-                id=uuid4(),
+                id=session_id,
                 user_id=user.id,
                 auth_method="password",
                 created_at=created,
@@ -131,6 +132,14 @@ async def test_session_details_are_forgotten_after_90_days(
                 ip_prefix="10.0.0.0/24",
             )
         )
+        # Still usable, or the session would be deleted instead.
+        token = RefreshToken(
+            user_id=user.id,
+            token_hash=uuid4().hex,
+            family_id=session_id,
+            expires_at=utc_now() + timedelta(days=1),
+        )
+        db_session.add(token)
     await db_session.flush()
     key = (await new_key(client, admin, "jobs:run"))["key"]
     r = await client.post("/internal/tick", headers={"X-API-Key": key})

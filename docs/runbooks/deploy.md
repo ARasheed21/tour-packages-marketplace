@@ -16,6 +16,8 @@ One hosted environment, called `staging`, at https://tour-packages-marketplace-p
 
 Migrations must work with the version of the code that is still running: first add, and remove in a later release. Otherwise a rollback breaks.
 
+A migration waits at most 2 seconds for a table that something is reading, such as the daily backup, so the site is not held up behind it. It tries again for two and a half minutes. After that the deploy fails, nothing has changed, and the version before keeps running: deploy again.
+
 ## The first setup
 
 1. **Neon:** create a project in AWS Europe (Frankfurt), Postgres 17. In **Object storage**, create the bucket `tour-images` with access level `public_read`, and the bucket `media-private` with access level `private` (it cannot be changed later). On `media-private`, add a CORS rule: methods `POST` and `PUT`, origins the website (`SITE_URL`) and `http://localhost:5173`, headers `*`, max age `3600` (`cd backend && uv run python scripts/set_media_cors.py` sets it and checks it from outside). The website's `connect-src` and `img-src` in `frontend/public/_headers` must name the bucket's address (`S3_ENDPOINT_URL`). Uploads go there first, straight from the browser; see [the media service](../media/README.md).
@@ -81,6 +83,7 @@ PATH=/app/.venv/bin:$PATH python scripts/create_admin.py --reset-password
 | `PAYMOB_INTEGRATION_IDS` | The numbers of the payment integrations (card, wallet), comma separated |
 | `PAYOUT_DETAILS_KEY` | Secret, optional. Encrypts the bank accounts of providers: at least 32 random characters, for example from a password manager. Without it nobody can save one. **Keep a copy in your password manager:** without the key the saved accounts can't be read, and the providers have to enter them again. To replace it, set `new,old` |
 | `ALERT_EMAIL` | Optional, needs one of the two above. Who gets an email about unexpected errors about notification emails that could not be delivered, and about payments that need a person, each at most once an hour |
+| `DATABASE_LIMIT_MB` | Optional, default `1000`: what Neon's Free plan holds. `ALERT_EMAIL` hears about it once a week from 70% and every day from 85%. Change it with the plan; `0` turns it off |
 | `CORS_ORIGINS` | Leave it out. Our website reaches the API through its own address. This is a JSON list of other websites that may call the API with a visitor's cookie |
 
 The API refuses to start when hosted with the example secret, insecure cookies, a local database or a `CORS_ORIGINS` address that is not `https`.

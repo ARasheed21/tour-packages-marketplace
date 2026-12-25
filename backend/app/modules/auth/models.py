@@ -15,10 +15,11 @@ class RefreshToken(UUIDPkMixin, CreatedAtMixin, Base):
     )
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     family_id: Mapped[uuid.UUID] = mapped_column(index=True)
-    expires_at: Mapped[datetime]
+    expires_at: Mapped[datetime] = mapped_column(index=True)  # the clean-up reads by it
     revoked_at: Mapped[datetime | None]
+    # Indexed because deleting a token looks for the ones that point at it.
     replaced_by_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("refresh_tokens.id", ondelete="SET NULL")
+        ForeignKey("refresh_tokens.id", ondelete="SET NULL"), index=True
     )
 
 

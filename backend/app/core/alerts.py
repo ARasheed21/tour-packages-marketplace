@@ -78,6 +78,11 @@ class ErrorAlerts:
         and stays marked on the booking, whatever the cooldown hides."""
         await self._send(kind, subject, body)
 
+    async def report(self, kind: str, subject: str, body: str) -> bool:
+        """Something that a daily check found. Whether it is dealt with: sent, or nobody is named.
+        If not, the check should run again."""
+        return await self._send(kind, subject, body) or self.to is None
+
     async def background(self, problems: Iterable[Problem]) -> None:
         """Failed background work, all in one email. Each problem at most once a day, which the
         database remembers: the server restarts between most runs of the jobs, and one that
@@ -117,13 +122,15 @@ class ErrorAlerts:
         except Exception as exc:
             log.warning("alert_count_failed", error=type(exc).__name__)
 
-    async def _send(self, kind: str, subject: str, body: str) -> None:
+    async def _send(self, kind: str, subject: str, body: str) -> bool:
         now = time.monotonic()
         if self.to is None or now < self._quiet_until.get(kind, 0.0):
-            return
+            return False
         self._quiet_until[kind] = now + COOLDOWN_SECONDS
-        if not await send_quietly(self._sender(), Email(self.to, subject, body)):
+        sent = await send_quietly(self._sender(), Email(self.to, subject, body))
+        if not sent:
             self._quiet_until[kind] = now + RETRY_SECONDS
+        return sent
 
 
 def _alert(problem: Problem) -> str:

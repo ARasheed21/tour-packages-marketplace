@@ -9,6 +9,7 @@ from sqlalchemy import (
     CheckConstraint,
     Enum,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Numeric,
     SmallInteger,
@@ -70,7 +71,7 @@ class Booking(UUIDPkMixin, TimestampMixin, Base):
     __tablename__ = "bookings"
 
     tour_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tours.id"))
-    tour_date_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tour_dates.id"), index=True)
+    tour_date_id: Mapped[uuid.UUID] = mapped_column(index=True)
     traveler_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     number_of_travelers: Mapped[int]
     unit_price: Mapped[Decimal] = mapped_column(Numeric(10, 2))  # the price when booking
@@ -113,9 +114,18 @@ class Booking(UUIDPkMixin, TimestampMixin, Base):
     idempotency_key: Mapped[str | None] = mapped_column(String(255))
 
     tour: Mapped[Tour] = relationship(lazy="raise")
-    tour_date: Mapped[TourDate] = relationship(lazy="raise")
+    tour_date: Mapped[TourDate] = relationship(
+        lazy="raise",
+        primaryjoin=lambda: Booking.tour_date_id == TourDate.id,
+        foreign_keys=lambda: Booking.tour_date_id,
+    )
     traveler: Mapped[User] = relationship(lazy="raise")
-    review: Mapped[Review | None] = relationship(lazy="raise", viewonly=True)
+    review: Mapped[Review | None] = relationship(
+        lazy="raise",
+        viewonly=True,
+        primaryjoin=lambda: Booking.id == Review.booking_id,
+        foreign_keys=lambda: Review.booking_id,
+    )
 
     @property
     def date(self) -> dt.date:
@@ -154,7 +164,15 @@ class Booking(UUIDPkMixin, TimestampMixin, Base):
 
     __table_args__ = (
         UniqueConstraint("traveler_id", "idempotency_key", name=IDEMPOTENCY_CONSTRAINT),
+        ForeignKeyConstraint(
+            ["tour_date_id", "tour_id"],
+            ["tour_dates.id", "tour_dates.tour_id"],
+            name="fk_bookings_tour_date_of_tour",
+        ),
+        # For the reviews' foreign key: a review is of its booking's tour, by its traveler.
+        UniqueConstraint("id", "tour_id", "traveler_id", name="uq_bookings_id_tour_id_traveler_id"),
         CheckConstraint("number_of_travelers >= 1", name="travelers_positive"),
+        CheckConstraint("unit_price > 0", name="price_positive"),
         CheckConstraint("currency = 'USD'", name="currency_usd"),
         CheckConstraint("total_price = unit_price * number_of_travelers", name="total_matches"),
         CheckConstraint(

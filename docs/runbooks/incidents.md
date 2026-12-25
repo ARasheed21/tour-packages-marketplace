@@ -6,7 +6,7 @@ Every answer has an `X-Request-ID` header, and errors repeat it as `request_id`.
 | --- | --- | --- |
 | The first request is slow or gets a `502` | The free server was asleep | Nothing |
 | `/health` works, `/ready` says `DB_UNAVAILABLE` | Neon is down, or its free hours are used up | Neon → project → Usage, and neonstatus.com |
-| The deploy never gets healthy | A migration or a setting | Read the deploy log. A wrong setting is named there. [Roll back](rollback.md) |
+| The deploy never gets healthy | A migration or a setting | Read the deploy log. A wrong setting is named there. `lock timeout`: something was reading the table the whole time, such as the backup. Deploy again later. `violates check constraint` or `violates foreign key constraint`: a row breaks a new rule, and has to be corrected first. The version before keeps running. [Roll back](rollback.md) |
 | `500 INTERNAL_ERROR` | A bug, or the image bucket refuses | Search the logs for the request id |
 | Railway says the service is stopped | The month's $5 is used up, or the 30-day trial ended | Railway → Usage. After the trial, choose the Free plan and redeploy |
 | Nobody gets emails | `email_provider_failed` or `email_failed` in the logs has an error code. `delivery_dead` means one email gave up; see below | `no_script`: the Google script's deployment is gone or not open to anyone. `wrong_key`: `EMAIL_SCRIPT_KEY`. `daily_limit`: Gmail's 100 a day. `script_failed`: look under **Executions** in the script. If the log says `email_sent`, look in the spam folder |
@@ -49,6 +49,22 @@ The email "Background work is failing" lists what went wrong since the last one.
 
 "Some payments can't be settled" comes from the daily check of the money. A booking ended, or a refund was sent, and the ledger couldn't record it. The provider sees an old balance and isn't paid for it. No money is lost: once the cause is fixed, the next run records it.
 
+## The database is filling up
+
+The email comes once a week from 70% of `DATABASE_LIMIT_MB` and every day from 85%. When Neon's limit is reached it refuses every write that needs space. Deleting still works.
+
+1. Neon → SQL Editor, the largest tables: `SELECT relname, pg_size_pretty(pg_total_relation_size(oid)) FROM pg_class WHERE relkind = 'r' ORDER BY pg_total_relation_size(oid) DESC LIMIT 10;`
+2. If one is much larger than expected, look for the reason first: a clean-up job that fails (`job_failed`), or somebody who abuses a form.
+3. If it is real growth, move to a larger plan and set `DATABASE_LIMIT_MB` to its size.
+
+## Some booking counts are wrong
+
+The daily check compares the places taken on each date (`tour_dates.reserved_capacity`) and the bookings of each tour (`tours.booking_count`) with the bookings themselves. The email and `counts_wrong` in the log name the rows. It is a bug, or somebody changed a row by hand.
+
+1. For a date, close it for new bookings while you look, if it is in the future. Too few taken places means that it can be sold twice.
+2. Add up its bookings: `SELECT sum(number_of_travelers) FROM bookings WHERE tour_date_id = '…' AND status NOT IN ('rejected', 'cancelled', 'expired');`
+3. Find out what changed it in the audit log, then correct the number.
+
 ## A payment needs a person
 
 The email names the booking. Admin → **Bookings** → the booking shows the payment, each try, and Paymob's order and transaction numbers.
@@ -85,11 +101,12 @@ Kinds of email that are about everybody, such as the exchange rate, come at most
 
 ## Watching it
 
-`/metrics` has request counts and timings for Prometheus, and the state of the notifications: `notifications_queue_depth` by status, `outbox_oldest_pending_seconds` and `outbox_events_total` by type and outcome. The two gauges are from the last time the worker ran. Five things report problems by themselves:
+`/metrics` has request counts and timings for Prometheus, and the state of the notifications: `notifications_queue_depth` by status, `outbox_oldest_pending_seconds` and `outbox_events_total` by type and outcome. The two gauges are from the last time the worker ran. Six things report problems by themselves:
 
 - **The API or its database is down:** the [Jobs](../../.github/workflows/jobs.yml) workflow asks `/ready` a few times a day, and GitHub emails the person who last changed its schedule when that fails. It is not more often because each check wakes the free server and uses Neon's hours. GitHub turns the schedule off after 60 days without activity in the repository: turn it on again under **Actions → Jobs**.
 - **A request ended in an unexpected error:** the API emails `ALERT_EMAIL` with the request id, at most once an hour. This needs [emails](deploy.md#turning-on-emails) to be on. The hour starts again when the server restarts.
 - **Background work failed:** the API emails `ALERT_EMAIL`, each problem at most once a day. See [above](#background-work-is-failing).
+- **The database fills up, or its booking counts are wrong:** the API looks once a day and emails `ALERT_EMAIL`. See [above](#the-database-is-filling-up).
 - **A payment or the exchange rate needs a person:** see [above](#a-payment-needs-a-person). `payment_results_total` in `/metrics` counts what Paymob said, by source and outcome.
 - **Notification emails could not be delivered:** the API emails `ALERT_EMAIL` how many, also at most once an hour, and separately from the errors above. See [dead events and emails](#dead-events-and-emails). When every email provider is down, this email cannot arrive either: the log and `/metrics` still say it.
 

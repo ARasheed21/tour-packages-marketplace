@@ -7,7 +7,7 @@ from decimal import Decimal
 from typing import Any, Literal, Protocol
 from uuid import UUID
 
-from sqlalchemy import Select
+from sqlalchemy import ColumnElement, Select, SQLColumnExpression
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.audit import AuditEntry
@@ -129,8 +129,11 @@ class PayableSource(Protocol):
         """How it ended. None while it can still take place, or if it never could."""
         ...
 
-    def closed(self, reference_type: str) -> Select[UUID]:
-        """The ids of everything that `closing` would answer for."""
+    def closed(
+        self, reference_type: str, reference_id: SQLColumnExpression[UUID]
+    ) -> ColumnElement[bool]:
+        """Whether `closing` would answer for it, as part of a query about payments. Look up each
+        id: a list of all that ever closed outgrows the memory of a query."""
         ...
 
     def on_hold(self, reference_type: str) -> Select[UUID]:

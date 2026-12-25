@@ -16,6 +16,7 @@ from app.core.storage import LocalStorage
 from app.modules.media.models import Media
 from app.modules.tours.images import TourImageService
 from app.modules.tours.models import Tour, TourDate, TourStatus
+from app.modules.tours.repository import TourRepository
 from app.modules.tours.schemas import TourDateCreate, TourDateUpdate, TourUpdate
 from app.modules.tours.service import TourService
 from app.modules.users.models import User
@@ -93,3 +94,31 @@ async def test_adding_a_date_waits_for_a_delete(sessions: Sessions) -> None:
         body = TourDateCreate(date=date.date + timedelta(days=1), capacity=5)
         add = TourService(second).add_date(provider, tour.id, body)
         assert await _refused_after(first, add) == "NOT_FOUND"
+
+
+async def test_two_changes_of_one_date_wait_for_each_other(sessions: Sessions) -> None:
+    """The first step locks the tour only. If it also shared the date's lock, both would hold it
+    and neither could get the full one: a deadlock."""
+    provider, _, date = await _setup(sessions)
+    owner = provider.provider_profile
+    assert owner is not None
+    async with sessions() as first, sessions() as second:
+        assert await TourRepository(first).lock_own_date(date.id, owner.id) is not None
+        change = TourService(second).update_date(provider, date.id, TourDateUpdate(capacity=7))
+        task = asyncio.create_task(change)
+        await asyncio.sleep(0.4)
+        assert not task.done()
+        await first.commit()
+        changed, _ = await task
+        assert changed.capacity == 7
+
+
+async def test_many_changes_of_one_date_all_succeed(sessions: Sessions) -> None:
+    provider, _, date = await _setup(sessions)
+
+    async def change(capacity: int) -> None:
+        async with sessions() as s:
+            await TourService(s).update_date(provider, date.id, TourDateUpdate(capacity=capacity))
+
+    for _ in range(5):
+        await asyncio.gather(*(change(capacity) for capacity in range(5, 13)))

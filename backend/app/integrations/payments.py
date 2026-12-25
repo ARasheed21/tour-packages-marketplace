@@ -8,7 +8,7 @@ from typing import Annotated, Self
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import Field
-from sqlalchemy import Select, literal, select
+from sqlalchemy import ColumnElement, Select, SQLColumnExpression, exists, false, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 
@@ -169,10 +169,14 @@ class BookingPayables:
             return None
         return closing_of(booking, await load_settings(session))
 
-    def closed(self, reference_type: str) -> Select[uuid.UUID]:
+    def closed(
+        self, reference_type: str, reference_id: SQLColumnExpression[uuid.UUID]
+    ) -> ColumnElement[bool]:
+        if reference_type != BOOKING:
+            return false()
         S = BookingStatus
         over = Booking.status.in_((S.cancelled, S.completed, S.no_show))
-        return select(Booking.id).where(over, literal(reference_type == BOOKING))
+        return exists().where(Booking.id == reference_id, over)
 
     def on_hold(self, reference_type: str) -> Select[uuid.UUID]:
         """The traveler reported a problem, and our team hasn't decided yet."""

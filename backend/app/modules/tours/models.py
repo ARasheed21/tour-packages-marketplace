@@ -180,6 +180,9 @@ class TourDate(UUIDPkMixin, TimestampMixin, Base):
 
     __table_args__ = (
         UniqueConstraint("tour_id", "date", name="uq_tour_dates_tour_id_date"),
+        # For the bookings' foreign key, which checks that the date is one of the booking's tour.
+        UniqueConstraint("id", "tour_id", name="uq_tour_dates_id_tour_id"),
+        CheckConstraint("ends_at > starts_at", name="ends_after_start"),
         CheckConstraint("capacity >= 1", name="capacity_positive"),
         CheckConstraint(
             "reserved_capacity >= 0 AND reserved_capacity <= capacity", name="reserved_in_range"
