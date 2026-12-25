@@ -20,7 +20,6 @@ export function BookingBar({
   tour: Tour;
   choice: DateChoice;
 }) {
-  const fullMonth = missing === "month" && shown ? formatMonth(shown.month) : null;
   return (
     <section
       aria-label="Your choice"
@@ -35,16 +34,18 @@ export function BookingBar({
             per person <span className="block text-sm">{formatSoonDate(date.date)}</span>
           </p>
           <Button asChild size="lg" className="px-5">
-            <Link to={bookPath(tour, date.id)}>Request to book</Link>
+            <Link to={bookPath(tour, date)}>Request to book</Link>
           </Button>
         </>
       ) : (
         <>
           <p className="min-w-0 text-sm font-medium">
-            {fullMonth ? `No places in ${fullMonth}.` : "Your date can't be booked any more."}
+            {missing === "month" && shown
+              ? `No places in ${formatMonth(shown.month)}.`
+              : "Your date can't be booked any more."}
           </p>
           <Button size="lg" className="px-5" onClick={focusDates}>
-            {fullMonth ? "Choose a month" : "Choose a date"}
+            {shown?.open ? "Choose a date" : "Choose a month"}
           </Button>
         </>
       )}

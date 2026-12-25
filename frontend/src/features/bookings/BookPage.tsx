@@ -107,7 +107,7 @@ function BookTour({ tour, dates, user }: { tour: Tour; dates: TourDate[]; user: 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
       <Link
-        to={tourPath(tour, { date: params.get("date") })}
+        to={tourPath(tour, { month: params.get("month"), date: params.get("date") })}
         className="inline-flex items-center gap-1 rounded-control py-1 text-sm font-semibold text-primary underline-offset-4 hover:underline"
       >
         <ChevronLeft className="size-4" aria-hidden />

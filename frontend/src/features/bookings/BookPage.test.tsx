@@ -131,6 +131,13 @@ describe("Booking form", () => {
     expect(await screen.findByLabelText("Date")).toHaveValue("b");
   });
 
+  it("leads back to the month of a date that is gone", async () => {
+    const { user } = renderApp(`${PATH}?date=closed&month=2099-12`);
+    await screen.findByText("That date can't be booked any more. Choose another one.");
+    await user.click(screen.getByRole("link", { name: "Back to the tour" }));
+    expect(await screen.findByRole("combobox", { name: "Month" })).toHaveValue("2099-12");
+  });
+
   it("checks the details before sending", async () => {
     const sent = answer(booked);
     const { user } = renderApp(PATH);

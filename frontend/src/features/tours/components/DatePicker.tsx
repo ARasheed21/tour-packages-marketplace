@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
@@ -71,7 +72,7 @@ export function DatePicker({
           {/* Read aloud when another month is chosen. */}
           <p aria-live="polite" className="mt-2 mb-2.5 shrink-0 text-sm text-muted-foreground">
             {summary(shown)}
-            {missing === "month" ? " Choose another month." : null}
+            {missing && !shown.open ? " Choose another month." : null}
           </p>
           {shown.dates.length ? (
             <Dates
@@ -122,14 +123,16 @@ function Dates({
   onChoose: ((id: string) => void) | undefined;
   labelledBy: string;
 }) {
-  const [unfolded, setUnfolded] = useState(false);
   const group = useId();
   // Neither the chosen date nor the first one with places is ever among the folded ones.
   const folded = dates.slice(FIRST);
-  const all =
-    unfolded ||
+  const needsAll =
     folded.some((date) => date.id === chosen?.id) ||
     dates.findIndex((date) => date.available_capacity > 0) >= FIRST;
+  // Once all are there, they stay.
+  const [unfolded, setUnfolded] = useState(needsAll);
+  if (needsAll && !unfolded) setUnfolded(true);
+  const all = unfolded || needsAll;
   const visible = all ? dates : dates.slice(0, FIRST);
 
   // Beside the text the list can scroll. The date that is chosen at the start is in view there.
@@ -139,6 +142,13 @@ function Dates({
     const row = box?.querySelector("input:checked")?.closest("label");
     if (box && row) box.scrollTop = row.offsetTop + row.offsetHeight + 8 - box.clientHeight;
   }, []);
+
+  // The button is gone once it is pressed. The keyboard carries on at the dates it brought.
+  const showAll = () => {
+    flushSync(() => setUnfolded(true));
+    const added = [...(list.current?.querySelectorAll("input") ?? [])].slice(FIRST);
+    added.find((input) => !input.disabled)?.focus({ preventScroll: true });
+  };
 
   return (
     <>
@@ -212,11 +222,7 @@ function Dates({
         Start times are {zoneCity(dates[0]?.time_zone ?? "UTC")} time, where the tour happens.
       </p>
       {!all && folded.length > 0 ? (
-        <Button
-          variant="link"
-          className="mt-1 min-h-11 shrink-0 self-start"
-          onClick={() => setUnfolded(true)}
-        >
+        <Button variant="link" className="mt-1 min-h-11 shrink-0 self-start" onClick={showAll}>
           Show all {dates.length} dates
         </Button>
       ) : null}

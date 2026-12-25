@@ -21585,7 +21585,7 @@ export interface operations {
                 min_duration?: number | null;
                 max_duration?: number | null;
                 min_rating?: number | string | null;
-                /** @description Only tours with a date in this month that can be booked, such as `2027-03`. Months follow the calendar where the tour happens. */
+                /** @description Only tours with a date in this month that can be booked, such as `2027-03`. Months follow the calendar where the tour happens. `min_price` and `max_price` then count for the dates in it. */
                 month?: string | null;
                 featured?: boolean | null;
                 sort?: components["schemas"]["TourSort"];

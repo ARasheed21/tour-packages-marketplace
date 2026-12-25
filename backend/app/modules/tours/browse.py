@@ -17,7 +17,7 @@ from app.core.errors import NotFoundError
 from app.core.pagination import decode_cursor, encode_cursor, invalid_cursor
 from app.modules.catalog.models import Category, Destination
 from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourStatus
-from app.modules.tours.pricing import LISTED_PRICE, bookable, listed_price
+from app.modules.tours.pricing import DATE_PRICE, LISTED_PRICE, bookable, listed_price
 from app.modules.tours.repository import WITH_RELATIONS
 from app.modules.tours.schemas import CENTS, TourSearch, TourSort
 from app.modules.users.models import ApprovalStatus, ProviderProfile
@@ -148,10 +148,13 @@ class TourBrowser:
             stmt = stmt.where(
                 Tour.category_id.in_(select(Category.id).where(Category.slug == params.category))
             )
+        # In a month the price is that of a date there, elsewhere the one the list shows.
+        price = LISTED_PRICE if params.month is None else DATE_PRICE
+        in_price_range = []
         if params.min_price is not None:
-            stmt = stmt.where(params.min_price <= LISTED_PRICE)
+            in_price_range.append(params.min_price <= price)
         if params.max_price is not None:
-            stmt = stmt.where(params.max_price >= LISTED_PRICE)
+            in_price_range.append(params.max_price >= price)
         if params.min_duration is not None:
             stmt = stmt.where(Tour.duration_days >= params.min_duration)
         if params.max_duration is not None:
@@ -166,8 +169,11 @@ class TourBrowser:
                     TourDate.date >= first,
                     TourDate.date < next_first,
                     *bookable(utc_now()),
+                    *in_price_range,
                 )
             )
+        else:
+            stmt = stmt.where(*in_price_range)
         if params.featured is not None:
             stmt = stmt.where(Tour.is_featured == params.featured)
         return stmt

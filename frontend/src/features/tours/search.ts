@@ -26,9 +26,9 @@ export const RATINGS = [
   { value: "3", label: "3 and up" },
 ] as const;
 
-/** The coming year. A tour's own page also shows its dates after that. */
+/** This month to the same one next year. A tour's own page also shows its dates after that. */
 export function monthOptions(): { value: string; label: string }[] {
-  return comingMonths(12).map((month) => ({ value: month, label: formatMonth(month) }));
+  return comingMonths(13).map((month) => ({ value: month, label: formatMonth(month) }));
 }
 
 /** What a visitor is looking for. It lives in the page's address, so it can be shared. */

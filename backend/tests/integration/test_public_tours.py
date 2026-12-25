@@ -175,6 +175,28 @@ async def test_month_finds_tours_that_can_be_booked_then(
     assert await _ids(client, month=f"{year}-12", max_price=1) == []
 
 
+async def test_month_and_price_have_to_fit_the_same_date(
+    client: AsyncClient, db_session: AsyncSession, provider: User
+) -> None:
+    year = utc_today().year + 1
+    tour = await make_tour(
+        db_session,
+        provider,
+        status=LIVE,
+        price_per_person=Decimal("90"),
+        from_price=Decimal("40"),
+    )
+    for month, price in ((1, Decimal("40")), (3, None)):
+        days = (date(year, month, 10) - utc_today()).days
+        await make_tour_date(db_session, tour, days_from_now=days, price_per_person=price)
+    january, march = f"{year}-01", f"{year}-03"
+    assert await _ids(client, month=january, max_price=50) == [str(tour.id)]
+    assert await _ids(client, month=march, max_price=50) == []
+    assert await _ids(client, month=march, min_price=50) == [str(tour.id)]
+    assert await _ids(client, month=january, min_price=50) == []
+    assert await _ids(client, max_price=50) == [str(tour.id)]
+
+
 async def test_month_leaves_out_dates_that_have_started(
     client: AsyncClient, db_session: AsyncSession, provider: User
 ) -> None:

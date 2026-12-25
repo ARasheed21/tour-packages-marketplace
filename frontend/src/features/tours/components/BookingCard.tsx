@@ -52,7 +52,7 @@ export function BookingCard({
       {chosen && canBook ? (
         <div className="grid gap-2.5">
           <Button asChild size="lg" className="w-full max-lg:hidden">
-            <Link to={bookPath(tour, chosen.id)}>Request to book</Link>
+            <Link to={bookPath(tour, chosen)}>Request to book</Link>
           </Button>
           <p className="text-sm text-balance text-muted-foreground lg:text-center">
             You don't pay now. The provider answers first.

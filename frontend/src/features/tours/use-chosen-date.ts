@@ -47,7 +47,11 @@ export function useChosenDate(dates: TourDate[] = []): DateChoice {
   const [params, setParams] = useSearchParams();
   const wanted = params.get("date");
   const inAddress = readMonth(params.get("month"));
-  const asked = inAddress && !isOver(inAddress) ? inAddress : null;
+  // A month that is over here can still have dates where the tour happens.
+  const asked =
+    inAddress && (!isOver(inAddress) || dates.some(({ date }) => monthOf(date) === inAddress))
+      ? inAddress
+      : null;
 
   const wantedDate = dates.find((date) => date.id === wanted);
   const months = byMonth(dates, asked);
@@ -74,7 +78,13 @@ export function useChosenDate(dates: TourDate[] = []): DateChoice {
     shown,
     chosen,
     missing: chosen || !dates.some(isOpen) ? null : wanted ? "date" : "month",
-    choose: (id) => change((current) => current.set("date", id)),
+    choose: (id) =>
+      change((current) => {
+        current.set("date", id);
+        // Should the date disappear, its month still says which others to show.
+        const date = dates.find((other) => other.id === id);
+        if (date) current.set("month", monthOf(date.date));
+      }),
     chooseMonth: (next) =>
       change((current) => {
         current.set("month", next);

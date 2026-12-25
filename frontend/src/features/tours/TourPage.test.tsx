@@ -175,12 +175,12 @@ describe("Tour page", () => {
     const book = () =>
       screen.getAllByRole("link", { name: "Request to book" }).map((a) => a.getAttribute("href"));
     expect(bar).toHaveTextContent("$65 per person");
-    expect(book()).toEqual([`${PATH}/book?date=b`, `${PATH}/book?date=b`]);
+    expect(book()).toEqual(Array(2).fill(`${PATH}/book?date=b&month=2026-12`));
 
     await user.click(second as HTMLElement);
     expect(bar).toHaveTextContent("$80 per person");
     expect(bar).toHaveTextContent("Tue, Dec 22");
-    expect(book()).toEqual([`${PATH}/book?date=c`, `${PATH}/book?date=c`]);
+    expect(book()).toEqual(Array(2).fill(`${PATH}/book?date=c&month=2026-12`));
   });
 
   it("says so when the chosen date sells out, and doesn't choose another day by itself", async () => {
@@ -227,7 +227,7 @@ describe("Tour page", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(PATH));
     expect(router.state.location.search).toBe("?date=b");
     await user.click(first as HTMLElement);
-    expect(router.state.location.search).toBe("?date=a");
+    expect(router.state.location.search).toBe("?date=a&month=2026-12");
   });
 
   it("shows the chosen date also when the first six are sold out", async () => {
@@ -312,6 +312,50 @@ describe("Tour page", () => {
       expect(within(await month()).getAllByRole("option")).toHaveLength(3);
     });
 
+    it("stays in the month when its chosen date disappears", async () => {
+      serveTour({ dates: [...dates, { id: "feb3", date: "2099-02-05", available_capacity: 1 }] });
+      const { user, queryClient } = renderApp(`${PATH}?date=jan`);
+      await user.selectOptions(await month(), "February 2099");
+      await user.click(screen.getAllByRole("radio")[2] as HTMLElement);
+      serveTour({ dates });
+      await act(() => queryClient.refetchQueries({ queryKey: ["tours", "dates"] }));
+      await screen.findByText("That date can't be booked any more. Choose another one.");
+      expect(await month()).toHaveValue("2099-02");
+      expect(screen.queryByRole("radio", { checked: true })).not.toBeInTheDocument();
+    });
+
+    it("leads to the months when the chosen date sold out and its month is full", async () => {
+      serveTour({ dates });
+      const { user } = renderApp(`${PATH}?date=mar`);
+      expect(await month()).toHaveValue("2099-03");
+      expect(screen.getByText("March 2099 is sold out. Choose another month.")).toBeInTheDocument();
+      const bar = screen.getByRole("region", { name: "Your choice" });
+      await user.click(within(bar).getByRole("button", { name: "Choose a month" }));
+      expect(await month()).toHaveFocus();
+    });
+
+    it("shows a month that is over here but not yet where the tour happens", async () => {
+      serveTour({ dates: [{ id: "old", date: "2020-01-31", available_capacity: 0 }, ...dates] });
+      const { user } = renderApp(PATH);
+      await user.selectOptions(await month(), "January 2020 (sold out)");
+      expect(shownIds()).toEqual(["old"]);
+    });
+
+    it("keeps a list that was unfolded for a saved date", async () => {
+      serveTour({
+        dates: Array.from({ length: 9 }, (_, i) => ({
+          id: `d${i}`,
+          date: `2099-01-1${i}`,
+          available_capacity: 2,
+        })),
+      });
+      const { user } = renderApp(`${PATH}?date=d8`);
+      await month();
+      expect(shownIds()).toHaveLength(9);
+      await user.click(screen.getAllByRole("radio")[1] as HTMLElement);
+      expect(shownIds()).toHaveLength(9);
+    });
+
     it("names no month for a tour without dates", async () => {
       serveTour({ dates: [] });
       renderApp(`${PATH}?month=2099-05`);
@@ -382,6 +426,7 @@ describe("Tour page", () => {
     expect(within(dates).getAllByRole("radio")).toHaveLength(6);
     await user.click(within(dates).getByRole("button", { name: "Show all 9 dates" }));
     expect(within(dates).getAllByRole("radio")).toHaveLength(9);
+    expect(within(dates).getAllByRole("radio")[6]).toHaveFocus();
   });
 
   it("folds a provider's very long description", async () => {

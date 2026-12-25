@@ -94,9 +94,10 @@ function Hero() {
 
 /** The photo's license asks for its author, the license and what was changed. */
 function PhotoCredit() {
-  const link = "underline underline-offset-2 hover:no-underline focus-visible:outline-2";
+  const link =
+    "inline-block py-2 underline underline-offset-2 hover:no-underline focus-visible:outline-2";
   return (
-    <p className="absolute right-0 bottom-0 rounded-tl-control bg-[rgb(0_20_40/0.72)] px-2.5 py-1.5 text-xs text-white">
+    <p className="absolute right-0 bottom-0 rounded-tl-control bg-[rgb(0_20_40/0.72)] px-2.5 text-xs text-white">
       Photo:{" "}
       <a
         href="https://commons.wikimedia.org/wiki/File:Nile_River,_Feluccas,_Aswan,_Egypt.jpg"
