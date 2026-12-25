@@ -29,7 +29,7 @@ shadows, one typeface (Poppins). Medium density, about 48px between page section
 | `surface` / `surface-muted` / `field` | `#ffffff` / `#f4f6f9` / `#f4f6f9` | Cards / quiet panels / inputs |
 | `foreground` | `#1a2332` | Body text |
 | `muted-foreground` | `#556275` | Secondary text |
-| `border` / `border-strong` / `input` | `#e8ecf2` / `#e2e5ea` / `#cbd5e1` | Card, header and input edges |
+| `border` / `border-strong` / `input` | `#e8ecf2` / `#e2e5ea` / `#7b899e` | Card, header and input edges |
 | `footer` | `#0d2b45` | Footer background |
 | `danger-hover` | `#b91c1c` | Hover of buttons that end something |
 | `danger` / `success` / `star` | `#dc2626` / `#15803d` / `#f5b301` | Errors / confirmations / ratings |

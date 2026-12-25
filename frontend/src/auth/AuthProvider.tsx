@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 import { isTemporary } from "@/api/errors";
+import { isPublicData } from "@/app/queryClient";
 
 import { AuthContext, type AuthState, type AuthStatus } from "./AuthContext";
 import {
@@ -13,9 +14,6 @@ import {
 } from "./session";
 
 const CHANNEL = "tpm-auth";
-
-/** Queries that answer the same to everybody. All others belong to the person who is signed in. */
-const PUBLIC_DATA: readonly unknown[] = ["tours", "catalog"];
 
 /**
  * Restores the session from the refresh cookie on start, and keeps every tab in step: when one
@@ -38,7 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (previousId !== undefined && previousId !== nextId) {
         // Another person's data must never stay on screen.
         queryClient.removeQueries({
-          predicate: ({ queryKey }) => !PUBLIC_DATA.includes(queryKey[0]),
+          predicate: (query) => !isPublicData(query),
         });
         queryClient.getMutationCache().clear();
         channel?.postMessage(nextId);

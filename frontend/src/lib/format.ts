@@ -28,6 +28,21 @@ export function formatDate(date: string): string {
   return day.format(new Date(date));
 }
 
+const soonDay = new Intl.DateTimeFormat("en-US", {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+const DAY_MS = 86_400_000;
+
+/** "Sun, Dec 20" for a day in the next eleven months. Any other day keeps its year. */
+export function formatSoonDate(date: string, now = new Date()): string {
+  const days = (new Date(date).getTime() - now.getTime()) / DAY_MS;
+  // Two days back: the visitor's today can be a day behind, and `date` is the start of its day.
+  return days > -2 && days < 330 ? soonDay.format(new Date(date)) : formatDate(date);
+}
+
 /** A calendar day that exists, such as "2026-12-20", or null. */
 export function readDay(value: string | null): string | null {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;

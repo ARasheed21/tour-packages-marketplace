@@ -48,6 +48,25 @@ describe("Home", () => {
     );
   });
 
+  it('calls a tour without reviews "New"', async () => {
+    server.use(
+      http.get(`${API}/tours`, () =>
+        HttpResponse.json(
+          page([
+            makeCard({ title: "Food Walk", review_count: 0 }),
+            makeCard({ id: "t2", title: "Nile Cruise", review_count: 4, average_rating: "4.50" }),
+          ]),
+        ),
+      ),
+    );
+    renderApp("/");
+    const newest = await screen.findByRole("region", { name: "New tours" });
+    const [walk, cruise] = await within(newest).findAllByRole("article");
+    expect(walk).toHaveTextContent("New, no reviews yet");
+    expect(cruise).not.toHaveTextContent("New");
+    expect(cruise).toHaveTextContent("Rated 4.5 out of 5, 4 reviews");
+  });
+
   it("says so when there are no tours yet", async () => {
     renderApp("/");
     expect(await screen.findByText("The first tours are on their way")).toBeInTheDocument();

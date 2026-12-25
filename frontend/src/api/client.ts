@@ -4,6 +4,7 @@ import { REFRESH_PATH, refreshSession } from "@/auth/session";
 import { getAccessToken } from "@/auth/token";
 
 import { ApiError, networkError, toApiError } from "./errors";
+import { noticeOldAnswer } from "./old-answers";
 import type { paths } from "./schema";
 
 /** Requests that must never trigger a refresh-and-retry: they are how a session starts or ends. */
@@ -11,7 +12,9 @@ const NO_RETRY = [REFRESH_PATH, "/api/v1/auth/login", "/api/v1/auth/logout"];
 
 async function send(request: Request): Promise<Response> {
   try {
-    return await fetch(request);
+    const response = await fetch(request);
+    noticeOldAnswer(response);
+    return response;
   } catch {
     throw networkError();
   }

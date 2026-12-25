@@ -1,15 +1,26 @@
+import { useEffect, useState } from "react";
 import { isRouteErrorResponse, Link, useRouteError } from "react-router";
 
 import { Button } from "@/components/ui/button";
+import { PageSpinner } from "@/components/ui/spinner";
+import { noteReload, reload, shouldReload } from "@/lib/new-version";
 
 import { NotFoundPage } from "./StatusPage";
 
 /**
  * Shown instead of a blank page when a page breaks, or when a page's code can't be downloaded
- * (for example right after a new version went live).
+ * (for example right after a new version went live). In the second case the page first reloads
+ * once by itself.
  */
 export function RouteError() {
   const error = useRouteError();
+  const [reloads] = useState(() => shouldReload(error));
+  useEffect(() => {
+    if (!reloads) return;
+    noteReload();
+    reload();
+  }, [reloads]);
+  if (reloads) return <PageSpinner label="Loading the newest version" />;
   if (isRouteErrorResponse(error) && error.status === 404) return <NotFoundPage />;
   return (
     <div

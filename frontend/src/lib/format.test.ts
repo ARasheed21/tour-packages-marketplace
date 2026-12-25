@@ -7,6 +7,7 @@ import {
   formatMonth,
   formatPlaces,
   formatPrice,
+  formatSoonDate,
   formatStartTime,
   formatTourStart,
   formatTravelers,
@@ -27,6 +28,16 @@ describe("dates", () => {
     // new Date("2026-12-20") is midnight UTC, which is still the 19th in America.
     expect(formatDate("2026-12-20")).toBe("Sun, Dec 20, 2026");
     expect(formatMonth("2026-12-20T23:30:00Z")).toBe("December 2026");
+  });
+
+  it("leaves out the year only while it is clear which one is meant", () => {
+    const now = new Date("2026-12-25T22:30:00Z");
+    expect(formatSoonDate("2026-12-25", now)).toBe("Fri, Dec 25");
+    expect(formatSoonDate("2027-01-03", now)).toBe("Sun, Jan 3");
+    // Late in the evening in America, the tour's day can still be "yesterday" in UTC.
+    expect(formatSoonDate("2026-12-24", now)).toBe("Thu, Dec 24");
+    expect(formatSoonDate("2026-12-20", now)).toBe("Sun, Dec 20, 2026");
+    expect(formatSoonDate("2027-12-20", now)).toBe("Mon, Dec 20, 2027");
   });
 });
 

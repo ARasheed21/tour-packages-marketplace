@@ -1,35 +1,60 @@
 import { Link } from "react-router";
 
+import { type AuthStatus, useAuth } from "@/auth/AuthContext";
+import type { User } from "@/auth/session";
 import { Logo } from "@/components/brand/Logo";
 import { SITE_NAME } from "@/lib/use-document-title";
 
-const COLUMNS: { title: string; links: { to: string; label: string }[] }[] = [
-  {
-    title: "Travelers",
-    links: [
-      { to: "/tours", label: "Browse tours" },
-      { to: "/register", label: "Create an account" },
-      { to: "/login", label: "Log in" },
-    ],
-  },
-  {
-    title: "Providers",
-    links: [
-      { to: "/register?as=provider", label: "List your tours" },
-      { to: "/login", label: "Provider log in" },
-    ],
-  },
-  {
-    title: "Account",
-    links: [
-      { to: "/forgot-password", label: "Forgot password" },
-      { to: "/account/profile", label: "My profile" },
-      { to: "/privacy", label: "Privacy" },
-    ],
-  },
-];
+import { accountMenu } from "./nav";
+
+interface Column {
+  title: string;
+  links: { to: string; label: string }[];
+}
+
+const BROWSE = { to: "/tours", label: "Browse tours" };
+const PRIVACY = { to: "/privacy", label: "Privacy" };
+
+/** Links that make sense for who is there. Until that is known, only those for everybody. */
+function columns(status: AuthStatus, user: User | null): Column[] {
+  if (user) {
+    return [
+      { title: "Tours", links: [BROWSE] },
+      { title: "Your account", links: accountMenu(user.role) },
+      { title: "Help", links: [PRIVACY] },
+    ];
+  }
+  if (status === "loading") {
+    return [
+      { title: "Tours", links: [BROWSE] },
+      { title: "Help", links: [PRIVACY] },
+    ];
+  }
+  return [
+    {
+      title: "Travelers",
+      links: [
+        BROWSE,
+        { to: "/register", label: "Create an account" },
+        { to: "/login", label: "Log in" },
+      ],
+    },
+    {
+      title: "Providers",
+      links: [
+        { to: "/register?as=provider", label: "List your tours" },
+        { to: "/login", label: "Provider log in" },
+      ],
+    },
+    {
+      title: "Help",
+      links: [{ to: "/forgot-password", label: "Forgot password" }, PRIVACY],
+    },
+  ];
+}
 
 export function SiteFooter() {
+  const { status, user } = useAuth();
   return (
     <footer className="mt-auto bg-footer px-6 py-11 text-white sm:px-10 print:hidden">
       <div className="mx-auto grid max-w-[1200px] gap-10 sm:grid-cols-2 lg:grid-cols-[220px_1fr_1fr_1fr]">
@@ -39,7 +64,7 @@ export function SiteFooter() {
             Tour packages from approved local providers. Prices in US dollars.
           </p>
         </div>
-        {COLUMNS.map((column) => (
+        {columns(status, user).map((column) => (
           <nav key={column.title} aria-label={column.title}>
             <h2 className="mb-3.5 text-[0.78rem] font-bold tracking-[0.08em] text-white uppercase">
               {column.title}

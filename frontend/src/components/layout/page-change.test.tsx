@@ -30,7 +30,8 @@ describe("Moving to another page", () => {
 
   it("leaves the focus where the new page put it", async () => {
     const { user } = renderApp("/");
-    await user.click(await screen.findByRole("link", { name: "Log in" }));
+    const banner = within(screen.getByRole("banner"));
+    await user.click(await banner.findByRole("link", { name: "Log in" }));
     const email = await screen.findByLabelText("Email");
     await waitFor(() => expect(announced()).toHaveTextContent("Log in"));
     expect(email).toHaveFocus();

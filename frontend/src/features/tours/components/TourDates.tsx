@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { LoadError, Skeleton } from "@/components/ui/states";
 import { bookPath } from "@/features/bookings/paths";
 import { cn } from "@/lib/cn";
-import { formatClock, formatDate, formatPlaces, formatPrice, zoneCity } from "@/lib/format";
+import { formatClock, formatPlaces, formatPrice, formatSoonDate, zoneCity } from "@/lib/format";
 
 import { type Tour, tourDatesQuery } from "../api";
 import { priceOf, pricesDiffer } from "../price";
@@ -60,7 +60,7 @@ export function TourDates({ tour }: { tour: Tour }) {
           const text = (
             <>
               <time dateTime={date} className="font-medium">
-                {formatDate(date)}
+                {formatSoonDate(date)}
               </time>
               <span className="text-muted-foreground">{formatClock(starts_at, time_zone)}</span>
               <span className="ml-auto grid shrink-0 justify-items-end">

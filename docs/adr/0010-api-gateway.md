@@ -31,6 +31,8 @@ that is about this project. Choices made while building it: the block list is re
 request that goes to the API anyway, so it never delays a visitor or wakes the sleeping server. Public answers are kept in
 Cloudflare's cache and in the isolate's memory, because Cloudflare does not say that the first works
 on `workers.dev`. They carry no `stale-while-revalidate`: the Cache API ignores it and browsers would
-show people old versions of their own changes. The edge allows 60 sign-in calls a minute, not 30,
+show people old versions of their own changes. Since December 2026 the edge does that part itself: for a day
+after the 60 seconds, visitors who are not signed in get the last answer at once while a new one is
+fetched. Without it, the first visitor after a quiet hour waited up to 17 seconds for the server. The edge allows 60 sign-in calls a minute, not 30,
 because the API's own limits (30 refreshes and 30 sign-ins) should be the ones people meet. The API's
 "busy" is passed on, never retried.
