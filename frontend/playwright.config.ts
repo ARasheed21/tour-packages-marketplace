@@ -17,6 +17,11 @@ const VARS = [
   .map((setting) => `--var ${setting}`)
   .join(" ");
 
+// The Worker keeps public answers for a day. Those of an earlier run name tours that went with its
+// database, so every run starts with an empty folder for them.
+const KEPT = "node_modules/.tmp/journeys-worker";
+const FORGET = `node -e "fs.rmSync('${KEPT}', { recursive: true, force: true })"`;
+
 // Locally the installed Chrome, so there is no browser to download. Or PW_CHANNEL=msedge.
 const channel = ci ? undefined : (process.env.PW_CHANNEL ?? "chrome");
 
@@ -53,7 +58,7 @@ export default defineConfig({
       reuseExistingServer: !ci,
     },
     {
-      command: `npm run build && npx wrangler dev --port 8788 ${VARS} --show-interactive-dev-session=false`,
+      command: `${FORGET} && npm run build && npx wrangler dev --port 8788 --persist-to ${KEPT} ${VARS} --show-interactive-dev-session=false`,
       // Turnstile's test key. The tests answer for Turnstile themselves (e2e/support.ts).
       env: { VITE_TURNSTILE_SITE_KEY: "1x00000000000000000000BB" },
       url: SITE,

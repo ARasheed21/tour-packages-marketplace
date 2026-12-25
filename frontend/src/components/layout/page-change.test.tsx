@@ -84,7 +84,7 @@ describe("Moving to another page", () => {
       http.get(`${API}/tours/${tour.id}/reviews`, () => HttpResponse.json(page([]))),
     );
     const { router } = renderApp(`/tours/${tour.id}/an-old-name`);
-    const home = within(await screen.findByRole("banner")).getByRole("link", { name: "Home" });
+    const home = within(await screen.findByRole("banner")).getByRole("link", { name: "Tours" });
     home.focus();
     await waitFor(() => expect(router.state.location.pathname).toContain(tour.slug));
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));

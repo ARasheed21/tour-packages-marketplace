@@ -48,7 +48,9 @@ test("a provider uses one suggested price and dismisses another, and travelers s
     await visitor.goto(`/tours?q=${encodeURIComponent(title)}`);
     await visitor.getByRole("article").getByRole("link", { name: title }).click();
     await expect(visitor.getByText("From $65 per person")).toBeVisible();
-    await expect(visitor.getByRole("region", { name: "Dates" }).getByText("$70")).toHaveCount(1);
+    await expect(
+      visitor.getByRole("region", { name: "Choose a date" }).getByText("$70"),
+    ).toHaveCount(1);
   });
 
   await test.step("our team sees what became of the suggestions", async () => {

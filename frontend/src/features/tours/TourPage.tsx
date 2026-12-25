@@ -1,29 +1,37 @@
 import { useQuery } from "@tanstack/react-query";
-import { Check, ChevronLeft, Clock, MapPin, Shapes, Users, X } from "lucide-react";
+import { Check, ChevronLeft, Clock, MapPin, Shapes, ShieldCheck, Users, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { useSeen } from "@/analytics/AnalyticsContext";
 import { ApiError } from "@/api/errors";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { LoadError, Skeleton } from "@/components/ui/states";
-import { CancellationTerms } from "@/features/cancellation/CancellationTerms";
+import { CancellationBar } from "@/features/cancellation/CancellationBar";
 import { cn } from "@/lib/cn";
-import { countryName, formatDays, formatPrice } from "@/lib/format";
+import { countryName, formatDays } from "@/lib/format";
+import { initials } from "@/lib/initials";
 import { SAME_PAGE } from "@/lib/same-page";
 import { isUuid } from "@/lib/uuid";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
 import { type Tour, tourDatesQuery, tourQuery } from "./api";
-import { BookTour } from "./components/BookTour";
+import { ApprovedProvider } from "./components/ApprovedProvider";
+import { BookingBar } from "./components/BookingBar";
+import { BookingCard } from "./components/BookingCard";
 import { Gallery } from "./components/Gallery";
+import { MoreTours } from "./components/MoreTours";
 import { Rating } from "./components/Rating";
-import { TourDates } from "./components/TourDates";
 import { TourGone } from "./components/TourGone";
 import { TourReviews } from "./components/TourReviews";
 import { tourPath, toursPath } from "./paths";
-import { bookablePrice, listedPrice } from "./price";
+import { listedPrice } from "./price";
+import { useCanBook } from "./use-can-book";
+import { useChosenDate } from "./use-chosen-date";
+
+/* Phones read title, dates, text. On wide screens the dates stay in view on the right. */
+const COLUMNS =
+  "mt-6 grid items-start gap-x-14 gap-y-8 lg:mt-9 lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[auto_1fr] lg:gap-y-10";
 
 export function TourPage() {
   const { tourId = "" } = useParams();
@@ -40,7 +48,7 @@ function LoadedTour({ tourId }: { tourId: string }) {
   // A tour that is already on screen stays there when asking for news fails.
   if (tour.isLoadingError) {
     return (
-      <div className="mx-auto max-w-page px-4 py-10 sm:px-6">
+      <div data-paper className="mx-auto max-w-page px-4 py-10 sm:px-6">
         <LoadError
           title="This tour didn't load"
           error={tour.error}
@@ -56,16 +64,18 @@ function LoadedTour({ tourId }: { tourId: string }) {
 /** The shape of the page, and longer than the screen, so that nothing jumps when it arrives. */
 function TourSkeleton() {
   return (
-    <div role="status" className="mx-auto min-h-dvh max-w-page px-4 py-6 sm:px-6 sm:py-8">
+    <div role="status" data-paper className="mx-auto min-h-dvh max-w-page px-4 pt-3 pb-10 sm:px-6">
       <span className="sr-only">Loading the tour</span>
-      <Skeleton className="h-7 w-24" />
-      <Skeleton className="mt-2 h-10 w-2/3" />
-      <Skeleton className="mt-2 h-5 w-1/3" />
-      <Skeleton className="mt-5 h-64 rounded-panel sm:h-96 lg:h-[28rem]" />
-      <div className="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <Skeleton className="h-96 rounded-card lg:col-start-2 lg:row-start-1" />
-        <div className="grid gap-4 lg:col-start-1 lg:row-start-1">
-          <Skeleton className="h-28" />
+      <Skeleton className="my-2 h-7 w-24" />
+      <Skeleton className="-mx-4 mt-3 h-75 rounded-none sm:mx-0 sm:h-96 sm:rounded-panel lg:h-[29.5rem]" />
+      <div className={COLUMNS}>
+        <div className="grid gap-4">
+          <Skeleton className="h-11 w-4/5" />
+          <Skeleton className="h-6 w-1/2" />
+          <Skeleton className="mt-2 h-24" />
+        </div>
+        <Skeleton className="h-96 rounded-panel lg:col-start-2 lg:row-span-2 lg:row-start-1" />
+        <div className="grid gap-4 lg:col-start-1">
           <Skeleton className="h-7 w-1/3" />
           <Skeleton className="h-40" />
         </div>
@@ -93,7 +103,8 @@ function TourDetails({ tour }: { tour: Tour }) {
   useDocumentTitle(tour.title);
   useCorrectAddress(tour);
   const { data: dates } = useQuery(tourDatesQuery(tour.id));
-  const { price, differs } = bookablePrice(tour, dates);
+  const { chosen, choose } = useChosenDate(dates);
+  const canBook = useCanBook();
   useSeen(tour.id, () => ({
     name: "tour_viewed",
     subjectId: tour.id,
@@ -101,86 +112,80 @@ function TourDetails({ tour }: { tour: Tour }) {
   }));
 
   return (
-    <div className="mx-auto max-w-page px-4 py-6 sm:px-6 sm:py-8">
-      <Link
-        to="/tours"
-        className="inline-flex items-center gap-1 rounded-control py-1 text-sm font-semibold text-primary underline-offset-4 hover:underline"
-      >
-        <ChevronLeft className="size-4" aria-hidden />
-        All tours
-      </Link>
-      <h1 className="mt-2 max-w-4xl text-[clamp(1.5rem,3vw,2.125rem)] leading-tight font-bold wrap-anywhere">
-        {tour.title}
-      </h1>
-      <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1">
+    <div data-paper>
+      <div className="mx-auto max-w-page px-4 pt-3 pb-11 sm:px-6 md:pb-16">
         <Link
-          to={toursPath({ destination: tour.destination.slug })}
-          className="inline-flex items-center gap-1.5 rounded-control text-sm font-medium text-primary underline-offset-4 hover:underline"
+          to="/tours"
+          className="inline-flex min-h-11 items-center gap-1 rounded-control text-sm font-semibold text-primary underline-offset-4 hover:underline"
         >
-          <MapPin className="size-4" aria-hidden />
-          {tour.destination.name}, {countryName(tour.destination.country_code)}
+          <ChevronLeft className="size-4" aria-hidden />
+          All tours
         </Link>
-        <Rating average={tour.average_rating} count={tour.review_count} />
-      </div>
+        <div className="mt-1">
+          <Gallery images={tour.images} title={tour.title} />
+        </div>
 
-      <div className="mt-5">
-        <Gallery images={tour.images} title={tour.title} />
-      </div>
+        <div className={COLUMNS}>
+          <div className="grid min-w-0 gap-7">
+            <div>
+              <h1 className="text-[clamp(1.75rem,4vw,2.625rem)] leading-[1.15] font-bold tracking-[-0.02em] wrap-anywhere">
+                {tour.title}
+              </h1>
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-5.5 gap-y-1.5">
+                <Link
+                  to={toursPath({ destination: tour.destination.slug })}
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-control text-[0.9375rem] font-medium text-primary underline underline-offset-4 hover:no-underline"
+                >
+                  <MapPin className="size-4.5" aria-hidden />
+                  {tour.destination.name}, {countryName(tour.destination.country_code)}
+                </Link>
+                <ApprovedProvider
+                  name={tour.provider.business_name}
+                  spelledOut
+                  className="text-[0.9375rem]"
+                />
+                <Rating average={tour.average_rating} count={tour.review_count} />
+              </div>
+            </div>
+            <Facts tour={tour} />
+          </div>
 
-      {/* On phones the price and dates come first. From the desktop width they sit on the right. */}
-      <div className="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <aside className="lg:sticky lg:top-20 lg:col-start-2 lg:row-start-1">
-          <Card className="p-5">
-            <p className="text-sm text-muted-foreground">
-              {differs ? "From " : null}
-              <span className="text-3xl font-bold text-accent-text">
-                {formatPrice(price, tour.currency)}
-              </span>{" "}
-              per person
-            </p>
-            <BookTour tour={tour} />
-            <Block title="Dates" className="mt-5" small>
-              <TourDates tour={tour} />
+          <BookingCard
+            tour={tour}
+            dates={dates}
+            chosen={chosen}
+            canBook={canBook}
+            onChoose={choose}
+          />
+
+          <div className="grid min-w-0 gap-9 lg:col-start-1 lg:gap-10">
+            <Block title="About this tour">
+              <LongText text={tour.description} />
             </Block>
-          </Card>
-        </aside>
-
-        <div className="grid min-w-0 gap-9 lg:col-start-1 lg:row-start-1">
-          <Facts tour={tour} />
-          <Block title="About this tour">
-            <LongText text={tour.description} />
-          </Block>
-          <Included tour={tour} />
-          {tour.cancellation_terms ? (
-            <Block title="Cancellation">
-              <CancellationTerms terms={tour.cancellation_terms} />
+            <Included tour={tour} />
+            {tour.cancellation_terms ? (
+              <Block title="Cancellation">
+                <CancellationBar terms={tour.cancellation_terms} />
+              </Block>
+            ) : null}
+            <Block title="Reviews">
+              <TourReviews tourId={tour.id} />
             </Block>
-          ) : null}
-          <Block title="Reviews">
-            <TourReviews tourId={tour.id} />
-          </Block>
-          <Provider provider={tour.provider} />
+            <Provider provider={tour.provider} />
+          </div>
         </div>
       </div>
+      <MoreTours tour={tour} />
+      {chosen && canBook ? <BookingBar tour={tour} date={chosen} /> : null}
     </div>
   );
 }
 
-function Block({
-  title,
-  small = false,
-  className,
-  children,
-}: {
-  title: string;
-  small?: boolean;
-  className?: string;
-  children: ReactNode;
-}) {
+function Block({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className={className}>
-      <h2 id={id} className={cn("mb-3 font-semibold", small ? "text-base" : "text-xl")}>
+    <section aria-labelledby={id}>
+      <h2 id={id} className="mb-3.5 text-[1.3125rem] leading-snug font-bold sm:text-2xl">
         {title}
       </h2>
       {children}
@@ -231,17 +236,14 @@ function Facts({ tour }: { tour: Tour }) {
     { Icon: MapPin, name: "Meeting point", value: tour.meeting_point },
   ];
   return (
-    <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+    <dl className="grid grid-cols-2 gap-x-5 gap-y-4.5 border-y border-border-strong py-5 xl:grid-cols-4">
       {facts.map(({ Icon, name, value }) => (
-        // Only names and values may be in here, so the picture is part of the name.
-        <div key={name} className="relative min-h-11 min-w-0 pl-14">
-          <dt className="text-sm text-muted-foreground">
-            <span className="absolute top-0 left-0 grid size-11 place-items-center rounded-button bg-surface text-primary shadow-card">
-              <Icon className="size-5" aria-hidden />
-            </span>
+        <div key={name} className="min-w-0">
+          <dt className="flex items-center gap-1.5 text-sm text-muted-foreground">
+            <Icon className="size-[1.0625rem] shrink-0 text-accent-text" aria-hidden />
             {name}
           </dt>
-          <dd className="font-medium wrap-anywhere">{value}</dd>
+          <dd className="mt-0.5 font-semibold wrap-anywhere text-heading">{value}</dd>
         </div>
       ))}
     </dl>
@@ -255,20 +257,27 @@ function Included({ tour }: { tour: Tour }) {
   ].filter((list) => list.items.length > 0);
   if (lists.length === 0) return null;
   return (
-    <div className="grid gap-8 sm:grid-cols-2">
-      {lists.map(({ title, items, Icon, tone }) => (
-        <Block key={title} title={title}>
-          <ul className="grid gap-2.5">
-            {items.map((item, index) => (
-              <li key={index} className="flex gap-2.5">
-                <Icon className={cn("mt-1 size-4 shrink-0", tone)} aria-hidden />
-                <span className="min-w-0 wrap-anywhere">{item}</span>
-              </li>
-            ))}
-          </ul>
-        </Block>
-      ))}
-    </div>
+    <Block title="What you get">
+      <div className="grid gap-6 sm:grid-cols-2">
+        {lists.map(({ title, items, Icon, tone }) => (
+          <div key={title} className="min-w-0">
+            <h3 className="mb-2.5 font-semibold">{title}</h3>
+            <ul className="grid gap-2">
+              {items.map((item, index) => (
+                <li key={index} className="flex gap-2.5">
+                  <Icon
+                    className={cn("mt-1 size-4 shrink-0", tone)}
+                    strokeWidth={2.5}
+                    aria-hidden
+                  />
+                  <span className="min-w-0 wrap-anywhere">{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </Block>
   );
 }
 
@@ -276,26 +285,41 @@ function Provider({ provider }: { provider: Tour["provider"] }) {
   const [logoFailed, setLogoFailed] = useState(false);
   return (
     <Block title="Your provider">
-      <Card className="flex gap-4 p-5">
+      <div className="flex gap-4.5">
         {provider.logo_url && !logoFailed ? (
           <img
             src={provider.logo_url}
             alt=""
             loading="lazy"
             onError={() => setLogoFailed(true)}
-            className="size-14 shrink-0 rounded-button border border-border object-contain"
+            className="size-15 shrink-0 rounded-card border border-border object-contain"
           />
-        ) : null}
+        ) : (
+          <span
+            aria-hidden
+            className="grid size-15 shrink-0 place-items-center rounded-card bg-primary text-xl font-bold text-accent"
+          >
+            {initials(provider.business_name)}
+          </span>
+        )}
         <div className="min-w-0">
-          <p className="font-semibold wrap-anywhere">{provider.business_name}</p>
+          <p className="text-lg font-semibold wrap-anywhere text-heading">
+            {provider.business_name}
+          </p>
           {provider.location ? (
-            <p className="text-sm wrap-anywhere text-muted-foreground">{provider.location}</p>
+            <p className="text-[0.9375rem] wrap-anywhere text-muted-foreground">
+              {provider.location}
+            </p>
           ) : null}
+          <p className="mt-1 flex gap-1.5 text-[0.9375rem]">
+            <ShieldCheck className="mt-0.5 size-5 shrink-0 text-accent-text" aria-hidden />
+            Our team checked this company before its first tour went live.
+          </p>
           {provider.description ? (
-            <LongText text={provider.description} className="mt-2 text-sm leading-relaxed" />
+            <LongText text={provider.description} className="mt-2 text-[0.9375rem]" />
           ) : null}
         </div>
-      </Card>
+      </div>
     </Block>
   );
 }

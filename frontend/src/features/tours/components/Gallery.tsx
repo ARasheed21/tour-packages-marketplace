@@ -19,7 +19,7 @@ export function Gallery({ images, title }: { images: TourImage[]; title: string 
 
   if (images.length === 0) {
     return (
-      <div className="h-52 overflow-hidden rounded-panel sm:h-72">
+      <div className="-mx-4 h-52 overflow-hidden sm:mx-0 sm:h-72 sm:rounded-panel">
         <TourPhoto photo={undefined} sizes={PHOTO_SIZES.cover} alt="" />
       </div>
     );
@@ -30,10 +30,11 @@ export function Gallery({ images, title }: { images: TourImage[]; title: string 
     setOpen((index) => (index === null ? null : (index + by + images.length) % images.length));
 
   return (
-    <div className="relative">
+    // From edge to edge on phones.
+    <div className="relative -mx-4 sm:mx-0">
       <div
         className={cn(
-          "grid h-64 gap-2 overflow-hidden rounded-panel sm:h-96 lg:h-[28rem]",
+          "grid h-75 gap-2.5 overflow-hidden sm:h-96 sm:rounded-panel lg:h-[29.5rem]",
           side.length === 1 && "md:grid-cols-2",
           side.length === 2 && "md:grid-cols-[2fr_1fr] md:grid-rows-2",
           side.length === 3 && "md:grid-cols-[2fr_1fr] md:grid-rows-3",
@@ -64,10 +65,11 @@ export function Gallery({ images, title }: { images: TourImage[]; title: string 
       {images.length > 1 ? (
         <span
           aria-hidden
-          className="pointer-events-none absolute right-3 bottom-3 inline-flex items-center gap-1.5 rounded-full bg-[rgb(0_20_40/0.75)] px-3 py-1.5 text-sm font-medium text-white"
+          className="pointer-events-none absolute right-3 bottom-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-[rgb(0_24_48/0.86)] px-4 text-sm font-semibold text-white sm:right-4 sm:bottom-4"
         >
           <Images className="size-4" />
-          {images.length} photos
+          {/* The photo under it opens them. */}
+          See all {images.length} photos
         </span>
       ) : null}
 

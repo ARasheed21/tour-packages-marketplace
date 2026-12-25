@@ -46,13 +46,14 @@ test("a provider prices one date higher, and a traveler books it at that price",
     await expect(card).toContainText(`From ${price} per person`);
     await card.getByRole("link", { name: title }).click();
     await expect(traveler.getByText(`From ${price} per person`)).toBeVisible();
-    await expect(traveler.getByRole("region", { name: "Dates" })).toContainText(each);
+    await expect(traveler.getByRole("region", { name: "Choose a date" })).toContainText(each);
   });
 
   await test.step("the total follows the date, and the booking keeps the price", async () => {
     await traveler.getByRole("link", { name: "Request to book" }).click();
     const summary = traveler.getByRole("complementary", { name: "Summary" });
-    await expect(summary).toContainText(`From ${price} per person`);
+    // The first date was chosen on the tour's page already.
+    await expect(summary).toContainText(each);
     await traveler.getByRole("button", { name: "One more traveler" }).click();
     await traveler.getByRole("combobox", { name: "Date" }).selectOption({ index: 1 });
     await expect(summary).toContainText(`2 travelers, ${each} each`);

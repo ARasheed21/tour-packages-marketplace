@@ -1,4 +1,3 @@
-import { Clock, MapPin } from "lucide-react";
 import { Link } from "react-router";
 
 import { Skeleton } from "@/components/ui/states";
@@ -7,8 +6,9 @@ import { formatDays, formatPrice } from "@/lib/format";
 import type { TourCardData } from "../api";
 import { tourPath } from "../paths";
 import { listedPrice } from "../price";
-import { CardRating } from "./Rating";
+import { ApprovedProvider } from "./ApprovedProvider";
 import { PHOTO_SIZES } from "./photo-sizes";
+import { NewBadge, Rating } from "./Rating";
 import { TourPhoto } from "./TourPhoto";
 
 /** The link covers the whole card, but a screen reader hears only the title as its name. */
@@ -23,35 +23,37 @@ export function TourCard({
   heading?: "h2" | "h3";
 }) {
   return (
-    <article className="relative flex h-full flex-col rounded-card border border-border bg-surface shadow-card transition-shadow hover:shadow-raised">
-      <div className="aspect-4/3 overflow-hidden rounded-t-card">
-        <TourPhoto photo={tour.cover_image} sizes={PHOTO_SIZES.card} alt="" />
+    <article className="group relative">
+      <div className="relative aspect-4/3 overflow-hidden rounded-card">
+        <TourPhoto
+          photo={tour.cover_image}
+          sizes={PHOTO_SIZES.card}
+          alt=""
+          className="transition-transform duration-300 group-hover:scale-[1.03]"
+        />
+        {tour.review_count === 0 ? <NewBadge className="absolute top-3 left-3" /> : null}
       </div>
-      <div className="flex flex-1 flex-col p-4">
-        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-          <MapPin className="size-4 shrink-0" aria-hidden />
-          <span className="truncate">{tour.destination.name}</span>
-        </p>
-        <Heading className="mt-1 line-clamp-2 text-[1.0625rem] leading-snug font-semibold wrap-anywhere">
-          <Link to={tourPath(tour)} className={`${coveringLink} after:rounded-card`}>
-            {tour.title}
-          </Link>
-        </Heading>
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span className="inline-flex items-center gap-1.5 text-sm">
-            <Clock className="size-4 text-muted-foreground" aria-hidden />
-            {formatDays(tour.duration_days)}
-          </span>
-          <CardRating average={tour.average_rating} count={tour.review_count} />
-        </div>
-        <p className="mt-auto pt-4 text-sm text-muted-foreground">
-          {tour.prices_differ ? "From " : null}
-          <span className="text-lg font-bold text-accent-text">
-            {formatPrice(listedPrice(tour), tour.currency)}
-          </span>{" "}
-          per person
-        </p>
+      <p className="mt-3 text-sm wrap-anywhere text-muted-foreground">
+        {tour.destination.name}, {formatDays(tour.duration_days)}
+      </p>
+      <Heading className="mt-0.5 line-clamp-2 text-lg leading-snug font-semibold wrap-anywhere">
+        <Link to={tourPath(tour)} className={`${coveringLink} after:rounded-card`}>
+          {tour.title}
+        </Link>
+      </Heading>
+      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
+        <ApprovedProvider name={tour.provider.business_name} />
+        {tour.review_count > 0 ? (
+          <Rating average={tour.average_rating} count={tour.review_count} />
+        ) : null}
       </div>
+      <p className="mt-2 text-sm text-muted-foreground">
+        {tour.prices_differ ? "From " : null}
+        <span className="text-[1.1875rem] font-bold text-accent-text">
+          {formatPrice(listedPrice(tour), tour.currency)}
+        </span>{" "}
+        per person
+      </p>
     </article>
   );
 }
@@ -97,13 +99,13 @@ export function FeaturedTourCard({ tour, eager }: { tour: TourCardData; eager?: 
 
 export function TourCardSkeleton() {
   return (
-    <div className="overflow-hidden rounded-card border border-border bg-surface">
-      <Skeleton className="aspect-4/3 rounded-none" />
-      <div className="grid gap-3 p-4">
+    <div>
+      <Skeleton className="aspect-4/3 rounded-card" />
+      <div className="mt-3 grid gap-2">
         <Skeleton className="h-4 w-1/3" />
-        <Skeleton className="h-5 w-4/5" />
+        <Skeleton className="h-6 w-4/5" />
         <Skeleton className="h-4 w-1/2" />
-        <Skeleton className="mt-2 h-6 w-2/5" />
+        <Skeleton className="mt-1 h-6 w-2/5" />
       </div>
     </div>
   );

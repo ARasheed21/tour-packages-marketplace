@@ -24,6 +24,8 @@
   --color-heading: #003366;
   --color-muted: #eef1f6;
   --color-muted-foreground: #556275;
+  /* A quiet band between white sections. */
+  --color-band: #eef6f7;
   --color-border: #e8ecf2;
   --color-border-strong: #e2e5ea;
   --color-input: #7b899e;
@@ -62,6 +64,7 @@
   --shadow-card: 0 1px 3px rgb(0 51 102 / 0.04), 0 4px 12px rgb(0 51 102 / 0.05);
   --shadow-raised: 0 4px 20px rgb(0 51 102 / 0.08), 0 1px 4px rgb(0 51 102 / 0.04);
   --shadow-overlay: 0 12px 40px rgb(0 51 102 / 0.1);
+  --shadow-booking: 0 14px 44px rgb(0 51 102 / 0.16);
   --shadow-panel: 0 20px 50px rgb(0 0 0 / 0.12);
   --shadow-button: 0 4px 14px rgb(0 51 102 / 0.22);
   --shadow-button-hover: 0 6px 18px rgb(0 51 102 / 0.3);
@@ -76,7 +79,22 @@
   --text-caption--line-height: 1rem;
 }
 
+/*
+ * For the header while it lies on the picture at the top of a page: the page has a `data-hero`,
+ * and the header has `data-top` until somebody scrolls. A page without a picture, such as an
+ * error, keeps the solid header.
+ */
+@custom-variant over-hero {
+  &:is(body:has([data-hero]) [data-top], body:has([data-hero]) [data-top] *) {
+    @slot;
+  }
+}
+
 @layer base {
+  /* Pages that show pictures are white. Forms and lists keep the grey behind their cards. */
+  main:has(> [data-paper]) {
+    background-color: var(--color-surface);
+  }
   html {
     -webkit-text-size-adjust: 100%;
   }

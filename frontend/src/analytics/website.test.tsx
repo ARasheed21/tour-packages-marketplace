@@ -137,7 +137,8 @@ describe("booking", () => {
     );
     const { analytics, events, allowed } = makeAnalytics();
     const { user } = renderApp(TOUR_PATH, { analytics });
-    await user.click(await screen.findByRole("link", { name: /Dec 20, 2099/ }));
+    await screen.findByRole("radio", { name: /Dec 20, 2099/, checked: true });
+    await user.click(screen.getAllByRole("link", { name: "Request to book" })[0] as HTMLElement);
     await user.type(await screen.findByLabelText("Email"), "mona@example.com");
     await user.type(screen.getByLabelText("Password"), "Passw0rd!");
     await user.click(screen.getByRole("button", { name: "Log in" }));

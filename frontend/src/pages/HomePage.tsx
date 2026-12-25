@@ -1,116 +1,87 @@
 import { useQuery } from "@tanstack/react-query";
-import { Briefcase, CalendarCheck, ChevronRight, Compass, MapPin, ShieldCheck } from "lucide-react";
-import { type ReactNode, useId } from "react";
+import { ArrowRight, Compass } from "lucide-react";
+import { useId } from "react";
 import { Link } from "react-router";
 
+import heroTall from "@/assets/hero-tall.svg";
+import hero from "@/assets/hero.svg";
+import pyramids from "@/assets/pyramids.svg";
 import { useAuth } from "@/auth/AuthContext";
 import { Button } from "@/components/ui/button";
-import { EmptyState, LoadError, Skeleton } from "@/components/ui/states";
-import { destinationsQuery, tourRowQuery } from "@/features/tours/api";
-import { FeaturedTourCard, TourCard, TourCardSkeleton } from "@/features/tours/components/TourCard";
-import { toursPath } from "@/features/tours/paths";
-import { countryName } from "@/lib/format";
+import { EmptyState, LoadError } from "@/components/ui/states";
+import { tourRowQuery } from "@/features/tours/api";
+import { TourCard, TourCardSkeleton } from "@/features/tours/components/TourCard";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
-import { HeroSearch } from "./HeroSearch";
+import { Destinations } from "./home/Destinations";
+import { FeaturedTours } from "./home/FeaturedTours";
+import { HeroSearch } from "./home/HeroSearch";
+import { HomeSection } from "./home/HomeSection";
+import { SECTION_TITLE } from "./home/titles";
 
-const POINTS = [
+const STEPS = [
   {
-    Icon: ShieldCheck,
-    title: "Approved providers only",
-    text: "Every company is checked by our team before it can list a tour.",
+    title: "Pick a tour and a date",
+    text: "See the price, the places left and the cancellation terms before you ask.",
   },
   {
-    Icon: CalendarCheck,
-    title: "Request, then confirm",
-    text: "Send a booking request. The provider confirms it, and you can cancel while it waits.",
+    title: "Send a request",
+    text: "You don't pay now, and you can cancel for free while it waits.",
   },
   {
-    Icon: Briefcase,
-    title: "Run tours? List them",
-    text: "Create packages, set dates and places, and answer requests from one dashboard.",
+    title: "The provider confirms",
+    text: "You get their answer by email and in your account.",
   },
 ];
 
 const FEATURED = tourRowQuery({ featured: true, sort: "popularity", limit: 3 });
-const NEWEST = tourRowQuery({ sort: "newest", limit: 8 });
-
-function Section({
-  title,
-  action,
-  children,
-}: {
-  title: string;
-  action?: ReactNode;
-  children: ReactNode;
-}) {
-  const id = useId();
-  return (
-    <section aria-labelledby={id} className="mt-12">
-      <div className="mb-5 flex items-baseline justify-between gap-4">
-        <h2 id={id} className="text-[clamp(1.25rem,2.5vw,1.75rem)] leading-[1.3] font-bold">
-          {title}
-        </h2>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
+const NEWEST = tourRowQuery({ sort: "newest", limit: 6 });
 
 export function HomePage() {
   useDocumentTitle(null);
   const { user } = useAuth();
-
   return (
-    <>
-      <section className="relative isolate bg-footer px-4 pt-14 pb-28 text-center text-white sm:px-6 md:pt-24 md:pb-32">
-        {/* A navy night-sky wash stands in for the hero photo until real tour photos exist. */}
-        <div
-          aria-hidden
-          className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_70%_20%,rgb(64_224_208/0.28),transparent_55%),radial-gradient(ellipse_at_15%_90%,rgb(10_74_122/0.9),transparent_60%),linear-gradient(160deg,#0a4a7a_0%,#003366_45%,#0d2b45_100%)]"
+    <div data-paper>
+      <Hero />
+      <HomeTours />
+      <HowItWorks />
+      {user ? null : <ListYourTours />}
+    </div>
+  );
+}
+
+/** The drawing stands in for a photo until there are real ones. The header lies on top of it. */
+function Hero() {
+  return (
+    <section
+      data-hero
+      className="relative isolate -mt-[calc(4rem+1px)] bg-primary-light pt-16 md:min-h-[min(700px,100svh)]"
+    >
+      <picture>
+        <source media="(min-width: 768px)" srcSet={hero} />
+        <img
+          src={heroTall}
+          alt=""
+          fetchPriority="high"
+          className="absolute inset-0 -z-20 size-full object-cover object-[45%_100%] md:object-bottom"
         />
-        <h1 className="mx-auto max-w-3xl text-[clamp(1.75rem,4vw,2.75rem)] leading-[1.2] font-bold tracking-[0.02em] text-white">
+      </picture>
+      <div
+        aria-hidden
+        className="absolute inset-0 -z-10 hidden bg-linear-to-r from-[rgb(0_30_60/0.62)] to-transparent to-60% md:block"
+      />
+      <div className="mx-auto grid max-w-page gap-4.5 px-4 pt-7 pb-68 sm:px-6 md:gap-5.5 md:pt-14 md:pb-18">
+        <h1 className="max-w-155 text-[2.25rem] leading-[1.1] font-bold tracking-[-0.02em] text-white md:max-w-105 md:text-[2.75rem] lg:max-w-155 lg:text-[3.75rem]">
           Find your next tour, booked with local experts
         </h1>
-        <p className="mx-auto mt-3 max-w-xl text-[clamp(0.95rem,2vw,1.05rem)] font-light text-balance text-white/90">
+        <p className="max-w-115 text-white md:text-[1.1875rem] md:leading-normal">
           Day trips, desert nights and city walks from providers we approve ourselves.
         </p>
-      </section>
-
-      <div className="mx-auto max-w-page px-4 pb-14 sm:px-6">
-        <div className="relative -mt-16">
+        <div className="max-w-190 md:mt-3.5">
           <HeroSearch />
         </div>
-        <HomeTours />
-        <Section title="How it works">
-          <ul className="grid gap-4 md:grid-cols-3">
-            {POINTS.map(({ Icon, title, text }) => (
-              <li
-                key={title}
-                className="rounded-card border border-border bg-surface p-6 shadow-card"
-              >
-                <span className="grid size-11 place-items-center rounded-button bg-primary text-accent">
-                  <Icon className="size-5" aria-hidden />
-                </span>
-                <h3 className="mt-4 text-lg font-semibold">{title}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{text}</p>
-              </li>
-            ))}
-          </ul>
-          {user ? null : (
-            <div className="mt-6 flex flex-wrap gap-3">
-              <Button asChild>
-                <Link to="/register">Create an account</Link>
-              </Button>
-              <Button asChild variant="outline">
-                <Link to="/register?as=provider">List your tours</Link>
-              </Button>
-            </div>
-          )}
-        </Section>
       </div>
-    </>
+    </section>
   );
 }
 
@@ -118,12 +89,11 @@ export function HomePage() {
 function HomeTours() {
   const featured = useQuery(FEATURED);
   const newest = useQuery(NEWEST);
-  const destinations = useQuery(destinationsQuery);
 
   const failed = newest.isLoadingError ? newest : featured.isLoadingError ? featured : null;
   if (failed) {
     return (
-      <Section title="Tours">
+      <HomeSection title="Tours">
         <LoadError
           title="The tours didn't load"
           error={failed.error}
@@ -133,12 +103,12 @@ function HomeTours() {
             if (featured.isError) void featured.refetch();
           }}
         />
-      </Section>
+      </HomeSection>
     );
   }
   if (newest.data?.length === 0) {
     return (
-      <div className="mt-12">
+      <div className="mx-auto max-w-page px-4 py-11 sm:px-6 md:py-16">
         <EmptyState icon={<Compass aria-hidden />} title="The first tours are on their way">
           Our providers are preparing their packages. Come back soon to see them here.
         </EmptyState>
@@ -148,69 +118,96 @@ function HomeTours() {
 
   return (
     <>
-      {featured.data?.length === 0 ? null : (
-        <Section title="Featured tours">
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4">
-            {featured.data
-              ? featured.data.map((tour) => <FeaturedTourCard key={tour.id} tour={tour} eager />)
-              : [0, 1, 2].map((i) => <Skeleton key={i} className="h-72 rounded-panel sm:h-80" />)}
-          </div>
-        </Section>
-      )}
-
-      {destinations.data?.length ? (
-        <Section title="Destinations">
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {destinations.data.slice(0, 12).map((destination) => (
-              <li key={destination.id}>
-                <Link
-                  to={toursPath({ destination: destination.slug })}
-                  className="flex items-center gap-3 rounded-card border border-border bg-surface p-3 shadow-card transition-colors hover:border-primary hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2"
-                >
-                  <span className="grid size-11 shrink-0 place-items-center rounded-button bg-primary-soft text-primary">
-                    <MapPin className="size-5" aria-hidden />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate font-semibold text-heading">
-                      {destination.name}
-                    </span>{" "}
-                    <span className="block truncate text-sm text-muted-foreground">
-                      {countryName(destination.country_code)}
-                    </span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      ) : null}
-
-      <Section
+      <Destinations
+        tours={featured.data && newest.data ? [...featured.data, ...newest.data] : undefined}
+      />
+      <FeaturedTours tours={featured.data} />
+      <HomeSection
         title="New tours"
         action={
           <Link
             to="/tours"
-            className="inline-flex shrink-0 items-center gap-1 rounded-control text-sm font-semibold text-primary underline-offset-4 hover:underline"
+            className="inline-flex min-h-11 items-center gap-2 rounded-control text-[0.9375rem] font-semibold text-primary underline-offset-4 hover:underline"
           >
             See all tours
-            <ChevronRight className="size-4" aria-hidden />
+            <ArrowRight className="size-4.5" aria-hidden />
           </Link>
         }
       >
-        <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <ul className="grid gap-x-7 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
           {newest.data
             ? newest.data.map((tour) => (
                 <li key={tour.id}>
                   <TourCard tour={tour} />
                 </li>
               ))
-            : [0, 1, 2, 3].map((i) => (
+            : [0, 1, 2].map((i) => (
                 <li key={i}>
                   <TourCardSkeleton />
                 </li>
               ))}
         </ul>
-      </Section>
+      </HomeSection>
     </>
+  );
+}
+
+function HowItWorks() {
+  return (
+    <div className="bg-band">
+      <HomeSection title="How booking works">
+        <ol className="grid gap-6 md:grid-cols-3 md:gap-10">
+          {STEPS.map(({ title, text }, index) => (
+            <li key={title} className="flex gap-4 md:flex-col">
+              <span
+                aria-hidden
+                className="grid size-12 shrink-0 place-items-center rounded-full bg-primary text-xl font-bold text-accent"
+              >
+                {index + 1}
+              </span>
+              <div>
+                <h3 className="text-[1.1875rem] leading-snug font-semibold">{title}</h3>
+                <p className="mt-1 max-w-xs text-[0.9375rem] leading-relaxed text-muted-foreground">
+                  {text}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </HomeSection>
+    </div>
+  );
+}
+
+function ListYourTours() {
+  const titleId = useId();
+  return (
+    <section aria-labelledby={titleId} className="relative isolate bg-primary-light">
+      <img
+        src={pyramids}
+        alt=""
+        loading="lazy"
+        className="absolute inset-0 -z-10 size-full object-cover object-[50%_36%]"
+      />
+      <div className="mx-auto max-w-page px-4 pt-50 pb-4 sm:px-6 md:py-18">
+        <div className="flex flex-col items-start gap-3.5 rounded-[20px] bg-primary p-6 text-white md:max-w-110 md:p-9">
+          <h2 id={titleId} className={`${SECTION_TITLE} text-white`}>
+            Do you run tours?
+          </h2>
+          <p className="text-white/85">
+            Create packages, set dates and places, and answer requests from one dashboard. We check
+            every company before its first tour goes live.
+          </p>
+          <Button
+            asChild
+            size="lg"
+            variant="accent"
+            className="mt-1.5 font-bold focus-visible:outline-white"
+          >
+            <Link to="/register?as=provider">List your tours</Link>
+          </Button>
+        </div>
+      </div>
+    </section>
   );
 }

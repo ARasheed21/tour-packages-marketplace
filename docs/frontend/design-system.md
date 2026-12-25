@@ -10,8 +10,10 @@ never raw hex values, so a later rebrand is one file.
 
 ## Look and feel
 
-Light, calm and photo-led. A cool grey page, white floating surfaces, deep navy for text, headings
-and actions, and turquoise as a small accent. Generous rounding (12 to 24px), soft navy-tinted
+Light, calm and picture-led. Pages that show tours are white and let the pictures speak
+(`data-paper` on the page's outer element); forms, lists and dashboards keep a cool grey page with
+white floating surfaces. Deep navy for text, headings, actions and full-width bands, and turquoise
+as the accent: the main button on navy or on a picture, never text on white. Generous rounding (12 to 24px), soft navy-tinted
 shadows, one typeface (Poppins). Medium density, about 48px between page sections.
 
 ## Colour
@@ -29,6 +31,7 @@ shadows, one typeface (Poppins). Medium density, about 48px between page section
 | `surface` / `surface-muted` / `field` | `#ffffff` / `#f4f6f9` / `#f4f6f9` | Cards / quiet panels / inputs |
 | `foreground` | `#1a2332` | Body text |
 | `muted-foreground` | `#556275` | Secondary text |
+| `band` | `#eef6f7` | A quiet full-width band between white sections |
 | `border` / `border-strong` / `input` | `#e8ecf2` / `#e2e5ea` / `#7b899e` | Card, header and input edges |
 | `footer` | `#0d2b45` | Footer background |
 | `danger-hover` | `#b91c1c` | Hover of buttons that end something |
@@ -41,11 +44,14 @@ Google. Body 16px/24px. Headings in navy, 700, `-0.01em`:
 
 | Role | Size |
 | --- | --- |
-| Hero title | `clamp(1.75rem, 4vw, 2.75rem)`, line-height 1.2 |
-| Page and section titles | `clamp(1.25rem, 2.5vw, 1.75rem)`, line-height 1.3 |
+| Hero title | 2.25rem, 2.75rem from `md`, 3.75rem from `lg`; line-height 1.1 |
+| Tour title | `clamp(1.75rem, 4vw, 2.625rem)`, line-height 1.15 |
+| Home page section titles | `clamp(1.625rem, 3vw, 2.25rem)`, line-height 1.25 |
+| Other page and section titles | `clamp(1.25rem, 2.5vw, 1.75rem)`, line-height 1.3 |
 | Card titles | 1.0625rem to 1.25rem, 600 |
 | Small text | 13 to 14px |
-| Nav links, footer titles | 12px, 600, uppercase, letter-spaced |
+| Header links | 15px, 500 |
+| Footer titles | 12px, 700, uppercase, letter-spaced |
 
 ## Shape and depth
 
@@ -58,7 +64,8 @@ Google. Body 16px/24px. Headings in navy, 700, `-0.01em`:
 | `shadow-card` | `0 1px 3px rgb(0 51 102/.04), 0 4px 12px rgb(0 51 102/.05)` | Cards |
 | `shadow-button` | `0 4px 14px rgb(0 51 102/.22)` | Primary buttons |
 | `shadow-menu` | navy-tinted, layered | Dropdowns |
-| `shadow-panel` | `0 20px 50px rgb(0 0 0/.12)` | Sign-in panel |
+| `shadow-panel` | `0 20px 50px rgb(0 0 0/.12)` | Sign-in panel, hero search box |
+| `shadow-booking` | `0 14px 44px rgb(0 51 102/.16)` | The booking card of a tour |
 
 Widths: page content 1320px, header 1400px. Gutters 16px on phones and 24px from `sm` up.
 
@@ -82,7 +89,11 @@ Widths: page content 1320px, header 1400px. Gutters 16px on phones and 24px from
 | Section, Quote, BackLink | `components/ui/` | A titled card; somebody's own words; the way back up |
 | Switch | `components/ui/switch.tsx` | Something that is on or off; the browser's own checkbox underneath |
 | Stepper | `components/ui/stepper.tsx` | A small number with minus and plus |
-| TourCard, TourPhoto, Rating | `features/tours/components/` | Photo card; a navy stand-in when a photo is missing or fails |
+| TourCard, TourPhoto, Rating | `features/tours/components/` | A photo with the text under it, without a box; a navy stand-in when a photo is missing or fails; "New" on the photo until there is a review |
+| ApprovedProvider | `features/tours/components/` | The provider's name with the approval mark |
+| BookingCard, DatePicker, BookingBar | `features/tours/components/` | Price, dates as radio buttons, and the way to the form. Below 1024px the button sits in a bar at the bottom of the screen |
+| CancellationBar | `features/cancellation/` | The periods of a policy as a bar; a table above three periods |
+| Destinations, FeaturedTours | `pages/home/` | Four places as picture tiles, each with a photo of a tour there, and up to eight as links; the navy band of featured tours |
 | FilterPanel, ActiveFilters | `features/tours/components/` | Side panel on desktop, bottom sheet on phones; each filter in use can be removed |
 | Gallery | `features/tours/components/` | Photos that open in a full-screen viewer |
 | DateLeaf | `features/bookings/components/` | The tour date as a leaf of a tear-off calendar; grey when the trip is off |
@@ -96,7 +107,7 @@ Widths: page content 1320px, header 1400px. Gutters 16px on phones and 24px from
 | BarChart, StepBars | `components/charts/` | One number over time, explored with the pointer or the arrow keys, always with a table next to it; steps with a bar each. Navy only: one series a chart |
 | NumberTable, FigureTile, ScrollBox | `features/insights/parts.tsx` | The tables and figures of the reports; a wide or long table scrolls in its own box |
 | AreaNav | `components/layout/AreaNav.tsx` | The strip of links of the provider and admin areas; scrolls sideways on phones |
-| Header | `components/layout/SiteHeader.tsx` | Sticky, 64px, uppercase links with a growing underline, account menu, drawer on phones |
+| Header | `components/layout/SiteHeader.tsx` | Sticky, 64px, links with a growing underline, account menu, drawer on phones. See-through at the top of a page with a `data-hero`; style that state with the `over-hero:` variant |
 | Footer | `components/layout/SiteFooter.tsx` | Dark navy, four columns |
 
 Icons: [Lucide](https://lucide.dev), which matches the reference site's thin stroke icons.
@@ -113,4 +124,5 @@ Icons: [Lucide](https://lucide.dev), which matches the reference site's thin str
 5. **Hover-only prices** on home cards are shown all the time, since phones have no
    hover.
 6. **Motion** is reduced to nearly nothing when the visitor's system asks for reduced motion.
-7. **The hero photo** is a navy gradient until there are real tour photos to show.
+7. **The hero picture** and the one behind the provider call-out are our own drawings
+   (`frontend/src/assets/`) until there are real photos to show.

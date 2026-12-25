@@ -87,7 +87,8 @@ describe("Booking form", () => {
   it("goes from a date on the tour page to a sent request", async () => {
     const sent = answer(booked);
     const { user, router } = renderApp(PATH.replace("/book", ""));
-    await user.click(await screen.findByRole("link", { name: /Dec 27, 2099/ }));
+    await user.click(await screen.findByRole("radio", { name: /Dec 27, 2099/ }));
+    await user.click(screen.getAllByRole("link", { name: "Request to book" })[0] as HTMLElement);
 
     expect(await screen.findByLabelText("Date")).toHaveValue("b");
     expect(screen.getByLabelText("Full name")).toHaveValue("Mona Hassan");
@@ -410,14 +411,10 @@ describe("Booking from the tour page", () => {
     expect(within(dates).queryByRole("link")).not.toBeInTheDocument();
   });
 
-  it("links open dates only", async () => {
+  it("lets people choose open dates only", async () => {
     serve();
     renderApp(PATH.replace("/book", ""));
-    expect(await screen.findByRole("link", { name: "Request to book" })).toHaveAttribute(
-      "href",
-      PATH,
-    );
-    const dates = screen.getByRole("region", { name: "Dates" });
-    expect(within(dates).getAllByRole("link")).toHaveLength(2);
+    const dates = await screen.findAllByRole<HTMLInputElement>("radio");
+    expect(dates.filter((date) => !date.disabled)).toHaveLength(2);
   });
 });
