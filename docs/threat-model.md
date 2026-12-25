@@ -104,7 +104,8 @@ hold a file name. Files are served with `nosniff`.
 
 Access tokens last 15 minutes. Refresh tokens are stored hashed, change on every use, and live in
 an `HttpOnly` cookie limited to `/api/v1/auth`. When an old one comes back, the whole session is
-revoked (`security/test_refresh.py`). Resetting a password ends all sessions at
+revoked (`security/test_refresh.py`). That holds until a week after the old token expired: then it is
+deleted, and only refused (`integration/test_sign_in_cleanup.py`). Resetting a password ends all sessions at
 once, including access tokens that have not expired, and every other reset code
 (`integration/test_review_fixes.py`). Logging out ends the refresh token, while the access token runs
 out by itself.

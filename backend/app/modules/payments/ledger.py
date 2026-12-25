@@ -255,7 +255,7 @@ async def _behind(session: AsyncSession, ctx: PaymentsContext) -> list[uuid.UUID
     late = exists().where(R.payment_id == P.id, R.reason == RefundReason.paid_late)
     types = (await session.execute(select(P.reference_type).distinct())).scalars().all()
     unclosed = [
-        (P.reference_type == kind) & P.reference_id.in_(ctx.payables.closed(kind)) for kind in types
+        (P.reference_type == kind) & ctx.payables.closed(kind, P.reference_id) for kind in types
     ]
     if not unclosed:
         return []

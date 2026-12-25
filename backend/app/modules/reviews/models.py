@@ -1,7 +1,7 @@
 import uuid
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, Enum, ForeignKey, Index, Text, text
+from sqlalchemy import CheckConstraint, Enum, ForeignKey, ForeignKeyConstraint, Index, Text, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base, TimestampMixin, UUIDPkMixin
@@ -20,7 +20,7 @@ class Review(UUIDPkMixin, TimestampMixin, Base):
 
     __tablename__ = "reviews"
 
-    booking_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("bookings.id"), unique=True)
+    booking_id: Mapped[uuid.UUID] = mapped_column(unique=True)
     tour_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tours.id"))
     traveler_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
     rating: Mapped[int]
@@ -38,6 +38,11 @@ class Review(UUIDPkMixin, TimestampMixin, Base):
     traveler: Mapped[User] = relationship(lazy="raise")
 
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["booking_id", "tour_id", "traveler_id"],
+            ["bookings.id", "bookings.tour_id", "bookings.traveler_id"],
+            name="fk_reviews_booking_of_traveler",
+        ),
         CheckConstraint("rating BETWEEN 1 AND 5", name="rating_in_range"),
         Index("ix_reviews_tour_id_id", "tour_id", "id"),
     )

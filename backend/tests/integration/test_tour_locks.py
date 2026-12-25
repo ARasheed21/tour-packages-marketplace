@@ -93,3 +93,31 @@ async def test_adding_a_date_waits_for_a_delete(sessions: Sessions) -> None:
         body = TourDateCreate(date=date.date + timedelta(days=1), capacity=5)
         add = TourService(second).add_date(provider, tour.id, body)
         assert await _refused_after(first, add) == "NOT_FOUND"
+
+
+async def test_a_change_of_a_date_holds_no_part_of_its_lock_while_it_waits(
+    sessions: Sessions,
+) -> None:
+    """If it shared the date's lock, somebody else who shares it could never get the full one."""
+    provider, _, date = await _setup(sessions)
+    async with sessions() as first, sessions() as second:
+        await first.get(TourDate, date.id, with_for_update={"read": True})
+        change = TourService(second).update_date(provider, date.id, TourDateUpdate(capacity=7))
+        task = asyncio.create_task(change)
+        await asyncio.sleep(0.4)
+        assert not task.done()
+        await first.get(TourDate, date.id, with_for_update=True, populate_existing=True)
+        await first.commit()
+        changed, _ = await task
+        assert changed.capacity == 7
+
+
+async def test_many_changes_of_one_date_all_succeed(sessions: Sessions) -> None:
+    provider, _, date = await _setup(sessions)
+
+    async def change(capacity: int) -> None:
+        async with sessions() as s:
+            await TourService(s).update_date(provider, date.id, TourDateUpdate(capacity=capacity))
+
+    for _ in range(5):
+        await asyncio.gather(*(change(capacity) for capacity in range(5, 13)))

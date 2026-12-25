@@ -127,7 +127,8 @@ class TourRepository:
             stmt = stmt.where(Tour.provider_id == provider_id)
         tour = (
             await self.session.execute(
-                stmt.with_for_update(read=True).execution_options(populate_existing=True)
+                # Only the tour: two requests sharing the date's lock can't both get the full one.
+                stmt.with_for_update(of=Tour, read=True).execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
         if tour is None:

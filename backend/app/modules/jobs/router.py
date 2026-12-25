@@ -16,6 +16,7 @@ from app.core.alerts import ErrorAlerts, Problem
 from app.core.clock import utc_now
 from app.core.config import Settings, get_settings
 from app.core.daily import count_today, forget_today
+from app.core.database_size import report_database_size
 from app.core.errors import NotFoundError
 from app.core.jobs import Job, run_jobs
 from app.core.worker import Sessions, Worker
@@ -33,8 +34,10 @@ from app.modules.analytics.api import (
 from app.modules.audit.retention import purge as purge_audit
 from app.modules.audit.seal import head as audit_head
 from app.modules.audit.seal import seal as seal_audit
+from app.modules.auth.cleanup import delete_old_sign_ins
 from app.modules.auth.sessions import forget_session_details
 from app.modules.bookings.closing import close_unanswered, complete_due, finish_suspensions
+from app.modules.bookings.counts import report_wrong_counts
 from app.modules.media.api import (
     MediaContext,
     backfill_media,
@@ -89,6 +92,8 @@ def tick_jobs(
     media: MediaContext,
     analytics: AnalyticsContext,
     payments: PaymentsContext,
+    alerts: ErrorAlerts,
+    database_limit_mb: int,
 ) -> list[Job]:
     async def expire_bookings(_: float) -> int:
         return len(await close_unanswered(sessions))
@@ -122,6 +127,17 @@ def tick_jobs(
                 raise
         counts = {"ledger_added": added, "ledger_wrong": wrong}
         return {name: count for name, count in counts.items() if count}
+
+    async def counts(_: float) -> dict[str, int]:
+        wrong = 0
+        if await count_today(sessions, "count_check") == 1:  # it reads every booking
+            told = False
+            try:
+                wrong, told = await report_wrong_counts(sessions, alerts)
+            finally:
+                if not told:  # the next run checks again
+                    await forget_today(sessions, "count_check")
+        return {"counts_wrong": wrong} if wrong else {}
 
     async def reminders(_: float) -> int:
         return await scan_reminders(sessions, utc_now())
@@ -170,6 +186,20 @@ def tick_jobs(
         wiped = await forget_session_details(sessions, utc_now(), days)
         return {"session_details_wiped": wiped} if wiped else {}
 
+    async def old_sign_ins(_: float) -> dict[str, int]:
+        deleted = await delete_old_sign_ins(sessions, utc_now())
+        return {"old_sign_ins_deleted": deleted} if deleted else {}
+
+    async def database_size(_: float) -> dict[str, int]:
+        if await count_today(sessions, "database_size") == 1:
+            told = False
+            try:
+                told = await report_database_size(sessions, alerts, database_limit_mb, utc_now())
+            finally:
+                if not told:
+                    await forget_today(sessions, "database_size")
+        return {}
+
     async def analytics_rollup(_: float) -> int:
         return await roll_up_days(sessions, analytics, utc_now())
 
@@ -187,6 +217,7 @@ def tick_jobs(
         Job("payment_timeouts", payment_timeouts),
         Job("late_payments", late_payments),
         Job("ledger", ledger),
+        Job("counts", counts),
         Job("reminders", reminders),
         Job("payout_reminders", payout_reminders),
         Job("worker", drain),
@@ -199,6 +230,8 @@ def tick_jobs(
         Job("tour_times_refresh", tour_times_refresh),  # rare, and cheap when nothing changed
         Job("idempotency_cleanup", gateway_cleanup),
         Job("session_details", session_details),
+        Job("old_sign_ins", old_sign_ins),
+        Job("database_size", database_size),
         # Last, so they never take the time of the bookings and emails above.
         Job("analytics_rollup", analytics_rollup),
         Job("analytics_history", analytics_history),
@@ -216,7 +249,16 @@ async def tick(request: Request) -> dict[str, Any]:
     worker: Worker = request.app.state.worker
     # The worker's sessions: the background work's own connections, never a request's.
     state = request.app.state
-    jobs = tick_jobs(worker.sessions, worker, state.media, state.analytics, state.payments)
+    alerts: ErrorAlerts = state.error_alerts
+    jobs = tick_jobs(
+        worker.sessions,
+        worker,
+        state.media,
+        state.analytics,
+        state.payments,
+        alerts,
+        settings.database_limit_mb,
+    )
     run = await run_jobs(jobs, TICK_BUDGET)
     problems = run.problems()
     # Published in the GitHub Actions log: if the database's history is rewritten later, it no
@@ -228,7 +270,6 @@ async def tick(request: Request) -> dict[str, Any]:
     except Exception as exc:  # the jobs' counts still matter more
         log.error("audit_head_failed", exc_info=exc)
         problems.append(Problem("audit_head", "The head of the audit log could not be read."))
-    alerts: ErrorAlerts = state.error_alerts
     await alerts.background(problems)
     return {
         "jobs": run.done,

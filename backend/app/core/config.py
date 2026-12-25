@@ -160,6 +160,9 @@ class Settings(BaseSettings):
     email_from_name: str = "Tour Packages Marketplace"
     # Who hears about unexpected errors, at most once an hour.
     alert_email: str | None = None
+    # How much the database may hold at its host, to warn before it is full. Neon's Free plan: 1 GB.
+    # 0 turns the warning off.
+    database_limit_mb: int = Field(default=1000, ge=0)
 
     @property
     def hosted(self) -> bool:

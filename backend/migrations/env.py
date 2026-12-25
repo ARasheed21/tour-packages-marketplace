@@ -1,8 +1,10 @@
 import asyncio
+import logging
 from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy.engine import Connection
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.core.config import get_settings
@@ -14,6 +16,7 @@ if config.config_file_name is not None and config.attributes.get("configure_logg
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
+log = logging.getLogger("alembic.env")
 
 
 def _url() -> str:
@@ -32,12 +35,34 @@ def _do_run(connection: Connection) -> None:
         context.run_migrations()
 
 
+# The site runs on while a migration waits for a table that something is reading, such as the daily
+# backup, and every query after it waits behind it. So it waits a moment only, lets them pass, and
+# tries again. If the table never gets free the deploy fails, and the version before stays.
+LOCK_TIMEOUT = "2s"
+LOCK_PAUSE_SECONDS = 3.0
+LOCK_ATTEMPTS = 30  # two and a half minutes together
+_TRY_AGAIN = ("55P03", "40P01")  # lock_not_available, deadlock_detected
+
+
 async def run_migrations_online() -> None:
     url, checked = with_checked_server(_url(), hosted=get_settings().hosted)
-    engine = create_async_engine(url, connect_args=checked)
-    async with engine.connect() as connection:
-        await connection.run_sync(_do_run)
-    await engine.dispose()
+    limits = {"server_settings": {"lock_timeout": LOCK_TIMEOUT}}
+    engine = create_async_engine(url, connect_args={**checked, **limits})
+    left: int = config.attributes.get("lock_attempts", LOCK_ATTEMPTS)
+    try:
+        while True:
+            left -= 1
+            try:
+                async with engine.connect() as connection:
+                    await connection.run_sync(_do_run)
+                return
+            except DBAPIError as exc:
+                if getattr(exc.orig, "sqlstate", None) not in _TRY_AGAIN or left <= 0:
+                    raise
+                log.warning("A table is in use. The migrations start again (%d tries left)", left)
+            await asyncio.sleep(LOCK_PAUSE_SECONDS)
+    finally:
+        await engine.dispose()
 
 
 if context.is_offline_mode():

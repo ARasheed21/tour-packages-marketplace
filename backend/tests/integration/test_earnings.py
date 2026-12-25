@@ -6,7 +6,8 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
-from sqlalchemy import func, select, text, update
+from sqlalchemy import func, or_, select, text, update
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -20,6 +21,7 @@ from app.modules.payments import ledger
 from app.modules.payments.ledger import catch_up, check_ledger
 from app.modules.payments.models import (
     LedgerTransfer,
+    Payment,
     PaymentEarning,
     PaymentRefund,
     PayoutDetails,
@@ -464,6 +466,19 @@ async def test_a_payment_that_cannot_be_settled_is_noticed(
     assert kind == "ledger_behind" and str((await world.payment(booking)).id) in text_
     assert await catch_up(in_test, world.pay.context) == 1
     assert await world.numbers() == {"waiting": "4500.00"}
+
+
+async def test_looking_for_unsettled_payments_never_lists_all_closed_bookings(
+    world: Earnings,
+) -> None:
+    """That list outgrows a query's memory one day, and the check then runs into its time limit."""
+    closed = world.pay.context.payables.closed("booking", Payment.reference_id)
+    query = select(Payment.id).where(or_(closed, Payment.paid_at.is_(None)))
+    await world.session.execute(text("SET LOCAL enable_seqscan = off"))
+    await world.session.execute(text("SET LOCAL enable_bitmapscan = off"))
+    compiled = query.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True})
+    plan = "\n".join((await world.session.scalars(text(f"EXPLAIN {compiled}"))).all())
+    assert "= payments.reference_id" in plan, plan
 
 
 async def test_a_difference_is_noticed(world: Earnings, in_test: Any) -> None:
