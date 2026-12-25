@@ -441,17 +441,142 @@ describe("the cache", () => {
     expect(seen).toHaveLength(2);
   });
 
-  it("forgets after the time the API gave", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    try {
-      api(tours());
+  describe("after the time the API gave", () => {
+    const HOUR = 3_600_000;
+    const later = (ms: number) => void vi.advanceTimersByTime(ms);
+    const label = (response: Response) => response.headers.get("X-Edge-Cache");
+    /** Cloudflare's cache of one location, for several isolates. */
+    function location() {
+      const kept = new Map<string, Response>();
+      return () => ({
+        match: (key: string) => Promise.resolve(kept.get(key)?.clone()),
+        put: (key: string, response: Response) => Promise.resolve(void kept.set(key, response)),
+        delete: (key: string) => Promise.resolve(kept.delete(key)),
+      });
+    }
+    beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"] }));
+    afterEach(() => void vi.useRealTimers());
+
+    it("still answers at once, and gets a new answer for the next visitor", async () => {
+      const seen = api(tours());
       const edge = makeEdge();
       await edge("/api/v1/tours");
-      vi.advanceTimersByTime(60_001);
+      later(60_001);
+      const old = await edge("/api/v1/tours", { headers: { "If-None-Match": '"x"' } });
+      expect(label(old)).toBe("STALE");
+      expect(old.headers.get("Cache-Control")).toBe(PUBLIC);
+      expect(await old.json()).toEqual({ n: 1 });
+      expect(seen[1]?.request.headers.has("If-None-Match")).toBe(false);
+      expect(seen[1]?.request.headers.get("X-Visitor-IP")).toBe(VISITOR);
+      const next = await edge("/api/v1/tours");
+      expect(label(next)).toBe("HIT");
+      expect(await next.json()).toEqual({ n: 2 });
+      expect(seen).toHaveLength(2);
+    });
+
+    it("does not make the visitor wait for the API", async () => {
+      api(tours());
+      const edge = createEdge(() => undefined);
+      const ask = async () => {
+        const after = background();
+        return { after, response: await edge(new Request(`${SITE}/api/v1/tours`), env, after) };
+      };
+      await (await ask()).after.done();
+      later(60_001);
+      let wake = () => {};
+      const asleep = new Promise<void>((resolve) => (wake = resolve));
+      let asked = 0;
+      server.use(
+        http.get(`${ORIGIN}/api/v1/tours`, async () => {
+          asked++;
+          await asleep;
+          return HttpResponse.json({ n: "new" }, { headers: { "Cache-Control": PUBLIC } });
+        }),
+      );
+      const [one, two] = [await ask(), await ask()];
+      expect([label(one.response), label(two.response)]).toEqual(["STALE", "STALE"]);
+      wake();
+      await Promise.all([one.after.done(), two.after.done()]);
+      expect(asked).toBe(1);
+      expect(await (await ask()).response.json()).toEqual({ n: "new" });
+    });
+
+    it("tries again later when a refresh was cut off", async () => {
+      const seen = api(tours());
+      const edge = createEdge(() => undefined);
+      const ask = async (after: { waitUntil(work: Promise<unknown>): void }) =>
+        edge(new Request(`${SITE}/api/v1/tours`), env, after);
+      const first = background();
+      await ask(first);
+      await first.done();
+      later(60_001);
+      // Cloudflare stopped the Worker: the work neither ends nor fails.
+      const never = vi.spyOn(globalThis, "fetch").mockReturnValue(new Promise(() => undefined));
+      await ask({ waitUntil: () => undefined });
+      never.mockRestore();
+      later(60_001);
+      const after = background();
+      await ask(after);
+      await after.done();
+      expect(seen).toHaveLength(2);
+    });
+
+    it.each([
+      ["is down", () => HttpResponse.json({}, { status: 503, headers: { "X-Request-ID": "a" } })],
+      ["is busy", () => HttpResponse.json({}, { status: 429 })],
+    ])("keeps the answer while the API %s", async (_, trouble) => {
+      const seen = api(tours(), trouble, trouble, tours());
+      const edge = makeEdge(location());
+      await edge("/api/v1/tours");
+      for (let hour = 0; hour < 3; hour++) {
+        later(HOUR);
+        const response = await edge("/api/v1/tours");
+        expect(label(response)).toBe("STALE");
+        expect(await response.json()).toEqual({ n: 1 });
+      }
       expect(await (await edge("/api/v1/tours")).json()).toEqual({ n: 2 });
-    } finally {
-      vi.useRealTimers();
-    }
+      expect(seen).toHaveLength(4);
+    });
+
+    it.each([
+      ["is gone", () => HttpResponse.json({}, { status: 404 })],
+      ["is no longer public", tours({ "Cache-Control": "no-store" })],
+    ])("drops an answer that %s, in every isolate", async (_, gone) => {
+      const seen = api(tours(), gone);
+      const shared = location();
+      const edge = makeEdge(shared);
+      await edge("/api/v1/tours/1");
+      later(60_001);
+      await edge("/api/v1/tours/1");
+      expect((await edge("/api/v1/tours/1")).headers.has("X-Edge-Cache")).toBe(false);
+      expect((await makeEdge(shared)("/api/v1/tours/1")).headers.has("X-Edge-Cache")).toBe(false);
+      expect(seen).toHaveLength(4);
+    });
+
+    it("forgets after a day", async () => {
+      api(tours());
+      const edge = makeEdge(location());
+      await edge("/api/v1/tours");
+      later(60_000 + 24 * HOUR + 1);
+      const response = await edge("/api/v1/tours");
+      expect(label(response)).toBe("MISS");
+      expect(await response.json()).toEqual({ n: 2 });
+    });
+
+    it("prefers the newer answer of another isolate to its own old one", async () => {
+      const seen = api(tours());
+      const shared = location();
+      const one = makeEdge(shared);
+      await one("/api/v1/tours");
+      later(60_001);
+      await makeEdge(shared)("/api/v1/tours"); // old, and refreshed for all
+      const response = await one("/api/v1/tours");
+      expect(label(response)).toBe("HIT");
+      expect(response.headers.get("Cache-Control")).toBe(PUBLIC);
+      expect([...response.headers.keys()].filter((name) => name.startsWith("x-kept"))).toEqual([]);
+      expect(await response.json()).toEqual({ n: 2 });
+      expect(seen).toHaveLength(2);
+    });
   });
 
   it.each<[string, string, RequestInit]>([
@@ -491,6 +616,7 @@ describe("the cache", () => {
     const shared = () => ({
       match: (key: string) => Promise.resolve(kept.get(key)?.clone()),
       put: (key: string, response: Response) => Promise.resolve(void kept.set(key, response)),
+      delete: (key: string) => Promise.resolve(kept.delete(key)),
     });
     await makeEdge(shared)("/api/v1/tours");
     const other = await makeEdge(shared)("/api/v1/tours");

@@ -17,10 +17,13 @@ export function createEdge(shared?: () => SharedCache | undefined) {
   async function answer(ctx: Context): Promise<Response> {
     const refused = allow(ctx) ?? blocks.check(ctx) ?? size(ctx) ?? (await limits(ctx));
     if (refused) return refused;
-    const kept = await cache.get(ctx);
-    if (kept) return kept;
+    const kept = await cache.get(ctx, askApi);
+    return kept ?? cache.keep(ctx, await askApi(ctx));
+  }
+
+  function askApi(ctx: Context): Promise<Response> {
     blocks.refreshBehind(ctx);
-    return cache.keep(ctx, await upstream(ctx));
+    return upstream(ctx);
   }
 
   return async function edge(
