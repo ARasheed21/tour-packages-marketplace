@@ -10,6 +10,7 @@ import { toursPath } from "@/features/tours/paths";
 import { countryName } from "@/lib/format";
 
 import { HomeSection } from "./HomeSection";
+import { DESTINATIONS_ID } from "./titles";
 
 type Destination = components["schemas"]["DestinationOut"];
 
@@ -30,17 +31,28 @@ const PLACE_IN_ROW = "first:col-span-2 last:even:col-span-2 min-w-0 lg:flex-1 lg
 export function Destinations({ tours }: { tours: TourCardData[] | undefined }) {
   const destinations = useQuery(destinationsQuery);
   // The page is complete without them, so a failure only leaves them out.
-  if (destinations.data ? destinations.data.length === 0 : destinations.isError) return null;
+  if (destinations.data ? destinations.data.length === 0 : destinations.isError)
+    return <div id={DESTINATIONS_ID} />;
 
-  const tiles = destinations.data?.slice(0, TILES);
-  const others = destinations.data?.slice(TILES, TILES + LINKS) ?? [];
+  // Places we have a photo of come first. So this waits for the tours, and nothing moves later.
+  const places =
+    tours &&
+    destinations.data
+      ?.map((destination) => ({
+        destination,
+        photo: tours.find((tour) => tour.destination.slug === destination.slug && tour.cover_image)
+          ?.cover_image,
+      }))
+      .sort((a, b) => Number(Boolean(b.photo)) - Number(Boolean(a.photo)));
+  const tiles = places?.slice(0, TILES);
+  const others = places?.slice(TILES, TILES + LINKS) ?? [];
   return (
-    <HomeSection id="destinations" title="Where do you want to go?">
+    <HomeSection id={DESTINATIONS_ID} title="Where do you want to go?">
       <ul className={ROW}>
         {tiles
-          ? tiles.map((destination) => (
+          ? tiles.map(({ destination, photo }) => (
               <li key={destination.id} className={PLACE_IN_ROW}>
-                <Tile destination={destination} tours={tours} />
+                <Tile destination={destination} photo={photo} />
               </li>
             ))
           : [0, 1, 2, 3].map((i) => (
@@ -51,7 +63,7 @@ export function Destinations({ tours }: { tours: TourCardData[] | undefined }) {
       </ul>
       {others.length ? (
         <ul className="mt-5 flex flex-wrap gap-2.5">
-          {others.map(({ id, slug, name }) => (
+          {others.map(({ destination: { id, slug, name } }) => (
             <li key={id}>
               <Link
                 to={toursPath({ destination: slug })}
@@ -69,15 +81,14 @@ export function Destinations({ tours }: { tours: TourCardData[] | undefined }) {
 
 function Tile({
   destination: { slug, name, country_code },
-  tours,
+  photo,
 }: {
   destination: Destination;
-  tours: TourCardData[] | undefined;
+  photo: TourCardData["cover_image"] | undefined;
 }) {
-  const known = tours?.find((tour) => tour.destination.slug === slug && tour.cover_image);
   const popular = useQuery({
     ...tourRowQuery({ destination: slug, sort: "popularity", limit: 1 }),
-    enabled: tours !== undefined && !known,
+    enabled: !photo,
   });
   return (
     <Link
@@ -85,16 +96,13 @@ function Tile({
       className={`${TILE} group text-white focus-visible:outline-2 focus-visible:outline-offset-2`}
     >
       <TourPhoto
-        photo={(known ?? popular.data?.[0])?.cover_image}
+        photo={photo ?? popular.data?.[0]?.cover_image}
         sizes={PHOTO_SIZES.destination}
         alt=""
         className="absolute inset-0 -z-20 transition-transform duration-300 group-hover:scale-[1.03]"
       />
-      <span
-        aria-hidden
-        className="absolute inset-x-0 bottom-0 -z-10 h-32 bg-linear-to-t from-[rgb(0_24_48/0.88)] to-transparent"
-      />
-      <span className="px-4.5 pb-4">
+      {/* The shade grows with the name, which stays readable on a white photo. */}
+      <span className="bg-linear-to-t from-[rgb(0_24_48/0.88)] via-[rgb(0_24_48/0.66)] via-65% to-transparent px-4.5 pt-14 pb-4">
         <span className="block text-xl leading-tight font-bold wrap-anywhere">{name}</span>{" "}
         <span className="block text-sm">{countryName(country_code)}</span>
       </span>

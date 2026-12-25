@@ -97,6 +97,47 @@ describe("Home", () => {
     expect(asked).toEqual(["cairo"]);
   });
 
+  it("puts the places with a photo first", async () => {
+    server.use(
+      http.get(`${API}/tours`, () => HttpResponse.json(page([makeCard()]))),
+      http.get(`${API}/destinations`, () =>
+        HttpResponse.json([
+          { ...DESTINATIONS[0], id: "d0", name: "Aswan", slug: "aswan" },
+          ...DESTINATIONS,
+        ]),
+      ),
+    );
+    renderApp("/");
+    const places = await screen.findByRole("region", { name: "Where do you want to go?" });
+    const [first] = await within(places).findAllByRole("link");
+    expect(first).toHaveTextContent("Luxor");
+  });
+
+  it.each(["no tours", "tours that fail", "no places"])(
+    "has a place for the menu's link to lead to with %s",
+    async (what) => {
+      server.use(
+        http.get(`${API}/tours`, () =>
+          what === "tours that fail"
+            ? apiError(500, "INTERNAL_ERROR")
+            : HttpResponse.json(page(what === "no tours" ? [] : [makeCard()])),
+        ),
+      );
+      renderApp("/");
+      await screen.findByText(
+        what === "no tours"
+          ? "The first tours are on their way"
+          : what === "no places"
+            ? "How booking works"
+            : "The tours didn't load",
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole("region", { name: /want to go/ })).not.toBeInTheDocument(),
+      );
+      expect(document.getElementById("destinations")).toBeInTheDocument();
+    },
+  );
+
   it("shows four places as pictures and the others as links", async () => {
     server.use(
       http.get(`${API}/tours`, () => HttpResponse.json(page([makeCard()]))),
@@ -144,6 +185,8 @@ describe("Home", () => {
     unmount();
     server.use(...signedInAs(makeUser()));
     renderApp("/");
+    // Not even before the session is known.
+    expect(screen.queryByRole("region", { name: "Do you run tours?" })).not.toBeInTheDocument();
     await screen.findByRole("button", { name: /Account menu/ });
     expect(screen.queryByRole("region", { name: "Do you run tours?" })).not.toBeInTheDocument();
   });

@@ -6,6 +6,7 @@ import { formatPrice } from "@/lib/format";
 
 import type { Tour, TourDate } from "../api";
 import { bookablePrice } from "../price";
+import type { DateChoice } from "../use-chosen-date";
 import { DatePicker } from "./DatePicker";
 
 /**
@@ -15,21 +16,20 @@ import { DatePicker } from "./DatePicker";
 export function BookingCard({
   tour,
   dates,
-  chosen,
+  choice: { chosen, gone, choose },
   canBook,
-  onChoose,
 }: {
   tour: Tour;
   dates: TourDate[] | undefined;
-  chosen: TourDate | null;
+  choice: DateChoice;
   canBook: boolean;
-  onChoose: (id: string) => void;
 }) {
   const { price, differs } = bookablePrice(tour, dates);
   return (
     <aside
       aria-label="Book this tour"
-      className="grid gap-5 lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:rounded-panel lg:bg-surface lg:p-6 lg:shadow-booking"
+      // Never taller than the screen, so that the button stays in view. The dates scroll instead.
+      className="flex flex-col gap-5 lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:max-h-[calc(100dvh-6rem)] lg:min-h-96 lg:rounded-panel lg:bg-surface lg:p-6 lg:shadow-booking"
     >
       <p className="text-[0.9375rem] text-muted-foreground">
         {differs ? "From " : null}
@@ -38,7 +38,14 @@ export function BookingCard({
         </span>{" "}
         per person
       </p>
-      <DatePicker tour={tour} chosen={chosen} onChoose={canBook ? onChoose : undefined} />
+      <DatePicker tour={tour} chosen={chosen} onChoose={canBook ? choose : undefined} />
+      {/* Always there, because screen readers only read a status that changes. */}
+      <p
+        role="status"
+        className="rounded-button bg-danger-soft p-3 text-sm font-medium text-danger-hover empty:hidden"
+      >
+        {gone && canBook ? "That date can't be booked any more. Choose another one." : null}
+      </p>
       {chosen && canBook ? (
         <div className="grid gap-2.5">
           <Button asChild size="lg" className="w-full max-lg:hidden">

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { LoadError, Skeleton } from "@/components/ui/states";
@@ -8,6 +8,7 @@ import { formatClock, formatPlaces, formatPrice, formatSoonDate, zoneCity } from
 
 import { type Tour, type TourDate, tourDatesQuery } from "../api";
 import { priceOf, pricesDiffer } from "../price";
+import { DATES_ID } from "./focus-dates";
 
 const FIRST = 6;
 const GRID = "grid grid-cols-2 gap-2.5";
@@ -27,8 +28,8 @@ export function DatePicker({
   const dates = useQuery(tourDatesQuery(tour.id));
   const nothingOpen = dates.data?.every((date) => date.available_capacity <= 0);
   return (
-    <section aria-labelledby={titleId}>
-      <h2 id={titleId} className="mb-2.5 font-semibold">
+    <section aria-labelledby={titleId} className="lg:flex lg:min-h-0 lg:flex-col">
+      <h2 id={titleId} className="mb-2.5 shrink-0 font-semibold">
         {onChoose && !nothingOpen ? "Choose a date" : "Dates"}
       </h2>
       {dates.isPending ? (
@@ -77,16 +78,31 @@ function Dates({
 }) {
   const [unfolded, setUnfolded] = useState(false);
   const group = useId();
-  // The chosen date is never among the hidden ones, also when the first ones are all sold out.
-  const all = unfolded || dates.findIndex((date) => date.id === chosen?.id) >= FIRST;
+  // Neither the chosen date nor the first one with places is ever among the folded ones.
+  const folded = dates.slice(FIRST);
+  const all =
+    unfolded ||
+    folded.some((date) => date.id === chosen?.id) ||
+    dates.findIndex((date) => date.available_capacity > 0) >= FIRST;
   const shown = all ? dates : dates.slice(0, FIRST);
   const differ = pricesDiffer(tour, dates);
+
+  // Beside the text the list can scroll. The date that is chosen at the start is in view there.
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const box = list.current;
+    const tile = box?.querySelector("input:checked")?.closest("label");
+    if (box && tile) box.scrollTop = tile.offsetTop + tile.offsetHeight + 8 - box.clientHeight;
+  }, []);
 
   return (
     <>
       <div
         {...(onChoose ? { role: "radiogroup", "aria-labelledby": labelledBy } : { role: "list" })}
-        className={cn(GRID, all && "max-h-96 overflow-y-auto p-0.5")}
+        ref={list}
+        id={DATES_ID}
+        // The padding keeps the focus ring of the outer tiles from being cut off.
+        className={cn(GRID, "relative lg:-m-1.5 lg:min-h-24 lg:overflow-y-auto lg:p-1.5")}
       >
         {shown.map((item) => {
           const { id, date, starts_at, time_zone, available_capacity: places } = item;

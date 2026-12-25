@@ -183,11 +183,12 @@ describe("Tour page", () => {
     expect(book()).toEqual([`${PATH}/book?date=c`, `${PATH}/book?date=c`]);
   });
 
-  it("moves on when the chosen date sells out", async () => {
-    const dates = [
-      { id: "a", date: "2026-12-20", available_capacity: 3 },
-      { id: "b", date: "2026-12-21", available_capacity: 3 },
-    ];
+  it("says so when the chosen date sells out, and doesn't choose another day by itself", async () => {
+    const dates = ["a", "b", "c"].map((id, i) => ({
+      id,
+      date: `2026-12-2${i}`,
+      available_capacity: 3,
+    }));
     serveTour({ dates });
     const { user, queryClient } = renderApp(PATH);
     await user.click((await screen.findAllByRole("radio"))[1] as HTMLElement);
@@ -198,7 +199,35 @@ describe("Tour page", () => {
     );
     await act(() => queryClient.refetchQueries({ queryKey: ["tours", "dates"] }));
     await screen.findByText("Sold out");
-    expect(screen.getAllByRole("radio")[0]).toBeChecked();
+    const card = screen.getByRole("complementary", { name: "Book this tour" });
+    expect(within(card).getByRole("status")).toHaveTextContent(
+      "That date can't be booked any more. Choose another one.",
+    );
+    expect(screen.queryByRole("radio", { checked: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Request to book" })).not.toBeInTheDocument();
+
+    // The bar on phones leads to the dates that are left.
+    const bar = screen.getByRole("region", { name: "Your choice" });
+    await user.click(within(bar).getByRole("button", { name: "Choose a date" }));
+    const [first] = screen.getAllByRole("radio");
+    expect(first).toHaveFocus();
+    await user.click(first as HTMLElement);
+    expect(within(card).getByRole("status")).toBeEmptyDOMElement();
+    expect(within(bar).getByRole("link", { name: "Request to book" })).toBeInTheDocument();
+  });
+
+  it("remembers the chosen date in the address", async () => {
+    serveTour({
+      dates: ["a", "b"].map((id, i) => ({ id, date: `2026-12-2${i}`, available_capacity: 3 })),
+    });
+    // The old name in the address gets corrected without losing the date.
+    const { user, router } = renderApp(`/tours/${ID}?date=b`);
+    const [first, second] = await screen.findAllByRole("radio");
+    expect(second).toBeChecked();
+    await waitFor(() => expect(router.state.location.pathname).toBe(PATH));
+    expect(router.state.location.search).toBe("?date=b");
+    await user.click(first as HTMLElement);
+    expect(router.state.location.search).toBe("?date=a");
   });
 
   it("shows the chosen date also when the first six are sold out", async () => {

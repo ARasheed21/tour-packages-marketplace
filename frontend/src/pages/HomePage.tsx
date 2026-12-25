@@ -17,7 +17,7 @@ import { Destinations } from "./home/Destinations";
 import { FeaturedTours } from "./home/FeaturedTours";
 import { HeroSearch } from "./home/HeroSearch";
 import { HomeSection } from "./home/HomeSection";
-import { SECTION_TITLE } from "./home/titles";
+import { DESTINATIONS_ID, SECTION_TITLE } from "./home/titles";
 
 const STEPS = [
   {
@@ -39,13 +39,13 @@ const NEWEST = tourRowQuery({ sort: "newest", limit: 6 });
 
 export function HomePage() {
   useDocumentTitle(null);
-  const { user } = useAuth();
+  const { status } = useAuth();
   return (
     <div data-paper>
       <Hero />
       <HomeTours />
       <HowItWorks />
-      {user ? null : <ListYourTours />}
+      {status === "signedOut" ? <ListYourTours /> : null}
     </div>
   );
 }
@@ -58,20 +58,20 @@ function Hero() {
       className="relative isolate -mt-[calc(4rem+1px)] bg-primary-light pt-16 md:min-h-[min(700px,100svh)]"
     >
       <picture>
-        <source media="(min-width: 768px)" srcSet={hero} />
+        <source media="(min-width: 480px)" srcSet={hero} />
         <img
           src={heroTall}
           alt=""
           fetchPriority="high"
-          className="absolute inset-0 -z-20 size-full object-cover object-[45%_100%] md:object-bottom"
+          className="absolute inset-0 -z-20 size-full object-cover object-[45%_100%] min-[480px]:object-bottom"
         />
       </picture>
       <div
         aria-hidden
-        className="absolute inset-0 -z-10 hidden bg-linear-to-r from-[rgb(0_30_60/0.62)] to-transparent to-60% md:block"
+        className="absolute inset-0 -z-10 hidden bg-[linear-gradient(to_bottom,rgb(0_30_60/0.6),transparent_40%),linear-gradient(to_right,rgb(0_30_60/0.72),rgb(0_30_60/0.5)_40%,transparent_75%)] min-[480px]:block"
       />
       <div className="mx-auto grid max-w-page gap-4.5 px-4 pt-7 pb-68 sm:px-6 md:gap-5.5 md:pt-14 md:pb-18">
-        <h1 className="max-w-155 text-[2.25rem] leading-[1.1] font-bold tracking-[-0.02em] text-white md:max-w-105 md:text-[2.75rem] lg:max-w-155 lg:text-[3.75rem]">
+        <h1 className="max-w-105 text-[2.25rem] leading-[1.1] font-bold tracking-[-0.02em] text-white md:text-[2.75rem] lg:max-w-155 lg:text-[3.75rem]">
           Find your next tour, booked with local experts
         </h1>
         <p className="max-w-115 text-white md:text-[1.1875rem] md:leading-normal">
@@ -93,7 +93,7 @@ function HomeTours() {
   const failed = newest.isLoadingError ? newest : featured.isLoadingError ? featured : null;
   if (failed) {
     return (
-      <HomeSection title="Tours">
+      <HomeSection id={DESTINATIONS_ID} title="Tours">
         <LoadError
           title="The tours didn't load"
           error={failed.error}
@@ -108,7 +108,7 @@ function HomeTours() {
   }
   if (newest.data?.length === 0) {
     return (
-      <div className="mx-auto max-w-page px-4 py-11 sm:px-6 md:py-16">
+      <div id={DESTINATIONS_ID} className="mx-auto max-w-page px-4 py-11 sm:px-6 md:py-16">
         <EmptyState icon={<Compass aria-hidden />} title="The first tours are on their way">
           Our providers are preparing their packages. Come back soon to see them here.
         </EmptyState>

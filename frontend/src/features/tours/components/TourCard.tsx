@@ -59,14 +59,13 @@ export function TourCard({
 }
 
 /** The large photo card for featured tours. Title and price sit on the photo at all times. */
-export function FeaturedTourCard({ tour, eager }: { tour: TourCardData; eager?: boolean }) {
+export function FeaturedTourCard({ tour }: { tour: TourCardData }) {
   return (
     <article className="relative isolate flex h-72 flex-col justify-end overflow-hidden rounded-panel text-white shadow-raised sm:h-80">
       <TourPhoto
         photo={tour.cover_image}
         sizes={PHOTO_SIZES.featured}
         alt=""
-        eager={eager ?? false}
         className="absolute inset-0 -z-20"
       />
       <div

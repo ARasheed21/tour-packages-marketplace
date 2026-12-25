@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronLeft, Clock, MapPin, Shapes, ShieldCheck, Users, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 
 import { useSeen } from "@/analytics/AnalyticsContext";
 import { ApiError } from "@/api/errors";
@@ -88,22 +88,23 @@ function TourSkeleton() {
 function useCorrectAddress(tour: Tour) {
   const { slug } = useParams();
   const navigate = useNavigate();
+  const { search, hash } = useLocation();
   const path = tourPath(tour);
   useEffect(() => {
     if (slug !== tour.slug) {
       void navigate(
-        { pathname: path, hash: window.location.hash },
+        { pathname: path, search, hash },
         { replace: true, preventScrollReset: true, state: SAME_PAGE },
       );
     }
-  }, [navigate, path, slug, tour.slug]);
+  }, [navigate, path, slug, tour.slug, search, hash]);
 }
 
 function TourDetails({ tour }: { tour: Tour }) {
   useDocumentTitle(tour.title);
   useCorrectAddress(tour);
   const { data: dates } = useQuery(tourDatesQuery(tour.id));
-  const { chosen, choose } = useChosenDate(dates);
+  const choice = useChosenDate(dates);
   const canBook = useCanBook();
   useSeen(tour.id, () => ({
     name: "tour_viewed",
@@ -131,10 +132,10 @@ function TourDetails({ tour }: { tour: Tour }) {
               <h1 className="text-[clamp(1.75rem,4vw,2.625rem)] leading-[1.15] font-bold tracking-[-0.02em] wrap-anywhere">
                 {tour.title}
               </h1>
-              <div className="mt-2.5 flex flex-wrap items-center gap-x-5.5 gap-y-1.5">
+              <div className="mt-1 flex flex-wrap items-center gap-x-5.5">
                 <Link
                   to={toursPath({ destination: tour.destination.slug })}
-                  className="inline-flex min-h-8 items-center gap-1.5 rounded-control text-[0.9375rem] font-medium text-primary underline underline-offset-4 hover:no-underline"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-control text-[0.9375rem] font-medium text-primary underline underline-offset-4 hover:no-underline"
                 >
                   <MapPin className="size-4.5" aria-hidden />
                   {tour.destination.name}, {countryName(tour.destination.country_code)}
@@ -150,13 +151,7 @@ function TourDetails({ tour }: { tour: Tour }) {
             <Facts tour={tour} />
           </div>
 
-          <BookingCard
-            tour={tour}
-            dates={dates}
-            chosen={chosen}
-            canBook={canBook}
-            onChoose={choose}
-          />
+          <BookingCard tour={tour} dates={dates} choice={choice} canBook={canBook} />
 
           <div className="grid min-w-0 gap-9 lg:col-start-1 lg:gap-10">
             <Block title="About this tour">
@@ -176,7 +171,9 @@ function TourDetails({ tour }: { tour: Tour }) {
         </div>
       </div>
       <MoreTours tour={tour} />
-      {chosen && canBook ? <BookingBar tour={tour} date={chosen} /> : null}
+      {canBook && (choice.chosen || choice.gone) ? (
+        <BookingBar tour={tour} date={choice.chosen} />
+      ) : null}
     </div>
   );
 }
