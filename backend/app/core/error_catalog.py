@@ -97,6 +97,9 @@ CATALOG = (
     ErrorInfo(409, "REVIEW_ALREADY_EXISTS", "The traveler has reviewed this tour already."),
     ErrorInfo(409, "REVIEW_NOT_ALLOWED", "Only completed bookings can be reviewed."),
     ErrorInfo(409, "SLUG_TAKEN", "Another item has this slug."),
+    ErrorInfo(
+        409, "SUGGESTION_OUTDATED", "The price suggestion was used or ended, or is another one now."
+    ),
     ErrorInfo(409, "TOO_MANY_IMAGES", "The tour has as many images as it may have."),
     ErrorInfo(409, "TOO_MANY_OPEN_REQUESTS", "The traveler has as many open requests as allowed."),
     ErrorInfo(409, "TOUR_CHANGED", "The tour was submitted again after the admin opened it."),

@@ -54,6 +54,7 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 409 | `REVIEW_ALREADY_EXISTS` | The traveler has reviewed this tour already. |
 | 409 | `REVIEW_NOT_ALLOWED` | Only completed bookings can be reviewed. |
 | 409 | `SLUG_TAKEN` | Another item has this slug. |
+| 409 | `SUGGESTION_OUTDATED` | The price suggestion was used or ended, or is another one now. |
 | 409 | `TOO_MANY_IMAGES` | The tour has as many images as it may have. |
 | 409 | `TOO_MANY_OPEN_REQUESTS` | The traveler has as many open requests as allowed. |
 | 409 | `TOUR_CHANGED` | The tour was submitted again after the admin opened it. |

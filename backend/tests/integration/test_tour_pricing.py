@@ -13,6 +13,7 @@ from app.modules.tours.pricing import (
     last_change,
     listed_price,
     price_at,
+    price_log,
     price_of,
     refresh_from_price,
     refresh_from_prices,
@@ -115,10 +116,10 @@ async def test_the_price_at_an_earlier_time_comes_from_the_log(
     await _changed(db_session, tour, date, None, "80", now - timedelta(days=5))
 
     async def ago(days: int) -> Decimal:
-        return await price_at(db_session, tour, date, now - timedelta(days=days))
+        return price_at(await price_log(db_session, tour), tour, date, now - timedelta(days=days))
 
     assert [await ago(30), await ago(7), await ago(0)] == [50, 60, 80]
-    assert await last_change(db_session, tour, date) == now - timedelta(days=5)
+    assert last_change(await price_log(db_session, tour), date) == now - timedelta(days=5)
 
 
 async def test_a_newer_date_starts_with_its_first_price(
@@ -129,7 +130,7 @@ async def test_a_newer_date_starts_with_its_first_price(
         db_session, tour, created_at=now - timedelta(days=3), price_per_person=Decimal(70)
     )
     await _changed(db_session, tour, date, "70", "90", now - timedelta(days=1))
-    assert await price_at(db_session, tour, date, now - timedelta(days=30)) == 70
+    assert price_at(await price_log(db_session, tour), tour, date, now - timedelta(days=30)) == 70
 
 
 async def test_a_time_when_the_tour_had_no_price_uses_the_next_one(
@@ -142,8 +143,8 @@ async def test_a_time_when_the_tour_had_no_price_uses_the_next_one(
     await _changed(db_session, tour, None, "50", None, now - timedelta(days=10))
     await _changed(db_session, tour, None, None, "60", now - timedelta(days=5))
     await _changed(db_session, tour, None, "60", "70", now - timedelta(days=1))
-    assert await price_at(db_session, tour, date, now - timedelta(days=11)) == 50
-    assert await price_at(db_session, tour, date, now - timedelta(days=7)) == 60
+    assert price_at(await price_log(db_session, tour), tour, date, now - timedelta(days=11)) == 50
+    assert price_at(await price_log(db_session, tour), tour, date, now - timedelta(days=7)) == 60
 
 
 async def test_a_tour_change_counts_only_for_dates_that_follow_it(
@@ -152,13 +153,13 @@ async def test_a_tour_change_counts_only_for_dates_that_follow_it(
     now = utc_now()
     follows = await make_tour_date(db_session, tour, days_from_now=5)
     own = await make_tour_date(db_session, tour, days_from_now=6, price_per_person=Decimal(80))
-    assert await last_change(db_session, tour, follows) is None
+    assert last_change(await price_log(db_session, tour), follows) is None
     await _changed(db_session, tour, None, "50", "60", now)
-    assert await last_change(db_session, tour, follows) == now
-    assert await last_change(db_session, tour, own) is None
+    assert last_change(await price_log(db_session, tour), follows) == now
+    assert last_change(await price_log(db_session, tour), own) is None
     # Another date's change is not this one's.
     await _changed(db_session, tour, own, "80", "90", now + timedelta(hours=1))
-    assert await last_change(db_session, tour, follows) == now
+    assert last_change(await price_log(db_session, tour), follows) == now
 
 
 # --- the scheduled correction --------------------------------------------------------

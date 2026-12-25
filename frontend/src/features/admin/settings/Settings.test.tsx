@@ -17,6 +17,7 @@ const SETTINGS: Settings = {
   payout_wait_days: 14,
   max_images_per_tour: 10,
   show_provider_contact_to_travelers: false,
+  price_suggestions: true,
 };
 
 describe("Platform settings", () => {
@@ -67,11 +68,18 @@ describe("Platform settings", () => {
     expect(await screen.findByText("Enter a whole number from 1 to 30.")).toBeInTheDocument();
     await user.type(photos, "12");
     await user.click(screen.getByLabelText(/Show travelers how to contact/));
+    await user.click(screen.getByLabelText(/Suggest prices to providers/));
     await user.click(save);
     const done = await screen.findByText("The settings are saved.");
     // The button is off again, and a switched off button can't keep the keyboard.
     expect(done.closest("[tabindex]")).toHaveFocus();
-    expect(sent).toEqual([{ max_images_per_tour: 12, show_provider_contact_to_travelers: true }]);
+    expect(sent).toEqual([
+      {
+        max_images_per_tour: 12,
+        show_provider_contact_to_travelers: true,
+        price_suggestions: false,
+      },
+    ]);
     expect(save).toBeDisabled();
   });
 });

@@ -17,3 +17,4 @@ One short page per decision that would be expensive to change. The full design i
 12. [Cancellation policies: tiered rules, copied onto each booking](0012-cancellation-policies.md)
 13. [Payments: after the provider accepts, in Egyptian pounds, on Paymob's page](0013-payments.md)
 14. [Prices: a live edit, an own price per date, and a saved "from" price](0014-prices.md)
+15. [Price suggestions: written rules in a package of our own, and the provider decides](0015-price-suggestions.md)

@@ -29,17 +29,15 @@ test("a visit is counted from the search to the request, until the visitor turns
     if (response.url().endsWith("/api/v1/analytics/events")) answers.push(response.status());
   });
 
-  // Only a list that is really on screen counts, so wait for each.
-  const found = page
-    .getByRole("main")
-    .getByRole("status")
-    .getByText(/^\d+ tours?$/);
+  // Only a list that is really on screen counts, so wait for each. The address changes a moment
+  // before the list does, so the second wait is for a text that the first list doesn't have.
+  const found = page.getByRole("main").getByRole("status");
   await page.goto("/tours");
-  await expect(found).toBeVisible();
+  await expect(found.getByText(/^Showing the first \d+ tours$/)).toBeVisible();
   await page.getByLabel("Place or tour").fill("valley");
   await page.getByRole("button", { name: "Search" }).click();
   await expect(page).toHaveURL(/q=valley/);
-  await expect(found).toBeVisible();
+  await expect(found.getByText(/^\d+ tours?$/)).toBeVisible();
   await page
     .getByRole("main")
     .getByRole("link", { name: /valley/i })

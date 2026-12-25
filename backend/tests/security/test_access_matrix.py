@@ -20,6 +20,7 @@ from tests.factories import (
     make_catalog,
     make_payout,
     make_provider,
+    make_suggestion,
     make_tour,
     make_tour_date,
     make_user,
@@ -98,10 +99,12 @@ async def _objects(session: AsyncSession) -> tuple[dict[Access, User], dict[str,
         "image_id": str(tour.images[0].id),
         "tour_date_id": str(date.id),
         "booking_id": str(booking.id),
+        "suggestion_id": str((await make_suggestion(session, date, provider)).id),
         "payout_id": str((await make_payout(session, provider)).id),
     }
     bodies = {
         "/images/order": {"image_ids": [ids["image_id"]]},
+        "/lowest-price": {"lowest_price": "40.00"},
         "/price": {"price_per_person": "60.00"},
         "/cancellation-policy": {"policy_id": str((await default_policy(session)).id)},
     }

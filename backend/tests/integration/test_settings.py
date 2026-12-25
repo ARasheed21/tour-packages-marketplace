@@ -27,6 +27,7 @@ DEFAULTS = {
     "commission_percent": 10,
     "payment_window_hours": 24,
     "payout_wait_days": 14,
+    "price_suggestions": True,
 }
 
 

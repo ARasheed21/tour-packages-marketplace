@@ -73,6 +73,15 @@ ShowContact = Annotated[
     ),
 ]
 
+PriceSuggestions = Annotated[
+    bool,
+    Field(
+        strict=True,
+        description="Suggest prices to providers on the page with their dates. Off: none are made, "
+        "and none can be used.",
+    ),
+]
+
 
 class PlatformSettings(BaseModel):
     """Every platform setting with its default."""
@@ -87,6 +96,7 @@ class PlatformSettings(BaseModel):
     commission_percent: CommissionPercent = 10
     payment_window_hours: PaymentWindowHours = 24
     payout_wait_days: PayoutWaitDays = 14
+    price_suggestions: PriceSuggestions = True
 
 
 class PlatformSettingsUpdate(PatchModel):
@@ -100,3 +110,4 @@ class PlatformSettingsUpdate(PatchModel):
     commission_percent: CommissionPercent | None = None
     payment_window_hours: PaymentWindowHours | None = None
     payout_wait_days: PayoutWaitDays | None = None
+    price_suggestions: PriceSuggestions | None = None

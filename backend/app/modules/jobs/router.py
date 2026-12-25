@@ -53,6 +53,7 @@ from app.modules.payments.api import (
     refresh_rate,
     remind,
 )
+from app.modules.pricing.retention import clean_up_suggestions
 from app.modules.tours.pricing import refresh_from_prices
 from app.modules.tours.refresh import refresh_tour_times
 
@@ -205,6 +206,10 @@ def tick_jobs(
         corrected = await refresh_from_prices(sessions, utc_now())
         return {"from_prices": corrected} if corrected else {}
 
+    async def price_suggestions(_: float) -> dict[str, int]:
+        done = await clean_up_suggestions(sessions, utc_now())
+        return {"price_suggestions": done} if done else {}
+
     async def analytics_rollup(_: float) -> int:
         return await roll_up_days(sessions, analytics, utc_now())
 
@@ -238,6 +243,7 @@ def tick_jobs(
         Job("old_sign_ins", old_sign_ins),
         Job("database_size", database_size),
         Job("from_prices", from_prices),
+        Job("price_suggestions", price_suggestions),
         # Last, so they never take the time of the bookings and emails above.
         Job("analytics_rollup", analytics_rollup),
         Job("analytics_history", analytics_history),

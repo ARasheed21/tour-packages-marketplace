@@ -33,6 +33,10 @@ UPDATE tour_dates SET price_per_person = NULL WHERE id IN (SELECT id FROM own);
 
 The first scheduled tick of the newer version, once it is back, corrects the "from" prices.
 
+### Back past price suggestions (migration `0034`)
+
+Nothing to do. Older versions ignore the new tables, and prices taken from a suggestion are normal prices of a date. Suggestions left open end by themselves when the newer version is back.
+
 ## The website can't reach the API after a change of the edge
 
 Railway → Variables: set `ORIGIN_LOCK` to `report`. The API then answers calls without the edge secret again, about a minute later. This is also needed before rolling the website back to a version from before 2026-12-22 if that version has no secret. To stop the bot check, remove `TURNSTILE_SECRET`.

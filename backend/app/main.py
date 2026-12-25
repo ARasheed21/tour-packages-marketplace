@@ -106,6 +106,7 @@ from app.modules.payments.refund_step import RefundStep
 from app.modules.payments.router import admin_router as payments_admin_router
 from app.modules.payments.router import callback_router as payment_callback_router
 from app.modules.payments.router import refunds_router
+from app.modules.pricing.router import provider_router as provider_pricing_router
 from app.modules.providers.logos import drop_removed_logo
 from app.modules.providers.router import admin_router as providers_admin_router
 from app.modules.providers.router import provider_router
@@ -246,6 +247,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(providers_admin_router)
     api.include_router(tours_public_router)
     api.include_router(provider_tours_router)
+    api.include_router(provider_pricing_router)
     api.include_router(tours_admin_router)
     api.include_router(bookings_router)
     api.include_router(provider_bookings_router)

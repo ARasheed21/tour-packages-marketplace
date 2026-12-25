@@ -882,6 +882,14 @@ wheels = [
 ]
 
 [[package]]
+name = "pricing-engine"
+version = "0.1.0"
+source = { url = "https://github.com/ARasheed21/pricing-engine/releases/download/v0.1.0/pricing_engine-0.1.0-py3-none-any.whl" }
+wheels = [
+    { url = "https://github.com/ARasheed21/pricing-engine/releases/download/v0.1.0/pricing_engine-0.1.0-py3-none-any.whl", hash = "sha256:9456b3ea417b8a422eb6b25d37056f5cfdc8e41dbafe6393961972cfb772ade7" },
+]
+
+[[package]]
 name = "prometheus-client"
 version = "0.26.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1303,6 +1311,7 @@ dependencies = [
     { name = "jinja2" },
     { name = "limits" },
     { name = "pillow" },
+    { name = "pricing-engine" },
     { name = "prometheus-client" },
     { name = "pwdlib", extra = ["argon2"] },
     { name = "pydantic-settings" },
@@ -1338,6 +1347,7 @@ requires-dist = [
     { name = "jinja2", specifier = ">=3.1" },
     { name = "limits", specifier = ">=5.8.0" },
     { name = "pillow", specifier = ">=13.0.0" },
+    { name = "pricing-engine", url = "https://github.com/ARasheed21/pricing-engine/releases/download/v0.1.0/pricing_engine-0.1.0-py3-none-any.whl" },
     { name = "prometheus-client", specifier = ">=0.26.0" },
     { name = "pwdlib", extras = ["argon2"], specifier = ">=0.4.2" },
     { name = "pydantic-settings", specifier = ">=2.16.4" },

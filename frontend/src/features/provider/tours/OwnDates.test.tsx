@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 
 import { API, apiError } from "@/test/handlers";
-import { asProvider, makeOwnDate, makeOwnTour, TOUR_ID } from "@/test/provider";
+import { asProvider, makeOwnDate, makeOwnTour, noSuggestions, TOUR_ID } from "@/test/provider";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/server";
 
@@ -14,6 +14,7 @@ function serveDates(dates: OwnDate[], tour: Partial<Tour> = {}) {
   const state = { dates };
   server.use(
     ...asProvider().handlers,
+    noSuggestions,
     http.get(`${API}/provider/tours/${TOUR_ID}`, () =>
       HttpResponse.json(makeOwnTour({ status: "published", ...tour })),
     ),

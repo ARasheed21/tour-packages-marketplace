@@ -13,6 +13,7 @@ from app.modules.gateway_admin import models as gateway_admin_models
 from app.modules.media import models as media_models
 from app.modules.notifications import models as notifications_models
 from app.modules.payments import models as payments_models
+from app.modules.pricing import models as pricing_models
 from app.modules.reviews import models as reviews_models
 from app.modules.settings import models as settings_models
 from app.modules.tours import models as tours_models
@@ -32,6 +33,7 @@ __all__ = [
     "media_models",
     "notifications_models",
     "payments_models",
+    "pricing_models",
     "reviews_models",
     "settings_models",
     "tours_models",

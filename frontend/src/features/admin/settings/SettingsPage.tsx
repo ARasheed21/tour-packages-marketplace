@@ -64,8 +64,18 @@ const NUMBERS = [
     hint: "Photos that are already there stay.",
   },
 ] as const;
-const CONTACT = "show_provider_contact_to_travelers";
-const FIELDS = [...NUMBERS.map(({ name }) => name), CONTACT] as const;
+/** What is on or off, with what it means. */
+const SWITCHES = [
+  {
+    name: "show_provider_contact_to_travelers",
+    hint: "Email and phone then show on accepted and completed bookings.",
+  },
+  {
+    name: "price_suggestions",
+    hint: "On the page with their dates. A price changes only when the provider uses one.",
+  },
+] as const;
+const FIELDS = [...NUMBERS, ...SWITCHES].map(({ name }) => name);
 
 const wholeNumber = (min: number, max: number) =>
   z
@@ -81,7 +91,8 @@ const schema = z.object({
   ...(Object.fromEntries(
     NUMBERS.map(({ name, min, max }) => [name, wholeNumber(min, max)]),
   ) as Record<(typeof NUMBERS)[number]["name"], ReturnType<typeof wholeNumber>>),
-  [CONTACT]: z.boolean(),
+  show_provider_contact_to_travelers: z.boolean(),
+  price_suggestions: z.boolean(),
 });
 type FormInput = z.input<typeof schema>;
 type FormOutput = z.output<typeof schema>;
@@ -96,6 +107,7 @@ function toForm(settings: Settings): FormInput {
     payout_wait_days: String(settings.payout_wait_days),
     max_images_per_tour: String(settings.max_images_per_tour),
     show_provider_contact_to_travelers: settings.show_provider_contact_to_travelers,
+    price_suggestions: settings.price_suggestions,
   };
 }
 
@@ -173,19 +185,19 @@ function SettingsForm({ settings }: { settings: Settings }) {
               />
             </FormField>
           ))}
-          <label className="flex cursor-pointer items-start gap-3">
-            <input
-              type="checkbox"
-              className="mt-0.5 size-5 shrink-0 cursor-pointer accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              {...form.register(CONTACT)}
-            />
-            <span className="text-sm">
-              <span className="font-medium">{SETTING_LABEL[CONTACT]}</span>
-              <span className="mt-0.5 block text-xs text-muted-foreground">
-                Email and phone then show on accepted and completed bookings.
+          {SWITCHES.map(({ name, hint }) => (
+            <label key={name} className="flex cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-5 shrink-0 cursor-pointer accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                {...form.register(name)}
+              />
+              <span className="text-sm">
+                <span className="font-medium">{SETTING_LABEL[name]}</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>
               </span>
-            </span>
-          </label>
+            </label>
+          ))}
         </fieldset>
         <div className="mt-6 grid gap-4">
           {problem ? <Alert tone="danger">{problem}</Alert> : null}

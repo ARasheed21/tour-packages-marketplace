@@ -28,6 +28,8 @@ BOOKING_CREATE = RatePolicy("booking", "10/minute", key=Key.principal)
 PAYMENT_START = RatePolicy("payment_start", "10/minute", key=Key.principal)
 # The page asks every few seconds while it waits for the result.
 PAYMENT_CHECK = RatePolicy("payment_check", "10/minute", key=Key.principal)
+# Works out every date of a tour and holds the tour meanwhile.
+PRICE_SUGGESTIONS = RatePolicy("price_suggestions", "30/minute", key=Key.principal)
 # Each one emails a traveler.
 PROVIDER_CANCEL = RatePolicy("provider_cancel", "10/minute", key=Key.principal)
 # Each try checks a password, and each change sends an email that no other cap holds back.
