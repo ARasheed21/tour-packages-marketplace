@@ -61,7 +61,7 @@ The codes of each operation are in `x-error-codes` of the [API contract](openapi
 | 409 | `DATE_HAS_BOOKINGS` | Dates with open bookings keep their time. Ask an admin. |
 | 409 | `TOUR_DATE_PASSED` | The tour date has already started. |
 | 409 | `DATE_ALREADY_REQUESTED` | The traveler has an open request: `details.booking_id`. |
-| 409 | `PRICE_CHANGED` | The tour has the price in `details` now. |
+| 409 | `PRICE_CHANGED` | The tour date has the price in `details` now. |
 | 409 | `TOUR_NOT_ENDED` | This can be done once the tour has ended. |
 | 409 | `TOUR_NOT_STARTED` | This can be done once the tour has started. |
 | 409 | `COMPLETION_HELD` | The traveler reported a problem: our team decides. |

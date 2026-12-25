@@ -132,6 +132,7 @@ _OPERATIONS: dict[Access, str] = {
         PATCH /api/v1/provider/tours/{tour_id}
         DELETE /api/v1/provider/tours/{tour_id}
         PUT /api/v1/provider/tours/{tour_id}/cancellation-policy
+        PUT /api/v1/provider/tours/{tour_id}/price
         POST /api/v1/provider/tours/{tour_id}/submit-review
         POST /api/v1/provider/tours/{tour_id}/unpublish
         POST /api/v1/provider/tours/{tour_id}/dates

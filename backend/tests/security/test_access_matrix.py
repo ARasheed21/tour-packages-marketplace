@@ -102,6 +102,7 @@ async def _objects(session: AsyncSession) -> tuple[dict[Access, User], dict[str,
     }
     bodies = {
         "/images/order": {"image_ids": [ids["image_id"]]},
+        "/price": {"price_per_person": "60.00"},
         "/cancellation-policy": {"policy_id": str((await default_policy(session)).id)},
     }
     return owners, ids, bodies
