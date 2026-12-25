@@ -69,6 +69,28 @@ describe("Tour page", () => {
     expect(reviews).toHaveTextContent("Mona H.");
   });
 
+  it("asks for the dates without waiting for the tour", async () => {
+    serveTour();
+    let arrive = () => {};
+    const tourArrives = new Promise<void>((resolve) => (arrive = resolve));
+    let datesAsked = false;
+    server.use(
+      http.get(`${API}/tours/${ID}`, async () => {
+        await tourArrives;
+        return HttpResponse.json(makeTour());
+      }),
+      http.get(`${API}/tours/${ID}/dates`, () => {
+        datesAsked = true;
+        return HttpResponse.json([]);
+      }),
+    );
+    renderApp(PATH);
+    expect(await screen.findByText("Loading the tour")).toBeInTheDocument();
+    await waitFor(() => expect(datesAsked).toBe(true));
+    arrive();
+    expect(await screen.findByText("No dates are open right now.")).toBeInTheDocument();
+  });
+
   it('says "From", and names the price of each date, only when prices differ', async () => {
     const dates = [
       { id: "a", date: "2026-12-20", available_capacity: 3, price_per_person: "80.00" },

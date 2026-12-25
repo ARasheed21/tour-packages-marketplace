@@ -35,5 +35,5 @@ export interface Context {
   /** The visitor's address, as Cloudflare saw it. */
   address: string | null;
   /** For the log line. */
-  notes: { cache?: "HIT" | "MISS"; refused?: string; retried?: boolean };
+  notes: { cache?: "HIT" | "MISS" | "STALE"; refused?: string; retried?: boolean };
 }

@@ -34,3 +34,5 @@ export const BODY_LIMITS: readonly [RegExp, number][] = [
 export const TIMEOUT_MS = 30_000;
 export const RETRY_AFTER_MS = 500;
 export const BLOCKS_TTL_MS = 60_000;
+/** How much longer than the API said a public answer is given while a new one is fetched. */
+export const STALE_MS = 24 * 60 * 60_000;

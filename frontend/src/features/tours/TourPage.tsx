@@ -33,6 +33,7 @@ export function TourPage() {
 
 function LoadedTour({ tourId }: { tourId: string }) {
   const tour = useQuery(tourQuery(tourId));
+  useQuery(tourDatesQuery(tourId)); // asked for now, so that the dates arrive with the tour
 
   if (tour.isPending) return <TourSkeleton />;
   if (tour.error instanceof ApiError && tour.error.status === 404) return <TourGone />;
@@ -52,13 +53,23 @@ function LoadedTour({ tourId }: { tourId: string }) {
   return <TourDetails tour={tour.data} />;
 }
 
+/** The shape of the page, and longer than the screen, so that nothing jumps when it arrives. */
 function TourSkeleton() {
   return (
-    <div role="status" className="mx-auto max-w-page px-4 py-8 sm:px-6">
+    <div role="status" className="mx-auto min-h-dvh max-w-page px-4 py-6 sm:px-6 sm:py-8">
       <span className="sr-only">Loading the tour</span>
-      <Skeleton className="h-8 w-2/3" />
-      <Skeleton className="mt-3 h-5 w-1/3" />
-      <Skeleton className="mt-6 h-64 rounded-panel sm:h-96 lg:h-[28rem]" />
+      <Skeleton className="h-7 w-24" />
+      <Skeleton className="mt-2 h-10 w-2/3" />
+      <Skeleton className="mt-2 h-5 w-1/3" />
+      <Skeleton className="mt-5 h-64 rounded-panel sm:h-96 lg:h-[28rem]" />
+      <div className="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <Skeleton className="h-96 rounded-card lg:col-start-2 lg:row-start-1" />
+        <div className="grid gap-4 lg:col-start-1 lg:row-start-1">
+          <Skeleton className="h-28" />
+          <Skeleton className="h-7 w-1/3" />
+          <Skeleton className="h-40" />
+        </div>
+      </div>
     </div>
   );
 }

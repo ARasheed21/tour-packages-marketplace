@@ -7,7 +7,7 @@ import { formatDays, formatPrice } from "@/lib/format";
 import type { TourCardData } from "../api";
 import { tourPath } from "../paths";
 import { listedPrice } from "../price";
-import { Rating } from "./Rating";
+import { CardRating } from "./Rating";
 import { PHOTO_SIZES } from "./photo-sizes";
 import { TourPhoto } from "./TourPhoto";
 
@@ -42,7 +42,7 @@ export function TourCard({
             <Clock className="size-4 text-muted-foreground" aria-hidden />
             {formatDays(tour.duration_days)}
           </span>
-          <Rating average={tour.average_rating} count={tour.review_count} />
+          <CardRating average={tour.average_rating} count={tour.review_count} />
         </div>
         <p className="mt-auto pt-4 text-sm text-muted-foreground">
           {tour.prices_differ ? "From " : null}

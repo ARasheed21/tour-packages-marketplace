@@ -110,6 +110,7 @@ test("a tour from the provider's first visit to the traveler's review", async ({
     await traveler.getByRole("link", { name: title }).click();
     await expect(traveler.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await traveler
+      .getByRole("main")
       .getByRole("link", { name: /book|request/i })
       .first()
       .click();
@@ -168,6 +169,7 @@ test("a tour from the provider's first visit to the traveler's review", async ({
     await latecomer.goto(`/tours?q=${encodeURIComponent(title)}`);
     await latecomer.getByRole("link", { name: title }).click();
     await latecomer
+      .getByRole("main")
       .getByRole("link", { name: /book|request/i })
       .first()
       .click();

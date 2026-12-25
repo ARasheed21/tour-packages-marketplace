@@ -33,6 +33,16 @@ export function Rating({
   );
 }
 
+/** For a tour card: a tour that nobody has reviewed yet is new, not badly rated. */
+export function CardRating({ average, count }: { average: string; count: number }) {
+  if (count > 0) return <Rating average={average} count={count} />;
+  return (
+    <span className="rounded-full bg-primary-soft px-2 py-0.5 text-caption font-semibold text-primary">
+      New<span className="sr-only">, no reviews yet</span>
+    </span>
+  );
+}
+
 /** The stars of one review. */
 export function Stars({ rating }: { rating: number }) {
   return (

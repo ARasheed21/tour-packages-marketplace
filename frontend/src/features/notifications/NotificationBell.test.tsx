@@ -52,7 +52,8 @@ describe("Notification bell", () => {
       }),
     );
     renderApp();
-    expect(await screen.findByRole("link", { name: "Log in" })).toBeInTheDocument();
+    const banner = within(screen.getByRole("banner"));
+    expect(await banner.findByRole("link", { name: "Log in" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Notifications/ })).not.toBeInTheDocument();
     expect(asked).not.toHaveBeenCalled();
   });

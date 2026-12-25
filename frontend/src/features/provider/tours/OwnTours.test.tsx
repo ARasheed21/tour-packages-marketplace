@@ -496,7 +496,7 @@ describe("Photos", () => {
     expect(await screen.findByText("Your photos are still being sent.")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: /^one\.jpg/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send for review" })).toBeDisabled();
-    await user.click(screen.getByRole("link", { name: "My tours" }));
+    await user.click(within(screen.getByRole("main")).getByRole("link", { name: "My tours" }));
     await user.click(await screen.findByRole("button", { name: "Stay here" }));
     finish();
     expect(await screen.findByText("1 photo added.")).toBeInTheDocument();

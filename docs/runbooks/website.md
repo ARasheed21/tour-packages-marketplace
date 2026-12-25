@@ -8,7 +8,7 @@ Merge a pull request to `main`. Cloudflare builds `frontend/` and puts it live i
 
 Before that, the `journeys` check on the pull request has run the whole story of a booking in a real browser, with the real API: [frontend/e2e](../../frontend/e2e/README.md).
 
-Somebody who has the website open keeps the old version until they reload. If they open a kind of page they had not visited yet, they may see "This page didn't load", and a reload helps. Nobody needs to empty a cache: browsers keep the files, but ask each time whether they are still current. Don't change that to a longer caching time, because Cloudflare answers a missing file with the start page, and a browser would keep that as the script.
+Somebody who has the website open keeps the old version until they reload. If they open a kind of page they had not visited yet, the website reloads itself once to get the new version; if that fails too they see "This page didn't load" with a button. Nobody needs to empty a cache: browsers keep the files, but ask each time whether they are still current. Don't change that to a longer caching time, because Cloudflare answers a missing file with the start page, and a browser would keep that as the script.
 
 A change to both the API and the website reaches the two hosts at slightly different times. Add new things to the API first, in their own pull request, when the website can't work without them.
 
@@ -38,7 +38,7 @@ In this order ([frontend/worker/edge](../../frontend/worker/edge)); the API chec
 | The block list of Admin → **Blocked addresses**. It uses its last copy and fetches a new one at most once a minute, when a request goes to the API anyway. A change takes up to two minutes | `403 BLOCKED` |
 | Bodies over 1 MB (photos through the API: 10 MB) | `413` |
 | 600 requests a minute from one address, 60 on `/api/v1/auth/*`. Approximate, per Cloudflare location (`ratelimits` in [wrangler.jsonc](../../frontend/wrangler.jsonc)) | `429` |
-| Public tours, categories, destinations and reviews are kept for 60 seconds for visitors who are not signed in. The `X-Edge-Cache` header says `HIT` or `MISS` | the kept answer |
+| Public tours, categories, destinations and reviews are kept for 60 seconds for visitors who are not signed in. For a day after that, a visitor still gets the last answer at once while the Worker fetches a new one for the next visitor, so nobody waits for the sleeping server. The page asks again after a few seconds and shows the new answer. So a tour that was just hidden can still be seen by a few visitors, but not booked. The `X-Edge-Cache` header says `HIT`, `STALE` (the last answer) or `MISS` | the kept answer |
 | Asks the API, for at most 30 seconds. Reads are tried a second time when Railway does not answer | `502 UPSTREAM_UNAVAILABLE`, `504 UPSTREAM_TIMEOUT` |
 
 Each request leaves one line in Cloudflare → the Worker → **Observability** with its `request_id`, which is the same id as in Railway's log. An answer from the cache or a refusal has no line in Railway.
