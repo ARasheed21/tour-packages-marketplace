@@ -186,6 +186,7 @@ async def make_tour_date(
     reserved: int = 0,
     status: TourDateStatus = TourDateStatus.open,
     start_time: time = time(0),
+    **fields: Any,
 ) -> TourDate:
     """A date of the tour. Tours made here are in UTC and their dates start at 00:00, so a
     date's start is the start of its UTC day (as before tours had a time zone)."""
@@ -196,6 +197,7 @@ async def make_tour_date(
         capacity=capacity,
         reserved_capacity=reserved,
         status=status,
+        **fields,
     )
     place(item, tour)
     session.add(item)

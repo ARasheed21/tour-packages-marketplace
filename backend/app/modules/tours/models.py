@@ -8,12 +8,14 @@ from sqlalchemy import (
     CheckConstraint,
     Enum,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     Numeric,
     String,
     Text,
     UniqueConstraint,
+    func,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
@@ -73,7 +75,10 @@ class Tour(UUIDPkMixin, TimestampMixin, Base):
     short_description: Mapped[str | None] = mapped_column(String(300))
     description: Mapped[str | None] = mapped_column(Text)
     duration_days: Mapped[int | None]
+    # What a date without a price of its own costs. tours/pricing.py answers what a traveler pays.
     price_per_person: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    # The lowest price that can be booked, for the public list. Kept right by tours/pricing.py.
+    from_price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
     currency: Mapped[str] = mapped_column(CHAR(3), default="USD", server_default="USD")
     max_group_size: Mapped[int | None]
     meeting_point: Mapped[str | None] = mapped_column(String(500))
@@ -168,6 +173,7 @@ class TourDate(UUIDPkMixin, TimestampMixin, Base):
     # Derived from the three above by tours.times.tour_times(); every rule uses these.
     starts_at: Mapped[dt.datetime] = mapped_column(index=True)
     ends_at: Mapped[dt.datetime]
+    price_per_person: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))  # None: the tour's
     capacity: Mapped[int]
     reserved_capacity: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     status: Mapped[TourDateStatus] = mapped_column(
@@ -183,8 +189,36 @@ class TourDate(UUIDPkMixin, TimestampMixin, Base):
         # For the bookings' foreign key, which checks that the date is one of the booking's tour.
         UniqueConstraint("id", "tour_id", name="uq_tour_dates_id_tour_id"),
         CheckConstraint("ends_at > starts_at", name="ends_after_start"),
+        CheckConstraint("price_per_person > 0", name="price_positive"),
         CheckConstraint("capacity >= 1", name="capacity_positive"),
         CheckConstraint(
             "reserved_capacity >= 0 AND reserved_capacity <= capacity", name="reserved_in_range"
         ),
+    )
+
+
+class PriceChange(UUIDPkMixin, Base):
+    """Who changed which price, and when. Without a date it is the tour's price, and an empty
+    price means none: of a date, that it costs what the tour costs."""
+
+    __tablename__ = "price_changes"
+
+    tour_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tours.id", ondelete="CASCADE"))
+    tour_date_id: Mapped[uuid.UUID | None]
+    old_price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    new_price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # The moment of the change, under the tour's lock. now() is when the transaction began: of two
+    # that overlap, the later change could get the earlier time.
+    created_at: Mapped[dt.datetime] = mapped_column(server_default=func.clock_timestamp())
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tour_date_id", "tour_id"],
+            ["tour_dates.id", "tour_dates.tour_id"],
+            name="fk_price_changes_date_of_tour",
+            ondelete="CASCADE",
+        ),
+        Index("ix_price_changes_tour_id_created_at", "tour_id", "created_at"),
+        Index("ix_price_changes_tour_date_id_created_at", "tour_date_id", "created_at"),
     )
