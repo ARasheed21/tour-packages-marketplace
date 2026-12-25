@@ -32,3 +32,7 @@ One that only suggests can't do harm that nobody notices.
 - With the switch off, "use" is refused, and dismissing still works.
 - Dismissing twice keeps the first reason.
 - `price_at` and `last_change` work on a log that was read once, so a hundred dates cost one query.
+- The results count before and after for the same suggestions. The plan left one whose time after the answer
+  isn't over out of "after" only, which would compare two different groups.
+- Averages are all bookings divided by all days, not the mean of one average per date. A date that was made
+  an hour before its answer would otherwise count as many bookings a day.

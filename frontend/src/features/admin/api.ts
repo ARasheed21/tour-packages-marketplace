@@ -709,3 +709,17 @@ export function analyticsHealthQuery(days: number) {
     ...FRESH,
   });
 }
+
+// --- pricing ----------------------------------------------------------------------------
+
+export type PricingReport = Schemas["PricingReportOut"];
+
+export function pricingReportQuery(days: number) {
+  return queryOptions({
+    queryKey: ["admin", "pricing", days],
+    queryFn: ({ signal }) =>
+      unwrap(api.GET("/api/v1/admin/pricing/report", { params: { query: { days } }, signal })),
+    placeholderData: keepPreviousData,
+    ...FRESH,
+  });
+}

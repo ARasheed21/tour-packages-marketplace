@@ -13,6 +13,7 @@ Why it is built this way: [ADR 15](../adr/0015-price-suggestions.md). The full d
 | `app/pricing_config.py` | The rules, limits, steps and sentences for tours |
 | `app/integrations/pricing.py` | Collects the facts for the rules, in at most four queries for a whole tour |
 | `app/modules/pricing/` | Saves, uses and dismisses suggestions, and the lowest price |
+| `app/modules/pricing/report.py` | The results for admins |
 | `app/modules/tours/pricing.py` | The only place that changes a price. "Use" goes through it too |
 
 Tables: `price_suggestions` (one open one per date at most) and `price_lowest`. A price change that came
@@ -47,6 +48,51 @@ A tour gets them for its next 100 open dates. One is `open` when it is made. It 
 asking again gives another answer. "Use" works everything out again under the tour's lock: if the answer
 is now another one, nothing changes and the provider gets `409 SUGGESTION_OUTDATED`. The scheduled run
 (`price_suggestions`) ends the ones nobody answered and deletes all after 25 months.
+
+## The results
+
+Admin → Pricing (`GET /api/v1/admin/pricing/report?days=90`) shows the suggestions made in the last so many days:
+
+- how many are open, used, dismissed or ended, also per reason, and why providers said no;
+- for used and dismissed ones, higher and lower prices apart: accepted bookings per date and day in the
+  14 days before and after the answer, and how full the dates were that have started.
+
+**It shows what happened next, not what a suggestion caused.** Prices often go up because a date already
+sells well. How it counts:
+
+- A booking counts at the moment the traveler asked, if it is now accepted, completed or a no-show. One
+  that was cancelled later doesn't, and older bookings had more time for that. One that still waits for its
+  answer or its payment doesn't count yet.
+- The time before begins when the date was made, if that is less than 14 days before the answer. The
+  time after ends when the date starts. Bookings and days are added up over all suggestions, and then divided.
+- Before and after are about the same suggestions: those whose time after the answer is over.
+- A date with two answers of the same kind counts once among the past dates.
+- Under 20 suggestions (or dates) there is no average.
+
+## When a model could help
+
+The first check makes sense at about **300 answered suggestions and 500 bookings, with several prices for
+the same tours**. That threshold is a guess, and the counts on Admin → Pricing show how far away it is. A
+simple model would learn that higher prices sell more, because prices go up when demand is high. One way
+around that is to use the suggestions themselves and the time until providers follow them, which is why
+each suggestion is saved with the time of its answer
+([the spec, "When AI comes in"](../superpowers/specs/2026-12-24-pricing-design.md)). A model would then join as
+one more rule: the limits, the reasons and the provider's decision stay as they are.
+
+## Using the engine in another project
+
+The engine has no word about tours. Another project installs the same file and brings its own pack:
+
+1. **Facts:** a frozen data class with at least `price` and `currency`.
+2. **Rules:** functions that read the facts and give a `Signal` (a code and a percentage) or `None`.
+   Rules in one group exclude each other, and the groups are added up.
+3. **Limits, blocks and steps:** the allowed range, what stops a suggestion, and how prices are rounded.
+4. **Messages:** one sentence for each code.
+
+Put them in a `Policy` and call `recommend(facts, policy, now)`. The answer is a `Suggestion` or a
+`NoSuggestion` with its reason. Collecting the facts, saving suggestions and changing prices stay in that
+project. `app/pricing_config.py` is the pack for tours, and the
+[engine's README](https://github.com/ARasheed21/pricing-engine#readme) has a small shop as an example.
 
 ## Switching it off
 

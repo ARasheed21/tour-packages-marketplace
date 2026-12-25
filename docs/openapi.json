@@ -6733,6 +6733,65 @@
         "title": "PreferencesUpdate",
         "type": "object"
       },
+      "PriceDismissReasonCount": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DismissReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: the provider gave none."
+          },
+          "suggestions": {
+            "title": "Suggestions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reason",
+          "suggestions"
+        ],
+        "title": "PriceDismissReasonCount",
+        "type": "object"
+      },
+      "PriceReasonCounts": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "dismissed": {
+            "title": "Dismissed",
+            "type": "integer"
+          },
+          "expired": {
+            "description": "Nobody answered in time, or a newer suggestion took its place.",
+            "title": "Expired",
+            "type": "integer"
+          },
+          "open": {
+            "title": "Open",
+            "type": "integer"
+          },
+          "used": {
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "open",
+          "used",
+          "dismissed",
+          "expired",
+          "code"
+        ],
+        "title": "PriceReasonCounts",
+        "type": "object"
+      },
       "PriceReasonOut": {
         "properties": {
           "code": {
@@ -6749,6 +6808,113 @@
           "message"
         ],
         "title": "PriceReasonOut",
+        "type": "object"
+      },
+      "PriceResultOut": {
+        "description": "What happened after one kind of answer. That isn't what the answer caused.",
+        "properties": {
+          "answer": {
+            "enum": [
+              "used",
+              "dismissed"
+            ],
+            "title": "Answer",
+            "type": "string"
+          },
+          "bookings_per_day_after": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The same for the 14 days after it, or until the date starts.",
+            "title": "Bookings Per Day After"
+          },
+          "bookings_per_day_before": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Accepted bookings per date and day, in the 14 days before the answer or since the date was made. Null under `min_results` suggestions.",
+            "title": "Bookings Per Day Before"
+          },
+          "direction": {
+            "enum": [
+              "raise",
+              "cut"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "past_dates": {
+            "description": "Their dates that have started, each counted once.",
+            "title": "Past Dates",
+            "type": "integer"
+          },
+          "share_sold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Places sold on the past dates, from 0 to 1. Null under `min_results` dates.",
+            "title": "Share Sold"
+          },
+          "suggestions": {
+            "description": "Those whose 14 days after the answer are over, or whose date has started. Both averages are about them.",
+            "title": "Suggestions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "answer",
+          "direction",
+          "suggestions",
+          "bookings_per_day_before",
+          "bookings_per_day_after",
+          "past_dates",
+          "share_sold"
+        ],
+        "title": "PriceResultOut",
+        "type": "object"
+      },
+      "PriceSuggestionCounts": {
+        "properties": {
+          "dismissed": {
+            "title": "Dismissed",
+            "type": "integer"
+          },
+          "expired": {
+            "description": "Nobody answered in time, or a newer suggestion took its place.",
+            "title": "Expired",
+            "type": "integer"
+          },
+          "open": {
+            "title": "Open",
+            "type": "integer"
+          },
+          "used": {
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "open",
+          "used",
+          "dismissed",
+          "expired"
+        ],
+        "title": "PriceSuggestionCounts",
         "type": "object"
       },
       "PriceSuggestionDismiss": {
@@ -6819,6 +6985,54 @@
           "expires_at"
         ],
         "title": "PriceSuggestionOut",
+        "type": "object"
+      },
+      "PricingReportOut": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/PriceSuggestionCounts"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "dismiss_reasons": {
+            "items": {
+              "$ref": "#/components/schemas/PriceDismissReasonCount"
+            },
+            "title": "Dismiss Reasons",
+            "type": "array"
+          },
+          "min_results": {
+            "description": "How many it takes before an average is shown.",
+            "title": "Min Results",
+            "type": "integer"
+          },
+          "reasons": {
+            "description": "A suggestion with two reasons counts under both.",
+            "items": {
+              "$ref": "#/components/schemas/PriceReasonCounts"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/PriceResultOut"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "days",
+          "min_results",
+          "counts",
+          "dismiss_reasons",
+          "reasons",
+          "results"
+        ],
+        "title": "PricingReportOut",
         "type": "object"
       },
       "ProviderBookingCancel": {
@@ -17901,6 +18115,114 @@
         "summary": "Solve Payout Problem",
         "tags": [
           "admin: payments"
+        ]
+      }
+    },
+    "/api/v1/admin/pricing/report": {
+      "get": {
+        "description": "How many price suggestions were used and dismissed, and the bookings before and after. It\nshows what happened next, not what a suggestion caused.",
+        "operationId": "pricing_report_api_v1_admin_pricing_report_get",
+        "parameters": [
+          {
+            "description": "Suggestions made in the last so many days.",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 90,
+              "description": "Suggestions made in the last so many days.",
+              "maximum": 366,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PricingReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Pricing Report",
+        "tags": [
+          "admin: price suggestions"
         ]
       }
     },

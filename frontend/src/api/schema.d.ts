@@ -920,6 +920,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/pricing/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pricing Report
+         * @description How many price suggestions were used and dismissed, and the bookings before and after. It
+         *     shows what happened next, not what a suggestion caused.
+         */
+        get: operations["pricing_report_api_v1_admin_pricing_report_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/providers": {
         parameters: {
             query?: never;
@@ -5609,12 +5630,90 @@ export interface components {
             /** Items */
             items: components["schemas"]["PreferenceIn"][];
         };
+        /** PriceDismissReasonCount */
+        PriceDismissReasonCount: {
+            /** @description Null: the provider gave none. */
+            reason: components["schemas"]["DismissReason"] | null;
+            /** Suggestions */
+            suggestions: number;
+        };
+        /** PriceReasonCounts */
+        PriceReasonCounts: {
+            /** Code */
+            code: string;
+            /** Dismissed */
+            dismissed: number;
+            /**
+             * Expired
+             * @description Nobody answered in time, or a newer suggestion took its place.
+             */
+            expired: number;
+            /** Open */
+            open: number;
+            /** Used */
+            used: number;
+        };
         /** PriceReasonOut */
         PriceReasonOut: {
             /** Code */
             code: string;
             /** Message */
             message: string;
+        };
+        /**
+         * PriceResultOut
+         * @description What happened after one kind of answer. That isn't what the answer caused.
+         */
+        PriceResultOut: {
+            /**
+             * Answer
+             * @enum {string}
+             */
+            answer: "used" | "dismissed";
+            /**
+             * Bookings Per Day After
+             * @description The same for the 14 days after it, or until the date starts.
+             */
+            bookings_per_day_after: number | null;
+            /**
+             * Bookings Per Day Before
+             * @description Accepted bookings per date and day, in the 14 days before the answer or since the date was made. Null under `min_results` suggestions.
+             */
+            bookings_per_day_before: number | null;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "raise" | "cut";
+            /**
+             * Past Dates
+             * @description Their dates that have started, each counted once.
+             */
+            past_dates: number;
+            /**
+             * Share Sold
+             * @description Places sold on the past dates, from 0 to 1. Null under `min_results` dates.
+             */
+            share_sold: number | null;
+            /**
+             * Suggestions
+             * @description Those whose 14 days after the answer are over, or whose date has started. Both averages are about them.
+             */
+            suggestions: number;
+        };
+        /** PriceSuggestionCounts */
+        PriceSuggestionCounts: {
+            /** Dismissed */
+            dismissed: number;
+            /**
+             * Expired
+             * @description Nobody answered in time, or a newer suggestion took its place.
+             */
+            expired: number;
+            /** Open */
+            open: number;
+            /** Used */
+            used: number;
         };
         /** PriceSuggestionDismiss */
         PriceSuggestionDismiss: {
@@ -5646,6 +5745,26 @@ export interface components {
             reasons: components["schemas"]["PriceReasonOut"][];
             /** Suggested Price */
             suggested_price: string;
+        };
+        /** PricingReportOut */
+        PricingReportOut: {
+            counts: components["schemas"]["PriceSuggestionCounts"];
+            /** Days */
+            days: number;
+            /** Dismiss Reasons */
+            dismiss_reasons: components["schemas"]["PriceDismissReasonCount"][];
+            /**
+             * Min Results
+             * @description How many it takes before an average is shown.
+             */
+            min_results: number;
+            /**
+             * Reasons
+             * @description A suggestion with two reasons counts under both.
+             */
+            reasons: components["schemas"]["PriceReasonCounts"][];
+            /** Results */
+            results: components["schemas"]["PriceResultOut"][];
         };
         /**
          * ProviderBookingCancel
@@ -11867,6 +11986,81 @@ export interface operations {
             };
             /** @description - `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file. */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    pricing_report_api_v1_admin_pricing_report_get: {
+        parameters: {
+            query?: {
+                /** @description Suggestions made in the last so many days. */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PricingReportOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters. */
+            414: {
                 headers: {
                     [name: string]: unknown;
                 };
