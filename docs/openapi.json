@@ -23004,7 +23004,7 @@
                 }
               }
             },
-            "description": "- `CANCELLATION_POLICY_CHANGED`: The tour has another cancellation policy now. `details.cancellation_terms` has it.\n- `IDEMPOTENCY_CONFLICT`: The key was already used for a different request.\n- `INSUFFICIENT_CAPACITY`: The tour date does not have enough places left.\n- `TOO_MANY_OPEN_REQUESTS`: The traveler has as many open requests as allowed.\n- `DATE_ALREADY_REQUESTED`: The traveler has an open request: `details.booking_id`.\n- `PRICE_CHANGED`: The tour has the price in `details` now.\n- `TOUR_DATE_UNAVAILABLE`: The tour date is closed, cancelled or in the past.",
+            "description": "- `CANCELLATION_POLICY_CHANGED`: The tour has another cancellation policy now. `details.cancellation_terms` has it.\n- `IDEMPOTENCY_CONFLICT`: The key was already used for a different request.\n- `INSUFFICIENT_CAPACITY`: The tour date does not have enough places left.\n- `TOO_MANY_OPEN_REQUESTS`: The traveler has as many open requests as allowed.\n- `DATE_ALREADY_REQUESTED`: The traveler has an open request: `details.booking_id`.\n- `PRICE_CHANGED`: The tour date has the price in `details` now.\n- `TOUR_DATE_UNAVAILABLE`: The tour date is closed, cancelled or in the past.",
             "x-error-codes": [
               "CANCELLATION_POLICY_CHANGED",
               "IDEMPOTENCY_CONFLICT",

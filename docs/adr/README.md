@@ -16,3 +16,4 @@ One short page per decision that would be expensive to change. The full design i
 11. [Our own analytics: anonymous events and daily totals in Postgres](0011-analytics.md)
 12. [Cancellation policies: tiered rules, copied onto each booking](0012-cancellation-policies.md)
 13. [Payments: after the provider accepts, in Egyptian pounds, on Paymob's page](0013-payments.md)
+14. [Prices: a live edit, an own price per date, and a saved "from" price](0014-prices.md)

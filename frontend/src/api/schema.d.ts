@@ -15390,7 +15390,7 @@ export interface operations {
              *     - `INSUFFICIENT_CAPACITY`: The tour date does not have enough places left.
              *     - `TOO_MANY_OPEN_REQUESTS`: The traveler has as many open requests as allowed.
              *     - `DATE_ALREADY_REQUESTED`: The traveler has an open request: `details.booking_id`.
-             *     - `PRICE_CHANGED`: The tour has the price in `details` now.
+             *     - `PRICE_CHANGED`: The tour date has the price in `details` now.
              *     - `TOUR_DATE_UNAVAILABLE`: The tour date is closed, cancelled or in the past.
              */
             409: {
