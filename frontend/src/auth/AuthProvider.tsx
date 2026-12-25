@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 import { isTemporary } from "@/api/errors";
+import { takeOldAnswers } from "@/api/old-answers";
 import { isPublicData } from "@/app/queryClient";
 
 import { AuthContext, type AuthState, type AuthStatus } from "./AuthContext";
@@ -42,6 +43,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         channel?.postMessage(nextId);
       }
       previousId = nextId;
+      // Signed-in people get today's prices and places, also for what they opened before that.
+      if (next && takeOldAnswers()) void queryClient.invalidateQueries({ predicate: isPublicData });
     });
 
     if (channel) {

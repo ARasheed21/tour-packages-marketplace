@@ -447,10 +447,21 @@ describe("the cache", () => {
     const label = (response: Response) => response.headers.get("X-Edge-Cache");
     /** Cloudflare's cache of one location, for several isolates. */
     function location() {
-      const kept = new Map<string, Response>();
+      const kept = new Map<string, { response: Response; until: number }>();
       return () => ({
-        match: (key: string) => Promise.resolve(kept.get(key)?.clone()),
-        put: (key: string, response: Response) => Promise.resolve(void kept.set(key, response)),
+        match: (key: string) => {
+          const found = kept.get(key);
+          return Promise.resolve(
+            found && found.until > Date.now() ? found.response.clone() : undefined,
+          );
+        },
+        put: (key: string, response: Response) => {
+          // Like Cloudflare: s-maxage before max-age.
+          const control = response.headers.get("Cache-Control") ?? "";
+          const age = /s-maxage=(\d+)/.exec(control) ?? /max-age=(\d+)/.exec(control);
+          kept.set(key, { response, until: Date.now() + Number(age?.[1] ?? 0) * 1000 });
+          return Promise.resolve();
+        },
         delete: (key: string) => Promise.resolve(kept.delete(key)),
       });
     }
@@ -524,6 +535,11 @@ describe("the cache", () => {
     it.each([
       ["is down", () => HttpResponse.json({}, { status: 503, headers: { "X-Request-ID": "a" } })],
       ["is busy", () => HttpResponse.json({}, { status: 429 })],
+      [
+        "blocks the visitor who asks",
+        () => HttpResponse.json({}, { status: 403, headers: { "X-Request-ID": "a" } }),
+      ],
+      ["is not there, says its host", () => HttpResponse.json({}, { status: 404 })],
     ])("keeps the answer while the API %s", async (_, trouble) => {
       const seen = api(tours(), trouble, trouble, tours());
       const edge = makeEdge(location());
@@ -539,7 +555,7 @@ describe("the cache", () => {
     });
 
     it.each([
-      ["is gone", () => HttpResponse.json({}, { status: 404 })],
+      ["is gone", () => HttpResponse.json({}, { status: 404, headers: { "X-Request-ID": "a" } })],
       ["is no longer public", tours({ "Cache-Control": "no-store" })],
     ])("drops an answer that %s, in every isolate", async (_, gone) => {
       const seen = api(tours(), gone);
@@ -551,6 +567,16 @@ describe("the cache", () => {
       expect((await edge("/api/v1/tours/1")).headers.has("X-Edge-Cache")).toBe(false);
       expect((await makeEdge(shared)("/api/v1/tours/1")).headers.has("X-Edge-Cache")).toBe(false);
       expect(seen).toHaveLength(4);
+    });
+
+    it("has an old answer for an isolate that just started", async () => {
+      api(tours());
+      const shared = location();
+      await makeEdge(shared)("/api/v1/tours");
+      later(HOUR);
+      const response = await makeEdge(shared)("/api/v1/tours");
+      expect(label(response)).toBe("STALE");
+      expect(await response.json()).toEqual({ n: 1 });
     });
 
     it("forgets after a day", async () => {

@@ -17,6 +17,27 @@ describe("Session", () => {
     expect(within(screen.getByRole("banner")).queryByRole("link", { name: "Log in" })).toBeNull();
   });
 
+  it("asks again for public data that was old, once it knows who is there", async () => {
+    let signIn = () => {};
+    const restored = new Promise<void>((resolve) => (signIn = resolve));
+    const asked: (string | null)[] = [];
+    server.use(
+      http.post(`${API}/auth/refresh`, async () => {
+        await restored;
+        return HttpResponse.json(tokenFor(makeUser()));
+      }),
+      http.get(`${API}/categories`, ({ request }) => {
+        const who = request.headers.get("Authorization");
+        asked.push(who);
+        return HttpResponse.json([], { headers: who ? {} : { "X-Edge-Cache": "STALE" } });
+      }),
+    );
+    renderApp("/");
+    await waitFor(() => expect(asked).toEqual([null]));
+    signIn();
+    await waitFor(() => expect(asked).toEqual([null, "Bearer access-1"]), { timeout: 1_000 });
+  });
+
   it("sends signed-out visitors of a protected page to log in, keeping where they were going", async () => {
     const { router } = renderApp("/account/profile");
 

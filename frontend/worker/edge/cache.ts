@@ -125,8 +125,7 @@ export class AnswerCache {
       const seconds = sharedSeconds(response);
       if (seconds) return await this.store(key, response, seconds);
       await response.body?.cancel();
-      // Trouble passes, so the old answer stays. Any other answer means that it is no longer true.
-      if (response.status < 500 && response.status !== 429) await this.drop(key);
+      if (isNoLongerTrue(response)) await this.drop(key);
     } catch (error) {
       console.warn("A kept answer could not be renewed.", String(error));
     } finally {
@@ -157,6 +156,16 @@ export class AnswerCache {
       console.warn("An answer could not be kept.", String(error));
     }
   }
+}
+
+/**
+ * Only the API itself (its answers carry a request id) can say that something is gone or no longer
+ * public. Trouble passes, a refusal is about one visitor, and the host of an API that is down may
+ * say 404 too: the old answer stays.
+ */
+function isNoLongerTrue(response: Response): boolean {
+  if (response.status === 200) return true;
+  return [404, 410].includes(response.status) && response.headers.has("X-Request-ID");
 }
 
 /** Cloudflare's cache drops a copy when its Cache-Control says so, so it gets the longer time. */

@@ -3,7 +3,7 @@
  * in pixels says, so with the true width it would fetch the 2048 px file of every photo. With this
  * width it takes the 960 px one, which looks the same there and is a quarter of the size.
  */
-const PHONE = "20rem";
+const PHONE = "(min-resolution: 2dppx) 20rem, 100vw";
 
 export const PHOTO_SIZES = {
   /** A small square in a row of a list. */
