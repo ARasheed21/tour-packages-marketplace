@@ -1,6 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 
+import { formatMonth } from "@/lib/format";
+import { comingMonths } from "@/lib/months";
 import { API, apiError, page } from "@/test/handlers";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/server";
@@ -59,6 +61,32 @@ describe("Tour list", () => {
     expect(differs).toHaveTextContent("From $50 per person");
     expect(same).toHaveTextContent("$80 per person");
     expect(same).not.toHaveTextContent("From");
+  });
+
+  it("finds tours for a month, and opens them with it", async () => {
+    const searches = recordSearches();
+    const { user, router } = renderApp("/tours");
+    await screen.findByRole("article");
+    const [month = ""] = comingMonths(2).slice(-1);
+    const name = formatMonth(month);
+    await user.selectOptions(within(filters()).getByLabelText("Month"), name);
+
+    await waitFor(() => expect(searches.at(-1)).toEqual({ month, sort: "newest" }));
+    const link = await screen.findByRole("link", { name: "Valley of the Kings Day Tour" });
+    await waitFor(() =>
+      expect(link.getAttribute("href")).toMatch(new RegExp(`\\?month=${month}$`)),
+    );
+    await user.click(screen.getByRole("button", { name: `Remove filter: ${name}` }));
+    expect(router.state.location.search).toBe("");
+  });
+
+  it("keeps a month that is over in sight, so that it can be taken away", async () => {
+    recordSearches();
+    renderApp("/tours?month=2020-01");
+    await screen.findByRole("article");
+    const select = within(filters()).getByLabelText("Month");
+    expect(select).toHaveDisplayValue("January 2020");
+    expect(screen.getByRole("button", { name: "Remove filter: January 2020" })).toBeVisible();
   });
 
   it("asks the API for the filters in the address", async () => {

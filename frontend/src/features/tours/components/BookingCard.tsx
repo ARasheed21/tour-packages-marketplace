@@ -16,7 +16,7 @@ import { DatePicker } from "./DatePicker";
 export function BookingCard({
   tour,
   dates,
-  choice: { chosen, gone, choose },
+  choice,
   canBook,
 }: {
   tour: Tour;
@@ -24,6 +24,7 @@ export function BookingCard({
   choice: DateChoice;
   canBook: boolean;
 }) {
+  const { chosen, missing } = choice;
   const { price, differs } = bookablePrice(tour, dates);
   return (
     <aside
@@ -38,13 +39,15 @@ export function BookingCard({
         </span>{" "}
         per person
       </p>
-      <DatePicker tour={tour} chosen={chosen} onChoose={canBook ? choose : undefined} />
+      <DatePicker tour={tour} choice={choice} canBook={canBook} />
       {/* Always there, because screen readers only read a status that changes. */}
       <p
         role="status"
         className="rounded-button bg-danger-soft p-3 text-sm font-medium text-danger-hover empty:hidden"
       >
-        {gone && canBook ? "That date can't be booked any more. Choose another one." : null}
+        {missing === "date" && canBook
+          ? "That date can't be booked any more. Choose another one."
+          : null}
       </p>
       {chosen && canBook ? (
         <div className="grid gap-2.5">

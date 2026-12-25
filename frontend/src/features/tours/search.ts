@@ -1,4 +1,6 @@
 import type { components, paths } from "@/api/schema";
+import { formatMonth } from "@/lib/format";
+import { comingMonths, readMonth } from "@/lib/months";
 
 export type ApiQuery = NonNullable<paths["/api/v1/tours"]["get"]["parameters"]["query"]>;
 export type TourSort = components["schemas"]["TourSort"];
@@ -24,11 +26,18 @@ export const RATINGS = [
   { value: "3", label: "3 and up" },
 ] as const;
 
+/** The coming year. A tour's own page also shows its dates after that. */
+export function monthOptions(): { value: string; label: string }[] {
+  return comingMonths(12).map((month) => ({ value: month, label: formatMonth(month) }));
+}
+
 /** What a visitor is looking for. It lives in the page's address, so it can be shared. */
 export interface TourFilters {
   q: string | null;
   destination: string | null;
   category: string | null;
+  /** Such as "2027-03": tours with a date in it that can be booked. */
+  month: string | null;
   minPrice: string | null;
   maxPrice: string | null;
   length: string | null;
@@ -40,6 +49,7 @@ export const NO_FILTERS: TourFilters = {
   q: null,
   destination: null,
   category: null,
+  month: null,
   minPrice: null,
   maxPrice: null,
   length: null,
@@ -80,6 +90,7 @@ export function readFilters(params: URLSearchParams): TourFilters {
     q: searchText(params.get("q")),
     destination: slug(params.get("destination")),
     category: slug(params.get("category")),
+    month: readMonth(params.get("month")),
     minPrice: price(params.get("min_price")),
     maxPrice: price(params.get("max_price")),
     length: oneOf(params.get("length"), LENGTHS),
@@ -95,6 +106,7 @@ export function writeFilters(filters: TourFilters): URLSearchParams {
     ["q", filters.q],
     ["destination", filters.destination],
     ["category", filters.category],
+    ["month", filters.month],
     ["min_price", filters.minPrice],
     ["max_price", filters.maxPrice],
     ["length", filters.length],
@@ -110,6 +122,7 @@ export function toApiQuery(filters: TourFilters): ApiQuery {
   if (filters.q) query.q = filters.q;
   if (filters.destination) query.destination = filters.destination;
   if (filters.category) query.category = filters.category;
+  if (filters.month) query.month = filters.month;
   if (filters.minPrice) query.min_price = filters.minPrice;
   if (filters.maxPrice) query.max_price = filters.maxPrice;
   if (filters.minRating) query.min_rating = filters.minRating;
@@ -126,6 +139,7 @@ export function activeFilterCount(filters: TourFilters): number {
   return [
     filters.destination,
     filters.category,
+    filters.month,
     filters.minPrice ?? filters.maxPrice,
     filters.length,
     filters.minRating,

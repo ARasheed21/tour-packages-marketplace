@@ -6,12 +6,13 @@ describe("readFilters", () => {
   it("reads a full address", () => {
     expect(
       read(
-        "q=nile&destination=luxor&category=city-tours&min_price=20&max_price=99.5&length=2-3&min_rating=4&sort=price_asc",
+        "q=nile&destination=luxor&category=city-tours&month=2027-03&min_price=20&max_price=99.5&length=2-3&min_rating=4&sort=price_asc",
       ),
     ).toEqual({
       q: "nile",
       destination: "luxor",
       category: "city-tours",
+      month: "2027-03",
       minPrice: "20",
       maxPrice: "99.5",
       length: "2-3",
@@ -23,7 +24,7 @@ describe("readFilters", () => {
   it("ignores what the API would refuse", () => {
     expect(
       read(
-        "destination=Not%20a%20slug&category=../x&min_price=abc&max_price=-5&length=9&min_rating=11&sort=random",
+        "destination=Not%20a%20slug&category=../x&min_price=abc&max_price=-5&length=9&min_rating=11&sort=random&month=2027-13",
       ),
     ).toEqual(NO_FILTERS);
     expect(read("min_price=100000000&max_price=1.234")).toEqual(NO_FILTERS);
@@ -53,12 +54,16 @@ describe("writeFilters", () => {
   });
 
   it("survives a round trip", () => {
-    const query = "q=nile&destination=luxor&min_price=20&length=8%2B&min_rating=4.5";
+    const query = "q=nile&destination=luxor&month=2027-03&min_price=20&length=8%2B&min_rating=4.5";
     expect(writeFilters(read(query)).toString()).toBe(query);
   });
 });
 
 describe("toApiQuery", () => {
+  it("asks for the month", () => {
+    expect(toApiQuery(read("month=2027-03"))).toEqual({ month: "2027-03", sort: "newest" });
+  });
+
   it("turns a length into a range of days", () => {
     expect(toApiQuery(read("length=2-3"))).toEqual({
       min_duration: 2,
@@ -72,5 +77,6 @@ describe("toApiQuery", () => {
 describe("activeFilterCount", () => {
   it("counts a price range once, and not the search text or the order", () => {
     expect(activeFilterCount(read("q=nile&min_price=5&max_price=50&length=1&sort=rating"))).toBe(2);
+    expect(activeFilterCount(read("month=2027-03"))).toBe(1);
   });
 });

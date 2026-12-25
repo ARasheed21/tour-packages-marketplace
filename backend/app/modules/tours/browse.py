@@ -3,11 +3,11 @@
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, literal, or_, select, tuple_
+from sqlalchemy import ColumnElement, Select, exists, literal, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
@@ -17,7 +17,7 @@ from app.core.errors import NotFoundError
 from app.core.pagination import decode_cursor, encode_cursor, invalid_cursor
 from app.modules.catalog.models import Category, Destination
 from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourStatus
-from app.modules.tours.pricing import LISTED_PRICE, listed_price
+from app.modules.tours.pricing import LISTED_PRICE, bookable, listed_price
 from app.modules.tours.repository import WITH_RELATIONS
 from app.modules.tours.schemas import CENTS, TourSearch, TourSort
 from app.modules.users.models import ApprovalStatus, ProviderProfile
@@ -68,6 +68,12 @@ _ORDERS = {
     TourSort.rating: _Order(Tour.average_rating, lambda t: t.average_rating, True, _to_decimal),
     TourSort.popularity: _Order(Tour.booking_count, lambda t: t.booking_count, True, _to_int, int),
 }
+
+
+def month_bounds(month: str) -> tuple[date, date]:
+    """The first day of a month such as "2027-03", and the first day of the next one."""
+    year, number = map(int, month.split("-"))
+    return date(year, number, 1), date(year + number // 12, number % 12 + 1, 1)
 
 
 def visible[S: Select[*tuple[Any, ...]]](stmt: S) -> S:
@@ -152,6 +158,16 @@ class TourBrowser:
             stmt = stmt.where(Tour.duration_days <= params.max_duration)
         if params.min_rating is not None:
             stmt = stmt.where(Tour.average_rating >= params.min_rating)
+        if params.month is not None:
+            first, next_first = month_bounds(params.month)
+            stmt = stmt.where(
+                exists().where(
+                    TourDate.tour_id == Tour.id,
+                    TourDate.date >= first,
+                    TourDate.date < next_first,
+                    *bookable(utc_now()),
+                )
+            )
         if params.featured is not None:
             stmt = stmt.where(Tour.is_featured == params.featured)
         return stmt

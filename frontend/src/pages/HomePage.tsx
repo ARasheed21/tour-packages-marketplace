@@ -3,9 +3,9 @@ import { ArrowRight, Compass } from "lucide-react";
 import { useId } from "react";
 import { Link } from "react-router";
 
-import heroTall from "@/assets/hero-tall.svg";
-import hero from "@/assets/hero.svg";
-import pyramids from "@/assets/pyramids.svg";
+import hero1280 from "@/assets/hero-1280.webp";
+import hero1920 from "@/assets/hero-1920.webp";
+import heroPhone from "@/assets/hero-phone.webp";
 import { useAuth } from "@/auth/AuthContext";
 import { Button } from "@/components/ui/button";
 import { EmptyState, LoadError } from "@/components/ui/states";
@@ -50,26 +50,32 @@ export function HomePage() {
   );
 }
 
-/** The drawing stands in for a photo until there are real ones. The header lies on top of it. */
+/**
+ * Sailing boats on the Nile at Aswan. On wide screens the photo fills the hero, and the header
+ * lies on top of it. Below that it is under the search, and fades into the navy above.
+ */
 function Hero() {
   return (
     <section
       data-hero
-      className="relative isolate -mt-[calc(4rem+1px)] bg-primary-light pt-16 md:min-h-[min(700px,100svh)]"
+      className="relative isolate -mt-[calc(4rem+1px)] bg-primary pt-16 md:min-h-[min(700px,100svh)]"
     >
-      <picture>
-        <source media="(min-width: 480px)" srcSet={hero} />
-        <img
-          src={heroTall}
-          alt=""
-          fetchPriority="high"
-          className="absolute inset-0 -z-20 size-full object-cover object-[45%_100%] min-[480px]:object-bottom"
-        />
-      </picture>
-      <div
-        aria-hidden
-        className="absolute inset-0 -z-10 hidden bg-[linear-gradient(to_bottom,rgb(0_30_60/0.6),transparent_40%),linear-gradient(to_right,rgb(0_30_60/0.72),rgb(0_30_60/0.5)_40%,transparent_75%)] min-[480px]:block"
-      />
+      <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-84 md:inset-0 md:h-auto">
+        <picture>
+          <source
+            media="(min-width: 768px)"
+            srcSet={`${hero1280} 1280w, ${hero1920} 1920w`}
+            sizes="100vw"
+          />
+          <img
+            src={heroPhone}
+            alt=""
+            fetchPriority="high"
+            className="size-full object-cover object-bottom md:object-[50%_40%]"
+          />
+        </picture>
+        <div className="absolute inset-0 bg-linear-to-b from-primary to-transparent to-55% md:bg-[linear-gradient(to_bottom,rgb(0_30_60/0.7),transparent_45%),linear-gradient(to_right,rgb(0_30_60/0.78),rgb(0_30_60/0.55)_45%,transparent_85%)]" />
+      </div>
       <div className="mx-auto grid max-w-page gap-4.5 px-4 pt-7 pb-68 sm:px-6 md:gap-5.5 md:pt-14 md:pb-18">
         <h1 className="max-w-105 text-[2.25rem] leading-[1.1] font-bold tracking-[-0.02em] text-white md:text-[2.75rem] lg:max-w-155 lg:text-[3.75rem]">
           Find your next tour, booked with local experts
@@ -77,11 +83,33 @@ function Hero() {
         <p className="max-w-115 text-white md:text-[1.1875rem] md:leading-normal">
           Day trips, desert nights and city walks from providers we approve ourselves.
         </p>
-        <div className="max-w-190 md:mt-3.5">
+        <div className="max-w-190 md:mt-3.5 lg:max-w-240">
           <HeroSearch />
         </div>
       </div>
+      <PhotoCredit />
     </section>
+  );
+}
+
+/** The photo's license asks for its author, the license and what was changed. */
+function PhotoCredit() {
+  const link = "underline underline-offset-2 hover:no-underline focus-visible:outline-2";
+  return (
+    <p className="absolute right-0 bottom-0 rounded-tl-control bg-[rgb(0_20_40/0.72)] px-2.5 py-1.5 text-xs text-white">
+      Photo:{" "}
+      <a
+        href="https://commons.wikimedia.org/wiki/File:Nile_River,_Feluccas,_Aswan,_Egypt.jpg"
+        className={link}
+      >
+        Vyacheslav Argenberg
+      </a>
+      ,{" "}
+      <a href="https://creativecommons.org/licenses/by/4.0/" className={link}>
+        CC BY 4.0
+      </a>
+      , cropped
+    </p>
   );
 }
 
@@ -182,31 +210,25 @@ function HowItWorks() {
 function ListYourTours() {
   const titleId = useId();
   return (
-    <section aria-labelledby={titleId} className="relative isolate bg-primary-light">
-      <img
-        src={pyramids}
-        alt=""
-        loading="lazy"
-        className="absolute inset-0 -z-10 size-full object-cover object-[50%_36%]"
-      />
-      <div className="mx-auto max-w-page px-4 pt-50 pb-4 sm:px-6 md:py-18">
-        <div className="flex flex-col items-start gap-3.5 rounded-[20px] bg-primary p-6 text-white md:max-w-110 md:p-9">
+    <section aria-labelledby={titleId} className="mx-auto max-w-page px-4 py-11 sm:px-6 md:py-16">
+      <div className="grid items-center gap-x-12 gap-y-5 rounded-panel bg-primary p-6 text-white md:grid-cols-[1fr_auto] md:p-11">
+        <div className="grid gap-3">
           <h2 id={titleId} className={`${SECTION_TITLE} text-white`}>
             Do you run tours?
           </h2>
-          <p className="text-white/85">
+          <p className="max-w-150 text-white/85">
             Create packages, set dates and places, and answer requests from one dashboard. We check
             every company before its first tour goes live.
           </p>
-          <Button
-            asChild
-            size="lg"
-            variant="accent"
-            className="mt-1.5 font-bold focus-visible:outline-white"
-          >
-            <Link to="/register?as=provider">List your tours</Link>
-          </Button>
         </div>
+        <Button
+          asChild
+          size="lg"
+          variant="accent"
+          className="justify-self-start font-bold focus-visible:outline-white"
+        >
+          <Link to="/register?as=provider">List your tours</Link>
+        </Button>
       </div>
     </section>
   );

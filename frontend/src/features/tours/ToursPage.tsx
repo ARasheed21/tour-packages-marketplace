@@ -282,7 +282,7 @@ function Results({ filters, onShowAll }: { filters: TourFilters; onShowAll: () =
           title={NOTHING_MATCHES}
           action={<Button onClick={onShowAll}>Show all tours</Button>}
         >
-          Try another place, a wider price range or fewer filters.
+          Try another place or month, a wider price range or fewer filters.
         </EmptyState>
       </Announced>
     ) : (
@@ -306,7 +306,7 @@ function Results({ filters, onShowAll }: { filters: TourFilters; onShowAll: () =
       >
         {tours.map((tour) => (
           <li key={tour.id}>
-            <TourCard tour={tour} heading="h2" />
+            <TourCard tour={tour} month={filters.month} heading="h2" />
           </li>
         ))}
       </ul>

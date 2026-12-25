@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useEffect, useRef } from "react";
 
-import { formatPrice, slugLabel } from "@/lib/format";
+import { formatMonth, formatPrice, slugLabel } from "@/lib/format";
 
 import { categoriesQuery, destinationsQuery } from "../api";
 import { LENGTHS, NO_FILTERS, RATINGS, type TourFilters } from "../search";
@@ -35,6 +35,7 @@ export function ActiveFilters({
     { label: filters.q ? `“${filters.q}”` : null, clear: { q: null } },
     { label: nameOf(destinations.data, filters.destination), clear: { destination: null } },
     { label: nameOf(categories.data, filters.category), clear: { category: null } },
+    { label: filters.month ? formatMonth(filters.month) : null, clear: { month: null } },
     {
       label: LENGTHS.find((option) => option.value === filters.length)?.label,
       clear: { length: null },

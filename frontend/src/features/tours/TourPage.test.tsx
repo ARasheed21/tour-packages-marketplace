@@ -242,6 +242,96 @@ describe("Tour page", () => {
     expect(await screen.findByRole("radio", { checked: true })).toBeEnabled();
   });
 
+  describe("month by month", () => {
+    const dates = [
+      { id: "jan", date: "2099-01-30", available_capacity: 3 },
+      { id: "feb1", date: "2099-02-01", available_capacity: 0 },
+      { id: "feb2", date: "2099-02-03", available_capacity: 2 },
+      { id: "mar", date: "2099-03-05", available_capacity: 0 },
+    ];
+    const month = () => screen.findByRole("combobox", { name: "Month" });
+    const shownIds = () =>
+      screen.queryAllByRole<HTMLInputElement>("radio").map((radio) => radio.value);
+
+    it("shows the dates of the chosen month, and chooses the first one with places", async () => {
+      serveTour({ dates });
+      const { user, router } = renderApp(PATH);
+      const select = await month();
+      expect(select).toHaveValue("2099-01");
+      expect(
+        within(select)
+          .getAllByRole("option")
+          .map((option) => option.textContent),
+      ).toEqual(["January 2099", "February 2099", "March 2099 (sold out)"]);
+      expect(shownIds()).toEqual(["jan"]);
+
+      await user.selectOptions(select, "February 2099");
+      expect(shownIds()).toEqual(["feb1", "feb2"]);
+      expect(screen.getByText("2 dates in February 2099")).toBeInTheDocument();
+      expect(screen.getByRole("radio", { checked: true })).toHaveAttribute("value", "feb2");
+      expect(router.state.location.search).toBe("?month=2099-02");
+    });
+
+    it("opens with the month of the search", async () => {
+      serveTour({ dates });
+      renderApp(`${PATH}?month=2099-02`);
+      expect(await month()).toHaveValue("2099-02");
+      expect(shownIds()).toEqual(["feb1", "feb2"]);
+    });
+
+    it("lets the chosen date decide when the month in the address is another", async () => {
+      serveTour({ dates });
+      const { user, router } = renderApp(`${PATH}?month=2099-01&date=feb2`);
+      expect(await month()).toHaveValue("2099-02");
+      // Another month ends the choice of the date.
+      await user.selectOptions(await month(), "January 2099");
+      expect(shownIds()).toEqual(["jan"]);
+      expect(router.state.location.search).toBe("?month=2099-01");
+    });
+
+    it("says so when the month has no places, and leads to the others", async () => {
+      serveTour({ dates });
+      const { user } = renderApp(`${PATH}?month=2099-05`);
+      expect(await month()).toHaveValue("2099-05");
+      expect(screen.getByText("No dates in May 2099. Choose another month.")).toBeInTheDocument();
+      expect(shownIds()).toEqual([]);
+      const bar = screen.getByRole("region", { name: "Your choice" });
+      expect(bar).toHaveTextContent("No places in May 2099.");
+      await user.click(within(bar).getByRole("button", { name: "Choose a month" }));
+      expect(await month()).toHaveFocus();
+
+      await user.selectOptions(await month(), "March 2099 (sold out)");
+      expect(screen.getByText("March 2099 is sold out. Choose another month.")).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Request to book" })).not.toBeInTheDocument();
+    });
+
+    it.each(["2020-01", "2099-13", "soon"])("ignores %s in the address", async (value) => {
+      serveTour({ dates });
+      renderApp(`${PATH}?month=${value}`);
+      expect(await month()).toHaveValue("2099-01");
+      expect(within(await month()).getAllByRole("option")).toHaveLength(3);
+    });
+
+    it("names no month for a tour without dates", async () => {
+      serveTour({ dates: [] });
+      renderApp(`${PATH}?month=2099-05`);
+      expect(await screen.findByText("No dates are open right now.")).toBeInTheDocument();
+      expect(screen.queryByRole("combobox", { name: "Month" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Your choice" })).not.toBeInTheDocument();
+    });
+
+    it("lets a provider look through the months too", async () => {
+      serveTour({ dates });
+      server.use(...signedInAs(makeUser({ role: "provider" })));
+      const { user } = renderApp(PATH);
+      await screen.findByText("Only traveler accounts can book tours.");
+      await user.selectOptions(await month(), "February 2099");
+      expect(
+        within(screen.getByRole("region", { name: "Dates" })).getAllByRole("listitem"),
+      ).toHaveLength(2);
+    });
+  });
+
   it("offers nothing to book when every date is sold out", async () => {
     serveTour({ dates: [{ id: "a", date: "2026-12-20", available_capacity: 0 }] });
     renderApp(PATH);

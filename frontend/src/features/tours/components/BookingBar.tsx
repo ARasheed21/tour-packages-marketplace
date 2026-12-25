@@ -2,17 +2,25 @@ import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { bookPath } from "@/features/bookings/paths";
-import { formatPrice, formatSoonDate } from "@/lib/format";
+import { formatMonth, formatPrice, formatSoonDate } from "@/lib/format";
 
-import type { Tour, TourDate } from "../api";
+import type { Tour } from "../api";
 import { priceOf } from "../price";
+import type { DateChoice } from "../use-chosen-date";
 import { focusDates } from "./focus-dates";
 
 /**
  * Below the desktop width: the chosen date, its price and the button, always within reach. Without
- * a date, because the chosen one is gone, it leads to the others.
+ * a date, because the chosen one is gone or the month has none, it leads to the others.
  */
-export function BookingBar({ tour, date }: { tour: Tour; date: TourDate | null }) {
+export function BookingBar({
+  tour,
+  choice: { chosen: date, missing, shown },
+}: {
+  tour: Tour;
+  choice: DateChoice;
+}) {
+  const fullMonth = missing === "month" && shown ? formatMonth(shown.month) : null;
   return (
     <section
       aria-label="Your choice"
@@ -32,9 +40,11 @@ export function BookingBar({ tour, date }: { tour: Tour; date: TourDate | null }
         </>
       ) : (
         <>
-          <p className="min-w-0 text-sm font-medium">Your date can't be booked any more.</p>
+          <p className="min-w-0 text-sm font-medium">
+            {fullMonth ? `No places in ${fullMonth}.` : "Your date can't be booked any more."}
+          </p>
           <Button size="lg" className="px-5" onClick={focusDates}>
-            Choose a date
+            {fullMonth ? "Choose a month" : "Choose a date"}
           </Button>
         </>
       )}

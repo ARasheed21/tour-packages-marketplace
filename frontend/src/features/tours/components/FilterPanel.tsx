@@ -4,10 +4,10 @@ import { useId, useState } from "react";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { slugLabel } from "@/lib/format";
+import { formatMonth, slugLabel } from "@/lib/format";
 
 import { categoriesQuery, destinationsQuery } from "../api";
-import { isPrice, LENGTHS, RATINGS, type TourFilters } from "../search";
+import { isPrice, LENGTHS, monthOptions, RATINGS, type TourFilters } from "../search";
 
 type Change = (patch: Partial<TourFilters>) => void;
 
@@ -25,12 +25,15 @@ function FilterSelect({
   any,
   value,
   options,
+  nameOf = slugLabel,
   onChange,
 }: {
   label: string;
   any: string;
   value: string | null;
   options: readonly Option[];
+  /** The label of a chosen value that is not among the options. */
+  nameOf?: (value: string) => string;
   onChange: (value: string | null) => void;
 }) {
   const missing = value && !options.some((option) => option.value === value);
@@ -38,7 +41,7 @@ function FilterSelect({
     <FormField label={label}>
       <Select value={value ?? ""} onChange={(event) => onChange(event.target.value || null)}>
         <option value="">{any}</option>
-        {missing ? <option value={value}>{slugLabel(value)}</option> : null}
+        {missing ? <option value={value}>{nameOf(value)}</option> : null}
         {options.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
@@ -164,6 +167,14 @@ export function FilterPanel({
         value={filters.destination}
         options={named(destinations.data)}
         onChange={(destination) => onChange({ destination })}
+      />
+      <FilterSelect
+        label="Month"
+        any="Any month"
+        value={filters.month}
+        options={monthOptions()}
+        nameOf={formatMonth}
+        onChange={(month) => onChange({ month })}
       />
       <FilterSelect
         label="Type of tour"

@@ -17,9 +17,12 @@ const coveringLink =
 
 export function TourCard({
   tour,
+  month,
   heading: Heading = "h3",
 }: {
   tour: TourCardData;
+  /** The month somebody looks for. The tour's page opens with it. */
+  month?: string | null;
   heading?: "h2" | "h3";
 }) {
   return (
@@ -37,7 +40,7 @@ export function TourCard({
         {tour.destination.name}, {formatDays(tour.duration_days)}
       </p>
       <Heading className="mt-0.5 line-clamp-2 text-lg leading-snug font-semibold wrap-anywhere">
-        <Link to={tourPath(tour)} className={`${coveringLink} after:rounded-card`}>
+        <Link to={tourPath(tour, { month })} className={`${coveringLink} after:rounded-card`}>
           {tour.title}
         </Link>
       </Heading>
