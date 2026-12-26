@@ -30,7 +30,16 @@ function thickness(count: number): number {
  * One number over time. Positions are percentages, so it fits any width without measuring. The
  * page also shows the numbers as a table: this can only be explored one bar at a time.
  */
-export function BarChart({ title, bars }: { title: string; bars: readonly Bar[] }) {
+export function BarChart({
+  title,
+  bars,
+  table = "in the table below",
+}: {
+  title: string;
+  bars: readonly Bar[];
+  /** Where the same numbers are as a table. */
+  table?: string;
+}) {
   const [active, setActive] = useState<number | null>(null);
   const id = useId();
   const ticks = axisTicks(Math.max(0, ...bars.map((bar) => bar.value)));
@@ -154,8 +163,7 @@ export function BarChart({ title, bars }: { title: string; bars: readonly Bar[] 
             ))}
           </div>
           <span id={`${id}-keys`} className="sr-only">
-            Use the left and right arrow keys to go from bar to bar. The same numbers are in the
-            table below.
+            Use the left and right arrow keys to go from bar to bar. The same numbers are {table}.
           </span>
         </div>
       </div>

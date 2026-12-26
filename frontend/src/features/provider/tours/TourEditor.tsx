@@ -131,7 +131,7 @@ export function TourEditor({
 
   const text = (name: TourField) => ({ error: errors[name]?.message });
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
       <LeaveGuard
         when={isDirty || sendingPhotos}
         description={
@@ -290,7 +290,7 @@ export function TourEditor({
 
           {/* Stays on screen while the form is long. */}
           {locked ? null : (
-            <div className="sticky bottom-3 z-10 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border-strong bg-surface p-3 pl-5 shadow-raised">
+            <div className="sticky bottom-[4.25rem] z-10 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border-strong bg-surface p-3 pl-5 shadow-raised lg:bottom-3">
               <p role="status" className="min-w-0 flex-1 text-sm font-medium">
                 {isDirty
                   ? "You have unsaved changes."
@@ -369,7 +369,7 @@ function ReviewPanel({
   ];
   const missing = needs.filter(({ done }) => !done).length;
   return (
-    <aside aria-label="Send for review" className="min-w-0 lg:sticky lg:top-20">
+    <aside aria-label="Send for review" className="min-w-0 xl:sticky xl:top-20">
       <Card className="p-5">
         <h2 className="text-lg font-semibold">Send for review</h2>
         <p className="mt-1 text-sm text-muted-foreground" aria-live="polite">

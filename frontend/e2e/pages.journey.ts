@@ -19,9 +19,10 @@ async function check(page: Page): Promise<void> {
   expect(page.url(), "sent away to log in").not.toContain("/login?next");
   await expect(page.getByText(/didn.t load|couldn.t find/i), page.url()).toHaveCount(0);
   expect.soft(await accessibilityProblems(page), page.url()).toEqual([]);
-  if (test.info().project.name !== "phone") return;
+  // Tablets and small laptops too, where the side menu takes its part of the width.
+  const phone = test.info().project.name === "phone";
   const size = page.viewportSize();
-  for (const width of [375, 320]) {
+  for (const width of phone ? [375, 320] : [1024, 768]) {
     await page.setViewportSize({ width, height: 700 });
     expect.soft(await tooWide(page), `${page.url()} at ${width} pixels`).toEqual([]);
   }
@@ -215,6 +216,17 @@ test("windows over a page", async ({ page, context }, { project }) => {
   await page.getByRole("main").getByRole("button", { name: "Announcement" }).first().click();
   await expect(page.getByRole("dialog")).toContainText("Holiday hours");
   await check(page);
+
+  await page.keyboard.press("Escape");
+  if (phone) {
+    // Every page of the area, from the bar at the bottom.
+    await page.getByRole("button", { name: /^More/ }).click();
+    await expect(page.getByRole("dialog", { name: "All pages" })).toBeVisible();
+    await check(page);
+    await page.getByRole("dialog").getByRole("link", { name: "Users" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Users" })).toBeVisible();
+    await expect(page.getByRole("dialog")).toBeHidden();
+  }
 
   await page.goto("/admin/cancellation-policies");
   await page.getByRole("button", { name: "Add a policy" }).click();

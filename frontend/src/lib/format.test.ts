@@ -9,6 +9,7 @@ import {
   formatPrice,
   formatSoonDate,
   formatStartTime,
+  formatTimeLeft,
   formatTourStart,
   formatTravelers,
   formatYourTime,
@@ -83,6 +84,20 @@ describe("formatAgo", () => {
     ["2026-12-12T12:00:00Z", "Dec 12, 2026"],
   ])("%s is %s", (moment, words) => {
     expect(formatAgo(moment, now)).toBe(words);
+  });
+});
+
+describe("time left until a deadline", () => {
+  const now = new Date("2026-12-19T12:00:00Z");
+  it.each([
+    ["2026-12-19T11:59:59Z", null],
+    ["2026-12-19T12:00:00Z", "Under an hour left"],
+    ["2026-12-19T12:59:59Z", "Under an hour left"],
+    ["2026-12-19T13:00:00Z", "1 hour left"],
+    ["2026-12-21T11:59:00Z", "47 hours left"],
+    ["2026-12-21T12:00:00Z", "2 days left"],
+  ])("%s is %s", (moment, words) => {
+    expect(formatTimeLeft(moment, now)).toBe(words);
   });
 });
 

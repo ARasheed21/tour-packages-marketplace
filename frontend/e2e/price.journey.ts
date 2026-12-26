@@ -22,10 +22,9 @@ test("a provider prices one date higher, and a traveler books it at that price",
     await provider.getByRole("link", { name: `Dates of ${title}` }).click();
     const dates = provider.getByRole("region", { name: "Coming dates" }).getByRole("listitem");
     await expect(dates.first()).toContainText(`${price} per person, the tour's price`);
-    await dates
-      .first()
-      .getByRole("button", { name: /^Change price of/ })
-      .click();
+    const first = dates.first();
+    await first.getByRole("button", { name: /^Change \w{3}, / }).click();
+    await first.getByRole("button", { name: /^Change price of/ }).click();
     const dialog = provider.getByRole("dialog");
     await dialog.getByLabel("Price per person").fill(higher);
     await dialog.getByRole("button", { name: "Save price" }).click();

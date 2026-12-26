@@ -30,7 +30,7 @@ function Counting({ data }: { data: AnalyticsHealth }) {
         </Alert>
       )}
       <Card className="p-5 sm:p-6">
-        <dl className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <dl className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
           <FigureTile
             name="Website events"
             note={web ? `${share(data.web_events_with_country, web)} with a country` : null}
@@ -58,7 +58,7 @@ function Counting({ data }: { data: AnalyticsHealth }) {
         </Section>
       ))}
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
         <Section title="On the website">
           <NumberTable
             head={["Event", "Times", "Visits"]}

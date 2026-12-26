@@ -184,6 +184,8 @@ export function asProvider(overrides: Partial<Profile> = {}) {
     handlers: [
       ...signedInAs(user),
       http.get(`${API}/provider/profile`, () => HttpResponse.json(state.profile)),
+      // For the number in the menu. Bookings of a test come before these handlers.
+      http.get(`${API}/provider/bookings`, () => HttpResponse.json(page([]))),
     ],
   };
 }

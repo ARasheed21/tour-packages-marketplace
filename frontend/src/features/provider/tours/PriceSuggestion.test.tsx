@@ -65,12 +65,17 @@ function serve(answer: Answer, date: Partial<OwnDate> = {}, tour = {}) {
   return state;
 }
 
+const priced = (text: string) => (_: string, element: Element | null) =>
+  element?.tagName === "P" && element.textContent === text;
+
 describe("Price suggestions", () => {
   it("shows the price, the reasons and the evidence, and uses it at once", async () => {
     const state = serve(makeSuggestions(makeSuggestion()));
     const { user } = renderApp(PATH);
     expect(await screen.findByText("Suggested price: $75")).toBeInTheDocument();
-    expect(screen.getByText("Good evidence")).toBeInTheDocument();
+    expect(screen.getByText("Good evidence")).not.toBeVisible();
+    await user.click(screen.getByRole("button", { name: /^Why \$75 on/ }));
+    expect(screen.getByText("Good evidence")).toBeVisible();
     expect(screen.getByText("15 of 20 places are sold with 21 days left.")).toBeInTheDocument();
     expect(screen.getByText("Similar tours cost about $90.")).toBeInTheDocument();
     expect(screen.getByText(/You decide\.$/)).toBeInTheDocument();
@@ -78,7 +83,7 @@ describe("Price suggestions", () => {
     await user.click(screen.getByRole("button", { name: /^Use \$75 on .*Dec 20, 2099/ }));
     const done = await screen.findByText("The price is now $75.");
     expect(done.closest("[tabindex]")).toHaveFocus();
-    expect(screen.getByText("$75 per person")).toBeInTheDocument();
+    expect(screen.getByText(priced("$75 per person"))).toBeInTheDocument();
     expect(await screen.findByText(/No price suggestion\. Nothing to change/)).toBeInTheDocument();
     expect(screen.queryByText("Suggested price: $75")).not.toBeInTheDocument();
     expect(state.used).toEqual(["s1"]);
@@ -128,7 +133,8 @@ describe("Price suggestions", () => {
   ])("explains a refusal in the window for %s, when none is left", async (_, open, confirm) => {
     const state = serve(makeSuggestions(makeSuggestion({ suggested_price: "60.00" })));
     const { user } = renderApp(PATH);
-    await user.click(await screen.findByRole("button", { name: open }));
+    await user.click(await screen.findByRole("button", { name: /^Why/ }));
+    await user.click(screen.getByRole("button", { name: open }));
     const dialog = within(await screen.findByRole("dialog"));
     state.refuse = true;
     state.answer = makeSuggestions(null);
@@ -159,12 +165,13 @@ describe("Price suggestions", () => {
     await user.click(await screen.findByRole("button", { name: /^Use \$75/ }));
     expect(await screen.findByText("The price is now $75.")).toBeInTheDocument();
     state.date = { ...state.date, price_per_person: "99.00", effective_price: "99.00" };
+    await user.click(screen.getByRole("button", { name: /^Change \w{3}, / }));
     await user.click(screen.getByRole("button", { name: /^Change price of/ }));
     const dialog = within(await screen.findByRole("dialog"));
     await user.clear(dialog.getByLabelText(/^Price per person/));
     await user.type(dialog.getByLabelText(/^Price per person/), "99");
     await user.click(dialog.getByRole("button", { name: "Save price" }));
-    expect(await screen.findByText("$99 per person")).toBeInTheDocument();
+    expect(await screen.findByText(priced("$99 per person"))).toBeInTheDocument();
     expect(screen.queryByText("The price is now $75.")).not.toBeInTheDocument();
   });
 
@@ -185,7 +192,8 @@ describe("Price suggestions", () => {
     const state = serve(makeSuggestions(makeSuggestion()));
     const { user } = renderApp(PATH);
     const open = async () => {
-      await user.click(await screen.findByRole("button", { name: /^Dismiss the suggestion for/ }));
+      await user.click(await screen.findByRole("button", { name: /^Why \$/ }));
+      await user.click(screen.getByRole("button", { name: /^Dismiss the suggestion for/ }));
       return within(await screen.findByRole("dialog"));
     };
     let dialog = await open();
@@ -257,14 +265,14 @@ describe("Price suggestions", () => {
     const state = serve(makeSuggestions(null, { enabled: false, items: [] }));
     renderApp(PATH);
     await waitFor(() => expect(state.asked).toBe(1));
-    expect(await screen.findByRole("button", { name: /^Change price of/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Change \w{3}, / })).toBeInTheDocument();
     expect(screen.queryByText(/suggestion/i)).not.toBeInTheDocument();
   });
 
   it("doesn't ask while the tour is offline", async () => {
     const state = serve(makeSuggestions(makeSuggestion()), {}, { status: "unpublished" });
     renderApp(PATH);
-    expect(await screen.findByRole("button", { name: /^Change price of/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Change \w{3}, / })).toBeInTheDocument();
     expect(state.asked).toBe(0);
   });
 });

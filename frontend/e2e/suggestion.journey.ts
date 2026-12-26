@@ -18,7 +18,8 @@ test("a provider uses one suggested price and dismisses another, and travelers s
 
   await test.step("the date that sells fast has a suggestion to raise the price, with its reason", async () => {
     await expect(busy).toContainText("Suggested price: $70");
-    await expect(busy).toContainText(/9 of 12 places are sold with 2\d days left/);
+    await busy.getByRole("button", { name: /^Why \$70 on/ }).click();
+    await expect(busy.getByText(/9 of 12 places are sold with 2\d days left/)).toBeVisible();
   });
 
   await test.step("the provider uses it, and it is gone after a reload too", async () => {
@@ -33,6 +34,7 @@ test("a provider uses one suggested price and dismisses another, and travelers s
     const empty = dates.first();
     await expect(empty).toContainText("0 of 12 places taken");
     await expect(empty).toContainText("Suggested price: $60");
+    await empty.getByRole("button", { name: /^Why \$60 on/ }).click();
     await empty.getByRole("button", { name: /^Dismiss the suggestion for/ }).click();
     const dialog = provider.getByRole("dialog");
     await dialog.getByLabel(/^Why\?/).selectOption({ label: "The price is too low" });

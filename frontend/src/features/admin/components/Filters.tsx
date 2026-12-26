@@ -9,9 +9,9 @@ import { Select } from "@/components/ui/select";
 
 import { readFilterDay, useFilters } from "../use-filters";
 
-/** The filters that are typed or chosen, in one line above the round ones. */
+/** The filters that are typed or chosen, under the tabs of a `ListPanel`. */
 export function FilterBar({ children }: { children: ReactNode }) {
-  return <div className="mb-4 flex flex-wrap items-end gap-3">{children}</div>;
+  return <div className="flex flex-wrap items-end gap-3 px-4 pt-4 sm:px-5">{children}</div>;
 }
 
 export function SearchBox({ label, placeholder }: { label: string; placeholder: string }) {
@@ -66,7 +66,7 @@ export function SelectFilter({
   const { change } = useFilters();
   const id = `filter-${name}`;
   return (
-    <div className="grid w-44 gap-1.5">
+    <div className="grid min-w-40 flex-1 gap-1.5 sm:w-44 sm:flex-none">
       <Label htmlFor={id}>{label}</Label>
       <Select
         id={id}
@@ -114,7 +114,7 @@ function DayFilter({ name, label, value }: { name: string; label: string; value:
   };
   const id = `filter-${name}`;
   return (
-    <div className="grid w-44 gap-1.5">
+    <div className="grid min-w-40 flex-1 gap-1.5 sm:w-44 sm:flex-none">
       <Label htmlFor={id}>{label}</Label>
       <Input
         id={id}

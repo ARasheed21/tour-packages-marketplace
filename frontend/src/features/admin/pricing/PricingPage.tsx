@@ -54,7 +54,7 @@ function Results({ data }: { data: PricingReport }) {
   return (
     <div className="grid grid-cols-1 gap-6">
       <Card className="p-5 sm:p-6">
-        <dl className="grid grid-cols-2 gap-5 lg:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-5 xl:grid-cols-4">
           <FigureTile name="Used">{number(counts.used)}</FigureTile>
           <FigureTile name="Dismissed">{number(counts.dismissed)}</FigureTile>
           <FigureTile name="Open" note="Waiting for an answer">
@@ -68,7 +68,7 @@ function Results({ data }: { data: PricingReport }) {
 
       <BeforeAndAfter data={data} />
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
         <Section title="Why prices were suggested">
           <ScrollBox label="Why prices were suggested">
             <NumberTable

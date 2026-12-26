@@ -1,11 +1,19 @@
-import { createBrowserRouter, type RouteObject } from "react-router";
+import { createBrowserRouter, Outlet, type RouteObject } from "react-router";
 
 import { RedirectIfSignedIn, RequireAuth } from "@/auth/RequireAuth";
 import { AppLayout } from "@/components/layout/AppLayout";
+import { SiteFrame } from "@/components/layout/SiteFrame";
 import { PageSpinner } from "@/components/ui/spinner";
 import { HomePage } from "@/pages/HomePage";
 import { RouteError } from "@/pages/RouteError";
 import { NotFoundPage } from "@/pages/StatusPage";
+
+/** When an area itself doesn't load, its menu is missing too. */
+const OUTSIDE = (
+  <SiteFrame>
+    <RouteError />
+  </SiteFrame>
+);
 
 /*
  * Only the home page ships in the first download. Every other page is fetched when it is first
@@ -17,180 +25,211 @@ export const routes: RouteObject[] = [
     hydrateFallbackElement: <PageSpinner label="Loading" />,
     children: [
       {
-        errorElement: <RouteError />,
+        element: (
+          <SiteFrame>
+            <Outlet />
+          </SiteFrame>
+        ),
         children: [
-          { index: true, element: <HomePage /> },
           {
-            path: "tours",
-            lazy: async () => {
-              const { ToursPage } = await import("@/features/tours/ToursPage");
-              return { element: <ToursPage /> };
-            },
+            errorElement: <RouteError />,
+            children: [
+              { index: true, element: <HomePage /> },
+              {
+                path: "tours",
+                lazy: async () => {
+                  const { ToursPage } = await import("@/features/tours/ToursPage");
+                  return { element: <ToursPage /> };
+                },
+              },
+              {
+                path: "tours/:tourId/:slug?",
+                lazy: async () => {
+                  const { TourPage } = await import("@/features/tours/TourPage");
+                  return { element: <TourPage /> };
+                },
+              },
+              {
+                path: "tours/:tourId/:slug/book",
+                lazy: async () => {
+                  const { BookPage } = await import("@/features/bookings/BookPage");
+                  return {
+                    element: (
+                      <RequireAuth roles={["traveler"]}>
+                        <BookPage />
+                      </RequireAuth>
+                    ),
+                  };
+                },
+              },
+              {
+                path: "login",
+                lazy: async () => {
+                  const { LoginPage } = await import("@/features/auth/LoginPage");
+                  return {
+                    element: (
+                      <RedirectIfSignedIn>
+                        <LoginPage />
+                      </RedirectIfSignedIn>
+                    ),
+                  };
+                },
+              },
+              {
+                path: "register",
+                lazy: async () => {
+                  const { RegisterPage } = await import("@/features/auth/RegisterPage");
+                  return {
+                    element: (
+                      <RedirectIfSignedIn>
+                        <RegisterPage />
+                      </RedirectIfSignedIn>
+                    ),
+                  };
+                },
+              },
+              {
+                path: "forgot-password",
+                lazy: async () => {
+                  const { ForgotPasswordPage } = await import("@/features/auth/ForgotPasswordPage");
+                  return { element: <ForgotPasswordPage /> };
+                },
+              },
+              {
+                path: "reset-password",
+                lazy: async () => {
+                  const { ResetPasswordPage } = await import("@/features/auth/ResetPasswordPage");
+                  return { element: <ResetPasswordPage /> };
+                },
+              },
+              {
+                path: "account/profile",
+                lazy: async () => {
+                  const { ProfilePage } = await import("@/features/account/ProfilePage");
+                  return {
+                    element: (
+                      <RequireAuth>
+                        <ProfilePage />
+                      </RequireAuth>
+                    ),
+                  };
+                },
+              },
+              {
+                path: "notifications",
+                lazy: async () => {
+                  const { NotificationsPage } =
+                    await import("@/features/notifications/NotificationsPage");
+                  return {
+                    element: (
+                      <RequireAuth>
+                        <NotificationsPage />
+                      </RequireAuth>
+                    ),
+                  };
+                },
+              },
+              {
+                path: "notifications/settings",
+                lazy: async () => {
+                  const { PreferencesPage } =
+                    await import("@/features/notifications/PreferencesPage");
+                  return {
+                    element: (
+                      <RequireAuth>
+                        <PreferencesPage />
+                      </RequireAuth>
+                    ),
+                  };
+                },
+              },
+              {
+                path: "account/bookings",
+                lazy: async () => {
+                  const { MyBookingsPage } = await import("@/features/bookings/MyBookingsPage");
+                  return {
+                    element: (
+                      <RequireAuth roles={["traveler"]}>
+                        <MyBookingsPage />
+                      </RequireAuth>
+                    ),
+                  };
+                },
+              },
+              {
+                path: "account/bookings/:bookingId",
+                lazy: async () => {
+                  const { BookingPage } = await import("@/features/bookings/BookingPage");
+                  return {
+                    element: (
+                      <RequireAuth roles={["traveler"]}>
+                        <BookingPage />
+                      </RequireAuth>
+                    ),
+                  };
+                },
+              },
+              {
+                path: "account/bookings/:bookingId/payment",
+                lazy: async () => {
+                  const { PaymentPage } = await import("@/features/bookings/PaymentPage");
+                  return {
+                    element: (
+                      <RequireAuth roles={["traveler"]}>
+                        <PaymentPage />
+                      </RequireAuth>
+                    ),
+                  };
+                },
+              },
+              {
+                path: "account/bookings/:bookingId/confirmation",
+                lazy: async () => {
+                  const { ConfirmationPage } = await import("@/features/bookings/ConfirmationPage");
+                  return {
+                    element: (
+                      <RequireAuth roles={["traveler"]}>
+                        <ConfirmationPage />
+                      </RequireAuth>
+                    ),
+                  };
+                },
+              },
+              {
+                path: "privacy",
+                lazy: async () => {
+                  const { PrivacyPage } = await import("@/pages/PrivacyPage");
+                  return { element: <PrivacyPage /> };
+                },
+              },
+              {
+                path: "forbidden",
+                lazy: async () => {
+                  const { ForbiddenPage } = await import("@/pages/StatusPage");
+                  return { element: <ForbiddenPage /> };
+                },
+              },
+              { path: "*", element: <NotFoundPage /> },
+            ],
           },
+        ],
+      },
+      {
+        path: "provider",
+        errorElement: OUTSIDE,
+        lazy: async () => {
+          const { ProviderLayout } = await import("@/features/provider/ProviderLayout");
+          return {
+            element: (
+              <RequireAuth roles={["provider"]}>
+                <ProviderLayout />
+              </RequireAuth>
+            ),
+          };
+        },
+        children: [
           {
-            path: "tours/:tourId/:slug?",
-            lazy: async () => {
-              const { TourPage } = await import("@/features/tours/TourPage");
-              return { element: <TourPage /> };
-            },
-          },
-          {
-            path: "tours/:tourId/:slug/book",
-            lazy: async () => {
-              const { BookPage } = await import("@/features/bookings/BookPage");
-              return {
-                element: (
-                  <RequireAuth roles={["traveler"]}>
-                    <BookPage />
-                  </RequireAuth>
-                ),
-              };
-            },
-          },
-          {
-            path: "login",
-            lazy: async () => {
-              const { LoginPage } = await import("@/features/auth/LoginPage");
-              return {
-                element: (
-                  <RedirectIfSignedIn>
-                    <LoginPage />
-                  </RedirectIfSignedIn>
-                ),
-              };
-            },
-          },
-          {
-            path: "register",
-            lazy: async () => {
-              const { RegisterPage } = await import("@/features/auth/RegisterPage");
-              return {
-                element: (
-                  <RedirectIfSignedIn>
-                    <RegisterPage />
-                  </RedirectIfSignedIn>
-                ),
-              };
-            },
-          },
-          {
-            path: "forgot-password",
-            lazy: async () => {
-              const { ForgotPasswordPage } = await import("@/features/auth/ForgotPasswordPage");
-              return { element: <ForgotPasswordPage /> };
-            },
-          },
-          {
-            path: "reset-password",
-            lazy: async () => {
-              const { ResetPasswordPage } = await import("@/features/auth/ResetPasswordPage");
-              return { element: <ResetPasswordPage /> };
-            },
-          },
-          {
-            path: "account/profile",
-            lazy: async () => {
-              const { ProfilePage } = await import("@/features/account/ProfilePage");
-              return {
-                element: (
-                  <RequireAuth>
-                    <ProfilePage />
-                  </RequireAuth>
-                ),
-              };
-            },
-          },
-          {
-            path: "notifications",
-            lazy: async () => {
-              const { NotificationsPage } =
-                await import("@/features/notifications/NotificationsPage");
-              return {
-                element: (
-                  <RequireAuth>
-                    <NotificationsPage />
-                  </RequireAuth>
-                ),
-              };
-            },
-          },
-          {
-            path: "notifications/settings",
-            lazy: async () => {
-              const { PreferencesPage } = await import("@/features/notifications/PreferencesPage");
-              return {
-                element: (
-                  <RequireAuth>
-                    <PreferencesPage />
-                  </RequireAuth>
-                ),
-              };
-            },
-          },
-          {
-            path: "account/bookings",
-            lazy: async () => {
-              const { MyBookingsPage } = await import("@/features/bookings/MyBookingsPage");
-              return {
-                element: (
-                  <RequireAuth roles={["traveler"]}>
-                    <MyBookingsPage />
-                  </RequireAuth>
-                ),
-              };
-            },
-          },
-          {
-            path: "account/bookings/:bookingId",
-            lazy: async () => {
-              const { BookingPage } = await import("@/features/bookings/BookingPage");
-              return {
-                element: (
-                  <RequireAuth roles={["traveler"]}>
-                    <BookingPage />
-                  </RequireAuth>
-                ),
-              };
-            },
-          },
-          {
-            path: "account/bookings/:bookingId/payment",
-            lazy: async () => {
-              const { PaymentPage } = await import("@/features/bookings/PaymentPage");
-              return {
-                element: (
-                  <RequireAuth roles={["traveler"]}>
-                    <PaymentPage />
-                  </RequireAuth>
-                ),
-              };
-            },
-          },
-          {
-            path: "account/bookings/:bookingId/confirmation",
-            lazy: async () => {
-              const { ConfirmationPage } = await import("@/features/bookings/ConfirmationPage");
-              return {
-                element: (
-                  <RequireAuth roles={["traveler"]}>
-                    <ConfirmationPage />
-                  </RequireAuth>
-                ),
-              };
-            },
-          },
-          {
-            path: "provider",
-            lazy: async () => {
-              const { ProviderLayout } = await import("@/features/provider/ProviderLayout");
-              return {
-                element: (
-                  <RequireAuth roles={["provider"]}>
-                    <ProviderLayout />
-                  </RequireAuth>
-                ),
-              };
-            },
+            errorElement: <RouteError />,
             children: [
               {
                 index: true,
@@ -296,18 +335,24 @@ export const routes: RouteObject[] = [
               { path: "*", element: <NotFoundPage /> },
             ],
           },
+        ],
+      },
+      {
+        path: "admin",
+        errorElement: OUTSIDE,
+        lazy: async () => {
+          const { AdminLayout } = await import("@/features/admin/AdminLayout");
+          return {
+            element: (
+              <RequireAuth roles={["admin"]}>
+                <AdminLayout />
+              </RequireAuth>
+            ),
+          };
+        },
+        children: [
           {
-            path: "admin",
-            lazy: async () => {
-              const { AdminLayout } = await import("@/features/admin/AdminLayout");
-              return {
-                element: (
-                  <RequireAuth roles={["admin"]}>
-                    <AdminLayout />
-                  </RequireAuth>
-                ),
-              };
-            },
+            errorElement: <RouteError />,
             children: [
               {
                 index: true,
@@ -494,21 +539,6 @@ export const routes: RouteObject[] = [
               { path: "*", element: <NotFoundPage /> },
             ],
           },
-          {
-            path: "privacy",
-            lazy: async () => {
-              const { PrivacyPage } = await import("@/pages/PrivacyPage");
-              return { element: <PrivacyPage /> };
-            },
-          },
-          {
-            path: "forbidden",
-            lazy: async () => {
-              const { ForbiddenPage } = await import("@/pages/StatusPage");
-              return { element: <ForbiddenPage /> };
-            },
-          },
-          { path: "*", element: <NotFoundPage /> },
         ],
       },
     ],

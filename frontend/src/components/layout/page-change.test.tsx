@@ -50,10 +50,9 @@ describe("Moving to another page", () => {
 
   it("says the name again when the next page has the same one", async () => {
     server.use(...asAdmin, serveList("/admin/tours", () => adminPage([])).handler);
-    const { user, router } = renderApp("/admin/tours");
+    const { router } = renderApp("/admin/tours");
     await screen.findByRole("heading", { level: 1, name: "Tours" });
-    await user.click(within(screen.getByRole("banner")).getByRole("link", { name: "Tours" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/tours"));
+    await router.navigate("/tours");
     await waitFor(() => expect(announced()).toHaveTextContent(/^Tours$/));
     const said = announced()?.firstChild;
 
@@ -71,7 +70,11 @@ describe("Moving to another page", () => {
     );
     const { user } = renderApp("/admin/tours");
     await screen.findByRole("heading", { level: 1, name: "Tours" });
-    await user.click(within(screen.getByRole("main")).getByRole("link", { name: "Users" }));
+    await user.click(
+      within(screen.getByRole("navigation", { name: "Admin" })).getByRole("link", {
+        name: "Users",
+      }),
+    );
     await screen.findByRole("heading", { level: 1, name: "Users" });
     await waitFor(() => expect(screen.getByRole("main")).toHaveFocus());
   });

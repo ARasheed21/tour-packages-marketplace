@@ -1,9 +1,17 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { CheckCircle2 } from "lucide-react";
-import { type ReactNode, useId } from "react";
+import {
+  CheckCircle2,
+  ClipboardCheck,
+  CreditCard,
+  Landmark,
+  type LucideIcon,
+  Store,
+} from "lucide-react";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 
-import { Card } from "@/components/ui/card";
+import { Panel, PanelLink, PanelRows } from "@/components/ui/panel";
+import { StatTile, StatTiles } from "@/components/ui/stat-tiles";
 import { LoadError, Skeleton } from "@/components/ui/states";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { DashboardShell } from "@/pages/DashboardShell";
@@ -12,6 +20,7 @@ import {
   type AdminPage,
   bookingCountQuery,
   paymentsToSolveQuery,
+  providerCountQuery,
   providersQuery,
   tourCountQuery,
   toursQuery,
@@ -28,12 +37,74 @@ const SHOWN = 5;
 export function AdminDashboardPage() {
   useDocumentTitle("Admin dashboard");
   return (
-    <DashboardShell title="Admin dashboard" description="What waits for your decision.">
-      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <Waiting />
-        <Totals />
+    <DashboardShell title="Dashboard" description="What waits for your decision.">
+      <div className="grid gap-6">
+        <Decisions />
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <Waiting />
+          <Totals />
+        </div>
       </div>
     </DashboardShell>
+  );
+}
+
+/** One number that asks for a decision, and the way to it. */
+function Decision({
+  query,
+  todo,
+  ...tile
+}: {
+  query: ReturnType<typeof tourCountQuery>;
+  Icon: LucideIcon;
+  name: string;
+  /** Said while there are any. */
+  todo: string;
+  to: string;
+}) {
+  const { data, isLoadingError } = useQuery(query);
+  return (
+    <StatTile
+      {...tile}
+      value={data?.toLocaleString("en-US")}
+      failed={isLoadingError}
+      note={data === 0 ? "Nothing to do" : todo}
+    />
+  );
+}
+
+function Decisions() {
+  return (
+    <StatTiles label="Waiting for a decision">
+      <Decision
+        query={tourCountQuery("pending_review")}
+        Icon={ClipboardCheck}
+        name="Tours to review"
+        todo="Sent by providers"
+        to={listPath("tours", { status: "pending_review" })}
+      />
+      <Decision
+        query={providerCountQuery("pending")}
+        Icon={Store}
+        name="New providers"
+        todo="Waiting for approval"
+        to={listPath("providers", { status: "pending" })}
+      />
+      <Decision
+        query={paymentsToSolveQuery}
+        Icon={CreditCard}
+        name="Payments to check"
+        todo="Need attention"
+        to={listPath("payments", { show: "attention" })}
+      />
+      <Decision
+        query={payoutsToSolveQuery}
+        Icon={Landmark}
+        name="Payouts to check"
+        todo="Need attention"
+        to={listPath("payouts", { show: "attention" })}
+      />
+    </StatTiles>
   );
 }
 
@@ -73,7 +144,7 @@ function Waiting() {
     );
   }
   return (
-    <div className="grid gap-8">
+    <div className="grid min-w-0 gap-6">
       <Queue
         title="Providers waiting for approval"
         what="providers"
@@ -107,32 +178,23 @@ function Queue<T extends { id: string }>({
   all: string;
   children: (item: T) => ReactNode;
 }) {
-  const id = useId();
   if (page.total === 0) return null;
   const shown = items.slice(0, SHOWN);
   return (
-    <section aria-labelledby={id}>
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4">
-        <h2 id={id} className="text-lg font-semibold">
-          {title} ({page.total})
-        </h2>
-        {page.total > shown.length ? (
-          <Link
-            to={all}
-            className="rounded-control text-sm font-semibold text-primary underline-offset-4 hover:underline"
-          >
-            See all {page.total} {what}
-          </Link>
-        ) : null}
-      </div>
-      <ul className="grid gap-4">
+    <Panel
+      title={`${title} (${page.total})`}
+      action={
+        page.total > shown.length ? (
+          <PanelLink to={all}>{`See all ${page.total} ${what}`}</PanelLink>
+        ) : null
+      }
+    >
+      <PanelRows>
         {shown.map((item) => (
-          <li key={item.id} className="min-w-0">
-            {children(item)}
-          </li>
+          <li key={item.id}>{children(item)}</li>
         ))}
-      </ul>
-    </section>
+      </PanelRows>
+    </Panel>
   );
 }
 
@@ -157,34 +219,18 @@ const TOTALS = [
     text: "accepted bookings",
     to: listPath("bookings", { status: "accepted" }),
   },
-  {
-    query: paymentsToSolveQuery,
-    text: "payments that need attention",
-    to: listPath("payments", { show: "attention" }),
-  },
-  {
-    query: payoutsToSolveQuery,
-    text: "payouts that need attention",
-    to: listPath("payouts", { show: "attention" }),
-  },
   { query: userCountQuery, text: "users", to: listPath("users") },
 ];
 
 function Totals() {
-  const id = useId();
   return (
-    <section aria-labelledby={id}>
-      <Card className="p-5">
-        <h2 id={id} className="text-lg font-semibold">
-          The marketplace now
-        </h2>
-        <ul className="mt-2 divide-y divide-border">
-          {TOTALS.map((total) => (
-            <Total key={total.text} {...total} />
-          ))}
-        </ul>
-      </Card>
-    </section>
+    <Panel title="The marketplace now">
+      <PanelRows>
+        {TOTALS.map((total) => (
+          <Total key={total.text} {...total} />
+        ))}
+      </PanelRows>
+    </Panel>
   );
 }
 
@@ -194,11 +240,11 @@ function Total({ query, text, to }: (typeof TOTALS)[number]) {
     <li>
       <Link
         to={to}
-        className="flex flex-row-reverse items-baseline justify-between gap-3 rounded-control py-2.5 text-sm hover:text-primary focus-visible:outline-2"
+        className="flex flex-row-reverse items-baseline justify-between gap-3 px-4 py-2.5 text-sm transition-colors hover:bg-surface-muted hover:text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 sm:px-5"
       >
         {/* A number that didn't load is no reason to hide the link. */}
-        <span className="text-xl font-bold text-primary">{data?.toLocaleString("en-US")}</span>{" "}
-        <span>{text}</span>
+        <span className="text-lg font-bold text-primary">{data?.toLocaleString("en-US")}</span>{" "}
+        <span className="inline-block first-letter:uppercase">{text}</span>
       </Link>
     </li>
   );

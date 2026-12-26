@@ -3,14 +3,33 @@ import { http, HttpResponse } from "msw";
 
 import { API, apiError, page } from "@/test/handlers";
 import { serveMedia } from "@/test/media";
-import { asProvider, makeOwnTour, makeProviderBooking, nothingSold } from "@/test/provider";
+import {
+  asProvider,
+  makeBalance,
+  makeOwnTour,
+  makeProviderBooking,
+  nothingSold,
+} from "@/test/provider";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/server";
+
+const VISITS = {
+  first_day: "2026-12-20",
+  last_day: "2026-12-21",
+  counting_since: "2026-12-01",
+  updated_at: "2026-12-22T10:00:00Z",
+  by: "day",
+  figures: [{ name: "visits", value: 1200, previous: 900 }],
+  value: [],
+  series: [
+    { start: "2026-12-20", values: { visits: 700 } },
+    { start: "2026-12-21", values: { visits: 500 } },
+  ],
+};
 
 describe("Provider dashboard", () => {
   it("shows what needs an answer first, the most urgent on top", async () => {
     server.use(
-      ...asProvider().handlers,
       http.get(`${API}/provider/tours`, ({ request }) => {
         const rejected = new URL(request.url).searchParams.get("status") === "rejected";
         return HttpResponse.json(
@@ -49,6 +68,7 @@ describe("Provider dashboard", () => {
           ]),
         );
       }),
+      ...asProvider().handlers,
     );
     renderApp("/provider");
 
@@ -56,7 +76,7 @@ describe("Provider dashboard", () => {
     const rows = within(requests).getAllByRole("article");
     expect(rows[0]).toHaveTextContent("Sooner");
     expect(rows[1]).toHaveTextContent("Later");
-    expect(rows[0]).toHaveTextContent(/Answer by/);
+    expect(rows[0]).toHaveTextContent(/\d+ days leftAnswer/);
     expect(screen.getByRole("region", { name: "Trips to mark as completed" })).toHaveTextContent(
       "Mark as completed",
     );
@@ -65,6 +85,50 @@ describe("Provider dashboard", () => {
     );
     expect(screen.getByRole("region", { name: "Next trips" })).toBeInTheDocument();
     expect(screen.queryByText(/Nothing needs your answer/)).not.toBeInTheDocument();
+  });
+
+  it("shows the numbers of the business, each with its way there", async () => {
+    server.use(
+      http.get(`${API}/provider/tours`, () => HttpResponse.json(page([makeOwnTour()]))),
+      http.get(`${API}/provider/bookings`, ({ request }) => {
+        const pending = new URL(request.url).searchParams.get("status") === "pending";
+        return HttpResponse.json(page(pending ? [makeProviderBooking()] : []));
+      }),
+      http.get(`${API}/provider/balance`, () =>
+        HttpResponse.json(makeBalance({ ready: "4500.00", mode: "test" })),
+      ),
+      http.get(`${API}/provider/analytics/overview`, () => HttpResponse.json(VISITS)),
+      ...asProvider().handlers,
+    );
+    renderApp("/provider");
+    const numbers = within(await screen.findByRole("list", { name: "Your business now" }));
+    for (const [name, href] of [
+      [/^Waiting for you 1 First: \d+ days left$/, "/provider/bookings?status=pending"],
+      [/^Trips ahead 0 None ahead$/, "/provider/bookings?status=accepted"],
+      [/^Visits 1,200 Last 30 days$/, "/provider/insights"],
+      [/^Ready for payout EGP\s4,500 Test mode, no real money$/, "/provider/earnings"],
+    ] as const)
+      expect(await numbers.findByRole("link", { name })).toHaveAttribute("href", href);
+    expect(screen.getByRole("region", { name: "How many people look" })).toHaveTextContent(
+      "The same numbers are on the Insights page",
+    );
+  });
+
+  it("shows the work when the other numbers don't load", async () => {
+    server.use(
+      http.get(`${API}/provider/tours`, () => HttpResponse.json(page([makeOwnTour()]))),
+      http.get(`${API}/provider/bookings`, () => HttpResponse.json(page([makeProviderBooking()]))),
+      http.get(`${API}/provider/balance`, () => apiError(403, "FORBIDDEN")),
+      http.get(`${API}/provider/analytics/overview`, () => apiError(403, "FORBIDDEN")),
+      ...asProvider().handlers,
+    );
+    renderApp("/provider");
+    expect(
+      await screen.findByRole("region", { name: "Waiting for your answer" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /^Visits Didn't load$/ })).toBeVisible();
+    expect(screen.getByRole("link", { name: /^Ready for payout Didn't load$/ })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "How many people look" })).not.toBeInTheDocument();
   });
 
   it("invites an approved provider without tours to create one", async () => {
@@ -81,7 +145,6 @@ describe("Provider dashboard", () => {
 
   it("looks through all requests for the most urgent one", async () => {
     server.use(
-      ...asProvider().handlers,
       http.get(`${API}/provider/tours`, () => HttpResponse.json(page([makeOwnTour()]))),
       http.get(`${API}/provider/bookings`, ({ request }) => {
         const query = new URL(request.url).searchParams;
@@ -98,6 +161,7 @@ describe("Provider dashboard", () => {
             : page([makeProviderBooking({ contact_name: "Asked last" })], "next"),
         );
       }),
+      ...asProvider().handlers,
     );
     renderApp("/provider");
     const requests = await screen.findByRole("region", { name: "Waiting for your answer" });
@@ -107,11 +171,11 @@ describe("Provider dashboard", () => {
   it("offers another try when it doesn't load", async () => {
     let works = false;
     server.use(
-      ...asProvider().handlers,
       http.get(`${API}/provider/tours`, () => HttpResponse.json(page([]))),
       http.get(`${API}/provider/bookings`, () =>
         works ? HttpResponse.json(page([])) : apiError(403, "FORBIDDEN"),
       ),
+      ...asProvider().handlers,
     );
     const { user } = renderApp("/provider");
     expect(await screen.findByText("Your dashboard didn't load")).toBeInTheDocument();

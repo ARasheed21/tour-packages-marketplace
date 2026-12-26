@@ -31,7 +31,7 @@ function Lists({ data }: { data: DemandReport }) {
           </FigureTile>
         </dl>
       </Card>
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
         {data.lists.map(({ dimension, groups, total }) => {
           const words = DEMAND[dimension];
           const title = words?.title ?? dimension;

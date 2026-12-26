@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { http } from "msw";
 
 import { adminPage, asAdmin, makeAdminProvider, makeAdminTour, serveList } from "@/test/admin";
@@ -45,9 +45,15 @@ describe("Admin dashboard", () => {
       "href",
       "/admin/tours?status=published",
     );
-    expect(
-      await screen.findByRole("link", { name: "5 payouts that need attention" }),
-    ).toHaveAttribute("href", "/admin/payouts?show=attention");
+    const decisions = within(screen.getByRole("list", { name: "Waiting for a decision" }));
+    const tiles = [
+      ["Tours to review 1 Sent by providers", "/admin/tours?status=pending_review"],
+      ["New providers 7 Waiting for approval", "/admin/providers?status=pending"],
+      ["Payments to check 2 Need attention", "/admin/payments?show=attention"],
+      ["Payouts to check 5 Need attention", "/admin/payouts?show=attention"],
+    ] as const;
+    for (const [name, href] of tiles)
+      expect(await decisions.findByRole("link", { name })).toHaveAttribute("href", href);
   });
 
   it("says when nothing waits", async () => {

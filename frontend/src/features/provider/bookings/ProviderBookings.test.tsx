@@ -62,8 +62,11 @@ describe("Provider bookings", () => {
       http.get(`${API}/provider/tours/${TOUR_ID}`, () => HttpResponse.json(makeOwnTour())),
       http.get(`${API}/provider/bookings`, ({ request }) => {
         const query = new URL(request.url).searchParams;
-        query.delete("limit");
-        asked.push(query.toString());
+        // The menu counts the open requests, 100 at a time.
+        if (query.get("limit") !== "100") {
+          query.delete("limit");
+          asked.push(query.toString());
+        }
         return HttpResponse.json(page([makeProviderBooking()]));
       }),
     );

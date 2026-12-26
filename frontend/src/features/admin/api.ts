@@ -111,15 +111,23 @@ export interface ProviderFilter {
   q: string | null;
 }
 
-export function providersQuery(filter: ProviderFilter) {
-  return listQuery("providers", filter, (page, signal) =>
+function loadProviders({ status, q }: ProviderFilter): LoadPage<AdminProvider> {
+  return (page, signal) =>
     unwrap(
       api.GET("/api/v1/admin/providers", {
-        params: { query: { approval_status: filter.status, q: filter.q, ...page } },
+        params: { query: { approval_status: status, q, ...page } },
         signal,
       }),
-    ),
-  );
+    );
+}
+
+export function providersQuery(filter: ProviderFilter) {
+  return listQuery("providers", filter, loadProviders(filter));
+}
+
+export function providerCountQuery(status: ApprovalStatus) {
+  const filter = { status, q: null };
+  return countQuery("providers", filter, loadProviders(filter));
 }
 
 export function providerQuery(id: string) {

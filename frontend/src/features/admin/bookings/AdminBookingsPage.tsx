@@ -1,7 +1,9 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
-import { FilterLinks } from "@/components/ui/filter-links";
-import { BookingRow } from "@/features/bookings/components/BookingCard";
+import { FilterTabs } from "@/components/ui/filter-tabs";
+import { type Columns, ListPanel } from "@/components/ui/list-panel";
+import type { BookingStatus } from "@/features/bookings/api";
+import { BookingLine } from "@/features/bookings/components/BookingLine";
 import { STATUSES } from "@/features/bookings/status";
 import { CANCELLED_BY } from "@/features/cancellation/terms";
 import { useDocumentTitle } from "@/lib/use-document-title";
@@ -23,6 +25,14 @@ import { useFilters } from "../use-filters";
 
 const CANCELLERS: readonly Canceller[] = ["traveler", "provider", "admin", "system"];
 
+/** The states with a tab of their own. The others are under "More states". */
+const MAIN: readonly BookingStatus[] = ["pending", "accepted", "completed"];
+
+const BOOKING_COLUMNS: Columns = {
+  grid: "@4xl:grid-cols-[8.75rem_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_6rem_5rem_minmax(11.5rem,1.35fr)_1rem]",
+  heads: ["Trip", "Tour", "Traveler", "Provider", "People", "Total", "State"],
+};
+
 export function AdminBookingsPage() {
   useDocumentTitle("Bookings");
   const { pathWith, oneOf, id, day } = useFilters();
@@ -36,59 +46,66 @@ export function AdminBookingsPage() {
     cancelledBy: oneOf("by", CANCELLERS),
     held: oneOf("held", ["1"]) !== null,
   };
+  const link = (status: BookingStatus | null) => ({
+    to: pathWith({
+      status,
+      held: null,
+      by: status === "cancelled" ? (filter.cancelledBy ?? null) : null,
+    }),
+    text: status ? ADMIN_STATUS_LABEL[status] : "All",
+    current: status === filter.status && !filter.held,
+  });
   return (
     <DashboardShell title="Bookings" description="Every request and trip, newest first.">
       <OfOne filter={filter} all={pathWith({ provider: null, traveler: null, tour: null })} />
-      <FilterBar>
-        <DayRange
-          labels={["Tour date from", "Tour date until"]}
-          from={filter.from}
-          to={filter.to}
+      <ListPanel>
+        <FilterTabs
+          label="Filter bookings"
+          links={[
+            ...[null, ...MAIN].map(link),
+            {
+              to: pathWith({ status: null, held: "1", by: null }),
+              text: "Needs attention",
+              current: filter.held === true,
+            },
+          ]}
+          more={STATUSES.filter((status) => !MAIN.includes(status)).map(link)}
         />
-        <SelectFilter
-          name="by"
-          label="Cancelled by"
-          value={filter.cancelledBy ?? null}
-          options={CANCELLERS.map((who) => [who, CANCELLED_BY[who] ?? who])}
-          all="Anyone"
-          also={{ status: "cancelled", held: null }}
-        />
-      </FilterBar>
-      <FilterLinks
-        label="Filter bookings"
-        links={[
-          ...[null, ...STATUSES].map((status) => ({
-            to: pathWith({
-              status,
-              held: null,
-              by: status === "cancelled" ? (filter.cancelledBy ?? null) : null,
-            }),
-            text: status ? ADMIN_STATUS_LABEL[status] : "All",
-            current: status === filter.status && !filter.held,
-          })),
-          {
-            to: pathWith({ status: null, held: "1", by: null }),
-            text: "Needs attention",
-            current: filter.held === true,
-          },
-        ]}
-      />
-      <AdminList
-        query={useInfiniteQuery(bookingsQuery(filter))}
-        what={["booking", "bookings"]}
-        narrowed={Object.values(filter).some(Boolean)}
-        all={listPath("bookings")}
-        none="Bookings show up here once a traveler asks for places on a tour."
-      >
-        {(booking) => (
-          <BookingRow
-            booking={booking}
-            to={onePath("bookings", booking.id)}
-            statusLabel={ADMIN_STATUS_LABEL[booking.status]}
-            who={`${booking.contact_name}, with ${booking.provider.business_name}`}
+        <FilterBar>
+          <DayRange
+            labels={["Tour date from", "Tour date until"]}
+            from={filter.from}
+            to={filter.to}
           />
-        )}
-      </AdminList>
+          <SelectFilter
+            name="by"
+            label="Cancelled by"
+            value={filter.cancelledBy ?? null}
+            options={CANCELLERS.map((who) => [who, CANCELLED_BY[who] ?? who])}
+            all="Anyone"
+            also={{ status: "cancelled", held: null }}
+          />
+        </FilterBar>
+        <AdminList
+          columns={BOOKING_COLUMNS}
+          query={useInfiniteQuery(bookingsQuery(filter))}
+          what={["booking", "bookings"]}
+          narrowed={Object.values(filter).some(Boolean)}
+          all={listPath("bookings")}
+          none="Bookings show up here once a traveler asks for places on a tour."
+        >
+          {(booking) => (
+            <BookingLine
+              booking={booking}
+              columns={BOOKING_COLUMNS}
+              to={onePath("bookings", booking.id)}
+              traveler={booking.contact_name}
+              provider={booking.provider.business_name}
+              statusLabel={ADMIN_STATUS_LABEL[booking.status]}
+            />
+          )}
+        </AdminList>
+      </ListPanel>
     </DashboardShell>
   );
 }

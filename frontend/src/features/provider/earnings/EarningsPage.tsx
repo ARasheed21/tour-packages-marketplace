@@ -1,8 +1,9 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { SearchX, Wallet } from "lucide-react";
 
-import { FilterLinks } from "@/components/ui/filter-links";
+import { FilterTabs } from "@/components/ui/filter-tabs";
 import { InfiniteList } from "@/components/ui/infinite-list";
+import { ListPanel } from "@/components/ui/list-panel";
 import { LoadOne } from "@/components/ui/load-one";
 import { Section } from "@/components/ui/section";
 import { EmptyState } from "@/components/ui/states";
@@ -19,6 +20,7 @@ import { DashboardShell } from "@/pages/DashboardShell";
 
 import { balanceQuery, earningsQuery } from "./api";
 import { BankAccountSection } from "./BankAccountSection";
+import { EARNING_COLUMNS } from "../columns";
 import { EarningRow } from "./EarningRow";
 
 export function EarningsPage() {
@@ -44,15 +46,17 @@ export function EarningsPage() {
         )}
       </LoadOne>
       <h2 className="mt-8 mb-4 text-lg font-semibold">Bookings</h2>
-      <FilterLinks
-        label="Filter earnings"
-        links={[null, ...EARNING_STATES].map((one) => ({
-          to: pathWith({ state: one }),
-          text: one ? EARNING_STATE[one].label : "All",
-          current: one === state,
-        }))}
-      />
-      <EarningList state={state} />
+      <ListPanel>
+        <FilterTabs
+          label="Filter earnings"
+          links={[null, ...EARNING_STATES].map((one) => ({
+            to: pathWith({ state: one }),
+            text: one ? EARNING_STATE[one].label : "All",
+            current: one === state,
+          }))}
+        />
+        <EarningList state={state} />
+      </ListPanel>
     </DashboardShell>
   );
 }
@@ -70,7 +74,7 @@ function EarningList({ state }: { state: EarningState | null }) {
     </EmptyState>
   );
   return (
-    <InfiniteList query={query} what="earnings" empty={empty}>
+    <InfiniteList query={query} what="earnings" empty={empty} columns={EARNING_COLUMNS}>
       {(earning) => <EarningRow earning={earning} />}
     </InfiniteList>
   );

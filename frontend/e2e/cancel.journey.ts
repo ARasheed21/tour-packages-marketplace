@@ -41,6 +41,7 @@ test("cancelling early is free, and late costs what the traveler was shown", asy
     await signIn(provider.context(), PROVIDER);
     await provider.goto("/provider/tours?status=published");
     await provider.getByRole("link", { name: `Dates of ${title}` }).click();
+    await provider.getByRole("button", { name: "Add a date" }).click();
     await provider
       .getByLabel("Date", { exact: true })
       .fill(there({ year: "numeric", month: "2-digit", day: "2-digit" }, "en-CA"));

@@ -4,8 +4,6 @@ import { PageViews } from "@/analytics/PageViews";
 import { useLogoutOnArrival } from "@/auth/use-logout";
 
 import { PageChange } from "./PageChange";
-import { SiteFooter } from "./SiteFooter";
-import { SiteHeader } from "./SiteHeader";
 
 /**
  * What a scroll position is remembered under. The first page of every visit has the key "default",
@@ -15,6 +13,7 @@ function scrollKey({ key, pathname, search }: Location): string {
   return key === "default" ? pathname + search : key;
 }
 
+/** What every page has. The frames inside it bring the header, the menus and `#main`. */
 export function AppLayout() {
   useLogoutOnArrival();
   return (
@@ -26,11 +25,7 @@ export function AppLayout() {
       >
         Skip to content
       </a>
-      <SiteHeader />
-      <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
-        <Outlet />
-      </main>
-      <SiteFooter />
+      <Outlet />
       <PageChange />
       <ScrollRestoration getKey={scrollKey} />
     </div>
