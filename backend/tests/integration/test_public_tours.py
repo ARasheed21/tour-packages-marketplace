@@ -478,6 +478,15 @@ async def test_the_page_shows_only_confirmed_features(
     assert (await client.get(f"{URL}/{other.id}")).json()["features"] == []
 
 
+async def test_the_list_says_nothing_about_features(
+    client: AsyncClient, db_session: AsyncSession, provider: User
+) -> None:
+    await _with_features(db_session, provider, {"hotel_pickup": True, "pets_allowed": False})
+    r = await client.get(URL)
+    assert len(r.json()["items"]) == 1
+    assert "features" not in r.json()["items"][0] and "pets_allowed" not in r.text
+
+
 async def test_a_feature_filter_needs_every_yes(
     client: AsyncClient, db_session: AsyncSession, provider: User
 ) -> None:

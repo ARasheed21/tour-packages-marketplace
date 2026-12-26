@@ -10,6 +10,7 @@ from pydantic import (
     AwareDatetime,
     BaseModel,
     Field,
+    StrictBool,
     StringConstraints,
     WithJsonSchema,
 )
@@ -137,13 +138,13 @@ FeatureKey = Annotated[
 
 
 class TourFeaturesChoice(RequestModel):
-    """Replaces all answers. A feature that is left out counts as not answered."""
+    """Only the answers to change. The others stay as they are."""
 
     answers: Annotated[
-        dict[FeatureKey, bool],
+        dict[FeatureKey, StrictBool | None],
         Field(
             max_length=len(FEATURES),
-            description="Yes or no, by `key` of `GET /tour-features`.",
+            description="Yes, no, or null for not answered, by `key` of `GET /tour-features`.",
             examples=[{"hotel_pickup": True, "pets_allowed": False}],
         ),
     ]

@@ -143,11 +143,15 @@ describe("Tour list", () => {
 
   it("removes one filter from its chip, or all of them", async () => {
     recordSearches();
-    const { user, router } = renderApp("/tours?destination=luxor&length=1&min_rating=4");
+    const { user, router } = renderApp(
+      "/tours?destination=luxor&length=1&min_rating=4&features=hotel_pickup",
+    );
 
     await user.click(await screen.findByRole("button", { name: "Remove filter: 1 day" }));
     await waitFor(() =>
-      expect(router.state.location.search).toBe("?destination=luxor&min_rating=4"),
+      expect(router.state.location.search).toBe(
+        "?destination=luxor&min_rating=4&features=hotel_pickup",
+      ),
     );
     await user.click(screen.getByRole("button", { name: "Clear all" }));
     await waitFor(() => expect(router.state.location.search).toBe(""));

@@ -164,7 +164,10 @@ function FeatureFilter({
   if (!list.length && !missing.length) return null;
 
   const checkbox = ({ key, label }: Pick<TourFeature, "key" | "label">) => (
-    <label key={key} className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm">
+    <label
+      key={key}
+      className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm max-lg:min-h-11"
+    >
       <input
         type="checkbox"
         className="size-4.5 shrink-0 cursor-pointer accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"

@@ -9735,13 +9735,20 @@
       },
       "TourFeaturesChoice": {
         "additionalProperties": false,
-        "description": "Replaces all answers. A feature that is left out counts as not answered.",
+        "description": "Only the answers to change. The others stay as they are.",
         "properties": {
           "answers": {
             "additionalProperties": {
-              "type": "boolean"
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
-            "description": "Yes or no, by `key` of `GET /tour-features`.",
+            "description": "Yes, no, or null for not answered, by `key` of `GET /tour-features`.",
             "examples": [
               {
                 "hotel_pickup": true,
@@ -30866,9 +30873,9 @@
       }
     },
     "/api/v1/provider/tours/{tour_id}/features": {
-      "put": {
+      "patch": {
         "description": "Answer which features the tour has. Allowed while the tour is live, and without a new\napproval. Travelers see and filter by the ones answered with yes.",
-        "operationId": "set_tour_features_api_v1_provider_tours__tour_id__features_put",
+        "operationId": "set_tour_features_api_v1_provider_tours__tour_id__features_patch",
         "parameters": [
           {
             "in": "path",

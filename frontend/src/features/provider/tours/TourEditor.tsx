@@ -31,6 +31,7 @@ import { TimeZoneSelect } from "./TimeZoneSelect";
 import { TourCancellation } from "./TourCancellation";
 import { TourFeatures } from "./TourFeatures";
 import { PHOTOS_ID, TourPhotos } from "./TourPhotos";
+import type { FeatureChoices } from "./use-feature-choices";
 
 type Action = "save" | "send";
 const FIELDS_PROBLEM = "Some fields need attention.";
@@ -49,11 +50,13 @@ const FIELD_OF_CODE: Record<string, TourField> = {
 export function TourEditor({
   tour,
   locked,
+  features,
   onUnsaved,
   onSent,
 }: {
   tour: OwnTour;
   locked: boolean;
+  features: FeatureChoices;
   /** Told whether something is typed that isn't saved. */
   onUnsaved: (unsaved: boolean) => void;
   onSent: () => void;
@@ -63,7 +66,6 @@ export function TourEditor({
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState<Action | null>(null);
   const [sendingPhotos, setSendingPhotos] = useState(false);
-  const [unsavedFeatures, setUnsavedFeatures] = useState(false);
   const form = useForm<TourFormInput, unknown, TourFormOutput>({
     resolver: zodResolver(tourSchema),
     values: toForm(tour),
@@ -135,9 +137,9 @@ export function TourEditor({
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
       <LeaveGuard
-        when={isDirty || unsavedFeatures || sendingPhotos}
+        when={isDirty || features.unsaved || sendingPhotos}
         description={
-          isDirty || unsavedFeatures
+          isDirty || features.unsaved
             ? undefined
             : "Your photos are still being sent. The rest would be missing."
         }
@@ -318,7 +320,7 @@ export function TourEditor({
             </Alert>
           ) : null}
         </form>
-        <TourFeatures tour={tour} onUnsaved={setUnsavedFeatures} />
+        <TourFeatures tour={tour} choices={features} />
         <TourCancellation tour={tour} />
         <TourPhotos tour={tour} editable={!locked} onSending={setSendingPhotos} />
       </div>
@@ -331,7 +333,7 @@ export function TourEditor({
           sending={busy === "send"}
           disabled={busy !== null}
           sendingPhotos={sendingPhotos}
-          unsavedFeatures={unsavedFeatures}
+          unsavedFeatures={features.unsaved}
           problem={problem?.after === "send" ? problem.text : null}
           onSend={() => void submit("send")()}
         />

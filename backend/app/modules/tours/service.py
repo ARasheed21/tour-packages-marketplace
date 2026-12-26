@@ -190,9 +190,10 @@ class TourService:
         return await self._reload(tour)
 
     async def set_features(
-        self, user: User, tour_id: uuid.UUID, answers: Mapping[str, bool]
+        self, user: User, tour_id: uuid.UUID, answers: Mapping[str, bool | None]
     ) -> Tour:
-        """What the provider says the tour offers, also while it is live. Replaces all answers."""
+        """What the provider says the tour offers, also while it is live. Changes only the
+        given answers."""
         tour = await self.get_own(user, tour_id, for_update=True)
         if tour.status not in LIVE_CHANGES:
             raise _not_editable(tour.status)

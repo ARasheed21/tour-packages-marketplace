@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 
 import { ApiError, errorMessage } from "@/api/errors";
 import { Alert } from "@/components/ui/alert";
@@ -13,38 +13,38 @@ import { featureGroups, featureName } from "@/features/tours/features";
 import { keepTour, type OwnTour, setFeatures } from "../api";
 import { useCanSell } from "../use-profile";
 import { takesLiveChanges } from "./status";
+import { type Answer, answersOf, type FeatureChoices } from "./use-feature-choices";
 
-/** Null: not answered, which is something else than a "no". */
-type Answer = boolean | null;
 const ANSWERS: readonly [Answer, string][] = [
   [true, "Yes"],
   [false, "No"],
   [null, "Not answered"],
 ];
 
-/** For the moment of a release when the website is newer than the API, which has no answers yet. */
-const answersOf = (tour: Partial<Pick<OwnTour, "features">>) => tour.features ?? {};
-
 /** What the tour offers. Saved on its own, also while the tour is live. */
-export function TourFeatures({
-  tour,
-  onUnsaved,
-}: {
-  tour: OwnTour;
-  /** Told whether something is chosen that isn't saved. */
-  onUnsaved: (unsaved: boolean) => void;
-}) {
+export function TourFeatures({ tour, choices }: { tour: OwnTour; choices: FeatureChoices }) {
   const canAnswer = useCanSell() && takesLiveChanges(tour);
-  if (!canAnswer) return <FeatureAnswers tour={tour} />;
+  if (!canAnswer)
+    return (
+      <FeatureAnswers tour={tour}>
+        {choices.unsaved ? <NotSaved choices={choices} /> : null}
+      </FeatureAnswers>
+    );
   return (
     <Section title="Features">
-      <AnswerForm tour={tour} onUnsaved={onUnsaved} />
+      <AnswerForm tour={tour} choices={choices} />
     </Section>
   );
 }
 
 /** The answers without a form, for our team and for a tour that can't be changed now. */
-export function FeatureAnswers({ tour }: { tour: Pick<OwnTour, "features"> }) {
+export function FeatureAnswers({
+  tour,
+  children,
+}: {
+  tour: Pick<OwnTour, "features">;
+  children?: ReactNode;
+}) {
   const { data: list } = useQuery(tourFeaturesQuery);
   const answers = answersOf(tour);
   const named = (answer: boolean) =>
@@ -54,6 +54,7 @@ export function FeatureAnswers({ tour }: { tour: Pick<OwnTour, "features"> }) {
       .join(", ");
   return (
     <Section title="Features">
+      {children}
       {Object.keys(answers).length ? (
         <Details
           rows={[
@@ -68,36 +69,59 @@ export function FeatureAnswers({ tour }: { tour: Pick<OwnTour, "features"> }) {
   );
 }
 
-function AnswerForm({ tour, onUnsaved }: { tour: OwnTour; onUnsaved: (unsaved: boolean) => void }) {
+/** The tour got locked, here or elsewhere, before the answers were saved. */
+function NotSaved({ choices }: { choices: FeatureChoices }) {
+  const { data: list } = useQuery(tourFeaturesQuery);
+  return (
+    <Alert tone="danger" className="mb-5">
+      <p className="font-semibold">These answers are not saved</p>
+      <p>This tour can't be changed now. You can choose them again when it can.</p>
+      <ul className="mt-2 list-inside list-disc">
+        {Object.entries(choices.changes).map(([key, answer]) => (
+          <li key={key}>
+            {featureName(list, key)}: {ANSWERS.find(([value]) => value === answer)?.[1]}
+          </li>
+        ))}
+      </ul>
+      <div className="mt-2">
+        <Button type="button" size="sm" variant="outline" onClick={() => choices.forget()}>
+          Discard these answers
+        </Button>
+      </div>
+    </Alert>
+  );
+}
+
+function AnswerForm({ tour, choices }: { tour: OwnTour; choices: FeatureChoices }) {
   const queryClient = useQueryClient();
   const { data: list, error, isFetching, refetch } = useQuery(tourFeaturesQuery);
-  // Only what was chosen here, so that an answer saved in another tab stays.
-  const [chosen, setChosen] = useState<Record<string, Answer>>({});
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  const current = answersOf(tour);
-  const savedAnswer = (key: string): Answer => current[key] ?? null;
-  const unsaved = Object.entries(chosen).some(([key, answer]) => answer !== savedAnswer(key));
-  useEffect(() => {
-    onUnsaved(unsaved);
-    return () => onUnsaved(false);
-  }, [unsaved, onUnsaved]);
+  const { unsaved } = choices;
+
+  /** The API refused a key: a feature was taken out of the list while this page was open. */
+  const loadListAgain = async () => {
+    const { data: now, isSuccess } = await refetch();
+    if (isSuccess) choices.forget(now);
+  };
 
   const save = async () => {
-    // Also those that the list here doesn't have (yet): the API replaces all answers.
-    const answers: Record<string, boolean> = {};
-    for (const [key, answer] of Object.entries({ ...current, ...chosen }))
-      if (answer !== null) answers[key] = answer;
     setBusy(true);
     setProblem(null);
     try {
-      keepTour(queryClient, await setFeatures(tour.id, answers));
-      setChosen({});
+      keepTour(queryClient, await setFeatures(tour.id, choices.changes));
+      choices.forget();
       setSaved(true);
     } catch (error) {
-      setProblem(errorMessage(error));
+      const listChanged = error instanceof ApiError && error.status === 422;
+      if (listChanged) await loadListAgain();
+      setProblem(
+        listChanged
+          ? "The list of features has changed. Check your answers and save again."
+          : errorMessage(error),
+      );
       if (error instanceof ApiError && [403, 404, 409].includes(error.status))
         void queryClient.invalidateQueries({ queryKey: ["provider"] });
     } finally {
@@ -135,9 +159,9 @@ function AnswerForm({ tour, onUnsaved }: { tour: OwnTour; onUnsaved: (unsaved: b
                 <FeatureChoice
                   key={key}
                   label={label}
-                  answer={key in chosen ? (chosen[key] ?? null) : savedAnswer(key)}
+                  answer={choices.answer(key)}
                   onChange={(answer) => {
-                    setChosen((before) => ({ ...before, [key]: answer }));
+                    choices.choose(key, answer);
                     setSaved(false);
                     setProblem(null);
                   }}
@@ -178,7 +202,7 @@ function FeatureChoice({
     <div
       role="radiogroup"
       aria-labelledby={id}
-      className="flex flex-wrap items-center justify-between gap-x-6 py-1.5"
+      className="flex flex-wrap items-center justify-between gap-x-6 py-1"
     >
       <span id={id} className="min-w-48 flex-1 text-sm font-medium">
         {label}
@@ -187,7 +211,7 @@ function FeatureChoice({
         {ANSWERS.map(([value, name]) => (
           <label
             key={name}
-            className="flex min-h-10 cursor-pointer items-center gap-2 text-sm has-disabled:cursor-not-allowed"
+            className="flex min-h-11 cursor-pointer items-center gap-2 text-sm has-disabled:cursor-not-allowed"
           >
             <input
               type="radio"

@@ -2648,17 +2648,17 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
         /**
          * Set Tour Features
          * @description Answer which features the tour has. Allowed while the tour is live, and without a new
          *     approval. Travelers see and filter by the ones answered with yes.
          */
-        put: operations["set_tour_features_api_v1_provider_tours__tour_id__features_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
+        patch: operations["set_tour_features_api_v1_provider_tours__tour_id__features_patch"];
         trace?: never;
     };
     "/api/v1/provider/tours/{tour_id}/images": {
@@ -6974,19 +6974,19 @@ export interface components {
         };
         /**
          * TourFeaturesChoice
-         * @description Replaces all answers. A feature that is left out counts as not answered.
+         * @description Only the answers to change. The others stay as they are.
          */
         TourFeaturesChoice: {
             /**
              * Answers
-             * @description Yes or no, by `key` of `GET /tour-features`.
+             * @description Yes, no, or null for not answered, by `key` of `GET /tour-features`.
              * @example {
              *       "hotel_pickup": true,
              *       "pets_allowed": false
              *     }
              */
             answers: {
-                [key: string]: boolean;
+                [key: string]: boolean | null;
             };
         };
         /** TourImageAttach */
@@ -20849,7 +20849,7 @@ export interface operations {
             };
         };
     };
-    set_tour_features_api_v1_provider_tours__tour_id__features_put: {
+    set_tour_features_api_v1_provider_tours__tour_id__features_patch: {
         parameters: {
             query?: never;
             header?: never;

@@ -29,6 +29,7 @@ import { TourFacts } from "./TourFacts";
 import { TourFeatures } from "./TourFeatures";
 import { TourPhotos } from "./TourPhotos";
 import { TourPrice } from "./TourPrice";
+import { type FeatureChoices, useFeatureChoices } from "./use-feature-choices";
 
 export function OwnTourPage() {
   return <OwnTourFrame>{(tour) => <Manage tour={tour} />}</OwnTourFrame>;
@@ -38,15 +39,22 @@ function Manage({ tour }: { tour: OwnTour }) {
   useDocumentTitle(tour.title);
   const editable = useCanSell() && isEditable(tour);
   const [unsaved, setUnsaved] = useState(false);
+  const features = useFeatureChoices(tour);
   const status = useRef<HTMLDivElement>(null);
   const focusStatus = () => status.current?.focus();
   return (
     <div className="grid gap-6">
       <StatusCard tour={tour} ref={status} onChanged={focusStatus} />
       {editable || unsaved ? (
-        <TourEditor tour={tour} locked={!editable} onUnsaved={setUnsaved} onSent={focusStatus} />
+        <TourEditor
+          tour={tour}
+          locked={!editable}
+          features={features}
+          onUnsaved={setUnsaved}
+          onSent={focusStatus}
+        />
       ) : (
-        <LockedTour tour={tour} />
+        <LockedTour tour={tour} features={features} />
       )}
     </div>
   );
@@ -116,15 +124,14 @@ function StatusCard({
 }
 
 /** The details without a form, and what can change while the tour is live. */
-function LockedTour({ tour }: { tour: OwnTour }) {
+function LockedTour({ tour, features }: { tour: OwnTour; features: FeatureChoices }) {
   const live = tour.status === "published";
-  const [unsaved, setUnsaved] = useState(false);
   return (
     <>
-      <LeaveGuard when={unsaved} />
+      <LeaveGuard when={features.unsaved} />
       {live ? <TourPrice tour={tour} /> : null}
       <TourFacts tour={tour} withPolicy={false} withPrice={!live} />
-      <TourFeatures tour={tour} onUnsaved={setUnsaved} />
+      <TourFeatures tour={tour} choices={features} />
       <TourCancellation tour={tour} />
       {tour.images.length ? <TourPhotos tour={tour} editable={false} /> : null}
     </>

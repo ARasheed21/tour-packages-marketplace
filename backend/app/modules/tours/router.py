@@ -219,7 +219,7 @@ async def set_tour_price(
     return await build_one(TourOut, session, media, tour)
 
 
-@provider_router.put(
+@provider_router.patch(
     "/tours/{tour_id}/features",
     responses=documents(*UNAPPROVED, "TOUR_NOT_EDITABLE"),
     response_model=TourOut,

@@ -59,6 +59,16 @@ async def test_edit_cannot_land_after_submission(sessions: Sessions) -> None:
         assert await _refused_after(first, edit) == "TOUR_NOT_EDITABLE"
 
 
+async def test_answers_cannot_land_after_submission(sessions: Sessions) -> None:
+    provider, tour, _ = await _setup(sessions)
+    async with sessions() as first, sessions() as second:
+        locked = await TourService(first).get_own(provider, tour.id, for_update=True)
+        locked.status = TourStatus.pending_review
+        await first.flush()
+        save = TourService(second).set_features(provider, tour.id, {"hotel_pickup": True})
+        assert await _refused_after(first, save) == "TOUR_NOT_EDITABLE"
+
+
 async def test_image_limit_is_rechecked_under_the_lock(sessions: Sessions, tmp_path: Path) -> None:
     provider, tour, _ = await _setup(sessions)
     storage = LocalStorage(str(tmp_path), "http://test")

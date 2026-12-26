@@ -56,19 +56,21 @@ def test_every_group_stands_together() -> None:
     assert groups == sorted(groups, key=groups.index)
 
 
-async def test_answers_are_replaced_as_a_whole(db_session: AsyncSession, provider: User) -> None:
+async def test_only_the_given_answers_change(db_session: AsyncSession, provider: User) -> None:
     tour = await _locked(db_session, await _tour(db_session, provider))
     await save_answers(db_session, tour, {PICKUP: True, PETS: False})
     assert answers(await _locked(db_session, tour)) == {PICKUP: True, PETS: False}
     await save_answers(db_session, tour, {PICKUP: False})
-    assert answers(await _locked(db_session, tour)) == {PICKUP: False}
+    assert answers(await _locked(db_session, tour)) == {PICKUP: False, PETS: False}
+    await save_answers(db_session, tour, {PICKUP: None, FAMILY: None})
+    assert answers(await _locked(db_session, tour)) == {PETS: False}
 
 
 async def test_saving_returns_only_what_changed(db_session: AsyncSession, provider: User) -> None:
     given = {PICKUP: True, PETS: False, FAMILY: True}
     tour = await _locked(db_session, await _tour(db_session, provider, **given))
     changes = await save_answers(
-        db_session, tour, {PICKUP: False, FAMILY: True, "private_tour": True}
+        db_session, tour, {PICKUP: False, PETS: None, FAMILY: True, "private_tour": True}
     )
     assert changes == {PICKUP: [True, False], PETS: [False, None], "private_tour": [None, True]}
     assert await save_answers(db_session, tour, answers(tour)) == {}
@@ -104,6 +106,18 @@ async def test_confirmed_needs_every_feature(
 ) -> None:
     tour = await _tour(db_session, provider, **{PICKUP: True, PETS: False})
     assert (tour.id in await _found(db_session, confirmed(features))) is wanted
+
+
+async def test_many_features_find_the_same_as_few(db_session: AsyncSession, provider: User) -> None:
+    """More than a handful are looked up in another way."""
+    keys = [f.key for f in FEATURES]
+    every = await _tour(db_session, provider, **dict.fromkeys(keys, True))
+    one_no = await _tour(db_session, provider, **(dict.fromkeys(keys, True) | {keys[0]: False}))
+    one_missing = await _tour(db_session, provider, **dict.fromkeys(keys[1:], True))
+    for n in range(1, len(keys) + 1):
+        assert await _found(db_session, confirmed(keys[:n] * 2)) == {every.id}
+        rest = await _found(db_session, confirmed(keys[-n:])) - {every.id}
+        assert rest == (set() if n == len(keys) else {one_no.id, one_missing.id})
 
 
 async def test_not_refused_keeps_the_unanswered(db_session: AsyncSession, provider: User) -> None:
