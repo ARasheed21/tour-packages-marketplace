@@ -227,19 +227,20 @@ async def test_an_expired_lease_is_taken_over_and_sent_once(sessions: Sessions) 
 async def test_a_stale_worker_cannot_overwrite_the_new_result(sessions: Sessions) -> None:
     clock = Clock()
     [delivery_id] = await _queue(sessions, clock=clock)
-    release = asyncio.Event()
+    sending, release = asyncio.Event(), asyncio.Event()
 
     class Stuck:
         async def send(self, to: str, subject: str, body: str) -> None:
+            sending.set()
             await release.wait()
             raise EmailRefusedError(500, None)
 
     stale = _step(("stuck", Stuck()), clock=clock)
     first = asyncio.create_task(stale.run(sessions))
-    for _ in range(100):
-        if (await _get(sessions, delivery_id)).status is DeliveryStatus.sending:
-            break
-        await asyncio.sleep(0.01)
+    # Not when the row says `sending`: the worker renews its lease once more after that, and would
+    # take the later time below for it.
+    async with asyncio.timeout(10):
+        await sending.wait()
     clock.now += LEASE + timedelta(seconds=1)  # its lease runs out; another worker sends it
     await _step(("fake", Fake()), clock=clock).run(sessions)
     release.set()
