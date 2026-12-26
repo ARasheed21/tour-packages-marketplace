@@ -14,7 +14,7 @@ import { TourStatusBadge } from "./TourStatusBadge";
 export function RowPhoto({ photo }: { photo: OwnTour["images"][number] | undefined }) {
   return (
     <div className="h-12 w-16 shrink-0 overflow-hidden rounded-control">
-      <TourPhoto photo={photo} sizes={PHOTO_SIZES.row} alt="" />
+      <TourPhoto photo={photo} sizes={PHOTO_SIZES.line} alt="" />
     </div>
   );
 }

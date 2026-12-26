@@ -3,7 +3,7 @@ import { http, HttpResponse } from "msw";
 
 import { adminPage, asAdmin, makeAdminProvider, makeAdminTour, serveList } from "@/test/admin";
 import { API, page } from "@/test/handlers";
-import { asProvider, makeProviderBooking } from "@/test/provider";
+import { asProvider, makeProviderBooking, OWN_BOOKING_ID } from "@/test/provider";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/server";
 
@@ -59,6 +59,7 @@ describe("The frame of the provider and admin pages", () => {
     expect(await bar.findByRole("link", { name: "Tours (3 waiting)" })).toBeInTheDocument();
     const more = await bar.findByRole("button", { name: "More (120 waiting)" });
     expect(more).toHaveTextContent("99+");
+    expect(more).toHaveAttribute("aria-current", "true"); // this page is behind it
     await user.click(more);
     const all = within(await screen.findByRole("dialog", { name: "All pages" }));
     expect(all.getByRole("link", { name: "Users" })).toHaveAttribute("aria-current", "page");
@@ -66,6 +67,41 @@ describe("The frame of the provider and admin pages", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/admin/providers"));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole("main")).toHaveFocus());
+  });
+
+  it("keeps the menu when a page breaks", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    // An answer that no page expects.
+    server.use(
+      http.get(`${API}/admin/users/:id`, () => HttpResponse.json({ id: "u1" })),
+      ...asAdmin,
+    );
+    renderApp(`/admin/users/${OWN_BOOKING_ID}`);
+    expect(await screen.findByText("This page didn't load")).toBeInTheDocument();
+    expect(menu("Admin").getByRole("link", { name: "Tours" })).toBeInTheDocument();
+    expect(screen.getAllByRole("main")).toHaveLength(1);
+  });
+
+  it("counts again after an answer", async () => {
+    let waiting = [makeProviderBooking()];
+    server.use(
+      http.get(`${API}/provider/bookings`, () => HttpResponse.json(page(waiting))),
+      http.get(`${API}/provider/bookings/:id`, () => HttpResponse.json(makeProviderBooking())),
+      http.post(`${API}/provider/bookings/:id/accept`, () => {
+        waiting = [];
+        return HttpResponse.json(makeProviderBooking({ status: "accepted" }));
+      }),
+      ...asProvider().handlers,
+    );
+    const { user } = renderApp(`/provider/bookings/${OWN_BOOKING_ID}`);
+    const accept = await screen.findByRole("button", { name: "Accept" });
+    const links = menu("Provider");
+    expect(await links.findByRole("link", { name: "Bookings (1 waiting)" })).toBeInTheDocument();
+    await user.click(accept);
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: /^Accept/ }),
+    );
+    expect(await links.findByRole("link", { name: "Bookings" })).toBeInTheDocument();
   });
 
   it("keeps the menu when the numbers don't load", async () => {

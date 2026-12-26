@@ -30,7 +30,6 @@ export function UsersPage() {
   return (
     <DashboardShell title="Users" description="Every account, newest first.">
       <ListPanel>
-        {" "}
         <FilterTabs
           label="Filter users"
           links={[null, ...ROLES].map((role) => ({

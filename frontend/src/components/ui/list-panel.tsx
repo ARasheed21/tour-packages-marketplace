@@ -94,7 +94,15 @@ export function ListRow({
           </Heading>
           {children}
         </div>
-        <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5">{end}</div>
+        {/* Never so wide that no room is left for the title. */}
+        <div
+          className={cn(
+            "flex min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 @lg:max-w-[45%] @lg:justify-end",
+            wide && "@4xl:max-w-none @4xl:justify-start",
+          )}
+        >
+          {end}
+        </div>
       </div>
       {wide ? (
         <ChevronRight className="hidden size-4 text-muted-foreground @4xl:block" aria-hidden />

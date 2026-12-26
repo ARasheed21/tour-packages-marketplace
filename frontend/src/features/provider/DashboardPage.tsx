@@ -17,7 +17,7 @@ import { DashboardShell } from "@/pages/DashboardShell";
 
 import { bookingAgendaQuery, type OwnTour, ownToursQuery, type ProviderBooking } from "./api";
 import { ProviderBookingRow } from "./bookings/ProviderBookingRow";
-import { canComplete, utcToday } from "./bookings/status";
+import { canAccept, canComplete, utcToday } from "./bookings/status";
 import { ApprovalNotice } from "./components/ApprovalNotice";
 import { balanceQuery } from "./earnings/api";
 import { EARNINGS, INSIGHTS, NEW_TOUR, ownToursPath, providerBookingsPath } from "./paths";
@@ -111,9 +111,7 @@ function Agenda({ approved }: { approved: boolean }) {
   const toComplete = finished.data.filter((booking) => canComplete(booking, now)).toSorted(byStart);
   const next = ahead.data.filter((booking) => !canComplete(booking, now)).toSorted(byStart);
   const nothing = toAnswer.length + toComplete.length + toChange.length === 0;
-  const [first] = toAnswer;
-  const [trip] = next;
-  const left = first?.answer_due_at && formatTimeLeft(first.answer_due_at, now);
+  const trip = next.find((booking) => new Date(booking.starts_at) > now);
   return (
     <>
       <StatTiles label="Your business now">
@@ -121,20 +119,20 @@ function Agenda({ approved }: { approved: boolean }) {
           Icon={Clock}
           name="Waiting for you"
           value={toAnswer.length}
-          note={
-            first
-              ? left
-                ? `First: ${left.toLowerCase()}`
-                : "Too late to accept"
-              : "No open requests"
-          }
+          note={waitingNote(toAnswer, now)}
           to={providerBookingsPath({ status: "pending" })}
         />
         <StatTile
           Icon={CalendarCheck}
           name="Trips ahead"
           value={next.length}
-          note={trip ? `Next: ${formatSoonDate(trip.date, now)}` : "No accepted bookings yet"}
+          note={
+            trip
+              ? `Next: ${formatSoonDate(trip.date, now)}`
+              : next.length
+                ? "On their way now"
+                : "None ahead"
+          }
           to={providerBookingsPath({ status: "accepted" })}
         />
         <VisitsTile />
@@ -182,6 +180,15 @@ function Agenda({ approved }: { approved: boolean }) {
       </div>
     </>
   );
+}
+
+/** The first deadline that can still be met. `requests` start with the most urgent one. */
+function waitingNote(requests: ProviderBooking[], now: Date): string {
+  if (requests.length === 0) return "No open requests";
+  const first = requests.find((booking) => canAccept(booking, now));
+  if (!first) return "Too late to accept";
+  const left = first.answer_due_at && formatTimeLeft(first.answer_due_at, now);
+  return left ? `First: ${left.toLowerCase()}` : "Answer when you can";
 }
 
 /* These load beside the work, which never waits for them. */

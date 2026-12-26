@@ -17,7 +17,7 @@ export interface NavItem {
   Icon: LucideIcon;
 }
 
-/** The account menu for each role. An area shows its other pages in a strip of its own. */
+/** The account menu for each role. An area shows its other pages in a menu of its own. */
 export function accountMenu(role: Role): NavItem[] {
   const profile = { to: "/account/profile", label: "My profile", Icon: UserRound };
   const inbox = { to: "/notifications", label: "Notifications", Icon: Bell };

@@ -114,9 +114,13 @@ export async function settled(page: Page): Promise<void> {
 
 /** What axe finds against WCAG 2.2 A and AA. One line for each element, with the rule. */
 export async function accessibilityProblems(page: Page): Promise<string[]> {
+  // What happens to be half behind the bar at the bottom would count as too small to tap, though
+  // a finger scrolls it free. So the bar stands at the end of the page for the moment.
+  const style = await page.addStyleTag({ content: "[data-phone-bar] { position: static }" });
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"])
     .analyze();
+  await style.evaluate((element) => (element as Element).remove());
   return violations.flatMap(({ id, nodes }) =>
     nodes.map((node) => `${id}: ${node.target.join(" ")} (${node.failureSummary ?? ""})`),
   );
@@ -124,7 +128,9 @@ export async function accessibilityProblems(page: Page): Promise<string[]> {
 
 /** The elements that stick out of the screen on the right, where nobody sees them. */
 export async function tooWide(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
+  return page.evaluate(async () => {
+    // An open menu takes its new place a moment after the screen has another size.
+    for (let i = 0; i < 2; i++) await new Promise((done) => requestAnimationFrame(done));
     const width = document.documentElement.clientWidth;
     if (document.documentElement.scrollWidth <= width) return [];
     const elements = [...document.querySelectorAll("body *")]

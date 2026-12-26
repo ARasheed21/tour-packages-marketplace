@@ -4,7 +4,7 @@ import { formatDate } from "@/lib/format";
 import type { Overview } from "./api";
 
 /** "Dec 20" */
-export function shortDay(day: string): string {
+function shortDay(day: string): string {
   return new Date(day).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",

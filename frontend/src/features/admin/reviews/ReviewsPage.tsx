@@ -56,7 +56,6 @@ export function ReviewsPage() {
     >
       {filter.tour ? <OfTour id={filter.tour} all={pathWith({ tour: null })} /> : null}
       <ListPanel>
-        {" "}
         <FilterTabs
           label="Filter reviews"
           links={[null, ...STATUSES].map((status) => ({

@@ -33,7 +33,6 @@ export function AdminToursPage() {
         <OfProvider id={filter.provider} all={pathWith({ provider: null })} />
       ) : null}
       <ListPanel>
-        {" "}
         <FilterTabs
           label="Filter tours"
           links={[null, ...MAIN].map(link)}

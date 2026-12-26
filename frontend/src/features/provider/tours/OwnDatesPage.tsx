@@ -36,6 +36,7 @@ function Dates({ tour }: { tour: OwnTour }) {
   useDocumentTitle(`Dates of ${tour.title}`);
   const canSell = useCanSell();
   const [adding, setAdding] = useState(false);
+  const form = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const editable = canSell && !datesLocked(tour);
   const query = useQuery(ownDatesQuery(tour.id));
@@ -87,20 +88,22 @@ function Dates({ tour }: { tour: OwnTour }) {
         <Alert>The dates of this tour can't be changed any more.</Alert>
       ) : null}
       {showForm ? (
-        <AddDate
-          tour={tour}
-          dates={query.data}
-          // The first date would close the form, which says that it is added.
-          onAdded={() => setAdding(true)}
-          onDone={
-            coming.length
-              ? () => {
-                  setAdding(false);
-                  opener.current?.focus();
-                }
-              : undefined
-          }
-        />
+        <div ref={form}>
+          <AddDate
+            tour={tour}
+            dates={query.data}
+            // The first date would close the form, which says that it is added.
+            onAdded={() => setAdding(true)}
+            onDone={
+              coming.length
+                ? () => {
+                    setAdding(false);
+                    opener.current?.focus();
+                  }
+                : undefined
+            }
+          />
+        </div>
       ) : null}
       <Panel
         title="Coming dates"
@@ -111,7 +114,10 @@ function Dates({ tour }: { tour: OwnTour }) {
               type="button"
               size="sm"
               aria-expanded={showForm}
-              onClick={() => setAdding(!adding)}
+              onClick={() => {
+                setAdding(true);
+                if (showForm) form.current?.querySelector("input")?.focus();
+              }}
             >
               <Plus aria-hidden />
               Add a date

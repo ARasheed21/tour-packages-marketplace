@@ -155,7 +155,7 @@ export function AddDate({
           </Button>
           {onDone ? (
             <Button type="button" variant="ghost" onClick={onDone}>
-              Done
+              Close form
             </Button>
           ) : null}
           <p role="status" className="text-sm font-medium text-success empty:hidden">

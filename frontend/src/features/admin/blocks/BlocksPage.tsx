@@ -30,7 +30,7 @@ export function BlocksPage() {
       title="Blocked addresses"
       description="Requests from these addresses are refused. A change takes up to two minutes to work everywhere. An address that keeps failing to sign in is blocked for an hour by itself."
     >
-      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="grid content-start gap-4">
           {remove.error ? <Alert tone="danger">{errorMessage(remove.error)}</Alert> : null}
           {query.isPending ? (

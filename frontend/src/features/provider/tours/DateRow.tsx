@@ -224,7 +224,7 @@ export function DateRow({
               size="sm"
               variant="ghost"
               className="text-primary"
-              aria-label={open ? `Close ${name}` : `Open ${name} again`}
+              aria-label={open ? `Close date ${name}` : `Open ${name} again`}
               title={
                 open
                   ? "Travelers can't ask for places on this date. Bookings you have stay."
@@ -236,7 +236,7 @@ export function DateRow({
                 if (!toggle.isPending) toggle.mutate();
               }}
             >
-              {open ? "Close" : "Open again"}
+              {open ? "Close date" : "Open again"}
             </Button>
           </div>
         </div>

@@ -44,7 +44,7 @@ export function ApiKeysPage() {
       title="API keys"
       description="Keys let machines call the API, such as the scheduled jobs. Each can do only what its scopes allow."
     >
-      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="grid content-start gap-4">
           {created ? <NewKey created={created} onDone={() => setCreated(null)} /> : null}
           {revoke.error ? <Alert tone="danger">{errorMessage(revoke.error)}</Alert> : null}

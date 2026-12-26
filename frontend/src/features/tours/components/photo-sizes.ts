@@ -6,8 +6,10 @@
 const PHONE = "(min-resolution: 2dppx) 20rem, 100vw";
 
 export const PHOTO_SIZES = {
-  /** A small square in a row of a list. */
+  /** In the summary of a booking. */
   row: "8rem",
+  /** In a row of a list. */
+  line: "4rem",
   /** A tour card in the grid: one, two or three in a row. */
   card: `(min-width: 1024px) 33vw, (min-width: 640px) 50vw, ${PHONE}`,
   /** The large featured card. */

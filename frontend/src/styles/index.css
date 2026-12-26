@@ -113,6 +113,12 @@
   html {
     scroll-padding-block: 8rem 6rem;
   }
+  /* Below this width the save bar sits above the bar with the main pages. */
+  @media (width < 64rem) {
+    html {
+      scroll-padding-bottom: 11rem;
+    }
+  }
   /* Form controls don't inherit the font by default. */
   input,
   textarea,

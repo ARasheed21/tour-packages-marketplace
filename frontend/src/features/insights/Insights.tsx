@@ -86,7 +86,7 @@ function Figures({ data, days }: { data: Overview; days: number }) {
   const [first, ...others] = data.value;
   return (
     <Card className="p-5 sm:p-6">
-      <dl className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+      <dl className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         {count("visits", "Visits", `${number(views)} tour ${views === 1 ? "view" : "views"}`)}
         {count("requests", "Booking requests")}
         {count("accepted", "Accepted")}
@@ -114,7 +114,7 @@ function OverTime({ data }: { data: Overview }) {
   const weekly = data.by === "week";
   return (
     <Section title={weekly ? "Week by week" : "Day by day"}>
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-8 xl:grid-cols-2">
         <BarChart title="Visits" bars={overviewBars(data, "visits")} />
         <BarChart title="Booking requests" bars={overviewBars(data, "requests")} />
       </div>

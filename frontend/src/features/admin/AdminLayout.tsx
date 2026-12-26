@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { Outlet } from "react-router";
 
-import { type WorkGroup, WorkFrame } from "@/components/layout/WorkFrame";
+import { COUNT_AGAIN, type WorkGroup, WorkFrame } from "@/components/layout/WorkFrame";
 
 import { paymentsToSolveQuery, providerCountQuery, tourCountQuery } from "./api";
 import { ADMIN, listPath } from "./paths";
@@ -33,11 +33,12 @@ const MAIN = [ADMIN, listPath("tours"), listPath("bookings"), listPath("payments
 
 /** What waits for a decision, by list. A number that didn't load is left out. */
 function useWaiting() {
+  const refetchInterval = COUNT_AGAIN;
   return {
-    providers: useQuery(providerCountQuery("pending")).data,
-    tours: useQuery(tourCountQuery("pending_review")).data,
-    payments: useQuery(paymentsToSolveQuery).data,
-    payouts: useQuery(payoutsToSolveQuery).data,
+    providers: useQuery({ ...providerCountQuery("pending"), refetchInterval }).data,
+    tours: useQuery({ ...tourCountQuery("pending_review"), refetchInterval }).data,
+    payments: useQuery({ ...paymentsToSolveQuery, refetchInterval }).data,
+    payouts: useQuery({ ...payoutsToSolveQuery, refetchInterval }).data,
   };
 }
 

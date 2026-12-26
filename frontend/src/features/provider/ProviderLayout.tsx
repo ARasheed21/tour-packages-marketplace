@@ -12,7 +12,7 @@ import { useEffect } from "react";
 import { Outlet } from "react-router";
 
 import { useAuth } from "@/auth/AuthContext";
-import { type WorkGroup, WorkFrame } from "@/components/layout/WorkFrame";
+import { COUNT_AGAIN, type WorkGroup, WorkFrame } from "@/components/layout/WorkFrame";
 import { PageSpinner } from "@/components/ui/spinner";
 import { LoadError } from "@/components/ui/states";
 import { DashboardShell } from "@/pages/DashboardShell";
@@ -83,6 +83,7 @@ export function ProviderLayout() {
   const requests = useQuery({
     ...bookingAgendaQuery("pending"),
     enabled: data?.approval_status === "approved",
+    refetchInterval: COUNT_AGAIN,
   });
 
   return (

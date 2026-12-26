@@ -59,7 +59,6 @@ export function AdminBookingsPage() {
     <DashboardShell title="Bookings" description="Every request and trip, newest first.">
       <OfOne filter={filter} all={pathWith({ provider: null, traveler: null, tour: null })} />
       <ListPanel>
-        {" "}
         <FilterTabs
           label="Filter bookings"
           links={[

@@ -59,24 +59,29 @@ export function PayoutsPage() {
 }
 
 function ReadyToPay() {
-  return (
-    <LoadOne query={useQuery(readyPayeesQuery)} what="list" gone={null}>
-      {({ items, currency }) =>
-        items.length ? (
-          <ul className="@container divide-y divide-border">
-            {items.map((payee) => (
-              <li key={payee.provider_id} className="min-w-0 overflow-hidden last:rounded-b-card">
-                <PayeeRow payee={payee} currency={currency} />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <EmptyState icon={<Wallet aria-hidden />} title="Nobody has to be paid now">
-            A booking is ready once it is over and the waiting time in the settings has passed.
-          </EmptyState>
-        )
-      }
-    </LoadOne>
+  const query = useQuery(readyPayeesQuery);
+  if (!query.data) {
+    return (
+      <div className="p-4 sm:p-5">
+        <LoadOne query={query} what="list" gone={null}>
+          {() => null}
+        </LoadOne>
+      </div>
+    );
+  }
+  const { items, currency } = query.data;
+  return items.length ? (
+    <ul className="@container divide-y divide-border">
+      {items.map((payee) => (
+        <li key={payee.provider_id} className="min-w-0 overflow-hidden last:rounded-b-card">
+          <PayeeRow payee={payee} currency={currency} />
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <EmptyState icon={<Wallet aria-hidden />} title="Nobody has to be paid now">
+      A booking is ready once it is over and the waiting time in the settings has passed.
+    </EmptyState>
   );
 }
 

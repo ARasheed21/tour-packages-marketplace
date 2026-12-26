@@ -68,7 +68,6 @@ export function MediaPage() {
         <NarrowedTo to={pathWith({ owner: null })}>Uploads of one person</NarrowedTo>
       ) : null}
       <ListPanel>
-        {" "}
         <FilterTabs
           label="Filter uploads"
           links={[null, ...STATUSES].map((status) => ({

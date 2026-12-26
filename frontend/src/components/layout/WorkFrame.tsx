@@ -1,7 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { ExternalLink, Menu, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import { Link, NavLink } from "react-router";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Link, NavLink, useLocation } from "react-router";
 
 import { useAuth } from "@/auth/AuthContext";
 import { Logo } from "@/components/brand/Logo";
@@ -10,6 +10,9 @@ import { cn } from "@/lib/cn";
 
 import type { NavItem } from "./nav";
 import { UserMenu } from "./UserMenu";
+
+/** The menu stays while people move around, so its numbers have to be asked for again. */
+export const COUNT_AGAIN = 5 * 60_000;
 
 export interface WorkLink extends NavItem {
   /** How many things wait there. Nothing is shown for none, or while it isn't known. */
@@ -38,14 +41,29 @@ interface Props {
  */
 export function WorkFrame({ label, groups, main, children }: Props) {
   const { user } = useAuth();
+  const { pathname } = useLocation();
+  const side = useRef<HTMLElement>(null);
+  // On a low screen the link of this page can be out of sight in a long menu.
+  useEffect(() => {
+    const menu = side.current;
+    const link = menu?.querySelector<HTMLElement>("[aria-current=page]");
+    if (!menu || !link) return;
+    const { top, bottom } = link.getBoundingClientRect();
+    if (top < 0) menu.scrollTop += top - 16;
+    else if (bottom > menu.clientHeight) menu.scrollTop += bottom - menu.clientHeight + 16;
+  }, [pathname]);
   return (
     <div className="flex flex-1 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] print:block">
-      <div className="sticky top-0 hidden h-dvh flex-col overflow-y-auto bg-primary px-3 pt-4 pb-3 text-white lg:flex print:hidden">
+      <nav
+        ref={side}
+        aria-label={label}
+        className="sticky top-0 hidden h-dvh flex-col overflow-y-auto bg-primary px-3 pt-4 pb-3 text-white lg:flex print:hidden"
+      >
         <div className="px-2 pb-3">
           <Logo tone="light" />
         </div>
-        <WorkMenu label={label} groups={groups} />
-      </div>
+        <WorkMenu groups={groups} />
+      </nav>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-4 border-b border-border-strong bg-surface/95 px-4 backdrop-blur sm:px-6 print:hidden">
           <div className="lg:invisible">
@@ -89,16 +107,12 @@ function Waiting({ count, className }: { count: number | undefined; className: s
   );
 }
 
-function WorkMenu({
-  label,
-  groups,
-  onChoose,
-}: Pick<Props, "label" | "groups"> & { onChoose?: () => void }) {
+function WorkMenu({ groups, onChoose }: Pick<Props, "groups"> & { onChoose?: () => void }) {
   const look =
     "flex min-h-9 items-center gap-3 rounded-control px-2.5 py-1.5 text-sm font-medium text-white/85 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white aria-[current=page]:bg-white/15 aria-[current=page]:font-semibold aria-[current=page]:text-white max-lg:min-h-11 [&_svg]:size-[1.125rem] [&_svg]:shrink-0 aria-[current=page]:[&_svg]:text-accent";
   return (
     <>
-      <nav aria-label={label} className="grid gap-3">
+      <div className="grid gap-3">
         {groups.map(({ title, links }) => (
           <div key={title ?? ""}>
             {title ? (
@@ -119,7 +133,7 @@ function WorkMenu({
             </ul>
           </div>
         ))}
-      </nav>
+      </div>
       <div className="mt-auto pt-4">
         <Link to="/" onClick={onChoose} className={look}>
           <ExternalLink aria-hidden />
@@ -132,16 +146,31 @@ function WorkMenu({
 
 function PhoneBar({ label, groups, main }: Omit<Props, "children">) {
   const [open, setOpen] = useState(false);
+  // A turned tablet can get the menu at the side, which this one would cover.
+  useEffect(() => {
+    if (!open) return;
+    const wide = window.matchMedia("(width >= 64rem)");
+    const close = () => {
+      if (wide.matches) setOpen(false);
+    };
+    wide.addEventListener("change", close);
+    return () => wide.removeEventListener("change", close);
+  }, [open]);
   const links = groups.flatMap((group) => group.links);
   const shown = main.flatMap((to) => links.find((link) => link.to === to) ?? []);
   const others = links.filter(({ to }) => !main.includes(to));
+  const { pathname } = useLocation();
+  const amongOthers = others.some(({ to }) => pathname === to || pathname.startsWith(`${to}/`));
   const waiting = others.reduce((sum, link) => sum + (link.waiting ?? 0), 0);
   const look =
-    "relative flex h-14 w-full flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 aria-[current=page]:font-semibold aria-[current=page]:text-primary [&_svg]:size-5";
+    "relative flex h-14 w-full flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 [&:is([aria-current=page],[aria-current=true])]:font-semibold [&:is([aria-current=page],[aria-current=true])]:text-primary [&_svg]:size-5";
   const number =
     "absolute top-0.5 left-1/2 ml-1 h-[1.125rem] min-w-[1.125rem] bg-primary px-1 text-white";
   return (
-    <div className="sticky bottom-0 z-30 border-t border-border-strong bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden">
+    <div
+      data-phone-bar
+      className="sticky bottom-0 z-30 border-t border-border-strong bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
+    >
       <nav aria-label={`${label}, main pages`}>
         <ul className="mx-auto grid max-w-xl grid-cols-5">
           {shown.map(({ to, label: text, Icon, waiting: count }) => (
@@ -155,7 +184,7 @@ function PhoneBar({ label, groups, main }: Omit<Props, "children">) {
           ))}
           <li className="min-w-0">
             <Dialog.Root open={open} onOpenChange={setOpen}>
-              <Dialog.Trigger className={look}>
+              <Dialog.Trigger aria-current={amongOthers || undefined} className={look}>
                 <Menu aria-hidden />
                 More
                 <Waiting count={waiting} className={number} />
@@ -176,7 +205,9 @@ function PhoneBar({ label, groups, main }: Omit<Props, "children">) {
                       <X className="size-5" aria-hidden />
                     </Dialog.Close>
                   </div>
-                  <WorkMenu label={label} groups={groups} onChoose={() => setOpen(false)} />
+                  <nav aria-label={label} className="flex flex-1 flex-col">
+                    <WorkMenu groups={groups} onChoose={() => setOpen(false)} />
+                  </nav>
                 </Dialog.Content>
               </Dialog.Portal>
             </Dialog.Root>

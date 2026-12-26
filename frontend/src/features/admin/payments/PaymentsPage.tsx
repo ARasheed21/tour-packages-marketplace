@@ -36,7 +36,6 @@ export function PaymentsPage() {
       description="Bookings that are paid online, newest first. Open one to refund it."
     >
       <ListPanel>
-        {" "}
         <FilterTabs
           label="Filter payments"
           links={[null, ...SHOWS].map((one) => ({

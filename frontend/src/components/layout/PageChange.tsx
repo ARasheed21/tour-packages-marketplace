@@ -31,8 +31,8 @@ export function PageChange() {
     setTimeout(() => {
       const main = document.getElementById("main");
       const active = document.activeElement;
-      // A window is open, or the page has put the focus somewhere itself. The menu of an area is
-      // in the page too, but there the focus is only left over from the click.
+      // A window is open, or the page has put the focus somewhere itself. On tabs in
+      // the page the focus is only left over from the click.
       if (active?.closest("[role=dialog], [role=alertdialog]")) return;
       if (main?.contains(active) && !active?.closest("nav")) return;
       main?.focus({ preventScroll: true });

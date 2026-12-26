@@ -21,7 +21,6 @@ export function ProvidersPage() {
   return (
     <DashboardShell title="Providers" description="The businesses that offer tours, newest first.">
       <ListPanel>
-        {" "}
         <FilterTabs
           label="Filter providers"
           links={[null, ...APPROVAL_STATUSES].map((status) => ({

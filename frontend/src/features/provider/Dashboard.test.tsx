@@ -104,7 +104,7 @@ describe("Provider dashboard", () => {
     const numbers = within(await screen.findByRole("list", { name: "Your business now" }));
     for (const [name, href] of [
       [/^Waiting for you 1 First: \d+ days left$/, "/provider/bookings?status=pending"],
-      [/^Trips ahead 0 No accepted bookings yet$/, "/provider/bookings?status=accepted"],
+      [/^Trips ahead 0 None ahead$/, "/provider/bookings?status=accepted"],
       [/^Visits 1,200 Last 30 days$/, "/provider/insights"],
       [/^Ready for payout EGP\s4,500 Test mode, no real money$/, "/provider/earnings"],
     ] as const)

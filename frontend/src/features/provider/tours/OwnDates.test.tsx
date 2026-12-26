@@ -74,7 +74,7 @@ describe("Tour dates", () => {
     expect(day).toHaveValue("2099-12-23");
     expect(screen.getByText("0 of 12 places taken")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Done" }));
+    await user.click(screen.getByRole("button", { name: "Close form" }));
     expect(screen.queryByLabelText("Date")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add a date" })).toHaveFocus();
   });
@@ -90,11 +90,11 @@ describe("Tour dates", () => {
     );
     const { user } = renderApp(PATH);
     const day = await screen.findByLabelText("Date");
-    expect(screen.queryByRole("button", { name: "Done" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Close form" })).not.toBeInTheDocument();
     await user.type(day, "2099-12-21");
     await user.click(screen.getByRole("button", { name: "Add date" }));
     expect(await screen.findByText(/is added\./)).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Done" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Close form" })).toBeInTheDocument();
     expect(day).toHaveValue("2099-12-22");
   });
 
