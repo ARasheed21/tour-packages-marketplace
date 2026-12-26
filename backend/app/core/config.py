@@ -128,6 +128,12 @@ class Settings(BaseSettings):
     paymob_hmac_secret: SecretStr | None = None
     paymob_integration_ids: str | None = None  # numbers, comma separated: cards, wallets
 
+    # Search by meaning, with Cloudflare Workers AI (docs/search). "off": tours are indexed by their
+    # words only. "on" also needs the account's ID and a token for Workers AI.
+    search_ai: Literal["off", "on"] = "off"
+    cloudflare_account_id: str | None = None
+    cloudflare_ai_token: SecretStr | None = None
+
     # Encrypts the bank details of providers: 32+ random characters. Several, comma separated:
     # the first one encrypts, all of them read. Unset: nobody can enter bank details.
     payout_details_key: SecretStr | None = None
@@ -278,6 +284,14 @@ class Settings(BaseSettings):
             "https://script.google.com/macros/s/"
         ):
             raise ValueError("EMAIL_SCRIPT_URL is not the address of a deployed Google script")
+        return self
+
+    @model_validator(mode="after")
+    def _search_complete(self) -> Self:
+        names = ("cloudflare_account_id", "cloudflare_ai_token")
+        missing = [name.upper() for name in names if not getattr(self, name)]
+        if self.search_ai == "on" and missing:
+            raise ValueError(f"SEARCH_AI=on also needs {' and '.join(missing)}")
         return self
 
     @model_validator(mode="after")

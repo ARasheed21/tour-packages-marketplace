@@ -25,6 +25,7 @@ from app.gateway.identity import authenticator_of, credentials_of
 from app.integrations.gateway import cleanup_gateway_tables
 from app.integrations.notifications import purge, scan_reminders
 from app.integrations.payments import expire_unpaid
+from app.integrations.search import SearchContext
 from app.modules.analytics.api import (
     AnalyticsContext,
     clean_up_analytics,
@@ -56,6 +57,7 @@ from app.modules.payments.api import (
 from app.modules.pricing.retention import clean_up_suggestions
 from app.modules.tours.pricing import refresh_from_prices
 from app.modules.tours.refresh import refresh_tour_times
+from app.search.retention import clean_up as clean_up_search
 
 log = structlog.get_logger()
 
@@ -94,6 +96,7 @@ def tick_jobs(
     media: MediaContext,
     analytics: AnalyticsContext,
     payments: PaymentsContext,
+    search: SearchContext,
     alerts: ErrorAlerts,
     database_limit_mb: int,
 ) -> list[Job]:
@@ -155,7 +158,10 @@ def tick_jobs(
             "events": done.get("outbox", 0),
             "deliveries": done.get("deliveries", 0),
             "media_processed": done.get("media", 0),
-        } | ({"refunds_handled": done.get("refunds", 0)} if payments.on else {})
+        } | (
+            ({"refunds_handled": done.get("refunds", 0)} if payments.on else {})
+            | ({"search_embedded": done["search"]} if done.get("search") else {})
+        )
 
     async def retention(_: float) -> int:
         return await purge(sessions, utc_now())
@@ -210,6 +216,14 @@ def tick_jobs(
         done = await clean_up_suggestions(sessions, utc_now())
         return {"price_suggestions": done} if done else {}
 
+    async def search_compare(left: float) -> dict[str, int]:
+        changed = await search.index.compare(sessions, seconds=min(left / 2, 5.0))
+        return {"search_changed": changed} if changed else {}
+
+    async def search_cleanup(_: float) -> dict[str, int]:
+        deleted = await clean_up_search(sessions, search.tables, utc_now())
+        return {"search_deleted": deleted} if deleted else {}
+
     async def analytics_rollup(_: float) -> int:
         return await roll_up_days(sessions, analytics, utc_now())
 
@@ -244,6 +258,8 @@ def tick_jobs(
         Job("database_size", database_size),
         Job("from_prices", from_prices),
         Job("price_suggestions", price_suggestions),
+        Job("search_compare", search_compare),
+        Job("search_cleanup", search_cleanup),
         # Last, so they never take the time of the bookings and emails above.
         Job("analytics_rollup", analytics_rollup),
         Job("analytics_history", analytics_history),
@@ -268,6 +284,7 @@ async def tick(request: Request) -> dict[str, Any]:
         state.media,
         state.analytics,
         state.payments,
+        state.search,
         alerts,
         settings.database_limit_mb,
     )
