@@ -222,9 +222,9 @@ async def compare() -> tuple[str, dict[str, Any]]:
         ])  # fmt: skip
 
     lines += ["", "## Finding a right tour in the first 5, by meaning only", "",
-              "| Model | Filters | All | English | Typing mistakes | Arabic | Neurons for 60 tours "
+              "| Model | Filters | First place | In the first 5 | English | Typing mistakes | Arabic | Neurons for 60 tours "
               "| Middle time | 95th percentile |",
-              "|---|---|---|---|---|---|---|---|---|"]  # fmt: skip
+              "|---|---|---|---|---|---|---|---|---|---|"]  # fmt: skip
     answerable = [i for i, s in enumerate(searches) if s["right"]]
     kept = [searches[i] for i in answerable]
     closeness: list[str] = []
@@ -245,7 +245,7 @@ async def compare() -> tuple[str, dict[str, Any]]:
         except AIBudgetSpent:
             raise
         except AIUnavailable as exc:
-            lines.append(f"| {model.name} | failed: {exc} | | | | | | | |")
+            lines.append(f"| {model.name} | failed: {exc} | | | | | | | | |")
             continue
         answers["embedders"][model.name] = {
             "tours": {t["key"]: v for t, v in zip(tours, vectors, strict=True)},
@@ -265,11 +265,12 @@ async def compare() -> tuple[str, dict[str, Any]]:
         }
         filters |= {f"as read: {name}": [g.filters for g in got] for name, got in readings.items()}
         for name, used in filters.items():
-            found = [
-                found_in_first(ranked(tours, near[i], used[i]), searches[i]["right"])
-                for i in answerable
-            ]
-            row = [model.name, name, *by_kind(kept, found), *cost]
+            order = [ranked(tours, near[i], used[i]) for i in answerable]
+            first, found = (
+                [found_in_first(o, s["right"], n) for o, s in zip(order, kept, strict=True)]
+                for n in (1, 5)
+            )
+            row = [model.name, name, out_of(first), *by_kind(kept, found), *cost]
             lines.append(f"| {' | '.join(row)} |")
             if name == "the right ones":
                 closeness += [f"- {model.name} misses: {s['sentence']}"
@@ -293,3 +294,7 @@ if __name__ == "__main__":
     (folder / "answers.json").write_text(json.dumps(said, ensure_ascii=False), "utf-8")
     (folder / "results.md").write_text(results, "utf-8")
     print(results)
+    # Also in the log, for whoever can't open the file: the readers' answers as they are.
+    for name, given in said["readers"].items():
+        for sentence, answer in given.items():
+            print(json.dumps([name, sentence, answer], ensure_ascii=False))

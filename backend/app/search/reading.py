@@ -412,18 +412,37 @@ async def checked(
     raw: Any, sentence: str, filters: Sequence[Filter], resolve: Resolve, today: date
 ) -> Reading:
     """What a model answered, without anything that the sentence does not say or that nobody may
-    ask for."""
+    ask for. Numbers and months that stand in the sentence but not in the answer are added: models
+    leave out one end of a range now and then."""
     text = folded(sentence)
     answer = raw if isinstance(raw, dict) else {}
     kept: dict[str, Any] = {}
     for item in filters:
         given = answer.get(item.name)
         value = None if given is None else await _checked_value(item, given, text, resolve, today)
+        if value is None:
+            value = _stated(item, text, today)[0]
         if value is not None:
             kept[item.name] = value
     words = answer.get("words")
     left = normalised(words)[:MAX_WORDS].strip() if isinstance(words, str) else ""
     return Reading(kept, left or normalised(sentence), _other_currency(filters, text))
+
+
+def _stated(item: Filter, text: str, today: date) -> tuple[Any, list[Span]]:
+    """The number or month that the sentence gives for this filter, and where."""
+    if item.kind == "month":
+        months = _months(text, today)
+        return (next(iter(months)), list(months.values())) if len(months) == 1 else (None, [])
+    if item.kind not in ("at_most", "at_least"):
+        return None, []
+    claims = _allowed(item, text)
+    spans = [c.span for c in claims]
+    spans += [c.span for c in _claims(item, text) if c.unit == "other"]
+    if not claims:
+        return None, spans
+    highest = item.kind == "at_most" or item.plain
+    return _plain_number((max if highest else min)(c.value for c in claims)), spans
 
 
 async def _checked_value(item: Filter, given: Any, text: str, resolve: Resolve, today: date) -> Any:
@@ -468,18 +487,8 @@ async def read_by_rules(
     for item in filters:
         value: Any = None
         spans: list[Span] = []
-        if item.kind in ("at_most", "at_least"):
-            claims = _allowed(item, text)
-            if claims:
-                highest = item.kind == "at_most" or item.plain
-                pick = max if highest else min
-                value = _plain_number(pick(c.value for c in claims))
-            spans = [c.span for c in claims]
-            spans += [c.span for c in _claims(item, text) if c.unit == "other"]
-        elif item.kind == "month":
-            months = _months(text, today)
-            value = next(iter(months)) if len(months) == 1 else None
-            spans = list(months.values()) if value else []
+        if item.kind in ("at_most", "at_least", "month"):
+            value, spans = _stated(item, text, today)
         elif item.kind == "lookup":
             value, spans = await _named(item, text, resolve)
         else:

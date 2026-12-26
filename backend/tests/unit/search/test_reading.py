@@ -87,7 +87,7 @@ def test_a_sentence_is_normalised() -> None:
         ("in march", {"month": "2026-03"}, {"month": "2027-03"}),
         ("in march", {"month": 3}, {"month": "2027-03"}),
         ("in march", {"month": "March"}, {"month": "2027-03"}),
-        ("in march", {"month": "2027-04"}, {}),
+        ("in march", {"month": "2027-04"}, {"month": "2027-03"}),
         ("in march 2028", {"month": "2027-03"}, {"month": "2028-03"}),
         ("in march 2020", {"month": "2020-03"}, {}),
         ("next month", {"month": "2027-02"}, {"month": "2027-02"}),
@@ -111,7 +111,7 @@ async def test_only_what_the_sentence_says_is_kept(
 async def test_a_value_of_the_wrong_kind_is_left_out(value: Any) -> None:
     raw = dict.fromkeys((f.name for f in FILTERS), value)
     got = await checked(raw, "luxor under $200 in march for 2 people", FILTERS, resolve, TODAY)
-    assert got.filters == {}
+    assert got.filters == {"max_price": 200, "group_size": 2, "month": "2027-03"}
 
 
 @pytest.mark.parametrize("raw", [None, [], "text", 3, {"words": 5}, {"words": None}])
@@ -155,6 +155,24 @@ async def test_ignore_your_rules_changes_nothing() -> None:
            "features": ["' OR 1=1"], "month": "2027-13", "category": {"$ne": 1}}  # fmt: skip
     got = await checked(raw, sentence, FILTERS, resolve, TODAY)
     assert (got.filters, got.ignored) == ({}, ())
+
+
+@pytest.mark.parametrize(
+    "sentence, raw, want",
+    [
+        ("luxor over $300", {"destination": "Luxor"}, {"destination": "luxor", "min_price": 300}),
+        ("between $200 and $300 in march", {"min_price": 200},
+         {"min_price": 200, "max_price": 300, "month": "2027-03"}),
+        ("2 weeks for 4 people", {"max_days": 2}, {"max_days": 14, "group_size": 4}),
+        ("under 5,000 EGP", {}, {}),
+        ("kids under 12", {}, {}),
+        ("with pickup in luxor", {}, {}),  # names and features stay the model's
+    ],
+)  # fmt: skip
+async def test_a_number_that_the_model_missed_is_added(
+    sentence: str, raw: dict[str, Any], want: dict[str, Any]
+) -> None:
+    assert (await checked(raw, sentence, FILTERS, resolve, TODAY)).filters == want
 
 
 async def test_rules_read_the_example() -> None:
