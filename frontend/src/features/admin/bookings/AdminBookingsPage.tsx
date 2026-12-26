@@ -29,7 +29,7 @@ const CANCELLERS: readonly Canceller[] = ["traveler", "provider", "admin", "syst
 const MAIN: readonly BookingStatus[] = ["pending", "accepted", "completed"];
 
 const BOOKING_COLUMNS: Columns = {
-  grid: "@4xl:grid-cols-[9rem_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_6.5rem_5.5rem_minmax(0,1.35fr)_1rem]",
+  grid: "@4xl:grid-cols-[8.75rem_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_6rem_5rem_minmax(11.5rem,1.35fr)_1rem]",
   heads: ["Trip", "Tour", "Traveler", "Provider", "People", "Total", "State"],
 };
 

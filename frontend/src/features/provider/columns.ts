@@ -13,6 +13,6 @@ export const BOOKING_COLUMNS: Columns = {
 };
 
 export const EARNING_COLUMNS: Columns = {
-  grid: "@4xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.6fr)_6.5rem_minmax(0,1.3fr)_1rem]",
+  grid: "@4xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.6fr)_6.5rem_minmax(9.5rem,1.3fr)_1rem]",
   heads: ["Tour", "Traveler", "Ended", "Paid", "Your share", "State"],
 };

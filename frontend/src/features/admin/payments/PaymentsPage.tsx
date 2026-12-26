@@ -22,7 +22,7 @@ const SHOW: Record<PaymentShow, string> = {
 const SHOWS = Object.keys(SHOW) as PaymentShow[];
 
 const PAYMENT_COLUMNS: Columns = {
-  grid: "@4xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1.4fr)_minmax(0,1.5fr)_minmax(0,1.1fr)_1rem]",
+  grid: "@4xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1.4fr)_minmax(0,1.5fr)_minmax(10.5rem,1.1fr)_1rem]",
   heads: ["Traveler and tour", "Amount", "When", "State"],
 };
 
