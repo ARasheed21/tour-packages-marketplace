@@ -222,8 +222,8 @@ async def compare() -> tuple[str, dict[str, Any]]:
         ])  # fmt: skip
 
     lines += ["", "## Finding a right tour in the first 5, by meaning only", "",
-              "| Model | Filters | First place | In the first 5 | English | Typing mistakes | Arabic "
-              "| Neurons for 60 tours | Middle time | 95th percentile |",
+              "| Model | Filters | First place | In the first 5 | English | Typing mistakes "
+              "| Arabic | Neurons for 60 tours | Middle time | 95th percentile |",
               "|---|---|---|---|---|---|---|---|---|---|"]  # fmt: skip
     answerable = [i for i, s in enumerate(searches) if s["right"]]
     kept = [searches[i] for i in answerable]
