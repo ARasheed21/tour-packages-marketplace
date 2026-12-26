@@ -97,6 +97,20 @@ describe("Features of a tour", () => {
     expect(await choice("Pets allowed", "Yes")).toBeChecked();
   });
 
+  it("forgets a choice that was taken back", async () => {
+    const state = serveTour({ status: "published" });
+    const { user, queryClient } = renderApp(PATH);
+    await user.click(await choice("Pets allowed", "No"));
+    await user.click(await choice("Pets allowed", "Not answered"));
+    state.tour = { ...state.tour, features: { pets_allowed: true } };
+    await queryClient.invalidateQueries({ queryKey: ["provider"] });
+    await waitFor(async () => expect(await choice("Pets allowed", "Yes")).toBeChecked());
+    await user.click(await choice("Hotel pickup", "Yes"));
+    await user.click((await section()).getByRole("button", { name: "Save features" }));
+    await screen.findByText("Your answers are saved.");
+    expect(state.sent).toEqual([{ answers: { hotel_pickup: true } }]);
+  });
+
   it("takes no other choice while it saves", async () => {
     serveTour({ status: "published" });
     let answer = () => {};

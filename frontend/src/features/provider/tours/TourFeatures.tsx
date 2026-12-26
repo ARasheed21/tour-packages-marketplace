@@ -118,9 +118,7 @@ function AnswerForm({ tour, choices }: { tour: OwnTour; choices: FeatureChoices 
       const listChanged = error instanceof ApiError && error.status === 422;
       if (listChanged) await loadListAgain();
       setProblem(
-        listChanged
-          ? "The list of features has changed. Check your answers and save again."
-          : errorMessage(error),
+        listChanged ? "The list of features has changed. Check your answers." : errorMessage(error),
       );
       if (error instanceof ApiError && [403, 404, 409].includes(error.status))
         void queryClient.invalidateQueries({ queryKey: ["provider"] });

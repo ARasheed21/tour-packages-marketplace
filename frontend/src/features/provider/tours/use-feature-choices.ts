@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useState } from "react";
 
 import type { OwnTour } from "../api";
 
@@ -25,21 +25,19 @@ export function useFeatureChoices(tour: OwnTour) {
     changes,
     unsaved: Object.keys(changes).length > 0,
     answer: (key: string): Answer => (key in changes ? chosen[key] : saved[key]) ?? null,
-    choose: useCallback(
-      (key: string, answer: Answer) => setChosen((before) => ({ ...before, [key]: answer })),
-      [],
-    ),
+    /** Going back to the saved answer is no choice, whatever another tab saves later. */
+    choose: (key: string, answer: Answer) =>
+      setChosen((before) => {
+        const others = Object.entries(before).filter(([other]) => other !== key);
+        const chosenNow = answer === (saved[key] ?? null) ? [] : [[key, answer] as const];
+        return Object.fromEntries([...others, ...chosenNow]);
+      }),
     /** Forgets the choices, or only those about features that aren't in the list. */
-    forget: useCallback(
-      (list?: readonly { key: string }[]) =>
-        setChosen((before) =>
-          list
-            ? Object.fromEntries(
-                Object.entries(before).filter(([key]) => list.some((known) => known.key === key)),
-              )
-            : {},
+    forget: (list?: readonly { key: string }[]) =>
+      setChosen((before) =>
+        Object.fromEntries(
+          Object.entries(before).filter(([key]) => list?.some((known) => known.key === key)),
         ),
-      [],
-    ),
+      ),
   };
 }
