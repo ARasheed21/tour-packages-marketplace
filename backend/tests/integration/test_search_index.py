@@ -4,13 +4,14 @@ import asyncio
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from functools import partial
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 from sqlalchemy import event, func, insert, select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
@@ -436,7 +437,8 @@ async def test_a_text_that_changed_before_the_call_is_marked_again(setup: Setup)
     await setup.compare()
     await change(setup.sessions, tour, title="Pharaoh")
     await change(setup.sessions, gone, status=TourStatus.hidden)
-    await setup.work()
+    assert await setup.work() == 0
+    assert await setup.work() == 1
     (entry,) = await setup.entries()
     assert entry.embedding is not None
     assert "pharaoh" in entry.words
@@ -462,6 +464,40 @@ async def test_two_comparisons_at_once(setup: Setup) -> None:
         await change(setup.sessions, tour, status=TourStatus.hidden)
     await asyncio.gather(*(setup.compare() for _ in range(4)))
     assert [e.part for e in await setup.entries()] == [0, 0, 0]
+
+
+@pytest.mark.parametrize("other", ["compare", "embed", "fail"])
+async def test_events_in_another_order_do_not_deadlock(setup: Setup, other: str) -> None:
+    """The relay marks one tour per event, in the order of the events, in one transaction."""
+    tours = [await add_tour(setup.sessions) for _ in range(2)]
+    first, second = sorted(str(t.id) for t in tours)
+    if other == "compare":
+        work: Any = setup.compare
+    else:
+        await setup.compare()
+        work = partial(setup.step.run, setup.sessions)
+        setup.ai.error = AIUnavailable("down") if other == "fail" else None
+    asked = asyncio.Event()
+    proceed = asyncio.Event()
+
+    async def wait() -> None:
+        asked.set()
+        await proceed.wait()
+
+    setup.ai.meanwhile = wait
+    async with setup.sessions() as s, s.begin():
+        if other != "compare":
+            running = asyncio.create_task(work())
+            await asked.wait()
+            for tour in tours:
+                await change(setup.sessions, tour, title="Another title")
+        await setup.index.mark(s, [second])
+        if other == "compare":
+            running = asyncio.create_task(work())
+        proceed.set()
+        await asyncio.sleep(0.3)  # it now waits for us
+        await setup.index.mark(s, [first])
+    await asyncio.wait_for(running, 5)
 
 
 async def test_a_worker_that_dies_during_the_call_loses_nothing(setup: Setup) -> None:
@@ -539,11 +575,28 @@ def test_the_ai_needs_both_of_its_values(missing: str, value: str | None) -> Non
 
 
 def test_without_the_ai_there_is_no_step() -> None:
-    off = search_context(settings(), None, lambda: None)  # type: ignore[arg-type, return-value]
+    sessions: Any = None
+    off = search_context(settings(), None, sessions, lambda: None)
     assert off.step is None
     on = search_context(
         settings(search_ai="on", cloudflare_account_id="a" * 32, cloudflare_ai_token="t"),
         None,
-        lambda: None,  # type: ignore[arg-type, return-value]
+        sessions,
+        lambda: None,
     )
     assert on.step is not None
+
+
+async def test_the_tick_leaves_the_ai_to_the_background(
+    app: FastAPI, client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A slow AI would take the time of the jobs after it."""
+    ours = Setup(app.state.worker.sessions)
+    app.state.worker.steps.append(SearchStep(ours.step))
+    await make_tour(db_session, await make_provider(db_session), status=TourStatus.published)
+    monkeypatch.setattr(app.state.settings, "jobs_token", SecretStr("t" * 40))
+    app.state.notification_wakeup.clear()
+    r = await client.post("/internal/tick", headers={"Authorization": f"Bearer {'t' * 40}"})
+    assert r.json()["jobs"]["search_changed"] == 1
+    assert ours.ai.asked == []
+    assert app.state.notification_wakeup.is_set()

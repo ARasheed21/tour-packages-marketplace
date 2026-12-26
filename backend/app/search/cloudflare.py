@@ -1,6 +1,7 @@
 """Both models on Cloudflare Workers AI, through its REST API. One try per call: a visitor waits
 for it, and search goes on without it."""
 
+import asyncio
 import json
 import math
 from collections.abc import Callable, Sequence
@@ -17,6 +18,7 @@ OnUsage = Callable[[str, int, int], None]  # model, tokens in, tokens out
 
 _ADDRESS = "https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/{model}"
 _ALLOWANCE_USED_UP = 3036
+SECONDS = 10.0
 _MOST_TOKENS_OUT = 250
 _MOST_TRIES_TO_PARSE = 20
 
@@ -32,8 +34,10 @@ class _WorkersAI:
         token: str,
         model: Model,
         on_usage: OnUsage | None = None,
+        seconds: float = SECONDS,
     ) -> None:
         self.model = model
+        self._seconds = seconds
         self._http = http
         self._url = _ADDRESS.format(account=account_id, model=model.name)
         self._headers = {"Authorization": f"Bearer {token}"}
@@ -44,9 +48,11 @@ class _WorkersAI:
         library's error or Cloudflare's text could repeat the visitor's sentence."""
         failure: AIUnavailable
         try:
-            response = await self._http.request(
-                "POST", self._url, safe=False, headers=self._headers, json=body
-            )
+            # For the whole call. The client's own limit starts again with every piece it gets.
+            async with asyncio.timeout(self._seconds):
+                response = await self._http.request(
+                    "POST", self._url, safe=False, headers=self._headers, json=body
+                )
         except Exception as exc:
             failure = AIUnavailable(type(exc).__name__)
         else:
@@ -96,8 +102,9 @@ class WorkersAIReader(_WorkersAI):
         *,
         examples: Sequence[Example] = (),
         on_usage: OnUsage | None = None,
+        seconds: float = SECONDS,
     ) -> None:
-        super().__init__(http, account_id, token, model, on_usage)
+        super().__init__(http, account_id, token, model, on_usage, seconds)
         self._examples = examples
 
     async def read(self, sentence: str, filters: Sequence[Filter], today: date) -> dict[str, Any]:
@@ -161,8 +168,9 @@ class WorkersAIEmbedder(_WorkersAI):
         dimensions: int,
         *,
         on_usage: OnUsage | None = None,
+        seconds: float = SECONDS,
     ) -> None:
-        super().__init__(http, account_id, token, model, on_usage)
+        super().__init__(http, account_id, token, model, on_usage, seconds)
         self.dimensions = dimensions
 
     async def embed(self, texts: Sequence[str], *, query: bool) -> list[list[float]]:

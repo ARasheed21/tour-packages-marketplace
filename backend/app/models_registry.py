@@ -25,7 +25,6 @@ SEARCH_TABLES = define_tables(Base.metadata, DIMENSIONS)
 
 __all__ = [
     "Base",
-    "SEARCH_TABLES",
     "outbox_models",
     "analytics_models",
     "announcements_models",

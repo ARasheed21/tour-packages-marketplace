@@ -210,7 +210,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.audit_actors = UserActorDirectory()
     app.state.google = google_verifier(settings, app.state.metrics)  # None: Google is off
     app.state.analytics = analytics_context(settings, app.state.metrics)
-    app.state.search = search_context(settings, app.state.metrics, app.state.sessionmaker)
+    app.state.search = search_context(
+        settings,
+        app.state.metrics,
+        app.state.sessionmaker,
+        wake=app.state.notification_wakeup.set,
+    )
     app.state.payments = payments_context(
         settings,
         app.state.metrics,

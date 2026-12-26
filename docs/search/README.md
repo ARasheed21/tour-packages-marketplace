@@ -23,7 +23,7 @@ search box (SE4) come after it. Why it is built like this: [ADR 17](../adr/0017-
 2. The worker's `search` step asks Workers AI for the meaning of up to 16 parts per call. It holds no
    database connection meanwhile, and saves the answer only if the text is still the same.
 3. Every 30 minutes `search_compare` looks for tours that are new, changed or no longer public, whatever the
-   cause, and puts the index right.
+   cause, and puts the index right. Then it wakes the worker for the meaning of what changed.
 
 When the AI doesn't answer, the step tries again after 1, 4, 16 minutes and so on, at most 6 hours. When the
 budget is used up it waits for 00:00 UTC. An error here never delays an approval or an email.
@@ -42,7 +42,7 @@ SELECT * FROM search_usage ORDER BY day DESC LIMIT 7;
 If `to_do` stays above 0, look for `search_embedding_failed` in the log: its `reason` has the HTTP status and
 Cloudflare's error number, never a text.
 
-To build the index anew, empty `search_entries`. The next `search_compare` fills it.
+To build the index anew, empty `search_entries` and run `ANALYZE search_entries`. The next `search_compare` fills it.
 
 ## Changing a model
 
@@ -56,7 +56,8 @@ CI needs no AI.
   put it first, and in a later deploy remove the old one. Its entries go by themselves.
 - **Another number of dimensions** needs a migration of both `embedding` columns.
 - When the texts are put together in another way (`TourSource.documents`, `app/search/texts.py`), raise
-  `TEXT_VERSION`: everything is indexed again.
+  `TEXT_VERSION`: everything is indexed again. For the minute of the deploy both versions run and undo each
+  other's entries, which ends with the old one.
 
 ## Using the core in another project
 

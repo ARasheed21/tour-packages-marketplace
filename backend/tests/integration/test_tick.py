@@ -118,6 +118,7 @@ async def test_a_tick_expires_requests_and_sends_their_emails(
             | NO_MEDIA
             | ANALYTICS
             | {"analytics_history": 1}  # the tour's date is on offer
+            | {"search_changed": 1}  # and the tour is new in the index
         }
         | NO_HEAD
         | ALL_WELL

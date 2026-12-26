@@ -59,8 +59,8 @@ async def test_the_app_logs_every_event_it_relays(
 ) -> None:
     [event_id] = await _publish(db_session)
 
-    # The notification service hears every event its rules name.
-    assert len(_relay(app).subscribers("TourApproved")) == 1
+    # The notification service hears every event its rules name, and so does the search index.
+    assert len(_relay(app).subscribers("TourApproved")) == 2
     assert (await drain())["outbox"] == 1
 
     row = await _row(db_session, event_id)

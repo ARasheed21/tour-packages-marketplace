@@ -47,6 +47,24 @@ def test_a_sentence_is_normalised() -> None:
         ("under $200", {"max_price": 200, "min_price": 200}, {"max_price": 200}),
         ("a $200 tour", {"max_price": 200, "min_price": 200}, {"max_price": 200}),
         ("fewer than 10 people", {"group_size": 10}, {}),
+        ("under $200 try something", {"max_price": 200}, {"max_price": 200}),
+        ("200 try", {"max_price": 200}, {}),  # Turkish lira
+        # Two numbers that are no range: the second one counts something else.
+        ("under $200 or 5000 egp", {"max_price": 200}, {"max_price": 200}),
+        ("max $80 and 100 km", {"max_price": 80}, {"max_price": 80}),
+        ("under $50 and 60 minutes", {"max_price": 50}, {"max_price": 50}),
+        ("under $50 or 60 minutes", {"max_price": 50}, {"max_price": 50}),
+        ("2 days and 4 people", {"max_days": 2, "group_size": 4},
+         {"max_days": 2, "group_size": 4}),
+        ("2 days or 4 people", {"max_days": 2, "group_size": 4},
+         {"max_days": 2, "group_size": 4}),
+        ("family of 4 and 5 days", {"max_days": 5, "group_size": 4},
+         {"max_days": 5, "group_size": 4}),
+        ("budget 100-200 dollars", {"min_price": 100, "max_price": 200},
+         {"min_price": 100, "max_price": 200}),
+        ("between 100 and 200 minutes", {"min_price": 100, "max_price": 200}, {}),
+        ("بين 100 و 200 دولار", {"min_price": 100, "max_price": 200},
+         {"min_price": 100, "max_price": 200}),
         # Days, people and stars.
         ("2 days in Luxor", {"max_days": 2, "destination": "Luxor"},
          {"max_days": 2, "destination": "luxor"}),
@@ -112,6 +130,12 @@ async def test_a_value_of_the_wrong_kind_is_left_out(value: Any) -> None:
     raw = dict.fromkeys((f.name for f in FILTERS), value)
     got = await checked(raw, "luxor under $200 in march for 2 people", FILTERS, resolve, TODAY)
     assert got.filters == {"max_price": 200, "group_size": 2, "month": "2027-03"}
+
+
+@pytest.mark.parametrize("name", ["ـ", "\u064e", "\x01", "-"])
+async def test_a_name_of_no_letters_is_left_out(name: str) -> None:
+    raw = {"destination": name, "category": name, "size": name}
+    assert (await checked(raw, "luxor - camp", FILTERS, resolve, TODAY)).filters == {}
 
 
 @pytest.mark.parametrize("raw", [None, [], "text", 3, {"words": 5}, {"words": None}])
@@ -216,7 +240,10 @@ async def test_rules(sentence: str, want: dict[str, Any]) -> None:
 
 
 async def test_rules_leave_a_long_strange_sentence_alone() -> None:
-    for sentence in ("1-" * 100, "1 " * 100, "under " * 33, "و" * 200):
+    # One of the last three's characters becomes 18: 200 of them were 3,600.
+    for sentence in ("1-" * 100, "1 " * 100, "under " * 33, "و" * 200, "ﷺ" * 200,
+                     "ﷺ" * 176 + " 1" * 12, "1 " * 12 + "ﷺ" * 176):  # fmt: skip
         started = time.perf_counter()
         assert (await read_by_rules(sentence, FILTERS, resolve, TODAY)).filters == {}
+        assert (await checked({"max_price": 1}, sentence, FILTERS, resolve, TODAY)).filters == {}
         assert time.perf_counter() - started < 0.5

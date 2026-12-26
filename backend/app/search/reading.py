@@ -20,7 +20,7 @@ Resolve = Callable[[str, str], Awaitable[str | None]]  # (filter, text) -> the p
 Direction = Literal["most", "least", "low", "high"]
 Span = tuple[int, int]
 
-MAX_WORDS = 200  # characters
+MAX_WORDS = 200  # characters, of a sentence and of what is left of it
 _MOST_NUMBERS = 12  # looked at in one sentence, so that a list of digits can't keep us busy
 _LONGEST_NAME = 4  # words of a place or category that the rules look for
 
@@ -79,7 +79,8 @@ def normalised(sentence: str) -> str:
     text = unicodedata.normalize("NFKC", sentence).translate(_SEPARATORS).lower()
     # Every decimal digit there is, Arabic and Persian ones among them.
     text = "".join(str(unicodedata.digit(c)) if c.isdecimal() else c for c in text)
-    return " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", text).split())
+    # Cut here: one character can become 18, and what comes after this takes longer for more text.
+    return " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", text).split())[:MAX_WORDS].strip()
 
 
 def folded(text: str) -> str:
@@ -93,7 +94,7 @@ def _alternatives(phrases: Iterable[str]) -> str:
     """A pattern for any of these phrases, longest first, as whole words. Arabic writes "and",
     "with", "for" and "the" together with the next word."""
     parts = []
-    for phrase in sorted({folded(p) for p in phrases}, key=lambda p: (-len(p), p)):
+    for phrase in sorted({folded(p) for p in phrases} - {""}, key=lambda p: (-len(p), p)):
         words = r"[\s-]+".join(re.escape(w) for w in re.split(r"[\s-]+", phrase))
         if phrase[0].isalnum():
             # A digit may stand right before it: "200usd".
@@ -197,8 +198,10 @@ class _Units:
             rf"(?P<least>{_alternatives(_LEAST_AFTER)}|\+)))"
         )
         self.between = re.compile(
-            rf"\s*(?:{own})?\s*(?:-|–|—|to|and|or|الي|او|و)\s*(?:{_alternatives(item.units)})?\s*"
+            rf"\s*(?:{own})?\s*(?P<joined>-|–|—|to|and|or|الي|او|و)\s*"
+            rf"(?:{_alternatives(item.units)})?\s*"
         )
+        self.starts_range = re.compile(rf"{_alternatives(('between', 'بين'))}{_FILLER}{sign}$")
 
 
 @lru_cache(maxsize=128)
@@ -232,7 +235,10 @@ def _claims(item: Filter, text: str) -> list[_Claim]:
     for number in numbers:
         before, start, end, value = text[: number.start], number.start, number.end, number.value
         unit: Literal["own", "other", "none"] = "none"
-        if (match := units.other_after.match(text, end)) or units.other_before.search(before):
+        attached = before[-1:].strip() and units.own_before.search(before)
+        if attached and not units.other_before.search(before):
+            unit = "own"  # whatever follows: "$200 try quad biking" has nothing to do with lira
+        elif (match := units.other_after.match(text, end)) or units.other_before.search(before):
             unit = "other"
             end = match.end() if match else end
         elif match := units.own_after.match(text, end):
@@ -286,18 +292,39 @@ def _ranges(
         first, second = result[i], result[i + 1]
         if not units.between.fullmatch(text, numbers[i].end, numbers[i + 1].start):
             continue
+        noun = _counts_something(text, numbers[i + 1].end)
+        if not _is_range(units, text, numbers[i], numbers[i + 1], first, second, noun):
+            continue
         if first.unit == "none" and second.unit != "none":
             by = second.value / numbers[i + 1].value if numbers[i + 1].value else 1
             first = replace(first, unit=second.unit, value=first.value * by)
         elif second.unit == "none" and first.unit != "none":
             second = replace(second, unit=first.unit)
         # The words before the range and the noun behind it hold for both numbers.
-        noun = _counts_something(text, numbers[i + 1].end)
         introduced = bool(units.before.search(text[: numbers[i].start])) and not noun
         if first.value < second.value and second.direction in (None, "most"):
             result[i] = replace(first, direction="low", introduced=introduced)
             result[i + 1] = replace(second, direction="high", introduced=introduced)
     return result
+
+
+def _is_range(
+    units: _Units,
+    text: str,
+    low: _Number,
+    high: _Number,
+    first: _Claim,
+    second: _Claim,
+    noun: bool,
+) -> bool:
+    """Not when they count two things: "2 days and 4 people", "under $200 or 5,000 pounds"."""
+    if first.unit != "none" and (noun if second.unit == "none" else second.unit != first.unit):
+        return False
+    match = units.between.fullmatch(text, low.end, high.start)
+    joined = match["joined"] if match else ""
+    if joined in ("and", "و"):
+        return units.starts_range.search(text[: low.start]) is not None
+    return joined not in ("or", "او") or first.direction != "most"
 
 
 def _fits(item: Filter, claim: _Claim) -> bool:

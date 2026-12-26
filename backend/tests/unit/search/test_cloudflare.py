@@ -1,3 +1,4 @@
+import asyncio
 import json
 from collections.abc import Callable
 from datetime import date
@@ -211,3 +212,16 @@ def test_the_schema_allows_only_the_filters() -> None:
     assert schema["additionalProperties"] is False
     assert "hotel_pickup" in schema["properties"]["features"]["items"]["enum"]
     json.dumps(schema)
+
+
+async def test_an_answer_that_trickles_in_is_given_up() -> None:
+    """The client's own limit holds for each piece of an answer, not for all of them together."""
+
+    class Slow(FakeHttp):
+        async def request(self, *_: Any, **__: Any) -> httpx.Response:
+            await asyncio.sleep(5)
+            return ok({"data": [[1.0, 2.0]]})
+
+    ours = WorkersAIEmbedder(Slow(ok({})), "acc", "tok", BGE, 2, seconds=0.05)
+    with pytest.raises(AIUnavailable, match="TimeoutError"):
+        await ours.embed(["a"], query=False)

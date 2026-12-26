@@ -3,7 +3,7 @@ rather too high: a call that fails has still used some."""
 
 import math
 from collections.abc import Callable, Sequence
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_UP, Decimal
 
 from sqlalchemy import func, literal
@@ -17,6 +17,11 @@ Sessions = async_sessionmaker[AsyncSession]
 
 _BYTES_PER_TOKEN = 3  # about 4 in English, and 3 to 5 in Arabic
 _TOKENS_AROUND_A_TEXT = 20
+_AROUND_MIDNIGHT = timedelta(minutes=5)
+
+
+def _midnight(moment: datetime) -> datetime:
+    return moment.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
 
 
 def estimated_neurons(model: Model, texts: Sequence[str], tokens_out: int = 0) -> float:
@@ -61,16 +66,25 @@ class Budget:
             row = await session.execute(stmt.returning(literal(1)))
             return row.first() is not None
 
-    async def spent_for_today(self) -> None:
-        """The provider says that nothing is left, whatever we counted."""
+    def next_day(self) -> datetime:
+        """When there is an allowance again. A minute late, for a clock ahead of the provider's."""
+        return _midnight(self._clock()) + timedelta(days=1, minutes=1)
+
+    async def spent(self, asked_at: datetime) -> datetime:
+        """The provider says that nothing is left, whatever we counted. Returns when to ask
+        again. Just after midnight it may still mean the day before."""
+        midnight = _midnight(asked_at)
+        if asked_at - midnight < _AROUND_MIDNIGHT:
+            return asked_at + 2 * _AROUND_MIDNIGHT
         limit = Decimal(self._day_limit)
-        stmt = insert(self._usage).values(day=self._today(), neurons=limit)
+        stmt = insert(self._usage).values(day=midnight.date(), neurons=limit)
         stmt = stmt.on_conflict_do_update(
             index_elements=["day"],
             set_={"neurons": func.greatest(self._usage.c.neurons, stmt.excluded.neurons)},
         )
         async with self._sessions() as session, session.begin():
             await session.execute(stmt)
+        return midnight + timedelta(days=1, minutes=1)
 
     async def count(
         self, *, searches: int = 0, without_ai: int = 0, found_nothing: int = 0

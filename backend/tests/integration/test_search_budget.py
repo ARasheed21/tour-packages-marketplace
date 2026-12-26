@@ -70,10 +70,20 @@ async def test_tiny_calls_count_too(sessions: Sessions) -> None:
 
 async def test_the_provider_has_the_last_word(sessions: Sessions) -> None:
     ours = budget(sessions)
-    await ours.spent_for_today()
-    assert not await ours.take(1, indexing=True)
-    await ours.spent_for_today()
-    assert (await usage(sessions)).neurons == 10_000
+    for _ in range(2):
+        assert await ours.spent(NOW) == datetime(2027, 1, 11, 0, 1, tzinfo=UTC)
+        assert not await ours.take(1, indexing=True)
+        assert (await usage(sessions)).neurons == 10_000
+
+
+async def test_used_up_around_midnight_does_not_spend_the_new_day(sessions: Sessions) -> None:
+    after = datetime(2027, 1, 11, 0, 0, 3, tzinfo=UTC)
+    ours = budget(sessions, lambda: after)
+    await ours.spent(NOW)  # asked before midnight, answered after it
+    assert await ours.take(1)
+    # Our clock may be ahead of the provider's: it still counts the old day.
+    assert await ours.spent(after) == after + timedelta(minutes=10)
+    assert await ours.take(1)
 
 
 async def test_counts_are_added_up(sessions: Sessions) -> None:

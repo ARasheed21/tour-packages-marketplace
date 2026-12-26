@@ -51,6 +51,7 @@ EMBEDDERS = (
 )
 AT_ONCE = 4
 BATCH = 16
+TIMEOUT = 30.0  # seconds
 LOG_LINE = 8_000  # characters
 
 Tour = dict[str, Any]
@@ -162,7 +163,7 @@ class Usage:
 def client() -> ResilientClient:
     # Its own breaker would hide how often a model really fails.
     return ResilientClient(
-        "workers-ai", timeout=30.0, breaker=CircuitBreaker.disabled(), max_concurrency=AT_ONCE
+        "workers-ai", timeout=TIMEOUT, breaker=CircuitBreaker.disabled(), max_concurrency=AT_ONCE
     )
 
 
@@ -222,7 +223,9 @@ async def compare() -> tuple[str, dict[str, Any]]:
     for model in READERS:
         if not chosen(model.name, "READERS"):
             continue
-        reader = WorkersAIReader(http, account, token, model, examples=EXAMPLES, on_usage=usage)
+        reader = WorkersAIReader(
+            http, account, token, model, examples=EXAMPLES, on_usage=usage, seconds=TIMEOUT
+        )
         said = await ask_reader(reader, searches, today)
         answers["readers"][model.name] = {
             s["sentence"]: a for s, a in zip(searches, said, strict=True)
@@ -249,7 +252,9 @@ async def compare() -> tuple[str, dict[str, Any]]:
     for model, dimensions in EMBEDDERS:
         if not chosen(model.name, "EMBEDDERS"):
             continue
-        embedder = WorkersAIEmbedder(http, account, token, model, dimensions, on_usage=usage)
+        embedder = WorkersAIEmbedder(
+            http, account, token, model, dimensions, on_usage=usage, seconds=TIMEOUT
+        )
         texts = [text_of(t) for t in tours]
         try:
             vectors: list[list[float]] = []

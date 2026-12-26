@@ -4,7 +4,7 @@ from app.search.reading import AT_LEAST, AT_MOST
 from app.search.types import Choice, Filter
 
 DOLLARS = ("$", "usd", "us$", "dollars", "dollar", "bucks", "دولار")
-OTHER_MONEY = ("egp", "€", "eur", "euros", "£", "جنيه", "canadian dollars", "c$")
+OTHER_MONEY = ("egp", "€", "eur", "euros", "£", "جنيه", "canadian dollars", "c$", "try")
 DAYS = ("days", "day", "ايام", "يوم")
 DAY_WORDS = (("day trip", 1), ("weeks", 7), ("week", 7), ("يومين", 2), ("اسبوع", 7))
 

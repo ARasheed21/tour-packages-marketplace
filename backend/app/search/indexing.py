@@ -6,7 +6,7 @@ embedder, for search by meaning, come later from `EmbedStep`: null means still t
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from time import monotonic
 from typing import Any
 
@@ -39,6 +39,7 @@ log = structlog.get_logger()
 Sessions = async_sessionmaker[AsyncSession]
 
 BATCH = 16  # texts in one call
+_REMOVED_AT_ONCE = 1_000  # entries
 LEASE = timedelta(minutes=5)  # a worker that dies gives its entries back after this
 
 
@@ -58,9 +59,16 @@ class Index:
         c = self.entries.c
         return and_(c.collection == self.source.collection, c.model.in_(self.models))
 
+    async def lock(self, session: AsyncSession) -> None:
+        """Until the transaction ends, the only one that waits for entries. Some callers handle
+        one item after the other in a transaction, in any order, and would deadlock."""
+        name = f"search:{self.source.collection}"
+        await session.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(name, 0))))
+
     async def mark(self, session: AsyncSession, ids: Sequence[str]) -> int:
         """Make the entries of these items right: with new words where a text changed, and gone
         where the item no longer belongs in the index. Returns how many items are in it."""
+        await self.lock(session)
         # The fingerprints first. If a text changes in between, its entries have the new text and
         # the old fingerprint, and the next comparison finds that. The other way round it wouldn't.
         fingerprints = await self.fingerprints(session, ids)
@@ -84,8 +92,6 @@ class Index:
             ]
         c = self.entries.c
         if rows:
-            # Always in the same order, so that two at once wait for each other and don't deadlock.
-            rows.sort(key=lambda r: (r["p_doc_id"], r["p_model"], r["p_part"]))
             await session.execute(self._upsert(), rows)
         await session.execute(
             delete(self.entries).where(
@@ -136,8 +142,13 @@ class Index:
         """Find what is new, changed or gone, whoever changed it, and put the index right. It
         goes on in rounds of `limit` items while there is time. Returns how many it changed."""
         deadline = monotonic() + seconds
-        async with sessions() as session, session.begin():
-            changed = await self._remove_gone(session)
+        changed = 0
+        while True:
+            async with sessions() as session, session.begin():
+                gone, more = await self._remove_gone(session)
+            changed += gone
+            if not more or monotonic() >= deadline:
+                break
         while True:
             async with sessions() as session, session.begin():
                 stale = await self._stale(session, limit)
@@ -147,23 +158,30 @@ class Index:
             if len(stale) < limit or monotonic() >= deadline:
                 return changed
 
-    async def _remove_gone(self, session: AsyncSession) -> int:
-        """Also the entries of a model that is no longer in use."""
+    async def _remove_gone(self, session: AsyncSession) -> tuple[int, bool]:
+        """Also the entries of a model that is no longer in use. Returns how many items lost
+        entries, and whether there may be more. Looked up first and then deleted by their keys: in
+        one statement PostgreSQL can choose a plan that is slow for a table that grew quickly."""
         c = self.entries.c
         now = self.source.current().subquery()
         gone = (
-            select(c.collection, c.model, c.doc_id, c.part)
+            select(c.model, c.doc_id, c.part)
             .where(
                 c.collection == self.source.collection,
                 or_(c.model.not_in(self.models), c.doc_id.not_in(select(now.c.doc_id))),
             )
+            .limit(_REMOVED_AT_ONCE)
             .with_for_update(skip_locked=True)
         )
-        key = tuple_(c.collection, c.model, c.doc_id, c.part)
-        rows = await session.scalars(
-            delete(self.entries).where(key.in_(gone)).returning(self.entries.c.doc_id)
-        )
-        return len(set(rows))
+        keys = [tuple(row) for row in await session.execute(gone)]
+        if keys:
+            await session.execute(
+                delete(self.entries).where(
+                    c.collection == self.source.collection,
+                    tuple_(c.model, c.doc_id, c.part).in_(keys),
+                )
+            )
+        return len({doc_id for _, doc_id, _ in keys}), len(keys) == _REMOVED_AT_ONCE
 
     async def _stale(self, session: AsyncSession, limit: int) -> Sequence[str]:
         """Items without entries for every model, or with an entry of another text. The database
@@ -243,29 +261,31 @@ class EmbedStep:
         if outdated:
             async with sessions() as session, session.begin():
                 await self._index.mark(session, outdated)
+        # Those aren't counted as done, or this would run without a pause while a deploy has two
+        # versions side by side that make different texts of the same tour.
         if not work:
-            return len(outdated)
-        texts = [w.text for w in work]
+            return 0
+        texts, asked_at = [w.text for w in work], self._clock()
         if not await self._budget.take(estimated_neurons(model, texts), indexing=True):
-            await self._wait_for_tomorrow(sessions, model)
+            await self._wait_until(sessions, model, self._budget.next_day())
             return 0
         try:
             vectors = await embedder.embed(texts, query=False)
         except AIBudgetSpent:
             log.warning("search_budget_spent", model=model.name)
-            await self._budget.spent_for_today()
-            await self._wait_for_tomorrow(sessions, model)
+            await self._wait_until(sessions, model, await self._budget.spent(asked_at))
             return 0
         except AIUnavailable as exc:
             log.warning("search_embedding_failed", model=model.name, reason=str(exc))
             await self._try_later(sessions, model, work)
             return 0
         async with sessions() as session, session.begin():
+            await self._index.lock(session)
             await session.execute(
                 self._of_one(model).values(embedding=bindparam("p_embedding")),
                 [self._key(w) | {"p_embedding": v} for w, v in zip(work, vectors, strict=True)],
             )
-        return len(work) + len(outdated)
+        return len(work)
 
     async def _claim(self, session: AsyncSession, model: Model) -> tuple[list[_Work], list[str]]:
         """What to ask the model about, and the items whose text is no longer the one of their
@@ -338,6 +358,7 @@ class EmbedStep:
             for w in work
         ]
         async with sessions() as session, session.begin():
+            await self._index.lock(session)
             await session.execute(
                 self._of_one(model).values(
                     attempts=bindparam("p_attempts"), next_try_at=bindparam("p_next")
@@ -345,10 +366,9 @@ class EmbedStep:
                 [self._key(w) | v for w, v in zip(work, later, strict=True)],
             )
 
-    async def _wait_for_tomorrow(self, sessions: Sessions, model: Model) -> None:
+    async def _wait_until(self, sessions: Sessions, model: Model, moment: datetime) -> None:
         """All of them: asking for each would only hear the same."""
-        c, now = self._entries.c, self._clock().astimezone(UTC)
-        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+        c = self._entries.c
         async with sessions() as session, session.begin():
             waiting = (
                 select(c.doc_id, c.part)
@@ -356,7 +376,7 @@ class EmbedStep:
                     c.collection == self._index.source.collection,
                     c.model == model.name,
                     c.embedding.is_(None),
-                    c.next_try_at < midnight,
+                    c.next_try_at < moment,
                 )
                 .with_for_update(skip_locked=True)
             )
@@ -367,6 +387,5 @@ class EmbedStep:
                     c.model == model.name,
                     tuple_(c.doc_id, c.part).in_(waiting),
                 )
-                # A minute more, for a clock that is a little ahead of the provider's.
-                .values(next_try_at=midnight + timedelta(minutes=1))
+                .values(next_try_at=moment)
             )

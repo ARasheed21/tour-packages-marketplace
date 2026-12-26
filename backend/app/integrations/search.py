@@ -1,6 +1,6 @@
 """The marketplace side of the search core (app/search): its items are the published tours."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from uuid import UUID
@@ -133,25 +133,33 @@ class SearchContext:
     tables: SearchTables
     index: Index
     step: SearchStep | None  # None: the AI is off, and only words are indexed
+    wake: Callable[[], None]  # the background worker
 
 
 def search_context(
-    settings: Settings, metrics: Metrics | None, sessions: Sessions
+    settings: Settings, metrics: Metrics | None, sessions: Sessions, wake: Callable[[], None]
 ) -> SearchContext:
     index = Index(TourSource(), SEARCH_TABLES, EMBEDDERS)
     if settings.search_ai == "off":
-        return SearchContext(SEARCH_TABLES, index, None)
+        return SearchContext(SEARCH_TABLES, index, None, wake)
     assert settings.cloudflare_account_id and settings.cloudflare_ai_token  # checked at the start
     token = settings.cloudflare_ai_token.get_secret_value()
     http = ResilientClient("workers-ai.index", timeout=_AI_TIMEOUT, metrics=metrics)
     step = EmbedStep(
         index,
         [
-            WorkersAIEmbedder(http, settings.cloudflare_account_id, token, model, DIMENSIONS)
+            WorkersAIEmbedder(
+                http,
+                settings.cloudflare_account_id,
+                token,
+                model,
+                DIMENSIONS,
+                seconds=_AI_TIMEOUT,
+            )
             for model in EMBEDDERS
         ],
         Budget(sessions, SEARCH_TABLES, SEARCH_LIMIT_NEURONS, DAY_LIMIT_NEURONS, utc_now),
         delay=backoff_delay,
         clock=utc_now,
     )
-    return SearchContext(SEARCH_TABLES, index, SearchStep(step))
+    return SearchContext(SEARCH_TABLES, index, SearchStep(step), wake)

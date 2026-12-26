@@ -153,15 +153,13 @@ def tick_jobs(
 
     async def drain(left: float) -> dict[str, int]:
         # Also sends what the jobs above just queued.
-        done = await worker.drain(max(left - AFTER_DRAIN, 1.0))
+        # The background worker does the search step: it waits for the AI, and jobs come after this.
+        done = await worker.drain(max(left - AFTER_DRAIN, 1.0), without=("search",))
         return {
             "events": done.get("outbox", 0),
             "deliveries": done.get("deliveries", 0),
             "media_processed": done.get("media", 0),
-        } | (
-            ({"refunds_handled": done.get("refunds", 0)} if payments.on else {})
-            | ({"search_embedded": done["search"]} if done.get("search") else {})
-        )
+        } | ({"refunds_handled": done.get("refunds", 0)} if payments.on else {})
 
     async def retention(_: float) -> int:
         return await purge(sessions, utc_now())
@@ -218,6 +216,7 @@ def tick_jobs(
 
     async def search_compare(left: float) -> dict[str, int]:
         changed = await search.index.compare(sessions, seconds=min(left / 2, 5.0))
+        search.wake()  # for these, and for those that waited for the AI
         return {"search_changed": changed} if changed else {}
 
     async def search_cleanup(_: float) -> dict[str, int]:
