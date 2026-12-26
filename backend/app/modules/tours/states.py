@@ -9,7 +9,7 @@ S = TourStatus
 
 EDITABLE = frozenset({S.draft, S.rejected, S.unpublished})
 # What can also change while the tour is live, without a new approval: the policy, which an admin
-# has checked already, and the price.
+# has checked already, the price, and the answers about its features.
 LIVE_CHANGES = EDITABLE | {S.published}
 DATES_LOCKED = frozenset({S.hidden, S.archived})
 

@@ -10,8 +10,9 @@ from uuid6 import uuid7
 from app.core.clock import utc_today
 from app.core.pagination import encode_cursor
 from app.modules.catalog.models import Category, Destination
-from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourStatus
+from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourFeature, TourStatus
 from app.modules.users.models import ApprovalStatus, User
+from app.tour_features import FEATURES
 from tests.factories import make_provider, make_tour, make_tour_date
 
 URL = "/api/v1/tours"
@@ -444,3 +445,98 @@ async def test_a_lowest_price_that_just_sold_out_still_says_from(
     await make_tour_date(db_session, tour, days_from_now=4, price_per_person=Decimal(80))
     [item] = (await client.get(URL)).json()["items"]
     assert (item["from_price"], item["prices_differ"]) == ("50.00", True)
+
+
+# --- features ------------------------------------------------------------------------
+
+
+async def _with_features(
+    session: AsyncSession, provider: User, features: dict[str, bool], **fields: Any
+) -> Tour:
+    tour = await make_tour(session, provider, status=LIVE, **fields)
+    session.add_all(TourFeature(tour_id=tour.id, feature=k, offered=v) for k, v in features.items())
+    await session.flush()
+    return tour
+
+
+async def test_the_list_of_features(client: AsyncClient) -> None:
+    r = await client.get("/api/v1/tour-features")
+    assert r.status_code == 200
+    assert r.json() == [{"key": f.key, "label": f.label, "group": f.group} for f in FEATURES]
+    assert "public" in r.headers["Cache-Control"]
+
+
+async def test_the_page_shows_only_confirmed_features(
+    client: AsyncClient, db_session: AsyncSession, provider: User
+) -> None:
+    given = {"private_tour": True, "hotel_pickup": True, "pets_allowed": False, "retired": True}
+    tour = await _with_features(db_session, provider, given)
+    r = await client.get(f"{URL}/{tour.id}")
+    assert r.json()["features"] == ["hotel_pickup", "private_tour"]
+    assert "pets_allowed" not in r.text
+    other = await make_tour(db_session, provider, status=LIVE)
+    assert (await client.get(f"{URL}/{other.id}")).json()["features"] == []
+
+
+async def test_a_feature_filter_needs_every_yes(
+    client: AsyncClient, db_session: AsyncSession, provider: User
+) -> None:
+    both = await _with_features(
+        db_session, provider, {"hotel_pickup": True, "family_friendly": True}
+    )
+    one = await _with_features(
+        db_session, provider, {"hotel_pickup": True, "family_friendly": False}
+    )
+    await make_tour(db_session, provider, status=LIVE)
+    assert set(await _ids(client, features="hotel_pickup")) == {str(both.id), str(one.id)}
+    assert await _ids(client, features=["hotel_pickup", "family_friendly"]) == [str(both.id)]
+    assert await _ids(client, features=["family_friendly"] * 15) == [str(both.id)]
+    assert await _ids(client, features=[f.key for f in FEATURES]) == []
+
+
+async def test_features_combine_with_the_other_filters(
+    client: AsyncClient, db_session: AsyncSession, provider: User
+) -> None:
+    yes = {"hotel_pickup": True}
+    cheap = await _with_features(db_session, provider, yes, price_per_person=Decimal(20))
+    dear = await _with_features(db_session, provider, yes, price_per_person=Decimal(90))
+    plain = await make_tour(db_session, provider, status=LIVE, price_per_person=Decimal(20))
+    for tour in (cheap, dear, plain):
+        await make_tour_date(db_session, tour, days_from_now=40)
+    month = (utc_today() + timedelta(days=40)).strftime("%Y-%m")
+    wanted = {"features": "hotel_pickup", "max_price": 50}
+    assert await _ids(client, **wanted) == [str(cheap.id)]
+    assert await _ids(client, **wanted, month=month) == [str(cheap.id)]
+    assert await _ids(client, **wanted, month="2099-01") == []
+
+
+@pytest.mark.parametrize("sort", ["newest", "price_asc"])
+async def test_paging_with_a_feature_filter(
+    client: AsyncClient, db_session: AsyncSession, provider: User, sort: str
+) -> None:
+    wanted = set()
+    for i in range(10):
+        tour = await _with_features(db_session, provider, {"hotel_pickup": i % 2 == 0})
+        if i % 2 == 0:
+            wanted.add(str(tour.id))
+    seen: list[str] = []
+    cursor: dict[str, str] = {}
+    while True:
+        params = {"features": "hotel_pickup", "limit": 2, "sort": sort} | cursor
+        body = (await client.get(URL, params=params)).json()
+        seen += [t["id"] for t in body["items"]]
+        if body["page"]["next_cursor"] is None:
+            break
+        cursor = {"cursor": body["page"]["next_cursor"]}
+    assert len(seen) == 5 and set(seen) == wanted
+
+
+@pytest.mark.parametrize("bad", ["unknown", "", "hotel_pickup,pets_allowed", "HOTEL_PICKUP"])
+async def test_an_unknown_feature_is_refused(client: AsyncClient, bad: str) -> None:
+    r = await client.get(URL, params={"features": ["hotel_pickup", bad]})
+    assert (r.status_code, r.json()["error"]["code"]) == (422, "VALIDATION_ERROR")
+
+
+async def test_too_many_features_are_refused(client: AsyncClient) -> None:
+    r = await client.get(URL, params={"features": ["hotel_pickup"] * (len(FEATURES) + 1)})
+    assert (r.status_code, r.json()["error"]["code"]) == (422, "VALIDATION_ERROR")

@@ -5,16 +5,25 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Self
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, StringConstraints
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    Field,
+    StringConstraints,
+    WithJsonSchema,
+)
 
 from app.core.pagination import DEFAULT_LIMIT, MAX_LIMIT
 from app.core.schemas import LocalTime, PatchModel, RequestModel, ResponseModel, reject_nul
 from app.core.slugs import MAX_SLUG_LENGTH, SLUG_PATTERN
 from app.modules.cancellation.schemas import CancellationTermsOut
+from app.modules.tours.features import answers
 from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourImage, TourStatus
 from app.modules.tours.photos import Photos
 from app.modules.tours.pricing import effective_price, listed_price
 from app.modules.users.models import ApprovalStatus
+from app.tour_features import FEATURE_KEYS, FEATURES, FeatureGroup
 
 
 def _text(max_length: int) -> StringConstraints:
@@ -114,6 +123,32 @@ class TourPriceChoice(RequestModel):
     price_per_person: Price
 
 
+def _known_feature(key: str) -> str:
+    if key not in FEATURE_KEYS:
+        raise ValueError("not one of the features in GET /tour-features")
+    return key
+
+
+FeatureKey = Annotated[
+    str,
+    AfterValidator(_known_feature),
+    WithJsonSchema({"type": "string", "enum": [f.key for f in FEATURES]}),
+]
+
+
+class TourFeaturesChoice(RequestModel):
+    """Replaces all answers. A feature that is left out counts as not answered."""
+
+    answers: Annotated[
+        dict[FeatureKey, bool],
+        Field(
+            max_length=len(FEATURES),
+            description="Yes or no, by `key` of `GET /tour-features`.",
+            examples=[{"hotel_pickup": True, "pets_allowed": False}],
+        ),
+    ]
+
+
 class CategoryRef(ResponseModel):
     id: uuid.UUID
     name: str
@@ -199,6 +234,9 @@ class TourOut(ResponseModel):
     meeting_point: str | None
     included_items: list[str]
     excluded_items: list[str]
+    features: dict[str, bool] = Field(
+        default={}, description="The answers so far. A feature that is missing isn't answered."
+    )
     cancellation_terms: CancellationTermsOut | None = Field(
         default=None, description="The cancellation policy that new bookings get."
     )
@@ -216,10 +254,9 @@ class TourOut(ResponseModel):
 
     @classmethod
     def build(cls, tour: Tour, photos: Photos) -> Self:
-        values = _values(cls, tour, "images")
-        return cls.model_validate(
-            {**values, "images": [TourImageOut.build(i, photos) for i in tour.images]}
-        )
+        values = _values(cls, tour, "images", "features")
+        images = [TourImageOut.build(i, photos) for i in tour.images]
+        return cls.model_validate({**values, "images": images, "features": answers(tour)})
 
 
 Capacity = Annotated[int, Field(ge=1, le=10_000)]
@@ -362,10 +399,27 @@ class TourSearch(BaseModel):
             "`min_price` and `max_price` then count for the dates in it.",
         ),
     ] = None
+    features: Annotated[
+        list[FeatureKey],
+        Field(
+            max_length=len(FEATURES),
+            description="Only tours whose provider confirmed every one of these. "
+            "The keys are in `GET /tour-features`.",
+        ),
+        AfterValidator(lambda keys: list(dict.fromkeys(keys))),
+    ] = []
     featured: bool | None = None
     sort: TourSort = TourSort.newest
     limit: Annotated[int, Field(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT
     cursor: Annotated[str | None, Field(max_length=512)] = None
+
+
+class TourFeatureOut(ResponseModel):
+    """A feature that a provider can confirm and a visitor can filter by."""
+
+    key: str
+    label: str
+    group: FeatureGroup
 
 
 class ProviderRef(ResponseModel):
@@ -432,6 +486,9 @@ class PublicTourOut(ResponseModel):
     meeting_point: str
     included_items: list[str]
     excluded_items: list[str]
+    features: list[str] = Field(
+        default=[], description="Keys of `GET /tour-features` that the provider confirmed."
+    )
     cancellation_terms: CancellationTermsOut | None = Field(
         default=None, description="The cancellation policy that a booking made now gets."
     )
@@ -443,7 +500,7 @@ class PublicTourOut(ResponseModel):
 
     @classmethod
     def build(cls, tour: Tour, photos: Photos) -> Self:
-        values = _values(cls, tour, "images", "provider")
+        values = _values(cls, tour, "images", "features", "provider")
         images = [TourImageOut.build(i, photos) for i in tour.images]
         provider = PublicProviderOut(
             id=tour.provider.id,
@@ -452,7 +509,10 @@ class PublicTourOut(ResponseModel):
             location=tour.provider.location,
             logo_url=photos.logo_url(tour.provider),
         )
-        return cls.model_validate({**values, "images": images, "provider": provider})
+        features = [key for key, offered in answers(tour).items() if offered]
+        return cls.model_validate(
+            {**values, "images": images, "features": features, "provider": provider}
+        )
 
 
 class PublicTourDateOut(ResponseModel):

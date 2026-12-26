@@ -1,5 +1,6 @@
 import secrets
 import uuid
+from collections.abc import Mapping
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any
@@ -20,6 +21,7 @@ from app.modules.cancellation.service import default_policy, get_policy
 from app.modules.catalog.service import CatalogService
 from app.modules.media import api as media_api
 from app.modules.media.api import MediaContext
+from app.modules.tours.features import save_answers
 from app.modules.tours.models import REQUIRED_FOR_REVIEW, Tour, TourDate, TourStatus
 from app.modules.tours.pricing import refresh_from_price, set_date_price, set_tour_price
 from app.modules.tours.repository import TourRepository
@@ -184,6 +186,28 @@ class TourService:
                 metadata={"policy_id": str(policy.id)},
             ),
         )
+        await self.session.commit()
+        return await self._reload(tour)
+
+    async def set_features(
+        self, user: User, tour_id: uuid.UUID, answers: Mapping[str, bool]
+    ) -> Tour:
+        """What the provider says the tour offers, also while it is live. Replaces all answers."""
+        tour = await self.get_own(user, tour_id, for_update=True)
+        if tour.status not in LIVE_CHANGES:
+            raise _not_editable(tour.status)
+        changes = await save_answers(self.session, tour, answers)
+        if changes:
+            await record(
+                self.session,
+                AuditEntry(
+                    actor_id=user.id,
+                    action="tour.features_changed",
+                    entity_type="tour",
+                    entity_id=tour.id,
+                    changes=changes,
+                ),
+            )
         await self.session.commit()
         return await self._reload(tour)
 

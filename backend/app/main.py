@@ -117,6 +117,7 @@ from app.modules.reviews.router import traveler_router as reviews_router
 from app.modules.settings.router import admin_router as settings_admin_router
 from app.modules.tours.images import drop_removed_photo
 from app.modules.tours.router import admin_router as tours_admin_router
+from app.modules.tours.router import features_router as tour_features_router
 from app.modules.tours.router import provider_router as provider_tours_router
 from app.modules.tours.router import public_router as tours_public_router
 from app.modules.users.router import admin_router as users_admin_router
@@ -247,6 +248,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(provider_router)
     api.include_router(providers_admin_router)
     api.include_router(tours_public_router)
+    api.include_router(tour_features_router)
     api.include_router(provider_tours_router)
     api.include_router(provider_pricing_router)
     api.include_router(pricing_admin_router)

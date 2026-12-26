@@ -16,6 +16,7 @@ from app.core.db import contains_pattern
 from app.core.errors import NotFoundError
 from app.core.pagination import decode_cursor, encode_cursor, invalid_cursor
 from app.modules.catalog.models import Category, Destination
+from app.modules.tours.features import confirmed
 from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourStatus
 from app.modules.tours.pricing import DATE_PRICE, LISTED_PRICE, bookable, listed_price
 from app.modules.tours.repository import WITH_RELATIONS
@@ -174,6 +175,8 @@ class TourBrowser:
             )
         else:
             stmt = stmt.where(*in_price_range)
+        if params.features:
+            stmt = stmt.where(confirmed(params.features))
         if params.featured is not None:
             stmt = stmt.where(Tour.is_featured == params.featured)
         return stmt
