@@ -18,9 +18,14 @@ from app.modules.reviews import models as reviews_models
 from app.modules.settings import models as settings_models
 from app.modules.tours import models as tours_models
 from app.modules.users import models as users_models
+from app.search.tables import define_tables
+from app.search_config import DIMENSIONS
+
+SEARCH_TABLES = define_tables(Base.metadata, DIMENSIONS)
 
 __all__ = [
     "Base",
+    "SEARCH_TABLES",
     "outbox_models",
     "analytics_models",
     "announcements_models",

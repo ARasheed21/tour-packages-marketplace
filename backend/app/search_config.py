@@ -2,8 +2,21 @@
 
 from app.search.prompt import Example
 from app.search.reading import AT_LEAST, AT_MOST
-from app.search.types import Choice, Filter
+from app.search.types import Choice, Filter, Model
 from app.tour_features import FEATURES
+
+# Chosen with scripts/search_quality.py (docs/search/README.md). The prices are on
+# https://developers.cloudflare.com/workers-ai/platform/pricing/
+READER = Model("@cf/google/gemma-4-26b-a4b-it", neurons_in=9091, neurons_out=27273)
+# The first one is used to search, the others are only filled. To change the model, add the new
+# one, wait until all its entries have their numbers, put it first, and later remove the old one.
+EMBEDDERS = (Model("@cf/google/embeddinggemma-2", neurons_in=154),)
+DIMENSIONS = 768  # of every embedder here. Another number needs a migration
+
+# The free plan has 10,000 a day, and the day changes at 00:00 UTC. Searches stop earlier, so that
+# new tours still get into the index.
+SEARCH_LIMIT_NEURONS = 9_000
+DAY_LIMIT_NEURONS = 10_000
 
 _DOLLARS = ("$", "us$", "usd", "dollar", "dollars", "us dollars", "bucks", "دولار", "دولارات",
             "دولار امريكي")  # fmt: skip
