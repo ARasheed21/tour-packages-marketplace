@@ -19,10 +19,12 @@ test("a visit is counted from the search to the request, until the visitor turns
     Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false }),
   );
   const sent: Sent["events"] = [];
+  let requests = 0;
   const answers: number[] = [];
   page.on("request", (request) => {
     if (!request.url().endsWith("/api/v1/analytics/events")) return;
     expect(request.headers()).not.toHaveProperty("authorization");
+    requests += 1;
     sent.push(...(request.postDataJSON() as Sent).events);
   });
   page.on("response", (response) => {
@@ -62,6 +64,8 @@ test("a visit is counted from the search to the request, until the visitor turns
         ...["booking_form_opened", "quote_seen", "booking_sent"],
       ].sort(),
     );
+  // The browser tells nothing about answers that come after the page is left.
+  await expect.poll(() => answers.length).toBe(requests);
   expect(JSON.stringify(sent)).not.toMatch(/valley|seed-traveler/i);
 
   await page.goto("/privacy");
