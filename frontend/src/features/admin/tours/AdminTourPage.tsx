@@ -6,6 +6,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { Quote } from "@/components/ui/section";
+import { FeatureAnswers } from "@/features/provider/tours/TourFeatures";
 import { TourFacts } from "@/features/provider/tours/TourFacts";
 import { Gallery } from "@/features/tours/components/Gallery";
 import { tourPath } from "@/features/tours/paths";
@@ -177,6 +178,7 @@ function Tour({ tour }: { tour: AdminTour }) {
 
         <Gallery images={tour.images} title={title} />
         <TourFacts tour={tour} />
+        <FeatureAnswers tour={tour} />
 
         <Related
           links={[

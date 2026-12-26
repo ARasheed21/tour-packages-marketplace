@@ -31,8 +31,8 @@ export function isEditable(tour: Pick<OwnTour, "status">): boolean {
   return ["draft", "rejected", "unpublished"].includes(tour.status);
 }
 
-/** Our team wrote every policy, so choosing another one needs no new approval. */
-export function canChoosePolicy(tour: Pick<OwnTour, "status">): boolean {
+/** For what can also change while the tour is live, without a new approval: policy and features. */
+export function takesLiveChanges(tour: Pick<OwnTour, "status">): boolean {
   return isEditable(tour) || tour.status === "published";
 }
 

@@ -8,6 +8,7 @@ import { type ApiQuery, toApiQuery, type TourFilters } from "./search";
 export type TourCardData = components["schemas"]["TourCardOut"];
 export type Tour = components["schemas"]["PublicTourOut"];
 export type TourDate = components["schemas"]["PublicTourDateOut"];
+export type TourFeature = components["schemas"]["TourFeatureOut"];
 export type TourImage = components["schemas"]["TourImageOut"];
 export type Review = components["schemas"]["PublicReviewOut"];
 
@@ -83,6 +84,13 @@ export function tourReviewsQuery(tourId: string) {
 export const destinationsQuery = queryOptions({
   queryKey: ["catalog", "destinations"],
   queryFn: ({ signal }) => unwrap(api.GET("/api/v1/destinations", { signal })),
+  staleTime: CATALOG_STALE_MS,
+});
+
+/** What a tour can offer, in the order to show it. */
+export const tourFeaturesQuery = queryOptions({
+  queryKey: ["catalog", "features"],
+  queryFn: ({ signal }) => unwrap(api.GET("/api/v1/tour-features", { signal })),
   staleTime: CATALOG_STALE_MS,
 });
 

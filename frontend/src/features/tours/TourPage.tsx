@@ -19,6 +19,7 @@ import { type Tour, tourDatesQuery, tourQuery } from "./api";
 import { ApprovedProvider } from "./components/ApprovedProvider";
 import { BookingBar } from "./components/BookingBar";
 import { BookingCard } from "./components/BookingCard";
+import { Features } from "./components/Features";
 import { Gallery } from "./components/Gallery";
 import { MoreTours } from "./components/MoreTours";
 import { Rating } from "./components/Rating";
@@ -157,6 +158,12 @@ function TourDetails({ tour }: { tour: Tour }) {
             <Block title="About this tour">
               <LongText text={tour.description} />
             </Block>
+            {/* The edge can still hold an answer from before tours had features. */}
+            {(tour as Partial<Tour>).features?.length ? (
+              <Block title="Good to know">
+                <Features keys={tour.features} />
+              </Block>
+            ) : null}
             <Included tour={tour} />
             {tour.cancellation_terms ? (
               <Block title="Cancellation">

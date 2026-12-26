@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 
 import { FLEXIBLE } from "@/test/cancellation";
+import { tourFeatures } from "@/test/features";
 import { API, apiError, makeUser, page, signedInAs } from "@/test/handlers";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/server";
@@ -50,6 +51,25 @@ function headline() {
 }
 
 describe("Tour page", () => {
+  it("lists the confirmed features above what is included", async () => {
+    serveTour({ tour: makeTour({ features: ["hotel_pickup", "private_tour"] }) });
+    server.use(tourFeatures);
+    renderApp(PATH);
+    const section = await screen.findByRole("region", { name: "Good to know" });
+    const items = await within(section).findAllByRole("listitem");
+    expect(items.map((item) => item.textContent)).toEqual(["Hotel pickup", "Private tour"]);
+    const included = screen.getByRole("region", { name: "What you get" });
+    expect(section.compareDocumentPosition(included)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it.each([[[]], [undefined]])("has no such section without any: %s", async (features) => {
+    // The edge can still hold an answer from before tours had features.
+    serveTour({ tour: { ...makeTour(), features: features as unknown as string[] } });
+    renderApp(PATH);
+    await screen.findByRole("region", { name: "What you get" });
+    expect(screen.queryByRole("region", { name: "Good to know" })).not.toBeInTheDocument();
+  });
+
   it("shows everything a visitor needs to decide", async () => {
     serveTour();
     renderApp(PATH);

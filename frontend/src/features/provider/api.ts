@@ -152,6 +152,16 @@ export function setPrice(tourId: string, price: string) {
   );
 }
 
+/** The same for the features. Replaces all answers. */
+export function setFeatures(tourId: string, answers: Record<string, boolean>) {
+  return unwrap(
+    api.PUT("/api/v1/provider/tours/{tour_id}/features", {
+      params: { path: { tour_id: tourId } },
+      body: { answers },
+    }),
+  );
+}
+
 // --- photos -------------------------------------------------------------------------
 
 /** Adds a photo that was uploaded and processed (features/media) to the tour. */

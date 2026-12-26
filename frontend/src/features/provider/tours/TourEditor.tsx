@@ -29,6 +29,7 @@ import {
 } from "./schema";
 import { TimeZoneSelect } from "./TimeZoneSelect";
 import { TourCancellation } from "./TourCancellation";
+import { TourFeatures } from "./TourFeatures";
 import { PHOTOS_ID, TourPhotos } from "./TourPhotos";
 
 type Action = "save" | "send";
@@ -62,6 +63,7 @@ export function TourEditor({
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState<Action | null>(null);
   const [sendingPhotos, setSendingPhotos] = useState(false);
+  const [unsavedFeatures, setUnsavedFeatures] = useState(false);
   const form = useForm<TourFormInput, unknown, TourFormOutput>({
     resolver: zodResolver(tourSchema),
     values: toForm(tour),
@@ -133,9 +135,11 @@ export function TourEditor({
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
       <LeaveGuard
-        when={isDirty || sendingPhotos}
+        when={isDirty || unsavedFeatures || sendingPhotos}
         description={
-          isDirty ? undefined : "Your photos are still being sent. The rest would be missing."
+          isDirty || unsavedFeatures
+            ? undefined
+            : "Your photos are still being sent. The rest would be missing."
         }
       />
       <div className="grid min-w-0 gap-6">
@@ -314,6 +318,7 @@ export function TourEditor({
             </Alert>
           ) : null}
         </form>
+        <TourFeatures tour={tour} onUnsaved={setUnsavedFeatures} />
         <TourCancellation tour={tour} />
         <TourPhotos tour={tour} editable={!locked} onSending={setSendingPhotos} />
       </div>
@@ -326,6 +331,7 @@ export function TourEditor({
           sending={busy === "send"}
           disabled={busy !== null}
           sendingPhotos={sendingPhotos}
+          unsavedFeatures={unsavedFeatures}
           problem={problem?.after === "send" ? problem.text : null}
           onSend={() => void submit("send")()}
         />
@@ -342,6 +348,7 @@ function ReviewPanel({
   sending,
   disabled,
   sendingPhotos,
+  unsavedFeatures,
   problem,
   onSend,
 }: {
@@ -351,6 +358,7 @@ function ReviewPanel({
   sending: boolean;
   disabled: boolean;
   sendingPhotos: boolean;
+  unsavedFeatures: boolean;
   problem: string | null;
   onSend: () => void;
 }) {
@@ -375,11 +383,13 @@ function ReviewPanel({
         <p className="mt-1 text-sm text-muted-foreground" aria-live="polite">
           {sendingPhotos
             ? "Your photos are still being sent."
-            : missing === 0
-              ? "Everything is there. Our team checks the tour before travelers see it."
-              : missing === 1
-                ? "One thing is still missing."
-                : `${missing} things are still missing.`}
+            : unsavedFeatures
+              ? "Save your answers about features first."
+              : missing === 0
+                ? "Everything is there. Our team checks the tour before travelers see it."
+                : missing === 1
+                  ? "One thing is still missing."
+                  : `${missing} things are still missing.`}
         </p>
         <ul className="mt-4 grid gap-1">
           {needs.map(({ label, done, go }) => (
@@ -410,7 +420,7 @@ function ReviewPanel({
         <Button
           className="mt-5 w-full"
           loading={sending}
-          disabled={disabled || sendingPhotos || missing > 0}
+          disabled={disabled || sendingPhotos || unsavedFeatures || missing > 0}
           onClick={onSend}
         >
           Send for review

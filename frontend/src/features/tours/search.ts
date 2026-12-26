@@ -2,6 +2,8 @@ import type { components, paths } from "@/api/schema";
 import { formatMonth } from "@/lib/format";
 import { comingMonths, readMonth } from "@/lib/months";
 
+import { type FeatureKey, knownFeatures } from "./features";
+
 export type ApiQuery = NonNullable<paths["/api/v1/tours"]["get"]["parameters"]["query"]>;
 export type TourSort = components["schemas"]["TourSort"];
 
@@ -42,6 +44,8 @@ export interface TourFilters {
   maxPrice: string | null;
   length: string | null;
   minRating: string | null;
+  /** Tours whose provider confirmed all of them. */
+  features: FeatureKey[];
   sort: TourSort;
 }
 
@@ -54,6 +58,7 @@ export const NO_FILTERS: TourFilters = {
   maxPrice: null,
   length: null,
   minRating: null,
+  features: [],
   sort: "newest",
 };
 
@@ -95,6 +100,7 @@ export function readFilters(params: URLSearchParams): TourFilters {
     maxPrice: price(params.get("max_price")),
     length: oneOf(params.get("length"), LENGTHS),
     minRating: oneOf(params.get("min_rating"), RATINGS),
+    features: knownFeatures(params.getAll("features")),
     sort: oneOf(params.get("sort"), SORTS) ?? NO_FILTERS.sort,
   };
 }
@@ -111,9 +117,10 @@ export function writeFilters(filters: TourFilters): URLSearchParams {
     ["max_price", filters.maxPrice],
     ["length", filters.length],
     ["min_rating", filters.minRating],
+    ...filters.features.map((key): [string, string] => ["features", key]),
     ["sort", filters.sort === NO_FILTERS.sort ? null : filters.sort],
   ];
-  for (const [key, value] of entries) if (value) params.set(key, value);
+  for (const [key, value] of entries) if (value) params.append(key, value);
   return params;
 }
 
@@ -126,6 +133,7 @@ export function toApiQuery(filters: TourFilters): ApiQuery {
   if (filters.minPrice) query.min_price = filters.minPrice;
   if (filters.maxPrice) query.max_price = filters.maxPrice;
   if (filters.minRating) query.min_rating = filters.minRating;
+  if (filters.features.length) query.features = filters.features;
   const length = LENGTHS.find((option) => option.value === filters.length);
   if (length) {
     query.min_duration = length.min;
@@ -136,12 +144,13 @@ export function toApiQuery(filters: TourFilters): ApiQuery {
 
 /** How many filters of the filter panel are on. The search text has its own field. */
 export function activeFilterCount(filters: TourFilters): number {
-  return [
+  const single = [
     filters.destination,
     filters.category,
     filters.month,
     filters.minPrice ?? filters.maxPrice,
     filters.length,
     filters.minRating,
-  ].filter(Boolean).length;
+  ].filter(Boolean);
+  return single.length + filters.features.length;
 }

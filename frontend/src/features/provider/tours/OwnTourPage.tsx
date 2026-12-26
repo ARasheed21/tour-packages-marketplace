@@ -6,6 +6,7 @@ import { Link, useNavigate } from "react-router";
 import { ActionDialog } from "@/components/ui/action-dialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { LeaveGuard } from "@/components/ui/leave-guard";
 import { Quote } from "@/components/ui/section";
 import { tourPath } from "@/features/tours/paths";
 import { useDocumentTitle } from "@/lib/use-document-title";
@@ -25,6 +26,7 @@ import { isEditable, tourStatusText } from "./status";
 import { TourCancellation } from "./TourCancellation";
 import { TourEditor } from "./TourEditor";
 import { TourFacts } from "./TourFacts";
+import { TourFeatures } from "./TourFeatures";
 import { TourPhotos } from "./TourPhotos";
 import { TourPrice } from "./TourPrice";
 
@@ -113,13 +115,16 @@ function StatusCard({
   );
 }
 
-/** The details without a form, for a tour that can't be changed now. */
+/** The details without a form, and what can change while the tour is live. */
 function LockedTour({ tour }: { tour: OwnTour }) {
   const live = tour.status === "published";
+  const [unsaved, setUnsaved] = useState(false);
   return (
     <>
+      <LeaveGuard when={unsaved} />
       {live ? <TourPrice tour={tour} /> : null}
       <TourFacts tour={tour} withPolicy={false} withPrice={!live} />
+      <TourFeatures tour={tour} onUnsaved={setUnsaved} />
       <TourCancellation tour={tour} />
       {tour.images.length ? <TourPhotos tour={tour} editable={false} /> : null}
     </>

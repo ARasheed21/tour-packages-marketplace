@@ -39,11 +39,12 @@ export function page<T>(items: T[], nextCursor: string | null = null) {
 /** No refresh cookie: the visitor is signed out. */
 export const signedOut = [http.post(`${API}/auth/refresh`, () => apiError(401, "UNAUTHENTICATED"))];
 
-/** A marketplace without any tours, destinations or categories yet. */
+/** A marketplace without any tours, destinations or categories yet, or a list of features. */
 export const emptyMarketplace = [
   http.get(`${API}/tours`, () => HttpResponse.json(page([]))),
   http.get(`${API}/destinations`, () => HttpResponse.json([])),
   http.get(`${API}/categories`, () => HttpResponse.json([])),
+  http.get(`${API}/tour-features`, () => HttpResponse.json([])),
 ];
 
 /** A traveler who has not booked anything. */

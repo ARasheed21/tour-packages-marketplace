@@ -2640,6 +2640,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/provider/tours/{tour_id}/features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Tour Features
+         * @description Answer which features the tour has. Allowed while the tour is live, and without a new
+         *     approval. Travelers see and filter by the ones answered with yes.
+         */
+        put: operations["set_tour_features_api_v1_provider_tours__tour_id__features_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/provider/tours/{tour_id}/images": {
         parameters: {
             query?: never;
@@ -2785,6 +2806,26 @@ export interface paths {
         put?: never;
         /** Unpublish Tour */
         post: operations["unpublish_tour_api_v1_provider_tours__tour_id__unpublish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tour Features
+         * @description What providers can confirm about a tour, in the order to show it.
+         */
+        get: operations["list_tour_features_api_v1_tour_features_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3645,6 +3686,14 @@ export interface components {
             duration_days: number | null;
             /** Excluded Items */
             excluded_items: string[];
+            /**
+             * Features
+             * @description The answers so far. A feature that is missing isn't answered.
+             * @default {}
+             */
+            features: {
+                [key: string]: boolean;
+            };
             /**
              * From Price
              * @description The lowest price among the dates that can be booked, or `price_per_person` when there is none. When a date sells out or starts, it follows within the hour.
@@ -6178,6 +6227,12 @@ export interface components {
             /** Excluded Items */
             excluded_items: string[];
             /**
+             * Features
+             * @description Keys of `GET /tour-features` that the provider confirmed.
+             * @default []
+             */
+            features: string[];
+            /**
              * From Price
              * @description The lowest price among the dates that can be booked, or `price_per_person` when there is none. When a date sells out or starts, it follows within the hour.
              */
@@ -6902,6 +6957,38 @@ export interface components {
             start_time?: string;
             status?: components["schemas"]["TourDateStatus"];
         };
+        /**
+         * TourFeatureOut
+         * @description A feature that a provider can confirm and a visitor can filter by.
+         */
+        TourFeatureOut: {
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "transport" | "audience" | "comfort" | "guide";
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+        };
+        /**
+         * TourFeaturesChoice
+         * @description Replaces all answers. A feature that is left out counts as not answered.
+         */
+        TourFeaturesChoice: {
+            /**
+             * Answers
+             * @description Yes or no, by `key` of `GET /tour-features`.
+             * @example {
+             *       "hotel_pickup": true,
+             *       "pets_allowed": false
+             *     }
+             */
+            answers: {
+                [key: string]: boolean;
+            };
+        };
         /** TourImageAttach */
         TourImageAttach: {
             /**
@@ -6973,6 +7060,14 @@ export interface components {
             duration_days: number | null;
             /** Excluded Items */
             excluded_items: string[];
+            /**
+             * Features
+             * @description The answers so far. A feature that is missing isn't answered.
+             * @default {}
+             */
+            features: {
+                [key: string]: boolean;
+            };
             /**
              * From Price
              * @description The lowest price among the dates that can be booked, or `price_per_person` when there is none. When a date sells out or starts, it follows within the hour.
@@ -20754,6 +20849,122 @@ export interface operations {
             };
         };
     };
+    set_tour_features_api_v1_provider_tours__tour_id__features_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tour_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TourFeaturesChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourOut"];
+                };
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             *     - `PROVIDER_NOT_APPROVED`: The provider profile is pending or rejected.
+             *     - `PROVIDER_SUSPENDED`: An admin suspended this provider.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `NOT_FOUND`: It does not exist, or it belongs to somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `TOUR_NOT_EDITABLE`: The tour cannot be edited in its current status. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     add_tour_image_api_v1_provider_tours__tour_id__images_post: {
         parameters: {
             query?: never;
@@ -21571,6 +21782,35 @@ export interface operations {
             };
         };
     };
+    list_tour_features_api_v1_tour_features_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourFeatureOut"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     browse_tours_api_v1_tours_get: {
         parameters: {
             query?: {
@@ -21587,6 +21827,8 @@ export interface operations {
                 min_rating?: number | string | null;
                 /** @description Only tours with a date in this month that can be booked, such as `2027-03`. Months follow the calendar where the tour happens. `min_price` and `max_price` then count for the dates in it. */
                 month?: string | null;
+                /** @description Only tours whose provider confirmed every one of these. The keys are in `GET /tour-features`. */
+                features?: ("hotel_pickup" | "hotel_dropoff" | "airport_pickup" | "air_conditioned" | "family_friendly" | "good_for_seniors" | "beginner_friendly" | "solo_travelers" | "pets_allowed" | "wheelchair_accessible" | "little_walking" | "toilets_on_the_way" | "private_tour" | "english_guide" | "arabic_guide")[];
                 featured?: boolean | null;
                 sort?: components["schemas"]["TourSort"];
                 limit?: number;

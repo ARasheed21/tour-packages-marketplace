@@ -9,6 +9,7 @@ import {
   PROVIDER_ID,
   serveList,
 } from "@/test/admin";
+import { tourFeatures } from "@/test/features";
 import { API, apiError } from "@/test/handlers";
 import { TOUR_ID } from "@/test/provider";
 import { renderApp } from "@/test/render";
@@ -57,6 +58,15 @@ describe("Tours for admins", () => {
         "status=pending_review",
       ]),
     );
+  });
+
+  it("shows what the provider answered about features", async () => {
+    serveTour({ features: { hotel_pickup: true, pets_allowed: false } });
+    server.use(tourFeatures);
+    renderApp(PATH);
+    const section = within(await screen.findByRole("region", { name: "Features" }));
+    expect((await section.findByText("Yes")).nextElementSibling).toHaveTextContent("Hotel pickup");
+    expect(section.getByText("No").nextElementSibling).toHaveTextContent("Pets allowed");
   });
 
   it("approves the version that is on the screen", async () => {
