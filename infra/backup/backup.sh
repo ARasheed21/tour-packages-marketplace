@@ -47,12 +47,14 @@ if ! read -r -t 120 snapshot <&"$from_source"; then
 fi
 
 # Neon's own schemas and extensions are left out: another Postgres does not have them.
-# So are the contents of two tables. analytics_salts holds the daily secret of the visit codes,
+# So are the contents of four tables. analytics_salts holds the daily secret of the visit codes,
 # which we promise to delete after the day. analytics_events is large, anyone can add to it, and
-# its daily totals are in the copy.
+# its daily totals are in the copy. search_entries is made again from the tours, and
+# search_answers holds what visitors typed, which we promise to delete after 30 days.
 pg_dump --format=custom --no-owner --no-acl --snapshot="$snapshot" \
   --exclude-schema='neon*' --exclude-extension='neon*' \
   --exclude-table-data='public.analytics_salts' --exclude-table-data='public.analytics_events' \
+  --exclude-table-data='public.search_entries' --exclude-table-data='public.search_answers' \
   --file="$work/database.dump" --dbname="$SOURCE_URL"
 
 printf '\\o %s\n\\i %s\n\\o\n\\echo done\n' "$work/fingerprint.txt" "$here/fingerprint.sql" >&"$to_source"

@@ -7,14 +7,15 @@ and the API contract is in [`docs/openapi.json`](../docs/openapi.json).
 ## Prerequisites
 
 - Python 3.12 and [uv](https://docs.astral.sh/uv/) (`pip install uv`)
-- PostgreSQL 16+ reachable on `localhost:5433`, with user `tpm` / password `tpm` and the databases `tpm` and `tpm_test`
-  - **With Docker:** run `docker compose up -d db` from the repo root. It creates both databases.
+- PostgreSQL 16+ with [pgvector](https://github.com/pgvector/pgvector) 0.8 or later, reachable on `localhost:5433`, with user `tpm` / password `tpm` and the databases `tpm` and `tpm_test`
+  - **With Docker:** run `docker compose up -d db` from the repo root. It creates both databases, and pgvector is in the image.
   - **Without Docker:** run a private cluster from an installed PostgreSQL (Windows example):
     ```powershell
     & "C:\Program Files\PostgreSQL\17\bin\initdb.exe" -D .localdb\pg17 -U tpm -A scram-sha-256 -E UTF8 --pwprompt
     & "C:\Program Files\PostgreSQL\17\bin\pg_ctl.exe" -D .localdb\pg17 -o "-p 5433" -l .localdb\pg.log start
     & "C:\Program Files\PostgreSQL\17\bin\psql.exe" -h localhost -p 5433 -U tpm -d postgres -c "create database tpm;" -c "create database tpm_test;"
     ```
+  - **pgvector without Docker:** on Linux build tag `v0.8.1` from source, because Ubuntu 24.04's own package is 0.6 and too old. On Windows it needs Visual Studio's C++ tools. A free Neon database for development is easier: put its address in `DATABASE_URL`.
 
 ## Run locally
 
@@ -40,7 +41,7 @@ uv run python scripts/export_openapi.py       # regenerate docs/openapi.json aft
 uv run python scripts/export_docs.py          # regenerate the error catalog and the authorization matrix
 ```
 
-CI runs all of these on every pull request against a fresh Postgres 16, then builds the Docker image.
+CI runs all of these on every pull request against a fresh Postgres 16 with pgvector, then builds the Docker image.
 
 ## Layout
 
