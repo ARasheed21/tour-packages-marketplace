@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 
 import { ActionDialog } from "@/components/ui/action-dialog";
 import { Badge } from "@/components/ui/badge";
+import { ListPanel, ROW_LINK } from "@/components/ui/list-panel";
 import { formatMoment } from "@/lib/format";
 
 import { deliveriesQuery, type Delivery, forgetAll, retryNotification } from "../api";
@@ -40,42 +41,44 @@ export function Deliveries() {
   };
   return (
     <>
-      <FilterBar>
-        <SelectFilter
-          name="status"
-          label="Status"
-          value={filter.status}
-          options={STATUSES.map((status) => [status, STATUS_LABEL[status]])}
-        />
-        <SelectFilter
-          name="channel"
-          label="Channel"
-          value={filter.channel}
-          options={CHANNELS.map((channel) => [channel, CHANNEL_LABEL[channel]])}
-        />
-        <SelectFilter
-          name="type"
-          label="About"
-          value={filter.type}
-          options={TYPES.map((type) => [type, typeLabel(type)])}
-        />
-      </FilterBar>
-      <AdminList
-        ref={count}
-        query={useInfiniteQuery(deliveriesQuery(filter))}
-        what={["delivery", "deliveries"]}
-        narrowed={Object.values(filter).some(Boolean)}
-        all={listPath("notifications")}
-        none="Every notification that goes out is listed here."
-      >
-        {(delivery) => (
-          <DeliveryRow
-            delivery={delivery}
-            onOpen={() => setOpened(delivery.notification_id)}
-            onClosed={onClosed}
+      <ListPanel>
+        <FilterBar>
+          <SelectFilter
+            name="status"
+            label="Status"
+            value={filter.status}
+            options={STATUSES.map((status) => [status, STATUS_LABEL[status]])}
           />
-        )}
-      </AdminList>
+          <SelectFilter
+            name="channel"
+            label="Channel"
+            value={filter.channel}
+            options={CHANNELS.map((channel) => [channel, CHANNEL_LABEL[channel]])}
+          />
+          <SelectFilter
+            name="type"
+            label="About"
+            value={filter.type}
+            options={TYPES.map((type) => [type, typeLabel(type)])}
+          />
+        </FilterBar>
+        <AdminList
+          ref={count}
+          query={useInfiniteQuery(deliveriesQuery(filter))}
+          what={["delivery", "deliveries"]}
+          narrowed={Object.values(filter).some(Boolean)}
+          all={listPath("notifications")}
+          none="Every notification that goes out is listed here."
+        >
+          {(delivery) => (
+            <DeliveryRow
+              delivery={delivery}
+              onOpen={() => setOpened(delivery.notification_id)}
+              onClosed={onClosed}
+            />
+          )}
+        </AdminList>
+      </ListPanel>
       <DeliveryDrawer
         id={opened}
         onClose={() => setOpened(null)}
@@ -104,14 +107,10 @@ function DeliveryRow({
   const { status, channel, address_masked, attempts } = delivery;
   const title = typeLabel(delivery.type);
   return (
-    <article className="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-card border border-border bg-surface p-4 text-sm shadow-card transition-shadow hover:shadow-raised sm:px-5">
+    <article className="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3.5 text-sm transition-colors hover:bg-surface-muted sm:px-5">
       <div className="min-w-0">
         <h2 className="text-base font-semibold wrap-anywhere">
-          <button
-            type="button"
-            onClick={onOpen}
-            className="cursor-pointer text-left after:absolute after:inset-0 after:rounded-card focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-ring"
-          >
+          <button type="button" onClick={onOpen} className={`cursor-pointer ${ROW_LINK}`}>
             {title}
           </button>
         </h2>

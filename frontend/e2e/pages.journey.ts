@@ -216,6 +216,16 @@ test("windows over a page", async ({ page, context }, { project }) => {
   await expect(page.getByRole("dialog")).toContainText("Holiday hours");
   await check(page);
 
+  if (phone) {
+    // Every page of the area, from the bar at the bottom.
+    await page.getByRole("button", { name: /^More/ }).click();
+    await expect(page.getByRole("dialog", { name: "All pages" })).toBeVisible();
+    await check(page);
+    await page.getByRole("dialog").getByRole("link", { name: "Users" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Users" })).toBeVisible();
+    await expect(page.getByRole("dialog")).toBeHidden();
+  }
+
   await page.goto("/admin/cancellation-policies");
   await page.getByRole("button", { name: "Add a policy" }).click();
   await expect(page.getByRole("dialog")).toContainText("What travelers will read");

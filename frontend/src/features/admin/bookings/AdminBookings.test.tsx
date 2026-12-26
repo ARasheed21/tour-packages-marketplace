@@ -176,7 +176,8 @@ describe("Bookings for admins", () => {
     expect(
       await screen.findByText("Bookings of Valley of the Kings, Nile Trips"),
     ).toBeInTheDocument();
-    expect(await screen.findByText("Mona Hassan, with Nile Trips")).toBeInTheDocument();
+    const row = await screen.findByRole("article");
+    for (const text of ["Mona Hassan", "Nile Trips"]) expect(row).toHaveTextContent(text);
 
     await user.type(screen.getByLabelText("Tour date from"), "2026-12-01");
     await user.tab();

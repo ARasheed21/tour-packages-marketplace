@@ -3,7 +3,7 @@ import { ChartColumn } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
-import { type Bar, BarChart } from "@/components/charts/BarChart";
+import { BarChart } from "@/components/charts/BarChart";
 import { StepBars } from "@/components/charts/StepBars";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -22,6 +22,7 @@ import {
   type TourReport,
   tourReportQuery,
 } from "./api";
+import { overviewBars } from "./bars";
 import { number, percent, STEP, TOO_FEW } from "./labels";
 import { FigureTile, Note, NumberTable, PeriodLinks, Report, ScrollBox } from "./parts";
 import { usePeriod } from "./use-period";
@@ -109,30 +110,13 @@ function Figures({ data, days }: { data: Overview; days: number }) {
   );
 }
 
-function shortDay(day: string): string {
-  return new Date(day).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
-}
-
 function OverTime({ data }: { data: Overview }) {
   const weekly = data.by === "week";
-  const when = (start: string) =>
-    weekly ? `in the week from ${shortDay(start)}` : `on ${formatDate(start)}`;
-  const bars = (name: string): Bar[] =>
-    data.series.map(({ start, values }) => ({
-      id: start,
-      short: shortDay(start),
-      long: when(start),
-      value: values[name] ?? 0,
-    }));
   return (
     <Section title={weekly ? "Week by week" : "Day by day"}>
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-        <BarChart title="Visits" bars={bars("visits")} />
-        <BarChart title="Booking requests" bars={bars("requests")} />
+        <BarChart title="Visits" bars={overviewBars(data, "visits")} />
+        <BarChart title="Booking requests" bars={overviewBars(data, "requests")} />
       </div>
       <details className="mt-5">
         <summary className="w-fit cursor-pointer rounded-control text-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2">

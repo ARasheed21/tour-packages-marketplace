@@ -4,7 +4,8 @@ import { useRef } from "react";
 
 import { ActionDialog } from "@/components/ui/action-dialog";
 import { Badge, type BadgeLook } from "@/components/ui/badge";
-import { FilterLinks } from "@/components/ui/filter-links";
+import { FilterTabs } from "@/components/ui/filter-tabs";
+import { ListPanel } from "@/components/ui/list-panel";
 import { Stars } from "@/features/tours/components/Rating";
 import { formatMoment } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/use-document-title";
@@ -54,32 +55,35 @@ export function ReviewsPage() {
       description="What travelers wrote after their trips, newest first."
     >
       {filter.tour ? <OfTour id={filter.tour} all={pathWith({ tour: null })} /> : null}
-      <FilterBar>
-        <SelectFilter
-          name="rating"
-          label="Stars"
-          value={rating}
-          options={RATINGS.map((stars) => [stars, stars === "1" ? "1 star" : `${stars} stars`])}
+      <ListPanel>
+        {" "}
+        <FilterTabs
+          label="Filter reviews"
+          links={[null, ...STATUSES].map((status) => ({
+            to: pathWith({ status }),
+            text: status ? LABEL[status] : "All",
+            current: status === filter.status,
+          }))}
         />
-      </FilterBar>
-      <FilterLinks
-        label="Filter reviews"
-        links={[null, ...STATUSES].map((status) => ({
-          to: pathWith({ status }),
-          text: status ? LABEL[status] : "All",
-          current: status === filter.status,
-        }))}
-      />
-      <AdminList
-        ref={count}
-        query={useInfiniteQuery(reviewsQuery(filter))}
-        what={["review", "reviews"]}
-        narrowed={Object.values(filter).some(Boolean)}
-        all={listPath("reviews")}
-        none="Travelers can review a tour once their booking is completed."
-      >
-        {(review) => <ReviewRow review={review} onClosed={onClosed} />}
-      </AdminList>
+        <FilterBar>
+          <SelectFilter
+            name="rating"
+            label="Stars"
+            value={rating}
+            options={RATINGS.map((stars) => [stars, stars === "1" ? "1 star" : `${stars} stars`])}
+          />
+        </FilterBar>
+        <AdminList
+          ref={count}
+          query={useInfiniteQuery(reviewsQuery(filter))}
+          what={["review", "reviews"]}
+          narrowed={Object.values(filter).some(Boolean)}
+          all={listPath("reviews")}
+          none="Travelers can review a tour once their booking is completed."
+        >
+          {(review) => <ReviewRow review={review} onClosed={onClosed} />}
+        </AdminList>
+      </ListPanel>
     </DashboardShell>
   );
 }
@@ -92,7 +96,7 @@ function OfTour({ id, all }: { id: string; all: string }) {
 function ReviewRow({ review, onClosed }: { review: AdminReview; onClosed: () => void }) {
   const { id, tour, traveler, status } = review;
   return (
-    <article className="rounded-card border border-border bg-surface p-4 shadow-card sm:p-5">
+    <article className="px-4 py-4 sm:px-5">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
           <h2 className="text-[1.0625rem] leading-snug font-semibold">

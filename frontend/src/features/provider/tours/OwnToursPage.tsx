@@ -3,8 +3,9 @@ import { Map, Plus, SearchX } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
 
 import { Button } from "@/components/ui/button";
-import { FilterLinks } from "@/components/ui/filter-links";
+import { FilterTabs } from "@/components/ui/filter-tabs";
 import { InfiniteList } from "@/components/ui/infinite-list";
+import { ListPanel } from "@/components/ui/list-panel";
 import { EmptyState } from "@/components/ui/states";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { DashboardShell } from "@/pages/DashboardShell";
@@ -12,29 +13,37 @@ import { DashboardShell } from "@/pages/DashboardShell";
 import { ownToursQuery, type TourStatus } from "../api";
 import { NEW_TOUR, ownToursPath } from "../paths";
 import { useCanSell } from "../use-profile";
+import { TOUR_COLUMNS } from "../columns";
 import { OwnTourRow } from "./OwnTourRow";
 import { readTourStatus, TOUR_STATUS_LABEL, TOUR_STATUSES } from "./status";
+
+/** The states with a tab of their own. The others are under "More states". */
+const MAIN: readonly TourStatus[] = ["published", "draft", "pending_review", "rejected"];
 
 export function OwnToursPage() {
   useDocumentTitle("My tours");
   const [params] = useSearchParams();
   const status = readTourStatus(params.get("status"));
   const canSell = useCanSell();
+  const link = (value: TourStatus | null) => ({
+    to: ownToursPath(value),
+    text: value ? TOUR_STATUS_LABEL[value] : "All",
+    current: value === status,
+  });
   return (
     <DashboardShell
       title="My tours"
       description="Drafts and live tours, newest first."
       action={canSell ? <NewTourButton /> : undefined}
     >
-      <FilterLinks
-        label="Filter tours"
-        links={[null, ...TOUR_STATUSES].map((value) => ({
-          to: ownToursPath(value),
-          text: value ? TOUR_STATUS_LABEL[value] : "All",
-          current: value === status,
-        }))}
-      />
-      <TourList status={status} />
+      <ListPanel>
+        <FilterTabs
+          label="Filter tours"
+          links={[null, ...MAIN].map(link)}
+          more={TOUR_STATUSES.filter((value) => !MAIN.includes(value)).map(link)}
+        />
+        <TourList status={status} />
+      </ListPanel>
     </DashboardShell>
   );
 }
@@ -75,8 +84,8 @@ function TourList({ status }: { status: TourStatus | null }) {
     </EmptyState>
   );
   return (
-    <InfiniteList query={query} what="tours" empty={empty}>
-      {(tour) => <OwnTourRow tour={tour} />}
+    <InfiniteList query={query} what="tours" empty={empty} columns={TOUR_COLUMNS}>
+      {(tour) => <OwnTourRow tour={tour} columns={TOUR_COLUMNS} />}
     </InfiniteList>
   );
 }

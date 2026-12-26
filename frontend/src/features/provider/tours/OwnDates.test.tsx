@@ -23,6 +23,19 @@ function serveDates(dates: OwnDate[], tour: Partial<Tour> = {}) {
   return state;
 }
 
+type User = ReturnType<typeof renderApp>["user"];
+
+/** Shows what can be changed about the first date. */
+async function openChanges(user: User) {
+  const [button] = await screen.findAllByRole("button", { name: /^Change \w{3}, / });
+  if (!button) throw new Error("no date");
+  await user.click(button);
+}
+
+/** The price of a date is one sentence, with the number in bold. */
+const priced = (text: string) =>
+  screen.findByText((_, element) => element?.tagName === "P" && element.textContent === text);
+
 describe("Tour dates", () => {
   it("adds a date and gets ready for the next free day", async () => {
     const state = serveDates([makeOwnDate({ id: "x", date: "2099-12-22" })]);
@@ -37,7 +50,11 @@ describe("Tour dates", () => {
       }),
     );
     const { user } = renderApp(PATH);
-    const day = await screen.findByLabelText("Date");
+    expect(await screen.findByText("3 of 12 places taken", { exact: false })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Date")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add a date" }));
+    const day = screen.getByLabelText("Date");
+    expect(day).toHaveFocus();
     // The largest group is a good first guess for the places.
     expect(screen.getByLabelText("Places")).toHaveValue("12");
     expect(screen.getByLabelText("Start time")).toHaveValue("09:00");
@@ -56,6 +73,29 @@ describe("Tour dates", () => {
     expect(sent).toEqual([{ date: "2099-12-21", start_time: "09:00", capacity: 12 }]);
     expect(day).toHaveValue("2099-12-23");
     expect(screen.getByText("0 of 12 places taken")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByLabelText("Date")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add a date" })).toHaveFocus();
+  });
+
+  it("keeps the form open after the first date, and says that it is added", async () => {
+    const state = serveDates([]);
+    server.use(
+      http.post(`${API}/provider/tours/${TOUR_ID}/dates`, async ({ request }) => {
+        const added = makeOwnDate({ id: "new", ...((await request.json()) as Partial<OwnDate>) });
+        state.dates = [added];
+        return HttpResponse.json(added, { status: 201 });
+      }),
+    );
+    const { user } = renderApp(PATH);
+    const day = await screen.findByLabelText("Date");
+    expect(screen.queryByRole("button", { name: "Done" })).not.toBeInTheDocument();
+    await user.type(day, "2099-12-21");
+    await user.click(screen.getByRole("button", { name: "Add date" }));
+    expect(await screen.findByText(/is added\./)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Done" })).toBeInTheDocument();
+    expect(day).toHaveValue("2099-12-22");
   });
 
   it("asks for the tour's time zone before the first date", async () => {
@@ -85,6 +125,7 @@ describe("Tour dates", () => {
     expect(
       await screen.findByText("Start times are Cairo time, where the tour happens."),
     ).toBeInTheDocument();
+    await openChanges(user);
     await user.click(screen.getByRole("button", { name: /^Change start time on/ }));
     const dialog = await screen.findByRole("dialog");
     const time = within(dialog).getByLabelText("Start time");
@@ -92,12 +133,15 @@ describe("Tour dates", () => {
     await user.type(time, "10:00");
     await user.click(within(dialog).getByRole("button", { name: "Save start time" }));
     await waitFor(() => expect(sent).toEqual([{ start_time: "10:00" }]));
-    expect(await screen.findByText(/Dec 20, 2099, 10:00 AM/)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: /^Change Sun, Dec 20, 2099, 10:00 AM$/ }),
+    ).toBeInTheDocument();
   });
 
   it("offers no new start time once travelers have booked", async () => {
     serveDates([makeOwnDate()]);
-    renderApp(PATH);
+    const { user } = renderApp(PATH);
+    await openChanges(user);
     await screen.findByRole("button", { name: /^Change places on/ });
     expect(screen.queryByRole("button", { name: /^Change start time on/ })).not.toBeInTheDocument();
   });
@@ -112,6 +156,7 @@ describe("Tour dates", () => {
       }),
     );
     const { user } = renderApp(PATH);
+    await openChanges(user);
     await user.click(await screen.findByRole("button", { name: /^Change places on/ }));
     const dialog = within(await screen.findByRole("dialog"));
     const places = dialog.getByLabelText("Places");
@@ -139,6 +184,7 @@ describe("Tour dates", () => {
       }),
     );
     const { user } = renderApp(PATH);
+    await openChanges(user);
     await user.click(await screen.findByRole("button", { name: /^Close/ }));
     expect(await screen.findByText("Closed")).toBeInTheDocument();
     const again = screen.getByRole("button", { name: /^Open .* again$/ });
@@ -166,7 +212,8 @@ describe("Tour dates", () => {
     const state = serveDates([makeOwnDate({ reserved_capacity: 0 })]);
     const sent = answerPrices(state);
     const { user } = renderApp(PATH);
-    expect(await screen.findByText("$65 per person, the tour's price")).toBeInTheDocument();
+    expect(await priced("$65 per person, the tour's price")).toBeInTheDocument();
+    await openChanges(user);
     expect(screen.queryByRole("button", { name: /^Use the tour's price/ })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /^Change price of/ }));
@@ -181,18 +228,19 @@ describe("Tour dates", () => {
     await user.type(price, "50");
     expect(dialog.queryByText(LOWER)).not.toBeInTheDocument();
     await user.click(dialog.getByRole("button", { name: "Save price" }));
-    expect(await screen.findByText("$50 per person")).toBeInTheDocument();
+    expect(await priced("$50 per person")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /^Use the tour's price/ }));
     const question = within(await screen.findByRole("dialog"));
     await user.click(question.getByRole("button", { name: "Use $65" }));
-    expect(await screen.findByText("$65 per person, the tour's price")).toBeInTheDocument();
+    expect(await priced("$65 per person, the tour's price")).toBeInTheDocument();
     expect(sent).toEqual([{ price_per_person: "50" }, { price_per_person: null }]);
   });
 
   it("warns about a lower price only when travelers have places", async () => {
     serveDates([makeOwnDate({ price_per_person: "80.00", effective_price: "80.00" })]);
     const { user } = renderApp(PATH);
+    await openChanges(user);
     await user.click(await screen.findByRole("button", { name: /^Change price of/ }));
     const dialog = within(await screen.findByRole("dialog"));
     const price = dialog.getByLabelText("Price per person");
@@ -247,7 +295,10 @@ describe("Tour dates", () => {
       "href",
       `/provider/bookings?tour=${TOUR_ID}&date=2099-12-20`,
     );
-    expect(screen.getAllByRole("button", { name: /^Change places/ })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /^Change /, hidden: true })).toHaveLength(
+      // The one that opens the row, places and price.
+      3,
+    );
   });
 
   it("can't change the dates of a hidden tour", async () => {

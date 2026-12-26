@@ -1,7 +1,8 @@
 import { Badge } from "@/components/ui/badge";
-import { RowCard } from "@/features/admin/components/RowCard";
+import { Cell, ListRow } from "@/components/ui/list-panel";
 import { formatAgo, formatDate, formatPrice } from "@/lib/format";
 
+import { PAYOUT_COLUMNS } from "./columns";
 import { countBookings, PAYOUT_STATUS, type PayoutRow, payoutTitle } from "./state";
 
 /** One payout in a list. The admins' list also says whose it is. */
@@ -16,24 +17,29 @@ export function PayoutCard({
 }) {
   const { label, look } = PAYOUT_STATUS[payout.status];
   return (
-    <RowCard
+    <ListRow
+      columns={PAYOUT_COLUMNS}
       to={to}
       title={
         withProvider ? `${payout.provider_name}, ${payout.number ?? "draft"}` : payoutTitle(payout)
       }
-      badge={<Badge look={look}>{label}</Badge>}
+      end={<Badge look={look}>{label}</Badge>}
     >
-      <p>
+      <Cell>
         <span className="font-semibold">{formatPrice(payout.total, payout.currency)}</span> for{" "}
         {countBookings(payout.bookings)}
         {payout.mode === "test" ? ", test, no real money" : ""}
-      </p>
-      <p className="text-muted-foreground">
+      </Cell>
+      <Cell tone="muted">
         {payout.transfer_date
           ? `Sent ${formatDate(payout.transfer_date)}`
           : `Prepared ${formatAgo(payout.created_at)}`}
-      </p>
-      {payout.stale ? <p className="font-medium text-danger">Waiting for over a week</p> : null}
-    </RowCard>
+      </Cell>
+      {payout.stale ? (
+        <Cell wide className="font-medium text-danger">
+          Waiting for over a week
+        </Cell>
+      ) : null}
+    </ListRow>
   );
 }

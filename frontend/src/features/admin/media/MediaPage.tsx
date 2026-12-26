@@ -6,7 +6,8 @@ import { z } from "zod";
 import { ActionDialog } from "@/components/ui/action-dialog";
 import { Badge, type BadgeLook } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { FilterLinks } from "@/components/ui/filter-links";
+import { FilterTabs } from "@/components/ui/filter-tabs";
+import { ListPanel } from "@/components/ui/list-panel";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/states";
 import { formatMoment } from "@/lib/format";
@@ -66,42 +67,45 @@ export function MediaPage() {
       {filter.owner ? (
         <NarrowedTo to={pathWith({ owner: null })}>Uploads of one person</NarrowedTo>
       ) : null}
-      <FilterBar>
-        <SelectFilter
-          name="purpose"
-          label="Kind"
-          value={filter.purpose}
-          options={PURPOSES.map((purpose) => [purpose, PURPOSE_LABEL[purpose] ?? purpose])}
+      <ListPanel>
+        {" "}
+        <FilterTabs
+          label="Filter uploads"
+          links={[null, ...STATUSES].map((status) => ({
+            to: pathWith({ status }),
+            text: status ? STATUS_LABEL[status] : "All",
+            current: status === filter.status,
+          }))}
         />
-        <SelectFilter
-          name="in_use"
-          label="In use"
-          value={filter.attached}
-          options={[
-            ["true", "In use"],
-            ["false", "Not in use"],
-          ]}
-          all="Either"
-        />
-      </FilterBar>
-      <FilterLinks
-        label="Filter uploads"
-        links={[null, ...STATUSES].map((status) => ({
-          to: pathWith({ status }),
-          text: status ? STATUS_LABEL[status] : "All",
-          current: status === filter.status,
-        }))}
-      />
-      <AdminList
-        ref={count}
-        query={useInfiniteQuery(mediaQuery(filter))}
-        what={["upload", "uploads"]}
-        narrowed={Object.values(filter).some(Boolean)}
-        all={listPath("media")}
-        none="Photos appear here once providers add them to their tours."
-      >
-        {(item) => <MediaRow item={item} onClosed={onClosed} />}
-      </AdminList>
+        <FilterBar>
+          <SelectFilter
+            name="purpose"
+            label="Kind"
+            value={filter.purpose}
+            options={PURPOSES.map((purpose) => [purpose, PURPOSE_LABEL[purpose] ?? purpose])}
+          />
+          <SelectFilter
+            name="in_use"
+            label="In use"
+            value={filter.attached}
+            options={[
+              ["true", "In use"],
+              ["false", "Not in use"],
+            ]}
+            all="Either"
+          />
+        </FilterBar>
+        <AdminList
+          ref={count}
+          query={useInfiniteQuery(mediaQuery(filter))}
+          what={["upload", "uploads"]}
+          narrowed={Object.values(filter).some(Boolean)}
+          all={listPath("media")}
+          none="Photos appear here once providers add them to their tours."
+        >
+          {(item) => <MediaRow item={item} onClosed={onClosed} />}
+        </AdminList>
+      </ListPanel>
     </DashboardShell>
   );
 }
@@ -169,7 +173,7 @@ function MediaRow({ item, onClosed }: { item: AdminMedia; onClosed: () => void }
   const kind = PURPOSE_LABEL[item.purpose] ?? item.purpose;
   const what = `${kind.replace(/s$/, "").toLowerCase()} from ${formatMoment(item.created_at)}`;
   return (
-    <article className="flex gap-4 rounded-card border border-border bg-surface p-4 shadow-card sm:p-5">
+    <article className="flex gap-4 px-4 py-4 sm:px-5">
       <div className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-button bg-muted text-muted-foreground">
         {item.preview_url ? (
           <img

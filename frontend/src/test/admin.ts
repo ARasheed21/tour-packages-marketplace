@@ -11,10 +11,15 @@ export const ADMIN_ID = "01a26000-0000-7000-8000-000000000001";
 export const PROVIDER_ID = "01a26000-0000-7000-8000-000000000002";
 export const TRAVELER_ID = "01a26000-0000-7000-8000-000000000003";
 
-/** Signed in as an admin. */
-export const asAdmin = signedInAs(
-  makeUser({ id: ADMIN_ID, role: "admin", name: "Ahmed Admin", email: "admin@example.com" }),
-);
+/** Signed in as an admin. Nothing waits, so the menu shows no numbers. */
+export const asAdmin = [
+  ...signedInAs(
+    makeUser({ id: ADMIN_ID, role: "admin", name: "Ahmed Admin", email: "admin@example.com" }),
+  ),
+  ...["providers", "tours", "payments", "payouts"].map((list) =>
+    http.get(`${API}/admin/${list}`, () => HttpResponse.json(adminPage([]))),
+  ),
+];
 
 /** A page of an admin list, which also says how many there are. */
 export function adminPage<T>(items: T[], total = items.length, nextCursor: string | null = null) {
@@ -178,13 +183,17 @@ export function makeDelivery(
   };
 }
 
-/** Answers a list, and notes what it was asked for, without the page size. */
+/**
+ * Answers a list, and notes what it was asked for, without the page size. The menu and the
+ * dashboard also ask for one item to read the total: that isn't noted.
+ */
 export function serveList(path: string, answer: (query: URLSearchParams) => object) {
   const asked: string[] = [];
   const handler = http.get(`${API}${path}`, ({ request }) => {
     const query = new URL(request.url).searchParams;
+    const counting = query.get("limit") === "1";
     query.delete("limit");
-    asked.push(query.toString());
+    if (!counting) asked.push(query.toString());
     return HttpResponse.json(answer(query));
   });
   return { asked, handler };

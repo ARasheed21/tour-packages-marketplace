@@ -19,7 +19,7 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <Card className="flex flex-col items-center px-6 py-12 text-center">
+    <Card data-empty className="flex flex-col items-center px-6 py-12 text-center">
       <span className="grid size-12 place-items-center rounded-full bg-primary-soft text-primary [&_svg]:size-6">
         {icon}
       </span>

@@ -86,6 +86,16 @@ export function formatAgo(moment: string, now = new Date()): string {
   return days < 7 ? ago.format(-days, "day") : plainDay.format(new Date(moment));
 }
 
+/** How long until a deadline: "4 hours left". Null once it has passed. */
+export function formatTimeLeft(moment: string, now: Date): string | null {
+  const minutes = Math.floor((new Date(moment).getTime() - now.getTime()) / 60_000);
+  if (minutes < 0) return null;
+  if (minutes < 60) return "Under an hour left";
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return hours === 1 ? "1 hour left" : `${hours} hours left`;
+  return `${Math.floor(hours / 24)} days left`;
+}
+
 /** The parts of a tour date, for a calendar leaf. */
 export function dateParts(date: string): { month: string; day: string; year: string } {
   const part = (options: Intl.DateTimeFormatOptions) =>

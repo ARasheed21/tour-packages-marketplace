@@ -1,14 +1,23 @@
 import { useQuery } from "@tanstack/react-query";
+import {
+  CalendarCheck,
+  ChartColumn,
+  Landmark,
+  LayoutDashboard,
+  Map,
+  Store,
+  Wallet,
+} from "lucide-react";
 import { useEffect } from "react";
 import { Outlet } from "react-router";
 
 import { useAuth } from "@/auth/AuthContext";
-import { AreaNav } from "@/components/layout/AreaNav";
+import { type WorkGroup, WorkFrame } from "@/components/layout/WorkFrame";
 import { PageSpinner } from "@/components/ui/spinner";
 import { LoadError } from "@/components/ui/states";
 import { DashboardShell } from "@/pages/DashboardShell";
 
-import { profileQuery } from "./api";
+import { bookingAgendaQuery, profileQuery } from "./api";
 import { ApprovalNotice } from "./components/ApprovalNotice";
 import {
   DASHBOARD,
@@ -21,17 +30,41 @@ import {
 } from "./paths";
 import { useProfile } from "./use-profile";
 
-const LINKS = [
-  { to: DASHBOARD, label: "Dashboard" },
-  { to: ownToursPath(), label: "Tours" },
-  { to: providerBookingsPath(), label: "Bookings" },
-  { to: EARNINGS, label: "Earnings" },
-  { to: ownPayoutsPath(), label: "Payouts" },
-  { to: INSIGHTS, label: "Insights" },
-  { to: PROFILE, label: "Business profile" },
-];
+/** On phones these are in the bar, the others behind "More". */
+const MAIN = [DASHBOARD, ownToursPath(), providerBookingsPath(), EARNINGS];
 
-/** The menu of the provider's pages, and their business, which every page needs. */
+function menu(requests: number | undefined): WorkGroup[] {
+  return [
+    {
+      links: [
+        { to: DASHBOARD, label: "Dashboard", Icon: LayoutDashboard },
+        { to: ownToursPath(), label: "Tours", Icon: Map },
+        {
+          to: providerBookingsPath(),
+          label: "Bookings",
+          Icon: CalendarCheck,
+          waiting: requests,
+        },
+      ],
+    },
+    {
+      title: "Money",
+      links: [
+        { to: EARNINGS, label: "Earnings", Icon: Wallet },
+        { to: ownPayoutsPath(), label: "Payouts", Icon: Landmark },
+      ],
+    },
+    {
+      title: "Business",
+      links: [
+        { to: INSIGHTS, label: "Insights", Icon: ChartColumn },
+        { to: PROFILE, label: "Business profile", Icon: Store },
+      ],
+    },
+  ];
+}
+
+/** The frame of the provider's pages, and their business, which every page needs. */
 export function ProviderLayout() {
   const profile = useQuery(profileQuery);
   const { user, setUser } = useAuth();
@@ -46,9 +79,14 @@ export function ProviderLayout() {
     setUser({ ...user, provider: { ...known, business_name, approval_status } });
   }, [data, user, setUser]);
 
+  // Businesses that were never approved have no bookings. Suspended ones can't answer.
+  const requests = useQuery({
+    ...bookingAgendaQuery("pending"),
+    enabled: data?.approval_status === "approved",
+  });
+
   return (
-    <>
-      <AreaNav label="Provider" links={LINKS} />
+    <WorkFrame label="Provider" groups={menu(requests.data?.length)} main={MAIN}>
       {data ? (
         <Outlet context={data} />
       ) : profile.isError ? (
@@ -63,7 +101,7 @@ export function ProviderLayout() {
       ) : (
         <PageSpinner label="Loading your business" />
       )}
-    </>
+    </WorkFrame>
   );
 }
 

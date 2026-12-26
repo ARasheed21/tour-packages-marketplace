@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { z } from "zod";
 
 import { ApiError, errorMessage } from "@/api/errors";
@@ -78,7 +78,7 @@ export function PriceSuggestion({ name, item, price, currency, lowers, onUsed }:
   const shown = suggestion ?? last;
   const isNow = done !== null && Number(done) === Number(price);
   return (
-    <div ref={box} tabIndex={-1} className="mt-3 grid max-w-prose gap-2 text-sm empty:hidden">
+    <div ref={box} tabIndex={-1} className="grid max-w-prose gap-2 text-sm empty:hidden">
       {use.isError ? (
         <p role="alert" className="font-medium text-danger">
           {errorMessage(use.error)}
@@ -90,7 +90,7 @@ export function PriceSuggestion({ name, item, price, currency, lowers, onUsed }:
         </p>
       ) : null}
       {!suggestion && item?.none ? (
-        <p className="text-muted-foreground">No price suggestion. {item.none.message}</p>
+        <p className="text-xs text-muted-foreground">No price suggestion. {item.none.message}</p>
       ) : null}
       {shown ? (
         <Offer
@@ -136,24 +136,14 @@ interface OfferProps {
 function Offer({ name, suggestion, open, currency, cut, using, onUse, ...answers }: OfferProps) {
   const amount = formatPrice(suggestion.suggested_price, currency);
   const label = `Use ${amount}`;
+  // A new suggestion starts folded again.
+  const [explained, setExplained] = useState<string | null>(null);
+  const why = explained === suggestion.id;
+  const reasons = useId();
   return (
-    <div className={open ? "grid gap-2 rounded-button bg-surface-muted p-3" : "hidden"}>
-      {open ? (
-        <>
-          <p>
-            <span className="font-semibold">Suggested price: {amount}</span>{" "}
-            <span className="text-muted-foreground">
-              {suggestion.evidence === "good" ? "Good evidence" : "Limited evidence"}
-            </span>
-          </p>
-          <ul className="grid gap-0.5">
-            {suggestion.reasons.map(({ code, message }) => (
-              <li key={code}>{message}</li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-      <div className="flex flex-wrap gap-2">
+    <div className={open ? "grid gap-2 rounded-button bg-band px-3 py-2" : "hidden"}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        {open ? <p className="font-semibold">Suggested price: {amount}</p> : null}
         <ActionDialog
           label={label}
           button={{ size: "sm", variant: "primary", "aria-label": `${label} on ${name}` }}
@@ -177,12 +167,34 @@ function Offer({ name, suggestion, open, currency, cut, using, onUse, ...answers
             {label}
           </Button>
         ) : null}
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="px-2 text-primary"
+          aria-label={`Why ${amount} on ${name}?`}
+          aria-expanded={why}
+          aria-controls={reasons}
+          onClick={() => setExplained(why ? null : suggestion.id)}
+        >
+          Why?
+        </Button>
+      </div>
+      <div id={reasons} hidden={!why}>
+        <p className="text-muted-foreground">
+          {suggestion.evidence === "good" ? "Good evidence" : "Limited evidence"}
+        </p>
+        <ul className="mt-1 mb-2 grid gap-0.5">
+          {suggestion.reasons.map(({ code, message }) => (
+            <li key={code}>{message}</li>
+          ))}
+        </ul>
         <ActionDialog
           label="Dismiss"
           button={{
             size: "sm",
             variant: "ghost",
-            className: "text-primary",
+            className: "-ml-3 text-primary",
             "aria-label": `Dismiss the suggestion for ${name}`,
           }}
           offered={open}

@@ -1,14 +1,13 @@
 import { Star } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { Cell, CellGroup, type Columns, ListRow } from "@/components/ui/list-panel";
+import { RowPhoto } from "@/features/provider/tours/OwnTourRow";
 import { listedAt } from "@/features/provider/tours/status";
 import { TourStatusBadge } from "@/features/provider/tours/TourStatusBadge";
-import { PHOTO_SIZES } from "@/features/tours/components/photo-sizes";
-import { TourPhoto } from "@/features/tours/components/TourPhoto";
 import { formatDays, formatMoment, formatPrice } from "@/lib/format";
 
 import type { AdminTour } from "../api";
-import { RowCard } from "../components/RowCard";
 import { onePath } from "../paths";
 import { ADMIN_TOUR_LABEL } from "./status";
 
@@ -21,33 +20,41 @@ export function AdminTourBadges({ tour }: { tour: AdminTour }) {
   );
 }
 
-export function AdminTourRow({ tour, heading }: { tour: AdminTour; heading?: "h2" | "h3" }) {
-  const facts = [
-    tour.destination?.name,
-    tour.duration_days === null ? null : formatDays(tour.duration_days),
-    tour.price_per_person === null
-      ? null
-      : formatPrice(tour.price_per_person, tour.currency) + listedAt(tour),
-  ].filter(Boolean);
+export function AdminTourRow({
+  tour,
+  heading,
+  columns,
+}: {
+  tour: AdminTour;
+  heading?: "h2" | "h3";
+  columns?: Columns;
+}) {
   return (
-    <RowCard
+    <ListRow
+      columns={columns}
       heading={heading}
       to={onePath("tours", tour.id)}
       title={tour.title}
-      lead={
-        <div className="size-20 shrink-0 overflow-hidden rounded-button sm:h-24 sm:w-32">
-          <TourPhoto photo={tour.images[0]} sizes={PHOTO_SIZES.row} alt="" />
-        </div>
-      }
-      badge={<AdminTourBadges tour={tour} />}
+      lead={<RowPhoto photo={tour.images[0]} />}
+      end={<AdminTourBadges tour={tour} />}
     >
-      <p className="wrap-anywhere">{tour.provider.business_name}</p>
-      {facts.length ? (
-        <p className="wrap-anywhere text-muted-foreground">{facts.join(", ")}</p>
-      ) : null}
+      <Cell>{tour.provider.business_name}</Cell>
+      <CellGroup>
+        <Cell tone="muted">{tour.destination?.name}</Cell>
+        <Cell tone="muted">
+          {tour.duration_days === null ? null : formatDays(tour.duration_days)}
+        </Cell>
+        <Cell tone="strong">
+          {tour.price_per_person === null
+            ? null
+            : formatPrice(tour.price_per_person, tour.currency) + listedAt(tour)}
+        </Cell>
+      </CellGroup>
       {tour.status === "pending_review" && tour.submitted_at ? (
-        <p className="text-muted-foreground">Sent {formatMoment(tour.submitted_at)}</p>
+        <Cell tone="muted" wide>
+          Sent {formatMoment(tour.submitted_at)}
+        </Cell>
       ) : null}
-    </RowCard>
+    </ListRow>
   );
 }

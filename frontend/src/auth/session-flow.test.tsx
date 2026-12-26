@@ -59,7 +59,7 @@ describe("Session", () => {
     server.use(...signedInAs(makeUser({ role: "admin" })));
     const { router } = renderApp("/login");
 
-    expect(await screen.findByRole("heading", { name: "Admin dashboard" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/admin");
   });
 
@@ -103,7 +103,7 @@ describe("Session", () => {
     await user.type(screen.getByLabelText("Password"), "Passw0rd!");
     await user.click(screen.getByRole("button", { name: "Log in" }));
 
-    expect(await screen.findByRole("heading", { name: "Provider dashboard" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/provider");
   });
 

@@ -290,7 +290,7 @@ export function TourEditor({
 
           {/* Stays on screen while the form is long. */}
           {locked ? null : (
-            <div className="sticky bottom-3 z-10 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border-strong bg-surface p-3 pl-5 shadow-raised">
+            <div className="sticky bottom-[4.25rem] z-10 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border-strong bg-surface p-3 pl-5 shadow-raised lg:bottom-3">
               <p role="status" className="min-w-0 flex-1 text-sm font-medium">
                 {isDirty
                   ? "You have unsaved changes."

@@ -5,11 +5,12 @@ import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { InfiniteList } from "@/components/ui/infinite-list";
+import type { Columns } from "@/components/ui/list-panel";
 import { EmptyState } from "@/components/ui/states";
 
 import type { AdminPage } from "../api";
 
-/** How many there are, the list itself, and the way out of filters that match nothing. */
+/** Inside a `ListPanel`: how many there are, the list itself, and the way out of filters that match nothing. */
 export function AdminList<T extends { id: string }>({
   query,
   what: [one, many],
@@ -17,6 +18,7 @@ export function AdminList<T extends { id: string }>({
   all,
   none,
   ref,
+  columns,
   children,
 }: {
   query: UseInfiniteQueryResult<InfiniteData<AdminPage<T>>>;
@@ -30,6 +32,8 @@ export function AdminList<T extends { id: string }>({
   none: string;
   /** The line with the number takes the keyboard focus after a decision in a row. */
   ref?: Ref<HTMLParagraphElement>;
+  /** Without them the rows are stacked. */
+  columns?: Columns;
   children: (item: T) => ReactNode;
 }) {
   const total = query.data?.pages.at(-1)?.page.total;
@@ -40,7 +44,7 @@ export function AdminList<T extends { id: string }>({
           ref={ref}
           tabIndex={-1}
           role="status"
-          className="mb-3 text-sm text-muted-foreground focus:outline-none"
+          className="px-4 py-3 text-sm text-muted-foreground focus:outline-none sm:px-5"
         >
           {total.toLocaleString("en-US")} {total === 1 ? one : many}
         </p>
@@ -48,6 +52,8 @@ export function AdminList<T extends { id: string }>({
       <InfiniteList
         query={query}
         what={many}
+        rows
+        columns={columns}
         empty={
           narrowed ? (
             <EmptyState

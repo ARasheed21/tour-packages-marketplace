@@ -3,9 +3,11 @@ import { CalendarCheck, SearchX, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
 
 import { Button } from "@/components/ui/button";
-import { FilterLinks } from "@/components/ui/filter-links";
+import { FilterTabs } from "@/components/ui/filter-tabs";
 import { InfiniteList } from "@/components/ui/infinite-list";
+import { ListPanel } from "@/components/ui/list-panel";
 import { EmptyState } from "@/components/ui/states";
+import type { BookingStatus } from "@/features/bookings/api";
 import { readStatus, STATUSES } from "@/features/bookings/status";
 import { formatDate, readDay } from "@/lib/format";
 import { isUuid } from "@/lib/uuid";
@@ -14,8 +16,12 @@ import { DashboardShell } from "@/pages/DashboardShell";
 
 import { type BookingFilter, ownTourQuery, providerBookingsQuery } from "../api";
 import { ownToursPath, providerBookingsPath } from "../paths";
+import { BOOKING_COLUMNS } from "../columns";
 import { ProviderBookingRow } from "./ProviderBookingRow";
 import { PROVIDER_STATUS_LABEL } from "./status";
+
+/** The states with a tab of their own. The others are under "More states". */
+const MAIN: readonly BookingStatus[] = ["pending", "accepted", "completed"];
 
 export function ProviderBookingsPage() {
   useDocumentTitle("Bookings");
@@ -26,18 +32,22 @@ export function ProviderBookingsPage() {
     tour: tour && isUuid(tour) ? tour : null,
     date: readDay(params.get("date")),
   };
+  const link = (status: BookingStatus | null) => ({
+    to: providerBookingsPath({ ...filter, status }),
+    text: status ? PROVIDER_STATUS_LABEL[status] : "All",
+    current: status === filter.status,
+  });
   return (
     <DashboardShell title="Bookings" description="Requests and trips of your tours, newest first.">
       <NarrowedTo filter={filter} />
-      <FilterLinks
-        label="Filter bookings"
-        links={[null, ...STATUSES].map((status) => ({
-          to: providerBookingsPath({ ...filter, status }),
-          text: status ? PROVIDER_STATUS_LABEL[status] : "All",
-          current: status === filter.status,
-        }))}
-      />
-      <BookingList filter={filter} />
+      <ListPanel>
+        <FilterTabs
+          label="Filter bookings"
+          links={[null, ...MAIN].map(link)}
+          more={STATUSES.filter((status) => !MAIN.includes(status)).map(link)}
+        />
+        <BookingList filter={filter} />
+      </ListPanel>
     </DashboardShell>
   );
 }
@@ -97,8 +107,8 @@ function BookingList({ filter }: { filter: BookingFilter }) {
     </EmptyState>
   );
   return (
-    <InfiniteList query={query} what="bookings" empty={empty}>
-      {(booking) => <ProviderBookingRow booking={booking} />}
+    <InfiniteList query={query} what="bookings" empty={empty} columns={BOOKING_COLUMNS}>
+      {(booking) => <ProviderBookingRow booking={booking} columns={BOOKING_COLUMNS} />}
     </InfiniteList>
   );
 }

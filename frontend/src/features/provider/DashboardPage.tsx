@@ -1,10 +1,17 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { CheckCircle2, Map } from "lucide-react";
-import { type ReactNode, useId } from "react";
+import { CalendarCheck, CheckCircle2, Clock, Eye, Map, Plus, Wallet } from "lucide-react";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 
+import { BarChart } from "@/components/charts/BarChart";
 import { Button } from "@/components/ui/button";
+import { Panel, PanelLink, PanelRows } from "@/components/ui/panel";
+import { StatTile, StatTiles } from "@/components/ui/stat-tiles";
 import { EmptyState, LoadError, Skeleton } from "@/components/ui/states";
+import { overviewQuery } from "@/features/insights/api";
+import { overviewBars } from "@/features/insights/bars";
+import { number } from "@/features/insights/labels";
+import { formatPrice, formatSoonDate, formatTimeLeft } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { DashboardShell } from "@/pages/DashboardShell";
 
@@ -12,7 +19,8 @@ import { bookingAgendaQuery, type OwnTour, ownToursQuery, type ProviderBooking }
 import { ProviderBookingRow } from "./bookings/ProviderBookingRow";
 import { canComplete, utcToday } from "./bookings/status";
 import { ApprovalNotice } from "./components/ApprovalNotice";
-import { NEW_TOUR, ownToursPath, providerBookingsPath } from "./paths";
+import { balanceQuery } from "./earnings/api";
+import { EARNINGS, INSIGHTS, NEW_TOUR, ownToursPath, providerBookingsPath } from "./paths";
 import { OwnTourRow } from "./tours/OwnTourRow";
 import { useProfile } from "./use-profile";
 
@@ -24,8 +32,21 @@ export function DashboardPage() {
   const profile = useProfile();
   const waiting = profile.approval_status === "pending" || profile.approval_status === "rejected";
   return (
-    <DashboardShell title="Provider dashboard" description={profile.business_name}>
-      <div className="grid gap-8">
+    <DashboardShell
+      title="Dashboard"
+      description={profile.business_name}
+      action={
+        profile.approval_status === "approved" ? (
+          <Button asChild>
+            <Link to={NEW_TOUR}>
+              <Plus aria-hidden />
+              New tour
+            </Link>
+          </Button>
+        ) : undefined
+      }
+    >
+      <div className="grid gap-6">
         <ApprovalNotice profile={profile} />
         {waiting ? null : <Agenda approved={profile.approval_status === "approved"} />}
       </div>
@@ -90,38 +111,124 @@ function Agenda({ approved }: { approved: boolean }) {
   const toComplete = finished.data.filter((booking) => canComplete(booking, now)).toSorted(byStart);
   const next = ahead.data.filter((booking) => !canComplete(booking, now)).toSorted(byStart);
   const nothing = toAnswer.length + toComplete.length + toChange.length === 0;
+  const [first] = toAnswer;
+  const [trip] = next;
+  const left = first?.answer_due_at && formatTimeLeft(first.answer_due_at, now);
   return (
     <>
+      <StatTiles label="Your business now">
+        <StatTile
+          Icon={Clock}
+          name="Waiting for you"
+          value={toAnswer.length}
+          note={
+            first
+              ? left
+                ? `First: ${left.toLowerCase()}`
+                : "Too late to accept"
+              : "No open requests"
+          }
+          to={providerBookingsPath({ status: "pending" })}
+        />
+        <StatTile
+          Icon={CalendarCheck}
+          name="Trips ahead"
+          value={next.length}
+          note={trip ? `Next: ${formatSoonDate(trip.date, now)}` : "No accepted bookings yet"}
+          to={providerBookingsPath({ status: "accepted" })}
+        />
+        <VisitsTile />
+        <MoneyTile />
+      </StatTiles>
       {nothing && approved ? (
         <p className="flex items-center gap-2.5 font-medium">
           <CheckCircle2 className="size-5 shrink-0 text-success" aria-hidden />
           Nothing needs your answer right now.
         </p>
       ) : null}
-      <Bookings
-        title="Waiting for your answer"
-        bookings={toAnswer}
-        all={providerBookingsPath({ status: "pending" })}
-      />
-      <Bookings
-        title="Trips to mark as completed"
-        bookings={toComplete}
-        all={providerBookingsPath({ status: "accepted" })}
-      />
-      <Group title="Tours that need changes" count={toChange.length} all={ownToursPath("rejected")}>
-        {toChange.slice(0, SHOWN).map((tour: OwnTour) => (
-          <li key={tour.id}>
-            <OwnTourRow tour={tour} />
-          </li>
-        ))}
-      </Group>
-      <Bookings
-        title="Next trips"
-        bookings={next}
-        all={providerBookingsPath({ status: "accepted" })}
-        empty="No accepted bookings ahead yet."
-      />
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="grid min-w-0 gap-6">
+          <Bookings
+            title="Waiting for your answer"
+            bookings={toAnswer}
+            all={providerBookingsPath({ status: "pending" })}
+          />
+          <Bookings
+            title="Trips to mark as completed"
+            bookings={toComplete}
+            all={providerBookingsPath({ status: "accepted" })}
+          />
+          <Bookings
+            title="Next trips"
+            bookings={next}
+            all={providerBookingsPath({ status: "accepted" })}
+            empty="No accepted bookings ahead yet."
+          />
+        </div>
+        <div className="grid min-w-0 gap-6">
+          <Group
+            title="Tours that need changes"
+            count={toChange.length}
+            all={ownToursPath("rejected")}
+          >
+            {toChange.slice(0, SHOWN).map((tour: OwnTour) => (
+              <li key={tour.id}>
+                <OwnTourRow tour={tour} heading="h3" />
+              </li>
+            ))}
+          </Group>
+          <VisitsChart />
+        </div>
+      </div>
     </>
+  );
+}
+
+/* These load beside the work, which never waits for them. */
+
+function useVisits() {
+  return useQuery(overviewQuery("provider", 30));
+}
+
+function VisitsTile() {
+  const { data, isLoadingError } = useVisits();
+  const visits = data?.figures.find(({ name }) => name === "visits")?.value ?? 0;
+  return (
+    <StatTile
+      Icon={Eye}
+      name="Visits"
+      value={data && number(visits)}
+      failed={isLoadingError}
+      note="Last 30 days"
+      to={INSIGHTS}
+    />
+  );
+}
+
+function MoneyTile() {
+  const { data, isLoadingError } = useQuery(balanceQuery);
+  return (
+    <StatTile
+      Icon={Wallet}
+      name="Ready for payout"
+      value={data && formatPrice(data.ready, data.currency)}
+      failed={isLoadingError}
+      note={data?.mode === "test" ? "Test mode, no real money" : "From bookings paid online"}
+      to={EARNINGS}
+    />
+  );
+}
+
+function VisitsChart() {
+  const { data } = useVisits();
+  const bars = data ? overviewBars(data, "visits") : [];
+  if (bars.every(({ value }) => value === 0)) return null;
+  return (
+    <Panel title="How many people look" action={<PanelLink to={INSIGHTS}>All insights</PanelLink>}>
+      <div className="px-4 pb-5 sm:px-5">
+        <BarChart title="Visits, last 30 days" bars={bars} table="on the Insights page" />
+      </div>
+    </Panel>
   );
 }
 
@@ -140,7 +247,7 @@ function Bookings({
     <Group title={title} count={bookings.length} all={all} empty={empty}>
       {bookings.slice(0, SHOWN).map((booking) => (
         <li key={booking.id}>
-          <ProviderBookingRow booking={booking} />
+          <ProviderBookingRow booking={booking} heading="h3" />
         </li>
       ))}
     </Group>
@@ -162,43 +269,25 @@ function Group({
   empty?: string;
   children: ReactNode;
 }) {
-  const id = useId();
   if (count === 0 && !empty) return null;
   return (
-    <section aria-labelledby={id}>
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4">
-        <h2 id={id} className="text-lg font-semibold">
-          {title}
-        </h2>
-        {count > SHOWN ? (
-          <Link
-            to={all}
-            className="rounded-control text-sm font-semibold text-primary underline-offset-4 hover:underline"
-          >
-            See all
-          </Link>
-        ) : null}
-      </div>
+    <Panel
+      title={title}
+      action={count > SHOWN ? <PanelLink to={all}>{`See all ${count}`}</PanelLink> : null}
+    >
       {count === 0 ? (
-        <p className="text-sm text-muted-foreground">{empty}</p>
+        <p className="px-4 pb-5 text-sm text-muted-foreground sm:px-5">{empty}</p>
       ) : (
-        <ul className="grid gap-4">{children}</ul>
+        <PanelRows>{children}</PanelRows>
       )}
-    </section>
+    </Panel>
   );
 }
 
+/** The button is at the top of the page. */
 function FirstTour() {
   return (
-    <EmptyState
-      icon={<Map aria-hidden />}
-      title="Create your first tour"
-      action={
-        <Button asChild>
-          <Link to={NEW_TOUR}>New tour</Link>
-        </Button>
-      }
-    >
+    <EmptyState icon={<Map aria-hidden />} title="Create your first tour">
       Describe it, add photos and dates, and send it for review. Once our team has approved it,
       travelers can book it and their requests show up here.
     </EmptyState>

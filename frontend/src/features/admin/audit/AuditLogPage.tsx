@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
+import { ListPanel } from "@/components/ui/list-panel";
 import { formatMoment } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { DashboardShell } from "@/pages/DashboardShell";
@@ -59,23 +60,27 @@ export function AuditLogPage() {
           {`History of one ${type ?? "thing"}`}
         </NarrowedTo>
       ) : null}
-      <FilterBar>
-        {/* One thing is always of the same kind. */}
-        {entity ? null : <SelectFilter name="type" label="About" value={type} options={ENTITIES} />}
-        {actor ? null : (
-          <SelectFilter name="by" label="Done by" value={by} options={DONE_BY} all="Anyone" />
-        )}
-        <DayRange labels={["From", "To"]} from={from} to={to} />
-      </FilterBar>
-      <AdminList
-        query={useInfiniteQuery(auditQuery(filter))}
-        what={["entry", "entries"]}
-        narrowed={Object.values(filter).some(Boolean)}
-        all={listPath("audit-log")}
-        none="Every decision and change is written down here."
-      >
-        {(event) => <EventRow event={event} />}
-      </AdminList>
+      <ListPanel>
+        <FilterBar>
+          {/* One thing is always of the same kind. */}
+          {entity ? null : (
+            <SelectFilter name="type" label="About" value={type} options={ENTITIES} />
+          )}
+          {actor ? null : (
+            <SelectFilter name="by" label="Done by" value={by} options={DONE_BY} all="Anyone" />
+          )}
+          <DayRange labels={["From", "To"]} from={from} to={to} />
+        </FilterBar>
+        <AdminList
+          query={useInfiniteQuery(auditQuery(filter))}
+          what={["entry", "entries"]}
+          narrowed={Object.values(filter).some(Boolean)}
+          all={listPath("audit-log")}
+          none="Every decision and change is written down here."
+        >
+          {(event) => <EventRow event={event} />}
+        </AdminList>
+      </ListPanel>
     </DashboardShell>
   );
 }
@@ -89,7 +94,7 @@ function EventRow({ event }: { event: AuditEvent }) {
   const link = eventLink(event);
   const lines = eventLines(event);
   return (
-    <article className="rounded-card border border-border bg-surface p-4 text-sm shadow-card sm:px-5">
+    <article className="px-4 py-3.5 text-sm sm:px-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
         <h2 className="text-base font-semibold wrap-anywhere">{eventTitle(event)}</h2>
         <time dateTime={event.created_at} className="text-muted-foreground">
