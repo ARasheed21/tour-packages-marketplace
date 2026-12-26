@@ -1,0 +1,52 @@
+# Compares Workers AI models on the test searches (backend/tests/search_quality). By hand only: one
+# run of all models takes about a quarter of the free daily allowance, which the website shares.
+name: Search quality
+
+on:
+  workflow_dispatch:
+    inputs:
+      readers:
+        description: "Reading models, by part of the name, comma separated. Empty: all"
+      embedders:
+        description: "Meaning models, the same way"
+  # Only until this file is on main: GitHub starts a workflow by hand only from there.
+  push:
+    branches: [feat/search-2-core]
+    paths: [.github/workflows/search-quality.yml, backend/scripts/search_quality.py]
+
+permissions:
+  contents: read
+
+concurrency: search-quality
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - name: Ask the models
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_AI_TOKEN: ${{ secrets.CLOUDFLARE_AI_TOKEN }}
+          READERS: ${{ inputs.readers }}
+          EMBEDDERS: ${{ inputs.embedders }}
+        run: |
+          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$CLOUDFLARE_AI_TOKEN" ]; then
+            echo "::error::The secrets CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN are not set"
+            exit 1
+          fi
+          uv run python scripts/search_quality.py results
+          cat results/results.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: search-quality
+          path: backend/results
+          if-no-files-found: error
