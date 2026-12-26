@@ -12,9 +12,12 @@ from pathlib import Path as _Path
 _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # allow `python scripts/x.py`
 
 import asyncio
+import base64
+import gzip
 import json
 import math
 import os
+import struct
 import sys
 import time
 from collections import Counter, defaultdict
@@ -28,7 +31,8 @@ from app.search.cloudflare import WorkersAIEmbedder, WorkersAIReader
 from app.search.ports import AIBudgetSpent, AIUnavailable
 from app.search.quality import found_in_first, reading_is_right
 from app.search.reading import checked, folded, read_by_rules
-from app.search.types import Model, Reading
+from app.search.texts import parts
+from app.search.types import Document, Model, Reading
 from app.search_config import EXAMPLES, FILTERS, IGNORED_WORDS
 
 DATA = Path(__file__).resolve().parents[1] / "tests" / "search_quality"
@@ -47,6 +51,7 @@ EMBEDDERS = (
 )
 AT_ONCE = 4
 BATCH = 16
+LOG_LINE = 8_000  # characters
 
 Tour = dict[str, Any]
 Search = dict[str, Any]
@@ -92,8 +97,11 @@ def fits(tour: Tour, filters: Mapping[str, Any]) -> bool:
 
 
 def text_of(tour: Tour) -> str:
+    """As the index gives it to the embedder (app/integrations/search.py, app/search/texts.py)."""
+    text = f"{tour['text']}\nIncluded: {', '.join(tour['included'])}"
     keywords = f"{tour['destination']}, {tour['category']}"
-    return f"{tour['title']}\n{keywords}\n{tour['text']}\nIncluded: {', '.join(tour['included'])}"
+    (whole,) = parts(Document(tour["key"], tour["title"], keywords, text))
+    return whole
 
 
 def ranked(
@@ -126,6 +134,16 @@ def by_kind(searches: Sequence[Search], right: Sequence[bool]) -> list[str]:
     kinds = ("english", "typing_mistakes", "arabic")
     parts = [[r for s, r in zip(searches, right, strict=True) if s["kind"] == k] for k in kinds]
     return [out_of(right), *map(out_of, parts)]
+
+
+def packed(vector: Sequence[float]) -> str:
+    """With 2 bytes for each number, as the database keeps them. `unpacked` reads it."""
+    return base64.b64encode(struct.pack(f"<{len(vector)}e", *vector)).decode()
+
+
+def unpacked(text: str) -> list[float]:
+    data = base64.b64decode(text)
+    return list(struct.unpack(f"<{len(data) // 2}e", data))
 
 
 class Usage:
@@ -248,8 +266,10 @@ async def compare() -> tuple[str, dict[str, Any]]:
             lines.append(f"| {model.name} | failed: {exc} | | | | | | | | |")
             continue
         answers["embedders"][model.name] = {
-            "tours": {t["key"]: v for t, v in zip(tours, vectors, strict=True)},
-            "searches": {s["sentence"]: v for s, v in zip(searches, questions, strict=True)},
+            "tours": {t["key"]: packed(v) for t, v in zip(tours, vectors, strict=True)},
+            "searches": {
+                s["sentence"]: packed(v) for s, v in zip(searches, questions, strict=True)
+            },
         }
         near = [
             {t["key"]: cosine(q, v) for t, v in zip(tours, vectors, strict=True)} for q in questions
@@ -291,10 +311,13 @@ if __name__ == "__main__":
     results, said = asyncio.run(compare())
     folder = Path(sys.argv[1])
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "answers.json").write_text(json.dumps(said, ensure_ascii=False), "utf-8")
+    (folder / "answers.json").write_text(
+        json.dumps(said, ensure_ascii=False, indent=1) + "\n", "utf-8"
+    )
     (folder / "results.md").write_text(results, "utf-8")
     print(results)
-    # Also in the log, for whoever can't open the file: the readers' answers as they are.
-    for name, given in said["readers"].items():
-        for sentence, answer in given.items():
-            print(json.dumps([name, sentence, answer], ensure_ascii=False))
+    # Also in the log, for whoever can't open the file: `grep -o 'ANSWERS .*' | cut -d' ' -f2 |
+    # base64 -d | gunzip` gives answers.json.
+    whole = base64.b64encode(gzip.compress(json.dumps(said, ensure_ascii=False).encode())).decode()
+    for i in range(0, len(whole), LOG_LINE):
+        print("ANSWERS", whole[i : i + LOG_LINE])
