@@ -11,15 +11,16 @@ import pytest
 from app.search.quality import found_in_first, reading_is_right
 from app.search.reading import checked, read_by_rules
 from app.search.types import Reading
-from app.search_config import EXAMPLES, FILTERS
+from app.search_config import DIMENSIONS, EMBEDDERS, EXAMPLES, FILTERS, READER
 from app.tour_features import FEATURE_KEYS
-from scripts.search_quality import Names, fits
+from scripts.search_quality import Names, cosine, fits, ranked, unpacked
 
 DATA = Path(__file__).parents[2] / "search_quality"
 TOURS: list[dict[str, Any]] = json.loads((DATA / "tours.json").read_text("utf-8"))
 _FILE = json.loads((DATA / "searches.json").read_text("utf-8"))
 SEARCHES: list[dict[str, Any]] = _FILE["searches"]
 TODAY = date.fromisoformat(_FILE["today"])
+ANSWERS: dict[str, Any] = json.loads((DATA / "answers.json").read_text("utf-8"))
 BY_KEY = {t["key"]: t for t in TOURS}
 
 
@@ -70,3 +71,22 @@ async def test_the_rules_never_invent_a_number() -> None:
         got = await read_by_rules(search["sentence"], FILTERS, names.resolve, TODAY)
         for name in ("max_price", "min_price", "max_days", "min_days", "group_size", "min_rating"):
             assert got.filters.get(name) == search["filters"].get(name), (search["sentence"], got)
+
+
+async def test_the_chosen_models_do_what_they_were_chosen_for() -> None:
+    """Their real answers, saved by scripts/search_quality.py. Another model needs new ones."""
+    said, numbers = ANSWERS["readers"][READER.name], ANSWERS["embedders"][EMBEDDERS[0].name]
+    tours = {key: unpacked(v) for key, v in numbers["tours"].items()}
+    assert set(tours) == set(BY_KEY)
+    assert {len(v) for v in tours.values()} == {DIMENSIONS}
+    names, read, first = Names(TOURS), [], []
+    for search in SEARCHES:
+        sentence = search["sentence"]
+        got = await checked(said[sentence]["raw"], sentence, FILTERS, names.resolve, TODAY)
+        read.append(reading_is_right(got, search["filters"]))
+        if search["right"]:
+            question = unpacked(numbers["searches"][sentence])
+            near = {key: cosine(question, v) for key, v in tours.items()}
+            first.append(found_in_first(ranked(TOURS, near, got.filters), search["right"], 1))
+    assert sum(read) >= 0.9 * len(read)
+    assert sum(first) >= 0.9 * len(first)

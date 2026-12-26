@@ -9,10 +9,6 @@ on:
         description: "Reading models, by part of the name, comma separated. Empty: all"
       embedders:
         description: "Meaning models, the same way"
-  # Only until this file is on main: GitHub starts a workflow by hand only from there.
-  push:
-    branches: [feat/search-2-core]
-    paths: [.github/workflows/search-quality.yml, backend/scripts/search_quality.py]
 
 permissions:
   contents: read
@@ -36,8 +32,8 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_AI_TOKEN: ${{ secrets.CLOUDFLARE_AI_TOKEN }}
-          READERS: ${{ inputs.readers || 'gemma-4' }}
-          EMBEDDERS: ${{ inputs.embedders || 'embeddinggemma-2' }}
+          READERS: ${{ inputs.readers }}
+          EMBEDDERS: ${{ inputs.embedders }}
         run: |
           if [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$CLOUDFLARE_AI_TOKEN" ]; then
             echo "::error::The secrets CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN are not set"

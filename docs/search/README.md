@@ -1,0 +1,65 @@
+# Sentence search
+
+Visitors will search with a sentence: "A family-friendly desert tour under $200 with hotel pickup". Phase
+SE2, this one, builds the index and the parts that use the AI. The search itself (SE3) and the website's
+search box (SE4) come after it. Why it is built like this: [ADR 17](../adr/0017-search-core.md),
+[design](../superpowers/specs/2026-12-26-semantic-search-design.md),
+[plan](../superpowers/plans/2026-12-26-semantic-search-plan.md).
+
+## The parts
+
+| Where | What |
+|---|---|
+| `app/search/` | The core. Imports nothing from the app; a test checks that |
+| `app/search_config.py` | The filters a sentence can hold, the two models, the daily limits |
+| `app/integrations/search.py` | Tours as the core's items, and the settings |
+| `search_entries` | The index: one row per model, tour and part of its text. `embedding` is null until the AI has answered |
+| `search_answers` | What the AI said about a sentence, for 30 days. Filled from SE3 on |
+| `search_usage` | Neurons and searches per day (UTC), for 400 days |
+
+## How a tour gets in
+
+1. An admin approves it. `TourApprovedIndexer` saves its words, in parts of at most 1,500 characters.
+2. The worker's `search` step asks Workers AI for the meaning of up to 16 parts per call. It holds no
+   database connection meanwhile, and saves the answer only if the text is still the same.
+3. Every 30 minutes `search_compare` looks for tours that are new, changed or no longer public, whatever the
+   cause, and puts the index right.
+
+When the AI doesn't answer, the step tries again after 1, 4, 16 minutes and so on, at most 6 hours. When the
+budget is used up it waits for 00:00 UTC. An error here never delays an approval or an email.
+
+## Turning it on
+
+Set `SEARCH_AI=on`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_TOKEN` ([settings](../runbooks/deploy.md#settings)).
+What is still to do, and what today has used:
+
+```sql
+SELECT model, count(*) AS parts, count(*) FILTER (WHERE embedding IS NULL) AS to_do, max(attempts)
+FROM search_entries GROUP BY model;
+SELECT * FROM search_usage ORDER BY day DESC LIMIT 7;
+```
+
+If `to_do` stays above 0, look for `search_embedding_failed` in the log: its `reason` has the HTTP status and
+Cloudflare's error number, never a text.
+
+To build the index anew, empty `search_entries`. The next `search_compare` fills it.
+
+## Changing a model
+
+The workflow **Search quality** (`.github/workflows/search-quality.yml`, started by hand) runs the test
+searches in `backend/tests/search_quality` against the models in `scripts/search_quality.py` and writes a
+table and `answers.json`. Save the chosen models' answers from it in that folder: the tests use them, so that
+CI needs no AI.
+
+- **The reader:** change `READER`.
+- **The embedder, also with 768 numbers:** add it to the end of `EMBEDDERS` and deploy. When `to_do` is 0 for it,
+  put it first, and in a later deploy remove the old one. Its entries go by themselves.
+- **Another number of dimensions** needs a migration of both `embedding` columns.
+- When the texts are put together in another way (`TourSource.documents`, `app/search/texts.py`), raise
+  `TEXT_VERSION`: everything is indexed again.
+
+## Using the core in another project
+
+Copy `app/search/` and write four things: a `Source` with your items (`app/search/ports.py`), your list of
+`Filter`s, a migration with the three tables (`define_tables` adds them to your metadata), and something that
+calls `Index.mark` when an item changes, `Index.compare` now and then, and `EmbedStep.run` in the background.
