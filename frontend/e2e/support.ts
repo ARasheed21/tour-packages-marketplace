@@ -25,7 +25,11 @@ const BUCKET = "https://br-small-tooth-bhni2nrh.storage.c-10.eu-central-1.aws.ne
 /** Photos have their hosted address. Here the API on this machine has them. */
 async function servePhotos(context: BrowserContext): Promise<void> {
   await context.route(`${BUCKET}/**`, async (route) => {
-    const response = await route.fetch({ url: API + new URL(route.request().url()).pathname });
+    const response = await route.fetch({
+      url: API + new URL(route.request().url()).pathname,
+      // The API closes an idle connection after 5 seconds, sometimes just as this one is reused.
+      maxRetries: 2,
+    });
     await route.fulfill({ response });
   });
 }
