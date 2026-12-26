@@ -10,13 +10,14 @@ from app.core.db import count_rows
 from app.modules.tours.models import Tour, TourDate, TourStatus
 from app.modules.users.models import ApprovalStatus, ProviderProfile
 
-WITH_RELATIONS: tuple[ORMOption, ...] = (
+CARD_RELATIONS: tuple[ORMOption, ...] = (
     selectinload(Tour.category),
     selectinload(Tour.destination),
     selectinload(Tour.provider),
     selectinload(Tour.images),
     selectinload(Tour.policy),
 )
+WITH_RELATIONS: tuple[ORMOption, ...] = (*CARD_RELATIONS, selectinload(Tour.features))
 
 
 def _filtered(provider_id: uuid.UUID | None, status: TourStatus | None) -> Select[Tour]:

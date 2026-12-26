@@ -39,7 +39,7 @@ from app.modules.media import api as media_api
 from app.modules.media.api import MediaContext
 from app.modules.reviews.models import Review
 from app.modules.reviews.repository import ReviewRepository
-from app.modules.tours.models import Tour, TourDate, TourImage, TourStatus
+from app.modules.tours.models import Tour, TourDate, TourFeature, TourImage, TourStatus
 from app.modules.tours.pricing import price_of
 from app.modules.tours.service import make_slug
 from app.modules.tours.times import place, start_of
@@ -65,20 +65,24 @@ class Sample:
     status: TourStatus = TourStatus.published
     featured: bool = False
     reason: str | None = None
+    features: str = ""  # keys of app/tour_features.py; a minus in front means "no"
 
 
 S = TourStatus
 TOURS = [
     Sample("Valley of the Kings Day Tour", "Culture and History", "Luxor", 1, "65.00",
-            featured=True),
-    Sample("Hot Air Balloon over Luxor", "Adventure", "Luxor", 1, "110.00"),
+            featured=True, features="hotel_pickup air_conditioned english_guide -pets_allowed"),
+    Sample("Hot Air Balloon over Luxor", "Adventure", "Luxor", 1, "110.00",
+            features="hotel_pickup hotel_dropoff beginner_friendly -wheelchair_accessible"),
     Sample("Nile Cruise from Luxor", "Culture and History", "Luxor", 4, "420.00", featured=True),
     Sample("Pyramids and Sphinx Tour", "Culture and History", "Cairo", 1, "55.00"),
     Sample("Old Cairo Food Walk", "City Tours", "Cairo", 1, "35.00"),
     Sample("Giftun Island Snorkeling", "Water Sports", "Hurghada", 1, "45.00"),
     Sample("Red Sea Diving Week", "Water Sports", "Hurghada", 7, "690.00"),
-    Sample("Dubai Desert Safari", "Adventure", "Dubai", 1, "75.00"),
-    Sample("Dubai City Highlights", "City Tours", "Dubai", 2, "150.00"),
+    Sample("Dubai Desert Safari", "Adventure", "Dubai", 1, "75.00",
+            features="hotel_pickup air_conditioned family_friendly -little_walking"),
+    Sample("Dubai City Highlights", "City Tours", "Dubai", 2, "150.00",
+            features="airport_pickup good_for_seniors toilets_on_the_way private_tour"),
     Sample("Luxor by Bicycle", "Adventure", "Luxor", 1, "25.00", S.draft),
     Sample("Cairo Night Photography", "City Tours", "Cairo", 1, "60.00", S.pending_review),
     Sample("Dubai Yacht Evening", "Water Sports", "Dubai", 1, "199.00", S.rejected,
@@ -336,6 +340,10 @@ async def add_tour(
     )
     session.add(tour)
     await session.flush()
+    session.add_all(
+        TourFeature(tour_id=tour.id, feature=f.removeprefix("-"), offered=not f.startswith("-"))
+        for f in sample.features.split()
+    )
     # The photo goes in like an upload through the media service: in three sizes.
     media = MediaContext(
         purposes=PURPOSES, public=storage, private=storage, access=MarketplaceMediaAccess()

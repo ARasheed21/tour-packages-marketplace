@@ -4,7 +4,8 @@ import { useEffect, useRef } from "react";
 
 import { formatMonth, formatPrice, slugLabel } from "@/lib/format";
 
-import { categoriesQuery, destinationsQuery } from "../api";
+import { categoriesQuery, destinationsQuery, tourFeaturesQuery } from "../api";
+import { featureName } from "../features";
 import { LENGTHS, NO_FILTERS, RATINGS, type TourFilters } from "../search";
 
 function priceLabel(min: string | null, max: string | null): string | null {
@@ -27,6 +28,7 @@ export function ActiveFilters({
 }) {
   const destinations = useQuery(destinationsQuery);
   const categories = useQuery(categoriesQuery);
+  const features = useQuery(tourFeaturesQuery);
   const nameOf = (items: { slug: string; name: string }[] | undefined, slug: string | null) =>
     slug ? (items?.find((item) => item.slug === slug)?.name ?? slugLabel(slug)) : null;
 
@@ -45,6 +47,10 @@ export function ActiveFilters({
       clear: { minPrice: null, maxPrice: null },
     },
     { label: rating ? `Rated ${rating.label}` : null, clear: { minRating: null } },
+    ...filters.features.map((key) => ({
+      label: featureName(features.data, key),
+      clear: { features: filters.features.filter((other) => other !== key) },
+    })),
   ];
   const active = chips.filter((chip) => chip.label);
 

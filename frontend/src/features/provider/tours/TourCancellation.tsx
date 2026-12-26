@@ -12,12 +12,12 @@ import type { CancellationTerms as Terms } from "@/features/cancellation/terms";
 
 import { choosePolicy, keepTour, type OwnTour, policiesQuery } from "../api";
 import { useCanSell } from "../use-profile";
-import { canChoosePolicy } from "./status";
+import { takesLiveChanges } from "./status";
 
 /** The policy of a tour, and the choice of another one. */
 export function TourCancellation({ tour }: { tour: OwnTour }) {
   const { cancellation_terms: terms } = tour;
-  const canChoose = useCanSell() && canChoosePolicy(tour);
+  const canChoose = useCanSell() && takesLiveChanges(tour);
   if (!terms) return null;
   return (
     <Section title="Cancellation">

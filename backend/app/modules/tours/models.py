@@ -120,6 +120,10 @@ class Tour(UUIDPkMixin, TimestampMixin, Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+    # Read them with tours/features.py.
+    features: Mapped[list["TourFeature"]] = relationship(
+        lazy="raise", cascade="all, delete-orphan", passive_deletes=True
+    )
 
     @property
     def cancellation_terms(self) -> CancellationTerms:
@@ -162,6 +166,23 @@ class TourImage(UUIDPkMixin, CreatedAtMixin, Base):
     )
     alt_text: Mapped[str | None] = mapped_column(String(200))
     sort_order: Mapped[int]
+
+
+class TourFeature(Base):
+    """The provider's answer about one feature of app/tour_features.py. No row: not answered."""
+
+    __tablename__ = "tour_features"
+
+    tour_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tours.id", ondelete="CASCADE"), primary_key=True
+    )
+    # No check of the keys here, so that a new feature needs no migration.
+    feature: Mapped[str] = mapped_column(String(40), primary_key=True)
+    offered: Mapped[bool]
+
+    __table_args__ = (
+        Index("ix_tour_features_feature_offered_tour_id", "feature", "offered", "tour_id"),
+    )
 
 
 class TourDate(UUIDPkMixin, TimestampMixin, Base):

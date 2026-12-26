@@ -9,8 +9,9 @@ from app.core.storage import LocalStorage
 from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.catalog.models import Category
 from app.modules.reviews.models import Review
-from app.modules.tours.models import Tour, TourDate, TourStatus
+from app.modules.tours.models import Tour, TourDate, TourFeature, TourStatus
 from app.modules.users.models import ApprovalStatus, ProviderProfile
+from app.tour_features import FEATURE_KEYS
 from scripts.seed import (
     PENDING_PROVIDER,
     PROVIDER,
@@ -52,6 +53,8 @@ async def test_seed_fills_the_marketplace_once(
     for tour in page:
         assert (await client.get(tour["cover_image"]["url"])).status_code == 200
         assert (await client.get(f"/api/v1/tours/{tour['id']}/dates")).json()
+    assert set(await db_session.scalars(select(TourFeature.feature))) <= FEATURE_KEYS
+    assert (await client.get("/api/v1/tours", params={"features": "hotel_pickup"})).json()["items"]
 
     for email in (PROVIDER, PENDING_PROVIDER, TRAVELER, SECOND_TRAVELER):
         r = await client.post(LOGIN, json={"email": email, "password": "Passw0rd!"})

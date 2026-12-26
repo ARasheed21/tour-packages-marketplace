@@ -118,6 +118,24 @@ describe("Audit log", () => {
     );
   });
 
+  it("tells an unanswered feature from a no", async () => {
+    const { handler } = serveList("/admin/audit-events", () =>
+      adminPage([
+        makeEvent({
+          action: "tour.features_changed",
+          changes: { hotel_pickup: [null, true], pets_allowed: [false, null] },
+        }),
+      ]),
+    );
+    server.use(handler);
+    renderApp("/admin/audit-log");
+    expect(await screen.findByText("Hotel pickup: not answered → yes")).toBeInTheDocument();
+    expect(screen.getByText("Pets allowed: no → not answered")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Ahmed Admin changed the features of a tour" }),
+    ).toBeInTheDocument();
+  });
+
   it("tells what a price was and is, and leads to the tour of a date", async () => {
     const { handler } = serveList("/admin/audit-events", () =>
       adminPage([

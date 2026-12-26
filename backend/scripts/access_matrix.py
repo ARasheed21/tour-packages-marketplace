@@ -64,6 +64,7 @@ _OPERATIONS: dict[Access, str] = {
         GET /api/v1/categories
         POST /api/v1/analytics/events
         GET /api/v1/destinations
+        GET /api/v1/tour-features
         GET /api/v1/tours
         GET /api/v1/tours/{tour_id}
         GET /api/v1/tours/{tour_id}/dates
@@ -132,6 +133,7 @@ _OPERATIONS: dict[Access, str] = {
         PATCH /api/v1/provider/tours/{tour_id}
         DELETE /api/v1/provider/tours/{tour_id}
         PUT /api/v1/provider/tours/{tour_id}/cancellation-policy
+        PATCH /api/v1/provider/tours/{tour_id}/features
         PUT /api/v1/provider/tours/{tour_id}/price
         PUT /api/v1/provider/tours/{tour_id}/lowest-price
         POST /api/v1/provider/tours/{tour_id}/price-suggestions

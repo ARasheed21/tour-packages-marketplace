@@ -65,6 +65,7 @@ CI runs all of these on every pull request against a fresh Postgres 16, then bui
 - Uploaded images are re-encoded to WebP. Locally they are stored in `uploads/` and served at `/media`. With `S3_BUCKET` set, they go to a public S3-compatible bucket instead.
 - A provider can change the price of a live tour (`PUT /provider/tours/{tour_id}/price`) and give a date a price of its own. Only `app/modules/tours/pricing.py` decides what a date costs ([ADR 14](../docs/adr/0014-prices.md)).
 - Providers of live tours get a suggested price per date, which they use or dismiss. The rules are in `app/pricing_config.py`, the arithmetic in our `pricing-engine` package ([price suggestions](../docs/pricing/README.md)).
+- A provider answers yes, no or nothing about each feature in `app/tour_features.py` (hotel pickup, pets allowed). Travelers see and filter by yes only ([ADR 16](../docs/adr/0016-tour-features.md)).
 
 ## Bookings in short
 

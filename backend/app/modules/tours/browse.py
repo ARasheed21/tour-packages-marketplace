@@ -16,9 +16,10 @@ from app.core.db import contains_pattern
 from app.core.errors import NotFoundError
 from app.core.pagination import decode_cursor, encode_cursor, invalid_cursor
 from app.modules.catalog.models import Category, Destination
+from app.modules.tours.features import confirmed
 from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourStatus
 from app.modules.tours.pricing import DATE_PRICE, LISTED_PRICE, bookable, listed_price
-from app.modules.tours.repository import WITH_RELATIONS
+from app.modules.tours.repository import CARD_RELATIONS, WITH_RELATIONS
 from app.modules.tours.schemas import CENTS, TourSearch, TourSort
 from app.modules.users.models import ApprovalStatus, ProviderProfile
 
@@ -91,7 +92,7 @@ class TourBrowser:
     async def search(self, params: TourSearch) -> tuple[list[Tour], str | None]:
         order = _ORDERS[params.sort]
         key = tuple_(order.column, Tour.id)
-        stmt = self._filter(visible(select(Tour)), params).options(*WITH_RELATIONS)
+        stmt = self._filter(visible(select(Tour)), params).options(*CARD_RELATIONS)
         if params.cursor:
             value, last_id = self._read_cursor(params.cursor, params.sort, order)
             last = tuple_(literal(value, order.column.type), literal(last_id, Tour.id.type))
@@ -174,6 +175,8 @@ class TourBrowser:
             )
         else:
             stmt = stmt.where(*in_price_range)
+        if params.features:
+            stmt = stmt.where(confirmed(params.features))
         if params.featured is not None:
             stmt = stmt.where(Tour.is_featured == params.featured)
         return stmt

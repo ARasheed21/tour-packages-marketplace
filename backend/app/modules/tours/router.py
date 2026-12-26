@@ -28,6 +28,8 @@ from app.modules.tours.schemas import (
     TourDateCreate,
     TourDateOut,
     TourDateUpdate,
+    TourFeatureOut,
+    TourFeaturesChoice,
     TourImageAttach,
     TourImageOut,
     TourOut,
@@ -39,8 +41,10 @@ from app.modules.tours.schemas import (
 )
 from app.modules.tours.service import TourService
 from app.modules.tours.states import TourAction
+from app.tour_features import FEATURES
 
 public_router = APIRouter(prefix="/tours", tags=["tours"])
+features_router = APIRouter(tags=["tours"])
 provider_router = APIRouter(prefix="/provider", tags=["provider: tours"])
 admin_router = APIRouter(prefix="/admin/tours", tags=["admin: tours"])
 
@@ -87,6 +91,14 @@ async def list_tour_dates(tour_id: uuid.UUID, session: SessionDep) -> list[Publi
         )
         for i in items
     ]
+
+
+@features_router.get(
+    "/tour-features", response_model=list[TourFeatureOut], dependencies=[cache_public()]
+)
+async def list_tour_features() -> list[TourFeatureOut]:
+    """What providers can confirm about a tour, in the order to show it."""
+    return [TourFeatureOut.model_validate(f) for f in FEATURES]
 
 
 # --- provider ------------------------------------------------------------------
@@ -204,6 +216,24 @@ async def set_tour_price(
     """Change what new bookings cost, on dates without a price of their own. Allowed while the
     tour is live, and without a new approval. Bookings that exist keep their price."""
     tour = await TourService(session).set_price(user, tour_id, body.price_per_person)
+    return await build_one(TourOut, session, media, tour)
+
+
+@provider_router.patch(
+    "/tours/{tour_id}/features",
+    responses=documents(*UNAPPROVED, "TOUR_NOT_EDITABLE"),
+    response_model=TourOut,
+)
+async def set_tour_features(
+    tour_id: uuid.UUID,
+    body: TourFeaturesChoice,
+    user: ApprovedProvider,
+    session: SessionDep,
+    media: MediaDep,
+) -> TourOut:
+    """Answer which features the tour has. Allowed while the tour is live, and without a new
+    approval. Travelers see and filter by the ones answered with yes."""
+    tour = await TourService(session).set_features(user, tour_id, body.answers)
     return await build_one(TourOut, session, media, tour)
 
 

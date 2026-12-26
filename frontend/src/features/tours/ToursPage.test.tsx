@@ -3,6 +3,7 @@ import { http, HttpResponse } from "msw";
 
 import { formatMonth } from "@/lib/format";
 import { comingMonths } from "@/lib/months";
+import { tourFeatures } from "@/test/features";
 import { API, apiError, page } from "@/test/handlers";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/server";
@@ -142,14 +143,53 @@ describe("Tour list", () => {
 
   it("removes one filter from its chip, or all of them", async () => {
     recordSearches();
-    const { user, router } = renderApp("/tours?destination=luxor&length=1&min_rating=4");
+    const { user, router } = renderApp(
+      "/tours?destination=luxor&length=1&min_rating=4&features=hotel_pickup",
+    );
 
     await user.click(await screen.findByRole("button", { name: "Remove filter: 1 day" }));
     await waitFor(() =>
-      expect(router.state.location.search).toBe("?destination=luxor&min_rating=4"),
+      expect(router.state.location.search).toBe(
+        "?destination=luxor&min_rating=4&features=hotel_pickup",
+      ),
     );
     await user.click(screen.getByRole("button", { name: "Clear all" }));
     await waitFor(() => expect(router.state.location.search).toBe(""));
+  });
+
+  it("filters by features, and removes one of them from its chip", async () => {
+    const asked: string[][] = [];
+    recordSearches();
+    server.use(
+      tourFeatures,
+      http.get(`${API}/tours`, ({ request }) => {
+        asked.push(new URL(request.url).searchParams.getAll("features"));
+        return HttpResponse.json(page([makeCard()]));
+      }),
+    );
+    const { user, router } = renderApp("/tours?features=free_beer");
+    await screen.findByRole("article");
+    await user.click(await within(filters()).findByRole("checkbox", { name: "Private tour" }));
+    await user.click(within(filters()).getByRole("checkbox", { name: "Hotel pickup" }));
+    await waitFor(() => expect(asked.at(-1)).toEqual(["hotel_pickup", "private_tour"]));
+    expect(router.state.location.search).toBe("?features=hotel_pickup&features=private_tour");
+
+    await user.click(await screen.findByRole("button", { name: "Remove filter: Hotel pickup" }));
+    await waitFor(() => expect(router.state.location.search).toBe("?features=private_tour"));
+    expect(within(filters()).getByRole("checkbox", { name: "Private tour" })).toBeChecked();
+    expect(within(filters()).getByRole("checkbox", { name: "Hotel pickup" })).not.toBeChecked();
+    await user.click(within(filters()).getByRole("checkbox", { name: "Private tour" }));
+    await waitFor(() => expect(router.state.location.search).toBe(""));
+  });
+
+  it("names a chosen feature when the list of features doesn't load", async () => {
+    recordSearches();
+    server.use(http.get(`${API}/tour-features`, () => apiError(422, "VALIDATION_ERROR")));
+    renderApp("/tours?features=hotel_pickup");
+    expect(
+      await screen.findByRole("button", { name: "Remove filter: Hotel pickup" }),
+    ).toBeInTheDocument();
+    expect(within(filters()).getByRole("checkbox", { name: "Hotel pickup" })).toBeChecked();
   });
 
   it("keeps a destination that is no longer in the list", async () => {

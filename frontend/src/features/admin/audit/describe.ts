@@ -1,4 +1,5 @@
 import { CANCELLED_BY } from "@/features/cancellation/terms";
+import { isFeature } from "@/features/tours/features";
 import { countryName, formatPrice, formatTravelers } from "@/lib/format";
 
 import type { AuditEvent } from "../api";
@@ -46,6 +47,7 @@ const ACTIONS: Record<string, string> = {
   "tour.featured": "featured a tour",
   "tour.unfeatured": "stopped featuring a tour",
   "tour.policy_changed": "chose another cancellation policy for a tour",
+  "tour.features_changed": "changed the features of a tour",
   "tour.price_changed": "changed the price of a tour",
   "tour_date.price_changed": "changed the price of a tour date",
   "tour_date.updated": "moved the start of a tour date",
@@ -128,6 +130,7 @@ function valueText(type: string, field: string, value: unknown): string {
     if (typeof value === "string") return formatPrice(value, "USD");
     if (type === "tour_date" && value === null) return "the tour's price";
   }
+  if (value === null && type === "tour" && isFeature(field)) return "not answered";
   if (value === null || value === "") return "nothing";
   if (typeof value === "boolean") return value ? "yes" : "no";
   if (typeof value !== "string") return JSON.stringify(value);

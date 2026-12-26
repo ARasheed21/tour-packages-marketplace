@@ -17,8 +17,17 @@ describe("readFilters", () => {
       maxPrice: "99.5",
       length: "2-3",
       minRating: "4",
+      features: [],
       sort: "price_asc",
     });
+  });
+
+  it("reads each known feature once, in the order of the list", () => {
+    const query = "features=pets_allowed&features=hotel_pickup&features=free_beer";
+    expect(read(`${query}&features=pets_allowed`).features).toEqual([
+      "hotel_pickup",
+      "pets_allowed",
+    ]);
   });
 
   it("ignores what the API would refuse", () => {
@@ -54,12 +63,20 @@ describe("writeFilters", () => {
   });
 
   it("survives a round trip", () => {
-    const query = "q=nile&destination=luxor&month=2027-03&min_price=20&length=8%2B&min_rating=4.5";
+    const query =
+      "q=nile&destination=luxor&month=2027-03&min_price=20&length=8%2B&min_rating=4.5&features=hotel_pickup&features=private_tour";
     expect(writeFilters(read(query)).toString()).toBe(query);
   });
 });
 
 describe("toApiQuery", () => {
+  it("asks for every feature", () => {
+    expect(toApiQuery(read("features=hotel_pickup&features=private_tour"))).toEqual({
+      features: ["hotel_pickup", "private_tour"],
+      sort: "newest",
+    });
+  });
+
   it("asks for the month", () => {
     expect(toApiQuery(read("month=2027-03"))).toEqual({ month: "2027-03", sort: "newest" });
   });
@@ -78,5 +95,6 @@ describe("activeFilterCount", () => {
   it("counts a price range once, and not the search text or the order", () => {
     expect(activeFilterCount(read("q=nile&min_price=5&max_price=50&length=1&sort=rating"))).toBe(2);
     expect(activeFilterCount(read("month=2027-03"))).toBe(1);
+    expect(activeFilterCount(read("features=hotel_pickup&features=private_tour"))).toBe(2);
   });
 });

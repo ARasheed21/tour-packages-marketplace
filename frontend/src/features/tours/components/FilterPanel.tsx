@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { formatMonth, slugLabel } from "@/lib/format";
 
-import { categoriesQuery, destinationsQuery } from "../api";
+import { categoriesQuery, destinationsQuery, type TourFeature, tourFeaturesQuery } from "../api";
+import { featureGroups, type FeatureKey, featureName, knownFeatures } from "../features";
 import { isPrice, LENGTHS, monthOptions, RATINGS, type TourFilters } from "../search";
 
 type Change = (patch: Partial<TourFilters>) => void;
@@ -142,6 +143,61 @@ function PriceFilter({
   );
 }
 
+/** One checkbox per feature. A chosen one is there even when the list of features isn't. */
+function FeatureFilter({
+  chosen,
+  onChange,
+}: {
+  chosen: readonly FeatureKey[];
+  onChange: (features: FeatureKey[]) => void;
+}) {
+  const { data: list = [] } = useQuery(tourFeaturesQuery);
+  // The address follows a moment later. Until then a box stays as it was clicked, and the next
+  // click adds to it.
+  const [shown, setShown] = useState(chosen);
+  const [ticked, setTicked] = useState(chosen);
+  if (shown.join() !== chosen.join()) {
+    setShown(chosen);
+    setTicked(chosen);
+  }
+  const missing = ticked.filter((key) => !list.some((feature) => feature.key === key));
+  if (!list.length && !missing.length) return null;
+
+  const checkbox = ({ key, label }: Pick<TourFeature, "key" | "label">) => (
+    <label
+      key={key}
+      className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm max-lg:min-h-11"
+    >
+      <input
+        type="checkbox"
+        className="size-4.5 shrink-0 cursor-pointer accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        checked={ticked.some((other) => other === key)}
+        onChange={(event) => {
+          const next = event.target.checked
+            ? knownFeatures([...ticked, key])
+            : ticked.filter((other) => other !== key);
+          setTicked(next);
+          onChange(next);
+        }}
+      />
+      {label}
+    </label>
+  );
+  return (
+    <fieldset>
+      <legend className="text-sm font-medium">Features</legend>
+      <p className="mt-0.5 text-xs text-muted-foreground">Confirmed by the provider</p>
+      {missing.map((key) => checkbox({ key, label: featureName(list, key) }))}
+      {featureGroups(list).map(({ title, features }) => (
+        <fieldset key={title} className="mt-3">
+          <legend className="text-xs font-semibold text-muted-foreground">{title}</legend>
+          {features.map(checkbox)}
+        </fieldset>
+      ))}
+    </fieldset>
+  );
+}
+
 /** A submit button with `form={priceFormId}` elsewhere applies the price, then calls `onApplied`. */
 export function FilterPanel({
   filters,
@@ -203,6 +259,7 @@ export function FilterPanel({
         options={RATINGS}
         onChange={(minRating) => onChange({ minRating })}
       />
+      <FeatureFilter chosen={filters.features} onChange={(features) => onChange({ features })} />
     </div>
   );
 }

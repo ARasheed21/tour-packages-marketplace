@@ -1966,6 +1966,15 @@
             "title": "Excluded Items",
             "type": "array"
           },
+          "features": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "default": {},
+            "description": "The answers so far. A feature that is missing isn't answered.",
+            "title": "Features",
+            "type": "object"
+          },
           "from_price": {
             "anyOf": [
               {
@@ -7997,6 +8006,15 @@
             "title": "Excluded Items",
             "type": "array"
           },
+          "features": {
+            "default": [],
+            "description": "Keys of `GET /tour-features` that the provider confirmed.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Features",
+            "type": "array"
+          },
           "from_price": {
             "anyOf": [
               {
@@ -9685,6 +9703,88 @@
         "title": "TourDateUpdate",
         "type": "object"
       },
+      "TourFeatureOut": {
+        "description": "A feature that a provider can confirm and a visitor can filter by.",
+        "properties": {
+          "group": {
+            "enum": [
+              "transport",
+              "audience",
+              "comfort",
+              "guide"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "group"
+        ],
+        "title": "TourFeatureOut",
+        "type": "object"
+      },
+      "TourFeaturesChoice": {
+        "additionalProperties": false,
+        "description": "Only the answers to change. The others stay as they are.",
+        "properties": {
+          "answers": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "Yes, no, or null for not answered, by `key` of `GET /tour-features`.",
+            "examples": [
+              {
+                "hotel_pickup": true,
+                "pets_allowed": false
+              }
+            ],
+            "maxProperties": 15,
+            "propertyNames": {
+              "enum": [
+                "hotel_pickup",
+                "hotel_dropoff",
+                "airport_pickup",
+                "air_conditioned",
+                "family_friendly",
+                "good_for_seniors",
+                "beginner_friendly",
+                "solo_travelers",
+                "pets_allowed",
+                "wheelchair_accessible",
+                "little_walking",
+                "toilets_on_the_way",
+                "private_tour",
+                "english_guide",
+                "arabic_guide"
+              ]
+            },
+            "title": "Answers",
+            "type": "object"
+          }
+        },
+        "required": [
+          "answers"
+        ],
+        "title": "TourFeaturesChoice",
+        "type": "object"
+      },
       "TourImageAttach": {
         "additionalProperties": false,
         "properties": {
@@ -9861,6 +9961,15 @@
             },
             "title": "Excluded Items",
             "type": "array"
+          },
+          "features": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "default": {},
+            "description": "The answers so far. A feature that is missing isn't answered.",
+            "title": "Features",
+            "type": "object"
           },
           "from_price": {
             "anyOf": [
@@ -30763,6 +30872,174 @@
         ]
       }
     },
+    "/api/v1/provider/tours/{tour_id}/features": {
+      "patch": {
+        "description": "Answer which features the tour has. Allowed while the tour is live, and without a new\napproval. Travelers see and filter by the ones answered with yes.",
+        "operationId": "set_tour_features_api_v1_provider_tours__tour_id__features_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tour_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tour Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TourFeaturesChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `BAD_REQUEST`: The body could not be read, for example a broken file upload.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.\n- `PROVIDER_NOT_APPROVED`: The provider profile is pending or rejected.\n- `PROVIDER_SUSPENDED`: An admin suspended this provider.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN",
+              "PROVIDER_NOT_APPROVED",
+              "PROVIDER_SUSPENDED"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `NOT_FOUND`: It does not exist, or it belongs to somebody else.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `TOUR_NOT_EDITABLE`: The tour cannot be edited in its current status.",
+            "x-error-codes": [
+              "TOUR_NOT_EDITABLE"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Tour Features",
+        "tags": [
+          "provider: tours"
+        ]
+      }
+    },
     "/api/v1/provider/tours/{tour_id}/images": {
       "post": {
         "description": "Add a photo: a `media_id` from `POST /media/uploads` (purpose `tour_photo`), once its\nstatus is `ready`. Sending the same one again returns the same photo.",
@@ -31915,6 +32192,42 @@
         ]
       }
     },
+    "/api/v1/tour-features": {
+      "get": {
+        "description": "What providers can confirm about a tour, in the order to show it.",
+        "operationId": "list_tour_features_api_v1_tour_features_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TourFeatureOut"
+                  },
+                  "title": "Response List Tour Features Api V1 Tour Features Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List Tour Features",
+        "tags": [
+          "tours"
+        ]
+      }
+    },
     "/api/v1/tours": {
       "get": {
         "operationId": "browse_tours_api_v1_tours_get",
@@ -32094,6 +32407,39 @@
               ],
               "description": "Only tours with a date in this month that can be booked, such as `2027-03`. Months follow the calendar where the tour happens. `min_price` and `max_price` then count for the dates in it.",
               "title": "Month"
+            }
+          },
+          {
+            "description": "Only tours whose provider confirmed every one of these. The keys are in `GET /tour-features`.",
+            "in": "query",
+            "name": "features",
+            "required": false,
+            "schema": {
+              "default": [],
+              "description": "Only tours whose provider confirmed every one of these. The keys are in `GET /tour-features`.",
+              "items": {
+                "enum": [
+                  "hotel_pickup",
+                  "hotel_dropoff",
+                  "airport_pickup",
+                  "air_conditioned",
+                  "family_friendly",
+                  "good_for_seniors",
+                  "beginner_friendly",
+                  "solo_travelers",
+                  "pets_allowed",
+                  "wheelchair_accessible",
+                  "little_walking",
+                  "toilets_on_the_way",
+                  "private_tour",
+                  "english_guide",
+                  "arabic_guide"
+                ],
+                "type": "string"
+              },
+              "maxItems": 15,
+              "title": "Features",
+              "type": "array"
             }
           },
           {
