@@ -183,6 +183,8 @@ Each AI call gets a short time limit and no second try, so a visitor never waits
 
 Cloudflare gives [10,000 neurons a day](https://developers.cloudflare.com/workers-ai/platform/pricing/) free, its unit of AI work. On the free plan, calls then fail until the next day, so it can’t turn into a bill.
 
+**Chosen on 26 December 2026, after a comparison on 50 test searches:** gemma-4-26b-a4b-it reads the sentence (49 of 50 right, 6.3 neurons each) and embeddinggemma-2 gives the meaning, with 768 numbers per text (a right tour came first in 44 of 45). What follows is the estimate from before the comparison.
+
 For meaning, the design starts with [bge-m3](https://developers.cloudflare.com/workers-ai/models/bge-m3/), which [supports over 100 languages](https://huggingface.co/BAAI/bge-m3/blob/main/README.md?code=true). It costs almost nothing: under 1 neuron for a tour text of 600 tokens, by my calculation. The reading model decides how many new sentences fit in a day:
 
 | Reading model | Neurons per sentence | New sentences a day | Note |

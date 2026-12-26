@@ -66,6 +66,7 @@ from app.integrations.payments import (
     payments_context,
 )
 from app.integrations.payouts import drop_removed_proof, payouts_admin_router, payouts_router
+from app.integrations.search import TourApprovedIndexer, search_context
 from app.media_config import PURPOSES, STORAGE_BUDGET_BYTES
 from app.modules.analytics.router import admin_router as analytics_admin_router
 from app.modules.analytics.router import report_router
@@ -209,6 +210,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.audit_actors = UserActorDirectory()
     app.state.google = google_verifier(settings, app.state.metrics)  # None: Google is off
     app.state.analytics = analytics_context(settings, app.state.metrics)
+    app.state.search = search_context(
+        settings,
+        app.state.metrics,
+        app.state.sessionmaker,
+        wake=app.state.notification_wakeup.set,
+    )
     app.state.payments = payments_context(
         settings,
         app.state.metrics,
@@ -216,7 +223,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         wake=app.state.notification_wakeup.set,
     )
     _install_notifications(app, settings)
-    # After the notifications, though the order doesn't matter: it never fails an event.
+    # After the notifications, though the order doesn't matter: these two never fail an event.
+    app.state.outbox_relay.subscribe("TourApproved", TourApprovedIndexer(app.state.search.index))
     count_booking = AnalyticsSubscriber(app.state.analytics, booking_event)
     for event_type in BOOKING_EVENTS:
         app.state.outbox_relay.subscribe(event_type, count_booking)
@@ -344,6 +352,8 @@ def _install_notifications(app: FastAPI, settings: Settings) -> None:
             app.state.delivery_step,
             app.state.media_process,
             RefundStep(lambda: app.state.payments),
+            # Last: it can wait for the AI, and nobody waits for it.
+            *([app.state.search.step] if app.state.search.step is not None else []),
         ],
         after_drain=gauges,
         on_failing=lambda: alerts.background([_WORKER_FAILING]),

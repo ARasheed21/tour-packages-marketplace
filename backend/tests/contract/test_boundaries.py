@@ -290,3 +290,37 @@ def test_the_gateway_check_sees_the_difference() -> None:
         assert any(_outside_gateway(t) for t in _targets(source, package)), source
     for source in ("from .errors import GatewayError", "import httpx", "from limits import parse"):
         assert not any(_outside_gateway(t) for t in _targets(source, package)), source
+
+
+# --- search core ----------------------------------------------------------------------
+
+SEARCH_ALLOWED = {"pydantic", "sqlalchemy", "httpx", "structlog"}
+
+
+def _outside_search(target: str) -> bool:
+    """What the search core may not import, so another project can copy it."""
+    top = target.split(".")[0]
+    if top == "app":
+        return not _is(target, "app.search")
+    return top not in sys.stdlib_module_names and top not in SEARCH_ALLOWED
+
+
+def test_the_core_imports_nothing_from_the_app() -> None:
+    root = APP / "search"
+    assert root.is_dir()
+    bad = [(p.name, t) for p, t in _imports(root) if _outside_search(t)]
+    assert not bad, bad
+
+
+def test_the_search_check_sees_the_difference() -> None:
+    package = "app.search"
+    for source in (
+        "from app.core.db import Base",
+        "from app import search_config",
+        "from app.gateway.outbound import ResilientClient",
+        "from app.modules.tours.models import Tour",
+        "import fastapi",
+    ):
+        assert any(_outside_search(t) for t in _targets(source, package)), source
+    for source in ("from .types import Filter", "from app.search import ports", "import httpx"):
+        assert not any(_outside_search(t) for t in _targets(source, package)), source

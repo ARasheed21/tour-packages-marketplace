@@ -33,6 +33,7 @@ from app.core.db import get_session  # noqa: E402
 from app.core.email import FailoverEmailSender, ProviderHealth  # noqa: E402
 from app.core.outbox import OutboxEvent  # noqa: E402
 from app.main import create_app  # noqa: E402
+from app.models_registry import SEARCH_TABLES  # noqa: E402
 from app.modules.analytics.models import (  # noqa: E402
     AnalyticsCursor,
     AnalyticsDay,
@@ -163,6 +164,8 @@ async def delete_everything(session: AsyncSession) -> None:
         User,
     ):
         await session.execute(delete(model))
+    for table in (SEARCH_TABLES.entries, SEARCH_TABLES.answers, SEARCH_TABLES.usage):
+        await session.execute(delete(table))
     await _starting_policies_again(session)
     await session.execute(
         update(AuditChain).values(

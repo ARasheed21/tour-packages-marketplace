@@ -3,7 +3,7 @@
 Once a day the whole database is copied to a private GitHub repository, `tour-packages-backups`, outside Neon. Each copy is encrypted, restored into a throwaway database, compared with the original table by table, and only then kept. After 30 days GitHub deletes it.
 
 - **What you can lose:** up to a day of data, more if GitHub skips a run. For damage noticed within 6 hours, [Neon's own restore](rollback.md#the-data-is-broken) loses less.
-- **What is not in it:** the photos. They are files in Neon's bucket, and the database only has their addresses. Two analytics tables are copied empty: the raw events (their daily totals are copied) and the daily secrets, which must not outlive their day. Settings and secrets in Railway and Cloudflare are not in it either.
+- **What is not in it:** the photos. They are files in Neon's bucket, and the database only has their addresses. Two analytics tables are copied empty: the raw events (their daily totals are copied) and the daily secrets, which must not outlive their day. So are two search tables: the index, which is made again from the tours, and what visitors typed. Settings and secrets in Railway and Cloudflare are not in it either.
 - **Why not here:** this repository is public, and so are the files its runs keep.
 
 The scripts are in [infra/backup](../../infra/backup) and tested in CI. The private repository holds only the two workflows and the copies, and runs the scripts from `main` here.
@@ -22,7 +22,7 @@ The scripts are in [infra/backup](../../infra/backup) and tested in CI. The priv
 Always into a new, empty database. The live one is not touched until you switch to it.
 
 1. If damage is still happening, stop writes: Railway → the service → the active deployment → **⋮** → **Remove**.
-2. **A new database:** Neon → your project → **Databases** → **New database**, for example `restored`. If the Neon account is the problem, make a new Neon project, or use any other Postgres 17 with a certificate from a public authority.
+2. **A new database:** Neon → your project → **Databases** → **New database**, for example `restored`. If the Neon account is the problem, make a new Neon project, or use any other Postgres 17 with pgvector 0.8 or later and a certificate from a public authority.
 3. Copy its address with *connection pooling off*. In `tour-packages-backups`, save it as the secret `RESTORE_DATABASE_URL`.
 4. **Actions → Restore → Run workflow**. Leave the field empty for the newest copy. For an older one, open that day's Backup run and copy the number at the end of its address.
 5. It must end with "all the same". Then Railway → Variables: `DATABASE_URL` = the same address, and redeploy. Newer migrations are applied at the start.
@@ -59,6 +59,7 @@ GitHub emails the person who last changed the schedule. The older copies stay.
 | `permission denied for table …` | A table made by another account than the usual one. Run the two `GRANT SELECT` lines of `reader-role.sql` again |
 | `certificate verify failed` | The server at that address is not the one it says. Compare the address with Neon's; don't go around it |
 | `The restored database differs` | The copy cannot be trusted, so it was not kept. Run it again; if it repeats, it is a bug in the scripts |
+| `extension "vector" is not available` | The test database has no pgvector. The image in `backup.yml` must be `pgvector/pgvector:pg17` |
 | `the free storage is nearly full` | The copy was saved. Lower `retention-days` in `backup.yml` |
 
 A run that never started sends no email. Look at the list of runs once a month, and practise a restore into a throwaway database twice a year.

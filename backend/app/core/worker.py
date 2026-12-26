@@ -6,7 +6,7 @@ database I/O, so a free host (and its database) can sleep.
 
 import asyncio
 import random
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -70,9 +70,12 @@ class Worker:
         """Every step once."""
         return {name: result.done for name, result in (await self._pass()).items()}
 
-    async def drain(self, budget_seconds: float) -> dict[str, int]:
-        """run_once until a pass did nothing or the budget is spent."""
-        totals, _, _ = await self._drain(budget_seconds)
+    async def drain(
+        self, budget_seconds: float, *, without: Collection[str] = ()
+    ) -> dict[str, int]:
+        """run_once until a pass did nothing or the budget is spent. `without` names steps that
+        are left to the background worker."""
+        totals, _, _ = await self._drain(budget_seconds, without)
         return totals
 
     async def run_forever(self, wakeup: asyncio.Event) -> None:
@@ -97,11 +100,14 @@ class Worker:
             if finished:
                 await self._idle(wakeup, next_due)
 
-    async def _pass(self) -> dict[str, StepResult]:
-        return {step.name: await step.run(self.sessions) for step in self.steps}
+    async def _pass(self, without: Collection[str] = ()) -> dict[str, StepResult]:
+        steps = [step for step in self.steps if step.name not in without]
+        return {step.name: await step.run(self.sessions) for step in steps}
 
-    async def _drain(self, budget_seconds: float) -> tuple[dict[str, int], datetime | None, bool]:
-        result = await self._work(budget_seconds)
+    async def _drain(
+        self, budget_seconds: float, without: Collection[str] = ()
+    ) -> tuple[dict[str, int], datetime | None, bool]:
+        result = await self._work(budget_seconds, without)
         if self.after_drain is not None:
             try:
                 await self.after_drain(self.sessions)
@@ -109,12 +115,14 @@ class Worker:
                 log.warning("after_drain_failed", exc_info=exc)
         return result
 
-    async def _work(self, budget_seconds: float) -> tuple[dict[str, int], datetime | None, bool]:
+    async def _work(
+        self, budget_seconds: float, without: Collection[str]
+    ) -> tuple[dict[str, int], datetime | None, bool]:
         """Totals, the earliest next_due of the last pass, and whether the work ran out."""
         deadline = self._clock() + timedelta(seconds=budget_seconds)
         totals = {step.name: 0 for step in self.steps}
         while True:
-            results = await self._pass()
+            results = await self._pass(without)
             for name, result in results.items():
                 totals[name] += result.done
             dues = [r.next_due for r in results.values() if r.next_due is not None]
