@@ -105,7 +105,7 @@ test("a tour from the provider's first visit to the traveler's review", async ({
 
   await test.step("a traveler finds it, joins and asks for two places", async () => {
     await traveler.goto("/tours");
-    await traveler.getByLabel("Place or tour").fill(title);
+    await traveler.getByLabel("What are you looking for?").fill(title);
     await traveler.getByRole("button", { name: "Search" }).click();
     await traveler.getByRole("link", { name: title }).click();
     await expect(traveler.getByRole("heading", { level: 1, name: title })).toBeVisible();

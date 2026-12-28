@@ -36,9 +36,9 @@ test("a visit is counted from the search to the request, until the visitor turns
   const found = page.getByRole("main").getByRole("status");
   await page.goto("/tours");
   await expect(found.getByText(/^Showing the first \d+ tours$/)).toBeVisible();
-  await page.getByLabel("Place or tour").fill("valley");
+  await page.getByLabel("What are you looking for?").fill("valley");
   await page.getByRole("button", { name: "Search" }).click();
-  await expect(page).toHaveURL(/q=valley/);
+  await expect(page).toHaveURL(/ask=valley/);
   await expect(found.getByText(/^\d+ tours?$/)).toBeVisible();
   await page
     .getByRole("main")
@@ -99,7 +99,7 @@ test("a provider sees how many people looked at their tours, and how far they go
 }) => {
   await signIn(context, PROVIDER);
   await page.goto("/provider");
-  await page.getByRole("link", { name: "Insights" }).click();
+  await page.getByRole("link", { name: "Insights", exact: true }).click();
   const funnel = page.getByRole("region", { name: "How far visits get" });
   await expect(funnel.getByRole("listitem").first()).toHaveText(/Looked at a tour\s*\d+\s*100%/);
   // The numbers of one day, with the keyboard alone.

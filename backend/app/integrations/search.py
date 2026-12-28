@@ -215,6 +215,7 @@ class SearchContext:
     search: Search
     tables: SearchTables
     index: Index
+    answers: Answers
     step: SearchStep | None  # None: the AI is off, and only words are indexed
     wake: Callable[[], None]  # the background worker
 
@@ -233,20 +234,21 @@ def search_context(
             settings.cloudflare_ai_token.get_secret_value(),
             metrics,
         )
+    answers = Answers(sessions, SEARCH_TABLES, (READER, EMBEDDERS[0]), _instructions_version())
     search = Search(
         sessions,
         source,
         SEARCH_TABLES,
         SEARCH_CONFIG,
-        Answers(sessions, SEARCH_TABLES, (READER, EMBEDDERS[0]), _instructions_version()),
+        answers,
         budget,
         models.for_visitors() if models else None,
         utc_now,
     )
     if models is None:
-        return SearchContext(search, SEARCH_TABLES, index, None, wake)
+        return SearchContext(search, SEARCH_TABLES, index, answers, None, wake)
     step = EmbedStep(index, models.for_the_index(), budget, delay=backoff_delay, clock=utc_now)
-    return SearchContext(search, SEARCH_TABLES, index, SearchStep(step), wake)
+    return SearchContext(search, SEARCH_TABLES, index, answers, SearchStep(step), wake)
 
 
 def _instructions_version() -> str:

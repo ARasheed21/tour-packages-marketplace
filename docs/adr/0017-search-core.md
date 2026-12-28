@@ -63,3 +63,16 @@ from the marketplace lets another project use it.
   2026) it missed 1.5 seconds in 3 of 10 new sentences, and with 3 seconds it missed those in 5 of 10. Asked
   alone it missed 2 of 24 and mostly took less than one. So waiting longer didn't help. A second call costs
   about 0.01 neurons. The reader answered in time and costs 9, so it is asked once.
+
+**The website (phase SE4), decided while building it:**
+
+- There is one search box, and what is typed there always goes to the sentence search, also a single word. The plain list
+  stays for browsing with filters and for old links.
+- What was chosen before a sentence was typed stays and wins over it. After a chip was removed, all filters come
+  from that sentence, so the next sentence starts without them.
+- A chosen length sends both of its ends. Otherwise "up to 3 days" in the sentence would add an end to "8 days or more".
+- The browser sorts what was found: at most 50 tours, which it has already. "Most booked" is missing there,
+  because the cards don't have that number.
+- The visitor isn't told when the AI didn't help. They can't do anything about it, and admins see how often it happens.
+- The analytics event says that a sentence was used (`by_sentence`) and which place, category and price were
+  understood, never the words. Only the closest tours count as nothing found.

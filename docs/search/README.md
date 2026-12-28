@@ -1,8 +1,7 @@
 # Sentence search
 
-Visitors search with a sentence: "A family-friendly desert tour under $200 with hotel pickup". The index
-(phase SE2) and the address `GET /api/v1/search/tours` (SE3) are there. The website's search box (SE4) comes
-after them. Why it is built like this: [ADR 17](../adr/0017-search-core.md),
+Visitors search with a sentence: "A family-friendly desert tour under $200 with hotel pickup". The
+website asks `GET /api/v1/search/tours`, from the search box of the home page and of the tour list. Why it is built like this: [ADR 17](../adr/0017-search-core.md),
 [design](../superpowers/specs/2026-12-26-semantic-search-design.md),
 [plan](../superpowers/plans/2026-12-26-semantic-search-plan.md).
 
@@ -46,6 +45,11 @@ budget is used up it waits for 00:00 UTC. An error here never delays an approval
 `understood` in the answer has the filters by the names of the request. To change one, send the filters that are left
 with `words` instead of `q`: then nothing is read again.
 
+On the website the address has `ask` for a sentence. Its filters are shown as chips and in the filter panel. Whoever
+changes one goes on with `words` and the filters that are left; `words=` without a value says that the
+sentence was all filters. Text from old links with `q` still searches the plain list
+(`frontend/src/features/tours/search.ts`).
+
 | `mode` | Meaning |
 |---|---|
 | `full` | With all the help that was needed |
@@ -60,6 +64,12 @@ didn't help. `search_asked_again` stands there for each second call to the embed
 
 `tests/integration/test_search_quality.py` keeps the quality: the 50 searches with the models' saved
 answers. Run it with `-s` to see the numbers.
+
+## What was not found
+
+Admins see it under **Search**: how many searches there were, how many found nothing or went without the AI,
+today's neurons, and the 20 most frequent sentences whose last search found nothing. Sentences that needed no
+AI are only in the counts, because only those that the AI answered are saved.
 
 ## Turning it on
 

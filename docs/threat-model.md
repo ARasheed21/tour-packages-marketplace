@@ -424,6 +424,8 @@ provider sets is shown to them only, and stays out of the audit log.
 ### What happens to a sentence that a visitor searches with?
 
 It goes to Cloudflare Workers AI and is saved for 30 days with the AI's answer, without who asked. Sentences
+can be in the address of the page, as words in a search always were, and that address isn't sent to other sites.
+Admins read the most frequent ones that found nothing (`integration/test_search_report.py`). Sentences
 with an email address or a long number are not saved, also not by the website's cache. No log line of the API holds one, and backups leave them out
 (`integration/test_search_answers.py`, `integration/test_search_api.py`). The AI's answer is treated like
 input from a stranger: only known filters within their limits are used, and which tours may be shown is

@@ -275,11 +275,21 @@ async def seed_ended(session: AsyncSession, title: str) -> None:
         )
 
 
+# What the AI would read in these sentences (frontend/e2e/search.journey.ts). There is none here.
+READINGS: dict[str, dict[str, Any]] = {
+    "رحلة إلى الأقصر لشخصين مع مرشد يتكلم الإنجليزية": {
+        "destination": "Luxor", "group_size": 2, "features": ["english_guide"], "words": "guide",
+    },
+    "a sushi class in tokyo": {"words": "sushi class", "destination": "Tokyo"},
+}  # fmt: skip
+
+
 async def fill() -> None:
     from app.core.config import get_settings
     from app.core.db import create_engine_from_settings, create_sessionmaker
     from app.core.storage import LocalStorage
     from app.integrations.payments import payments_context
+    from app.integrations.search import search_context
     from app.modules.payments.api import catch_up
     from scripts.create_admin import create_admin
     from scripts.seed import seed
@@ -294,6 +304,11 @@ async def fill() -> None:
             await seed(session, storage, PASSWORD)
             await seed_paid(session, storage)
             await seed_visits(session)
+
+        found_by = search_context(settings, None, sessions, lambda: None)
+        await found_by.index.compare(sessions)
+        for sentence, reading in READINGS.items():
+            await found_by.answers.save(sentence, datetime.now(UTC).date(), reading=reading)
 
         async def nobody(*_: str) -> None: ...
 
