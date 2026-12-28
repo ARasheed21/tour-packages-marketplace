@@ -40,3 +40,6 @@ ANNOUNCEMENT = RatePolicy("announcement", "10/hour", key=Key.principal)
 TICK = RatePolicy("tick", "6/minute", key=Key.global_)  # the scheduled jobs, everyone together
 # Generous: a household or an office can share one address.
 SEARCH = RatePolicy("search", "120/minute")
+# New sentences that may use the AI (docs/search). Over it nobody is refused: the search goes on
+# without the AI.
+SMART_SEARCH = RatePolicy("smart_search", "10/minute")

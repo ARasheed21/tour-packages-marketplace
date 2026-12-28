@@ -53,6 +53,7 @@ other (`integration/test_suspension_race.py`, `integration/test_admin_users.py`)
 | Login                                              | per minute: 5 per address and email, 10 per email, 30 per address                                                                  |
 | Register, forgot password, reset password, refresh | per minute and address: 5, 3, 10, 30                                                                                               |
 | Searching tours                                    | 120 per minute and address                                                                                                         |
+| Sentence searches that need a new AI answer        | 10 per minute and address, and 9,000 neurons a day for all. Above it the search goes on without the AI                             |
 | Image uploads                                      | 20 per minute and user                                                                                                             |
 | Booking requests                                   | 10 per minute and user, and 10 waiting for an answer at once (platform setting)                                                    |
 | Every API route                                    | 300 per minute and address when signed out, 600 per user when signed in, and 120 writes per minute (gateway defaults)              |
@@ -419,6 +420,14 @@ Only the middle price of similar tours, rounded, and only from five other provid
 prices that anyone sees on the site, never from their bookings or places
 (`integration/test_pricing_facts.py`). A suggestion of somebody else's date answers `404`. The lowest price a
 provider sets is shown to them only, and stays out of the audit log.
+
+### What happens to a sentence that a visitor searches with?
+
+It goes to Cloudflare Workers AI and is saved for 30 days with the AI's answer, without who asked. Sentences
+with an email address or a long number are not saved, no log line of the API holds one, and backups leave them out
+(`integration/test_search_answers.py`, `integration/test_search_api.py`). The AI's answer is treated like
+input from a stranger: only known filters within their limits are used, and which tours may be shown is
+decided by the database alone (`unit/search/test_reading.py`, `integration/test_search_lists.py`).
 
 ## Known gaps
 

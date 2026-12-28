@@ -35,6 +35,25 @@ from the marketplace lets another project use it.
 - 768 numbers per text, not 1,024: that is the model that won.
 - Numbers and months that the reading model leaves out are taken from the sentence by rules.
 - A text that the AI refused is asked again alone, so that it can't hold back the others of its call.
-- `Source` has only what the index needs. `allowed`, `resolve` and `preferred` come with the search itself
-  (phase SE3). There `resolve` has to accept close spellings: the model writes "Marrakesh", we have
-  "Marrakech".
+- `Source.allowed` returns the order of preference together with the ids, so there is no separate
+  `preferred`: one statement checks both. `Source.resolver` reads the names of places and categories once
+  and then answers from memory, with close spellings: the model writes "Marrakesh", we have "Marrakech".
+
+**The search itself (phase SE3), decided while building it:**
+
+- Two lists, by words and by meaning, are merged by rank (reciprocal rank fusion, 60). Both are joined to the
+  live tours in the same statement, so the AI and the index can order tours and never decide what is shown.
+- A tour that is farther from the sentence than `MIN_CLOSENESS` is left out, not shown at the end. If nothing
+  is near enough and no word matches, the six nearest are shown and `closest_only` says so. The number comes from the 50
+  test searches and is a compromise: of the five without a right answer, one is recognised as such.
+- The AI is not asked when the rules have understood the whole sentence ("under $100 in Hurghada"), and at
+  most two words are not sent to the reader.
+- The limit of 10 AI searches per minute and address counts only searches that need a new answer. Above it
+  the search goes on without the AI.
+- Filters may be sent beside `q` and win over what the sentence says. The website needs that for its filter
+  panel. Only `q` with `words` is refused.
+- An answer that is not `full` is never kept by the edge, or one bad minute would be shown for a day.
+- Saved answers carry a fingerprint of the prompt and the models, so a change needs no cleaning up. A
+  sentence with an email address or a phone number is not saved.
+- Measured with 5,040 invented tours on a test machine: about 47 ms per search without the AI's time, and
+  the two lists 5 to 33 ms each. No further index is needed.

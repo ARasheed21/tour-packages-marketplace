@@ -2812,6 +2812,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/search/tours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Tours
+         * @description Search with a sentence, in any language. An AI helps to understand it, and the search goes
+         *     on without it when it doesn't answer. Prices, places and visibility are always checked in the
+         *     live data.
+         */
+        get: operations["search_tours_api_v1_search_tours_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tour-features": {
         parameters: {
             query?: never;
@@ -4988,6 +5010,57 @@ export interface components {
              */
             email: string;
         };
+        /** FoundTourOut */
+        FoundTourOut: {
+            /** Average Rating */
+            average_rating: string;
+            category: components["schemas"]["CategoryRef"];
+            cover_image: components["schemas"]["TourImageOut"] | null;
+            /** Currency */
+            currency: string;
+            destination: components["schemas"]["DestinationRef"];
+            /** Duration Days */
+            duration_days: number;
+            /**
+             * From Price
+             * @description The lowest price among the dates that can be booked, or `price_per_person` when there is none. When a date sells out or starts, it follows within the hour.
+             */
+            from_price?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Featured */
+            is_featured: boolean;
+            /**
+             * Not Confirmed
+             * @description Wished-for features that the provider hasn't answered.
+             * @default []
+             */
+            not_confirmed: string[];
+            /** Price Per Person */
+            price_per_person: string;
+            /**
+             * Prices Differ
+             * @description Whether some dates that can be booked cost something else than `from_price`.
+             */
+            prices_differ?: boolean | null;
+            provider: components["schemas"]["ProviderRef"];
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Review Count */
+            review_count: number;
+            /** Short Description */
+            short_description: string;
+            /** Slug */
+            slug: string;
+            /** Title */
+            title: string;
+        };
         /** FunnelOut */
         FunnelOut: {
             /**
@@ -7155,6 +7228,26 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** TourSearchAnswer */
+        TourSearchAnswer: {
+            /**
+             * Closest Only
+             * @description Nothing matched well. The tours are the closest ones there are.
+             */
+            closest_only: boolean;
+            /**
+             * Items
+             * @description At most 50, best first.
+             */
+            items: components["schemas"]["FoundTourOut"][];
+            /**
+             * Mode
+             * @description `full`: with all the help that was needed. `no_reading`: simple rules read the sentence. `words_only`: the tours were compared by their words, not by meaning.
+             * @enum {string}
+             */
+            mode: "full" | "no_reading" | "words_only";
+            understood: components["schemas"]["UnderstoodOut"];
+        };
         /**
          * TourSort
          * @enum {string}
@@ -7296,6 +7389,46 @@ export interface components {
             password: string;
             /** Phone */
             phone?: string | null;
+        };
+        /**
+         * UnderstoodOut
+         * @description The filters that were used, by the names they have in the request.
+         */
+        UnderstoodOut: {
+            /** Category */
+            category?: string | null;
+            /** Destination */
+            destination?: string | null;
+            /**
+             * Features
+             * @default []
+             */
+            features: string[];
+            /** Group Size */
+            group_size?: number | null;
+            /**
+             * Ignored
+             * @description Filters whose number was not used, such as a price in another currency than US dollars.
+             * @default []
+             */
+            ignored: string[];
+            /** Max Duration */
+            max_duration?: number | null;
+            /** Max Price */
+            max_price?: string | null;
+            /** Min Duration */
+            min_duration?: number | null;
+            /** Min Price */
+            min_price?: string | null;
+            /** Min Rating */
+            min_rating?: number | null;
+            /** Month */
+            month?: string | null;
+            /**
+             * Words
+             * @description What else was looked for in the tours' texts.
+             */
+            words: string;
         };
         /** UnreadCount */
         UnreadCount: {
@@ -21782,6 +21915,82 @@ export interface operations {
             };
         };
     };
+    search_tours_api_v1_search_tours_get: {
+        parameters: {
+            query?: {
+                /** @description Destination slug. */
+                destination?: string | null;
+                /** @description Category slug. */
+                category?: string | null;
+                min_price?: number | string | null;
+                max_price?: number | string | null;
+                min_duration?: number | null;
+                max_duration?: number | null;
+                /** @description Only tours that take a group of so many people. */
+                group_size?: number | null;
+                min_rating?: number | string | null;
+                /** @description Only tours with a date in this month that can be booked, such as `2027-03`. Months follow the calendar where the tour happens. `min_price` and `max_price` then count for the dates in it. */
+                month?: string | null;
+                /** @description What the visitor is looking for, in their own words: `a desert trip under $200 with hotel pickup`. The filters that it holds are in `understood`. Filters that are sent beside it win over those. */
+                q?: string | null;
+                /** @description `understood.words` of an earlier answer, sent with the filters that are left. Nothing is read from it, so a filter that was removed stays away. Not together with `q`. */
+                words?: string | null;
+                /** @description Wished for. Tours whose provider said no are left out. Those that have the most of them come first, and `not_confirmed` lists what a provider hasn't answered. The keys are in `GET /tour-features`. */
+                features?: ("hotel_pickup" | "hotel_dropoff" | "airport_pickup" | "air_conditioned" | "family_friendly" | "good_for_seniors" | "beginner_friendly" | "solo_travelers" | "pets_allowed" | "wheelchair_accessible" | "little_walking" | "toilets_on_the_way" | "private_tour" | "english_guide" | "arabic_guide")[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourSearchAnswer"];
+                };
+            };
+            /** @description - `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters. */
+            414: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     list_tour_features_api_v1_tour_features_get: {
         parameters: {
             query?: never;
@@ -21814,8 +22023,6 @@ export interface operations {
     browse_tours_api_v1_tours_get: {
         parameters: {
             query?: {
-                /** @description Matches the tour title or the destination name. */
-                q?: string | null;
                 /** @description Destination slug. */
                 destination?: string | null;
                 /** @description Category slug. */
@@ -21824,9 +22031,13 @@ export interface operations {
                 max_price?: number | string | null;
                 min_duration?: number | null;
                 max_duration?: number | null;
+                /** @description Only tours that take a group of so many people. */
+                group_size?: number | null;
                 min_rating?: number | string | null;
                 /** @description Only tours with a date in this month that can be booked, such as `2027-03`. Months follow the calendar where the tour happens. `min_price` and `max_price` then count for the dates in it. */
                 month?: string | null;
+                /** @description Matches the tour title or the destination name. */
+                q?: string | null;
                 /** @description Only tours whose provider confirmed every one of these. The keys are in `GET /tour-features`. */
                 features?: ("hotel_pickup" | "hotel_dropoff" | "airport_pickup" | "air_conditioned" | "family_friendly" | "good_for_seniors" | "beginner_friendly" | "solo_travelers" | "pets_allowed" | "wheelchair_accessible" | "little_walking" | "toilets_on_the_way" | "private_tour" | "english_guide" | "arabic_guide")[];
                 featured?: boolean | null;

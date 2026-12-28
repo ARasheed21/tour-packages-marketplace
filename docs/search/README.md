@@ -1,8 +1,8 @@
 # Sentence search
 
-Visitors will search with a sentence: "A family-friendly desert tour under $200 with hotel pickup". Phase
-SE2, this one, builds the index and the parts that use the AI. The search itself (SE3) and the website's
-search box (SE4) come after it. Why it is built like this: [ADR 17](../adr/0017-search-core.md),
+Visitors search with a sentence: "A family-friendly desert tour under $200 with hotel pickup". The index
+(phase SE2) and the address `GET /api/v1/search/tours` (SE3) are there. The website's search box (SE4) comes
+after them. Why it is built like this: [ADR 17](../adr/0017-search-core.md),
 [design](../superpowers/specs/2026-12-26-semantic-search-design.md),
 [plan](../superpowers/plans/2026-12-26-semantic-search-plan.md).
 
@@ -14,7 +14,7 @@ search box (SE4) come after it. Why it is built like this: [ADR 17](../adr/0017-
 | `app/search_config.py` | The filters a sentence can hold, the two models, the daily limits |
 | `app/integrations/search.py` | Tours as the core's items, and the settings |
 | `search_entries` | The index: one row per model, tour and part of its text. `embedding` is null until the AI has answered |
-| `search_answers` | What the AI said about a sentence, for 30 days. Filled from SE3 on |
+| `search_answers` | What the AI said about a sentence, for 30 days |
 | `search_usage` | Neurons and searches per day (UTC), for 400 days |
 
 ## How a tour gets in
@@ -27,6 +27,34 @@ search box (SE4) come after it. Why it is built like this: [ADR 17](../adr/0017-
 
 When the AI doesn't answer, the step tries again after 1, 4, 16 minutes and so on, at most 6 hours. When the
 budget is used up it waits for 00:00 UTC. An error here never delays an approval or an email.
+
+## How a search goes
+
+1. Rules read the sentence: prices, days, people, months, places, features. If that was all of it, the
+   tours that fit are the answer.
+2. Otherwise the AI is asked, unless its answer for the same sentence is saved: the reader for the filters
+   and the words that are left, the embedder for the meaning, both at the same time. They get 2 and 1.5 seconds.
+   What the reader says is checked: only filters that we know, in their limits, and numbers that are in the
+   sentence.
+3. The words and the meaning each give a list of at most 50 tours, only of those that are visible now and fit
+   the filters. The lists are merged. Tours that have more of the wished-for features come first; a
+   provider's "no" leaves the tour out, and what they haven't answered is in `not_confirmed`.
+
+`understood` in the answer has the filters by the names of the request. To change one, send the filters that are left
+with `words` instead of `q`: then nothing is read again.
+
+| `mode` | Meaning |
+|---|---|
+| `full` | With all the help that was needed |
+| `no_reading` | The reader didn't answer in time: rules read the sentence |
+| `words_only` | No meaning: the AI is off, slow, out of budget, or this address asked more than 10 new sentences in a minute |
+
+`closest_only` is true when nothing matched well and the six nearest are shown. In the log, `search_ai_failed`,
+`search_ai_broke` and `search_budget_spent` say why the AI didn't help. No log line holds a sentence.
+How often it happens is in `search_usage` (`searches`, `without_ai`, `found_nothing`).
+
+`tests/integration/test_search_quality.py` keeps the quality: the 50 searches with the models' saved
+answers. Run it with `-s` to see the numbers.
 
 ## Turning it on
 
@@ -63,4 +91,4 @@ CI needs no AI.
 
 Copy `app/search/` and write four things: a `Source` with your items (`app/search/ports.py`), your list of
 `Filter`s, a migration with the three tables (`define_tables` adds them to your metadata), and something that
-calls `Index.mark` when an item changes, `Index.compare` now and then, and `EmbedStep.run` in the background.
+calls `Search.sentence`, `Index.mark` when an item changes, `Index.compare` now and then, and `EmbedStep.run` in the background.
