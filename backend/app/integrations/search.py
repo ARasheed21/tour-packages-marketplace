@@ -55,6 +55,9 @@ _INDEX_SECONDS = 8.0  # The worker also sends the emails: it must not wait here 
 # A visitor waits, for both models at once. In their comparison 95 of 100 calls took at most
 # 1.56 and 1.07 seconds, but from the live API some take longer (docs/search/README.md).
 _VISITOR_SECONDS = 3.0
+# The embedder mostly answers within a second. A few of its calls get stuck, and for those a second
+# one is faster than waiting. It costs next to nothing; the reader's would cost 9 neurons.
+_AGAIN_SECONDS = 1.0
 _PAUSE_AFTER_ERROR = timedelta(minutes=5)
 
 
@@ -74,7 +77,14 @@ def sentence_filters(filters: Mapping[str, Any]) -> dict[str, Any]:
     return {names.get(name, name): value for name, value in filters.items()}
 
 
-SEARCH_CONFIG = SearchConfig(FILTERS, EMBEDDERS[0], MIN_CLOSENESS, IGNORED_WORDS)
+SEARCH_CONFIG = SearchConfig(
+    FILTERS,
+    EMBEDDERS[0],
+    MIN_CLOSENESS,
+    IGNORED_WORDS,
+    embed_again_after=_AGAIN_SECONDS,
+    embed_within=_VISITOR_SECONDS,
+)
 
 
 class TourSource:

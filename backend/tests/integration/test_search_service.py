@@ -50,6 +50,10 @@ class FakeAI:
         self.embed_error: Exception | None = None
         self.seconds = 0.0
         self.together: asyncio.Barrier | None = None  # neither answers before both are asked
+        # What the calls for the meaning do, in their order: wait for an event, raise, or answer.
+        self.embed_calls: list[asyncio.Event | Exception | None] = []
+        self.asked_twice = asyncio.Event()
+        self.gave_up = 0
         self.read: list[str] = []
         self.embedded: list[str] = []
         self.asked = asyncio.Event()
@@ -88,6 +92,17 @@ class FakeAI:
             async def embed(self, texts: Sequence[str], *, query: bool) -> list[list[float]]:
                 assert query
                 fake.embedded += texts
+                if len(fake.embedded) == 2:
+                    fake.asked_twice.set()
+                call = fake.embed_calls.pop(0) if fake.embed_calls else None
+                if isinstance(call, Exception):
+                    raise call
+                if call is not None:
+                    try:
+                        await call.wait()
+                    except asyncio.CancelledError:
+                        fake.gave_up += 1
+                        raise
                 await fake._answer(fake.embed_error)
                 return [direction(*fake.points) for _ in texts]
 
@@ -103,12 +118,12 @@ class Setup:
         )
         self.search = self.with_ai(self.ai.ports())
 
-    def with_ai(self, ai: AI | None) -> Search:
+    def with_ai(self, ai: AI | None, again: float | None = None, within: float = 10) -> Search:
         return Search(
             self.sessions,
             TourSource(),
             SEARCH_TABLES,
-            SearchConfig(FILTERS, EMBEDDERS[0], 0.6, IGNORED_WORDS),
+            SearchConfig(FILTERS, EMBEDDERS[0], 0.6, IGNORED_WORDS, again, within),
             Answers(self.sessions, SEARCH_TABLES, (READER, EMBEDDERS[0]), "1"),
             self.budget,
             ai,
@@ -218,6 +233,92 @@ async def test_both_models_fail(setup: Setup) -> None:
 async def test_the_models_are_asked_at_the_same_time(setup: Setup) -> None:
     setup.ai.says, setup.ai.together = EXAMPLE_READ, asyncio.Barrier(2)
     assert (await setup.search.sentence(EXAMPLE)).mode == "full"
+
+
+async def neurons(setup: Setup) -> Decimal:
+    (usage,) = await setup.rows(SEARCH_TABLES.usage)
+    used: Decimal = usage.neurons
+    return used
+
+
+async def test_a_slow_call_for_the_meaning_is_made_again(setup: Setup) -> None:
+    right = await setup.example()
+    setup.ai.says, setup.ai.embed_calls = EXAMPLE_READ, [asyncio.Event()]
+    async with asyncio.timeout(10):
+        found = await setup.with_ai(setup.ai.ports(), again=0.01).sentence(EXAMPLE)
+    assert (found.ids, found.mode) == (right, "full")
+    assert (len(setup.ai.read), len(setup.ai.embedded), setup.ai.gave_up) == (1, 2, 1)
+    assert await neurons(setup) > Decimal(9) + Decimal("0.01")  # both calls are counted
+
+
+async def test_the_first_call_can_still_win(setup: Setup) -> None:
+    first = asyncio.Event()
+    setup.ai.embed_calls = [first, asyncio.Event()]
+    search = setup.with_ai(setup.ai.ports(), again=0.01)
+    found = asyncio.create_task(search.sentence("desert camp"))
+    async with asyncio.timeout(10):
+        await setup.ai.asked_twice.wait()
+    first.set()
+    assert ((await found).mode, setup.ai.gave_up) == ("full", 1)
+
+
+async def test_a_quick_answer_or_refusal_is_not_asked_again(setup: Setup) -> None:
+    search = setup.with_ai(setup.ai.ports(), again=5)
+    assert (await search.sentence("desert camp")).mode == "full"
+    setup.ai.embed_calls = [AIUnavailable("HTTP 500")]
+    assert (await search.sentence("desert walk")).mode == "words_only"
+    assert len(setup.ai.embedded) == 2
+
+
+@pytest.mark.parametrize("second", [AIUnavailable("HTTP 500"), AINotAsked("open")])
+async def test_the_first_call_goes_on_when_the_second_fails(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch, second: Exception
+) -> None:
+    first, given_back, give_back = asyncio.Event(), asyncio.Event(), setup.budget.give_back
+
+    async def watched(neurons: float) -> None:
+        await give_back(neurons)
+        given_back.set()
+
+    monkeypatch.setattr(setup.budget, "give_back", watched)
+    setup.ai.embed_calls = [first, second]
+    search = setup.with_ai(setup.ai.ports(), again=0.01)
+    found = asyncio.create_task(search.sentence("desert camp"))
+    not_made = isinstance(second, AINotAsked)
+    async with asyncio.timeout(10):
+        await (given_back if not_made else setup.ai.asked_twice).wait()
+    first.set()
+    assert (await found).mode == "full"
+    assert await neurons(setup) == Decimal("0.01" if not_made else "0.02")
+
+
+async def test_both_calls_together_have_one_time_limit(setup: Setup) -> None:
+    setup.ai.embed_calls = [asyncio.Event(), asyncio.Event()]
+    search = setup.with_ai(setup.ai.ports(), again=0.01, within=0.1)
+    async with asyncio.timeout(10):
+        assert (await search.sentence("desert camp")).mode == "words_only"
+    assert (len(setup.ai.embedded), setup.ai.gave_up) == (2, 2)
+
+
+async def test_no_second_call_without_budget(setup: Setup) -> None:
+    assert await setup.budget.take(SEARCH_LIMIT_NEURONS - 0.01)
+    setup.ai.embed_calls = [asyncio.Event()]
+    search = setup.with_ai(setup.ai.ports(), again=0.01, within=0.2)
+    async with asyncio.timeout(10):
+        assert (await search.sentence("desert camp")).mode == "words_only"
+    assert len(setup.ai.embedded) == 1
+
+
+async def test_a_visitor_who_leaves_ends_both_calls(setup: Setup) -> None:
+    setup.ai.embed_calls = [asyncio.Event(), asyncio.Event()]
+    search = setup.with_ai(setup.ai.ports(), again=0.01)
+    found = asyncio.create_task(search.sentence("desert camp"))
+    async with asyncio.timeout(10):
+        await setup.ai.asked_twice.wait()
+    found.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await found
+    assert setup.ai.gave_up == 2
 
 
 async def test_the_day_s_budget_for_searches_is_used_up(setup: Setup) -> None:
@@ -370,6 +471,7 @@ async def test_before_the_meaning_is_indexed_the_closest_fit_the_filters(setup: 
 
 
 async def test_a_call_that_was_not_made_costs_nothing(setup: Setup) -> None:
+    setup.ai.engine = None  # one call's budget is given back while the other is asked
     setup.ai.read_error = setup.ai.embed_error = AINotAsked("the circuit is open")
     assert (await setup.search.sentence(EXAMPLE)).mode == "words_only"
     (usage,) = await setup.rows(SEARCH_TABLES.usage)
