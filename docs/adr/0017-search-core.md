@@ -48,12 +48,14 @@ from the marketplace lets another project use it.
   test searches and is a compromise: of the five without a right answer, one is recognised as such.
 - The AI is not asked when the rules have understood the whole sentence ("under $100 in Hurghada"), and at
   most two words are not sent to the reader.
-- The limit of 10 AI searches per minute and address counts only searches that need a new answer. Above it
+- The limit of 10 AI searches per minute and 100 per day, for one address, counts only searches that need a new answer. Above it
   the search goes on without the AI.
 - Filters may be sent beside `q` and win over what the sentence says. The website needs that for its filter
   panel. Only `q` with `words` is refused.
 - An answer that is not `full` is never kept by the edge, or one bad minute would be shown for a day.
+- Each list is filled with the preferred tours first and then ordered by how well they match. Otherwise a tour
+  that confirmed the wished-for features could be cut off by 50 others that haven't answered.
 - Saved answers carry a fingerprint of the prompt and the models, so a change needs no cleaning up. A
-  sentence with an email address or a phone number is not saved.
+  sentence with an email address or a phone number is not saved, and the edge doesn't keep its answer.
 - Measured with 5,040 invented tours on a test machine: about 47 ms per search without the AI's time, and
   the two lists 5 to 33 ms each. No further index is needed.

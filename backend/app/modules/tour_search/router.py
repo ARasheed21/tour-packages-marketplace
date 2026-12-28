@@ -9,6 +9,7 @@ from app.gateway import RateLimiterDep, cache_public, client_ip, no_store, rate_
 from app.modules.media.api import MediaDep
 from app.modules.tour_search.schemas import TourQuestion, TourSearchAnswer
 from app.modules.tour_search.service import find_tours
+from app.search.answers import may_be_kept
 
 router = APIRouter(prefix="/search", tags=["tours"])
 
@@ -34,7 +35,8 @@ async def search_tours(
         return await limiter.allows(rate_policies.SMART_SEARCH, client_ip(request))
 
     answer = await find_tours(request.app.state.search.search, question, session, media, may_use_ai)
-    if answer.mode != "full":
-        # Shared caches would show the weaker answer for up to a day after a bad minute.
+    if answer.mode != "full" or not may_be_kept(question.q or question.words or ""):
+        # Shared caches would show the weaker answer for up to a day after a bad minute. And what
+        # we don't save, because it holds an email address or a phone number, they shouldn't.
         no_store(request)
     return answer

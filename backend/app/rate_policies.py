@@ -41,5 +41,5 @@ TICK = RatePolicy("tick", "6/minute", key=Key.global_)  # the scheduled jobs, ev
 # Generous: a household or an office can share one address.
 SEARCH = RatePolicy("search", "120/minute")
 # New sentences that may use the AI (docs/search). Over it nobody is refused: the search goes on
-# without the AI.
-SMART_SEARCH = RatePolicy("smart_search", "10/minute")
+# without the AI. The limit per day keeps one address from using up everyone's daily allowance.
+SMART_SEARCH = RatePolicy("smart_search", "10/minute;100/day")

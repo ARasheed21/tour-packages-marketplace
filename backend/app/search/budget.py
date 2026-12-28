@@ -1,12 +1,12 @@
 """How much of the day's free AI allowance is used. Taken before a call, by an estimate that is
-rather too high: a call that fails has still used some."""
+rather too high: a call that fails may still have used some."""
 
 import math
 from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_UP, Decimal
 
-from sqlalchemy import func, literal
+from sqlalchemy import func, literal, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -65,6 +65,13 @@ class Budget:
         async with self._sessions() as session, session.begin():
             row = await session.execute(stmt.returning(literal(1)))
             return row.first() is not None
+
+    async def give_back(self, neurons: float) -> None:
+        """Of a call that was allowed and then not made."""
+        used, amount = self._usage.c.neurons, Decimal(neurons).quantize(Decimal("0.01"), ROUND_UP)
+        stmt = update(self._usage).where(self._usage.c.day == self._today())
+        async with self._sessions() as session, session.begin():
+            await session.execute(stmt.values(neurons=func.greatest(used - amount, 0)))
 
     def next_day(self) -> datetime:
         """When there is an allowance again. A minute late, for a clock ahead of the provider's."""

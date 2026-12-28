@@ -1,6 +1,7 @@
 """One search, from a sentence to the ids of what to show, with or without an AI that answers."""
 
 import asyncio
+import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -12,7 +13,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.search.answers import Answers, Saved
 from app.search.budget import Budget, estimated_neurons
 from app.search.lists import LIMIT, allowed_only, by_meaning, by_words
-from app.search.ports import AIBudgetSpent, AIUnavailable, Embedder, SentenceReader, Source
+from app.search.ports import (
+    AIBudgetSpent,
+    AINotAsked,
+    AIUnavailable,
+    Embedder,
+    SentenceReader,
+    Source,
+)
 from app.search.ranking import merged
 from app.search.reading import checked, read_by_rules, to_look_for
 from app.search.tables import SearchTables
@@ -24,6 +32,7 @@ Mode = Literal["full", "no_reading", "words_only"]
 Allowed = Callable[[], Awaitable[bool]]
 
 _SHORT = 2  # words. Rules read so few as well as a model does
+_NO_SPACES = re.compile("[\u0e00-\u0eff\u1780-\u17ff\u3040-\u30ff\u3400-\u9fff]")  # Thai to Chinese
 _CLOSEST = 6
 
 
@@ -99,7 +108,7 @@ class Search:
         saved, needs = Saved(), _Needs(False, False)
         if reading.words:  # else the rules have understood all of it
             saved = await self._answers.get(text, today)
-            wants_reading = len(text.split()) > _SHORT
+            wants_reading = len(text.split()) > _SHORT or _NO_SPACES.search(text) is not None
             needs = _Needs(wants_reading and saved.reading is None, saved.vector is None)
             saved = await self._asked(text, saved, needs, may_use_ai)
             if saved.reading is not None:
@@ -111,7 +120,12 @@ class Search:
             mode = "words_only"
         elif needs.reading and saved.reading is None:
             mode = "no_reading"
-        reading = replace(reading, filters={**reading.filters, **(given or {})})
+        given = given or {}
+        reading = replace(
+            reading,
+            filters={**reading.filters, **given},
+            ignored=tuple(name for name in reading.ignored if name not in given),
+        )
         return await self._found(text, reading, saved.vector, mode)
 
     async def exact(
@@ -138,12 +152,10 @@ class Search:
         ai, today = self._ai, self._clock().astimezone(UTC).date()
         if ai is None or not (needs.reading or needs.vector) or not await may_use_ai():
             return saved
-        ask_reader = needs.reading and await self._budget.take(
-            ai.reader.neurons(text, self._config.filters, today)
-        )
-        ask_embedder = needs.vector and await self._budget.take(
-            estimated_neurons(ai.embedder.model, [text])
-        )
+        to_read = ai.reader.neurons(text, self._config.filters, today) if needs.reading else 0
+        to_embed = estimated_neurons(ai.embedder.model, [text]) if needs.vector else 0
+        ask_reader = needs.reading and await self._budget.take(to_read)
+        ask_embedder = needs.vector and await self._budget.take(to_embed)
 
         async def read() -> dict[str, Any] | None:
             return await ai.reader.read(text, self._config.filters, today) if ask_reader else None
@@ -152,7 +164,8 @@ class Search:
             return (await ai.embedder.embed([text], query=True))[0] if ask_embedder else None
 
         reading, vector = await asyncio.gather(
-            self._or_none(read, ai.reader.model), self._or_none(embed, ai.embedder.model)
+            self._or_none(read, ai.reader.model, to_read),
+            self._or_none(embed, ai.embedder.model, to_embed),
         )
         if reading is not None or vector is not None:
             await self._not_vital(
@@ -163,13 +176,18 @@ class Search:
             vector if vector is not None else saved.vector,
         )
 
-    async def _or_none[T](self, ask: Callable[[], Awaitable[T | None]], model: Model) -> T | None:
+    async def _or_none[T](
+        self, ask: Callable[[], Awaitable[T | None]], model: Model, neurons: float
+    ) -> T | None:
         asked_at = self._clock()
         try:
             return await ask()
         except AIBudgetSpent:
             log.warning("search_budget_spent", model=model.name)
             await self._not_vital(self._budget.spent(asked_at), "budget")
+        except AINotAsked:
+            log.warning("search_ai_failed", model=model.name, reason="not asked")
+            await self._not_vital(self._budget.give_back(neurons), "budget")
         except AIUnavailable as exc:
             log.warning("search_ai_failed", model=model.name, reason=str(exc))
         except Exception as exc:
@@ -190,12 +208,13 @@ class Search:
                 found = Found(merged([hits]), reading, mode)
             else:
                 with_words = await by_words(session, *where, words, filters)
-                near = await by_meaning(session, *where, vector, filters) if vector else []
-                close = [hit for hit in near if hit.score >= self._config.min_closeness]
+                enough = self._config.min_closeness
+                near = await by_meaning(session, *where, vector, filters, enough) if vector else []
+                close = [hit for hit in near if hit.score >= enough]
                 closest: list[Hit] = []
                 if not with_words and not close:
                     closest = near
-                    if not vector and filters:  # at least they fit those
+                    if not near and filters:  # at least they fit those
                         closest = await allowed_only(session, self._source, filters, _CLOSEST)
                 ids = merged([with_words, close]) or merged([closest[:_CLOSEST]])
                 found = Found(ids[:LIMIT], reading, mode, closest_only=bool(closest))

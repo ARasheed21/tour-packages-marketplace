@@ -57,7 +57,7 @@ async def meaning(
     session: AsyncSession, filters: Mapping[str, Any] | None = None, *vector: float
 ) -> list[Hit]:
     asked = direction(*(vector or (1.0, 0.0)))
-    return await by_meaning(session, SOURCE, SEARCH_TABLES, MODEL, asked, filters or {})
+    return await by_meaning(session, SOURCE, SEARCH_TABLES, MODEL, asked, filters or {}, 0.6)
 
 
 async def all_three(session: AsyncSession, filters: Mapping[str, Any]) -> list[set[str]]:
@@ -220,6 +220,30 @@ async def test_without_words_the_newest_come_first(db_session: AsyncSession) -> 
     tours = [await add(db_session) for _ in range(3)]
     found = await allowed_only(db_session, SOURCE, {})
     assert [hit.doc_id for hit in found] == [str(t.id) for t in reversed(tours)]
+
+
+async def test_a_confirmed_feature_is_not_cut_off_by_the_limit(db_session: AsyncSession) -> None:
+    confirmed = await add(db_session, "Desert and much else", (1, 0.5), {"hotel_pickup": True})
+    for _ in range(4):
+        await add(db_session)  # newer, better matches, and unanswered
+    asked, wish = (SOURCE, SEARCH_TABLES, MODEL), {"features": ["hotel_pickup"]}
+    with_words = await by_words(db_session, *asked, "desert camp", wish, limit=2)
+    near = await by_meaning(db_session, *asked, direction(1, 0), wish, 0.6, limit=2)
+    # Each list is still ordered by how well it matches: the ranks count when lists are merged.
+    assert [hit.preferred for hit in with_words] == [hit.preferred for hit in near] == [0, 1]
+    only_filters = await allowed_only(db_session, SOURCE, wish, limit=2)
+    assert only_filters[0].doc_id == str(confirmed.id)
+
+
+async def test_a_far_tour_takes_no_place_from_a_near_one(db_session: AsyncSession) -> None:
+    near = await add(db_session)
+    for _ in range(3):
+        await add(db_session, "Museum", (0, 1), {"hotel_pickup": True})
+    wish = {"features": ["hotel_pickup"]}
+    found = await by_meaning(
+        db_session, SOURCE, SEARCH_TABLES, MODEL, direction(1, 0), wish, 0.6, limit=2
+    )
+    assert found[0].doc_id == str(near.id)
 
 
 # --- the project's own names ------------------------------------------------------------------

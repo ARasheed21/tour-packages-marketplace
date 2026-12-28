@@ -17,7 +17,7 @@ from app.modules.catalog.models import Destination
 from app.modules.tours.models import Tour
 from app.search.answers import Answers
 from app.search.budget import Budget
-from app.search.ports import AIBudgetSpent, AIUnavailable
+from app.search.ports import AIBudgetSpent, AINotAsked, AIUnavailable
 from app.search.service import AI, Search, SearchConfig
 from app.search.types import Filter
 from app.search_config import (
@@ -342,6 +342,36 @@ async def test_without_the_ai_the_closest_fit_the_filters(setup: Setup) -> None:
     assert (found.ids, found.closest_only) == ([], False)
 
 
+async def test_the_closest_without_the_ai_start_with_what_is_confirmed(setup: Setup) -> None:
+    confirmed = await setup.add("Museum", (0, 1), {"hotel_pickup": True})
+    for _ in range(7):
+        await setup.add("Museum", (0, 1))
+    found = await setup.with_ai(None).sentence("flamingos with hotel pickup")
+    assert (len(found.ids), found.ids[0], found.closest_only) == (6, confirmed, True)
+
+
+async def test_before_the_meaning_is_indexed_the_closest_fit_the_filters(setup: Setup) -> None:
+    await setup.example()
+    async with setup.sessions() as s:
+        await s.execute(update(SEARCH_TABLES.entries).values(embedding=None))
+        await s.commit()
+    setup.ai.says = {"max_price": 160, "words": "pink flamingos"}
+    found = await setup.search.sentence("pink flamingos under $160")
+    assert (len(found.ids), found.closest_only) == (5, True)
+
+
+async def test_a_call_that_was_not_made_costs_nothing(setup: Setup) -> None:
+    setup.ai.read_error = setup.ai.embed_error = AINotAsked("the circuit is open")
+    assert (await setup.search.sentence(EXAMPLE)).mode == "words_only"
+    (usage,) = await setup.rows(SEARCH_TABLES.usage)
+    assert usage.neurons == 0
+
+
+async def test_a_script_without_spaces_is_not_one_word(setup: Setup) -> None:
+    await setup.search.sentence("200美元以下的沙漠之旅")
+    assert len(setup.ai.read) == 1
+
+
 async def test_no_tour_fits_the_filters(setup: Setup) -> None:
     await setup.example()
     setup.ai.says = {"max_price": 10, "words": "desert"}
@@ -358,6 +388,13 @@ async def test_filters_that_were_chosen_win_over_the_sentence(setup: Setup) -> N
         "max_price": 100, "month": "2027-03", "features": ["hotel_pickup", "family_friendly"]
     }  # fmt: skip
     assert found.ids == []
+
+
+async def test_a_chosen_filter_is_not_called_ignored(setup: Setup) -> None:
+    sentence = "a desert trip under 5000 EGP"
+    assert (await setup.search.sentence(sentence)).reading.ignored == ("max_price",)
+    found = await setup.search.sentence(sentence, {"max_price": 160})
+    assert (found.reading.filters, found.reading.ignored) == ({"max_price": 160}, ())
 
 
 async def test_exact_never_asks_the_reading_model(setup: Setup) -> None:

@@ -9,7 +9,7 @@ from typing import Any
 from uuid import UUID
 
 import structlog
-from sqlalchemy import ARRAY, Select, String, Text, cast, func, literal, select
+from sqlalchemy import ARRAY, Select, String, Text, cast, desc, func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.events import Envelope, TourApprovedData, parse_data
@@ -17,7 +17,7 @@ from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.metrics import Metrics
 from app.core.worker import Sessions, StepResult, backoff_delay
-from app.gateway.outbound import ResilientClient
+from app.gateway.outbound import ResilientClient, UpstreamUnavailable
 from app.models_registry import SEARCH_TABLES
 from app.modules.catalog.models import CatalogStatus, Category, Destination
 from app.modules.tours.browse import filtered, visible
@@ -132,13 +132,13 @@ class TourSource:
         """By the rules of the tour list, with one difference: a feature that the provider hasn't
         answered doesn't hide the tour. It comes after those that have it."""
         wished = filters.get("features") or ()
+        preferred = confirmed_count(wished) if wished else literal(0)
         stmt = select(
-            cast(Tour.id, String).label("doc_id"),
-            (confirmed_count(wished) if wished else literal(0)).label("preferred"),
+            cast(Tour.id, String).label("doc_id"), preferred.label("preferred")
         ).select_from(Tour)
         stmt = filtered(visible(stmt), TourFilters(**list_filters(filters)))
         if wished:
-            stmt = stmt.where(not_refused(wished))
+            stmt = stmt.where(not_refused(wished)).order_by(desc("preferred"))
         return stmt.order_by(Tour.published_at.desc(), Tour.id.desc())
 
     async def resolver(self, session: AsyncSession) -> Resolve:
@@ -274,6 +274,7 @@ class _Models:
             READER,
             examples=EXAMPLES,
             seconds=_READ_SECONDS,
+            not_sent=(UpstreamUnavailable,),
         )
         return AI(reader, self._embedder(EMBEDDERS[0], "question", _QUESTION_SECONDS, 8))
 
@@ -288,4 +289,5 @@ class _Models:
             model,
             DIMENSIONS,
             seconds=seconds,
+            not_sent=(UpstreamUnavailable,),
         )

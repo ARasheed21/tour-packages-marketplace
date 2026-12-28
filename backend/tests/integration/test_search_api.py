@@ -14,10 +14,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import utc_now
 from app.core.config import get_settings
+from app.gateway import RateLimiter
 from app.integrations.search import SEARCH_CONFIG, TourSource, search_context
 from app.models_registry import SEARCH_TABLES
 from app.modules.catalog.models import Destination
 from app.modules.tours.models import Tour, TourStatus
+from app.rate_policies import SMART_SEARCH
 from app.search.answers import Answers
 from app.search.budget import Budget
 from app.search.ports import AIUnavailable
@@ -90,13 +92,14 @@ async def test_what_was_understood_can_be_sent_back(
 ) -> None:
     db_session.add(Destination(name="Siwa", slug="siwa", country_code="EG"))
     await example(db_session)
+    later = utc_now().year + 1
     ai.says = {
-        "max_price": 200, "min_days": 1, "max_days": 3, "month": "2030-03", "group_size": 2,
+        "max_price": 200, "min_days": 1, "max_days": 3, "month": f"{later}-03", "group_size": 2,
         "min_rating": 4, "destination": "Siwa", "features": ["hotel_pickup"], "words": "desert",
     }  # fmt: skip
     sentence = (
         "a desert trip to siwa with pickup, under $200, at least 1 day and at most 3 days, "
-        "march 2030, for 2 people, rated 4"
+        f"march {later}, for 2 people, rated 4"
     )
     understood = (await ask(client, sentence))["understood"]
     sent = {k: v for k, v in understood.items() if v not in (None, []) and k != "ignored"}
@@ -207,6 +210,23 @@ async def test_the_11th_new_sentence_in_a_minute_goes_without_the_ai(
     # A sentence that is known costs nothing, and still gets everything.
     assert (await ask(client, "desert trip number 3"))["mode"] == "full"
     assert len(ai.read) == 10
+
+
+async def test_one_address_can_t_use_up_the_day_for_everyone() -> None:
+    limiter = RateLimiter()
+    allowed = [await limiter.allows(SMART_SEARCH, "a") for _ in range(11)]
+    assert allowed == [True] * 10 + [False]
+    # A new sentence costs about 9.4 of the day's 9,000 neurons.
+    assert [(i.amount, i.get_expiry()) for i in SMART_SEARCH.items] == [(10, 60), (100, 86_400)]
+
+
+@pytest.mark.parametrize("name", ["q", "words"])
+async def test_the_edge_doesn_t_keep_what_we_don_t(
+    client: AsyncClient, ai: FakeAI, name: str
+) -> None:
+    for private in ("sara@example.com", "call 01001234567"):
+        r = await client.get(URL, params={name: f"desert camp for {private}"})
+        assert (r.json()["mode"], r.headers["cache-control"]) == ("full", "no-store")
 
 
 async def test_no_log_line_holds_the_sentence(

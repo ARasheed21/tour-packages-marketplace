@@ -34,7 +34,7 @@ budget is used up it waits for 00:00 UTC. An error here never delays an approval
    tours that fit are the answer.
 2. Otherwise the AI is asked, unless its answer for the same sentence is saved: the reader for the filters
    and the words that are left, the embedder for the meaning, both at the same time. They get 2 and 1.5 seconds.
-   What the reader says is checked: only filters that we know, in their limits, and numbers that are in the
+   "This month" goes by the date in UTC. What the reader says is checked: only filters that we know, in their limits, and numbers that are in the
    sentence.
 3. The words and the meaning each give a list of at most 50 tours, only of those that are visible now and fit
    the filters. The lists are merged. Tours that have more of the wished-for features come first; a
@@ -47,9 +47,10 @@ with `words` instead of `q`: then nothing is read again.
 |---|---|
 | `full` | With all the help that was needed |
 | `no_reading` | The reader didn't answer in time: rules read the sentence |
-| `words_only` | No meaning: the AI is off, slow, out of budget, or this address asked more than 10 new sentences in a minute |
+| `words_only` | No meaning: the AI is off, slow, out of budget, or this address asked more than 10 new sentences in a minute or 100 in a day |
 
-`closest_only` is true when nothing matched well and the six nearest are shown. In the log, `search_ai_failed`,
+`closest_only` is true when nothing matched well. Then the six nearest are shown, or without
+the AI six that fit the filters. In the log, `search_ai_failed`,
 `search_ai_broke` and `search_budget_spent` say why the AI didn't help. No log line holds a sentence.
 How often it happens is in `search_usage` (`searches`, `without_ai`, `found_nothing`).
 

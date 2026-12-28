@@ -10,9 +10,12 @@ from sqlalchemy import (
     FromClause,
     Select,
     Text,
+    case,
     cast,
+    desc,
     func,
     literal,
+    literal_column,
     select,
 )
 from sqlalchemy.dialects.postgresql import REGCONFIG, TSQUERY
@@ -40,7 +43,8 @@ async def by_words(
     asked = _any_of(source.language, words.replace("\x00", " "))
     score = func.max(func.ts_rank(c.words, asked))
     stmt = _joined(source, tables, model, filters, score).where(c.words.op("@@")(asked))
-    return await _hits(session, stmt.order_by(score.desc(), c.doc_id).limit(limit))
+    stmt = stmt.order_by(desc("preferred"), score.desc(), c.doc_id)
+    return await _hits(session, stmt.limit(limit))
 
 
 async def by_meaning(
@@ -50,14 +54,18 @@ async def by_meaning(
     model: Model,
     vector: Sequence[float],
     filters: Mapping[str, Any],
+    min_closeness: float,
     limit: int = LIMIT,
 ) -> list[Hit]:
-    """The nearest items. Its score is their closeness: 1 for the same direction, 0 for none."""
+    """The nearest items. The score is their closeness: 1 for the same direction, 0 for none.
+    Preferred ones don't push others out of the list unless they are near enough themselves."""
     c = tables.entries.c
     asked = cast(literal(vector, HalfVec(len(vector))), HalfVec(len(vector)))
     distance = func.min(c.embedding.op("<=>", return_type=Float())(asked))
     stmt = _joined(source, tables, model, filters, 1 - distance).where(c.embedding.is_not(None))
-    return await _hits(session, stmt.order_by(distance, c.doc_id).limit(limit))
+    preferred: ColumnElement[int] = func.max(literal_column("allowed.preferred"))
+    near_enough = case((1 - distance >= min_closeness, preferred), else_=-1)
+    return await _hits(session, stmt.order_by(near_enough.desc(), distance, c.doc_id).limit(limit))
 
 
 async def allowed_only(
@@ -88,7 +96,7 @@ def _joined(
 ) -> Select[Any]:
     """One row per item with its best part."""
     entries = tables.entries
-    allowed: FromClause = source.allowed(filters).order_by(None).subquery()
+    allowed: FromClause = source.allowed(filters).order_by(None).subquery("allowed")
     return (
         select(
             entries.c.doc_id,
@@ -102,4 +110,7 @@ def _joined(
 
 
 async def _hits(session: AsyncSession, stmt: Select[Any]) -> list[Hit]:
-    return [Hit(r.doc_id, float(r.score), r.preferred) for r in await session.execute(stmt)]
+    """Best match first. The limit was filled with preferred items first, or they would be missing
+    from a long list."""
+    hits = [Hit(r.doc_id, float(r.score), r.preferred) for r in await session.execute(stmt)]
+    return sorted(hits, key=lambda hit: (-hit.score, hit.doc_id))

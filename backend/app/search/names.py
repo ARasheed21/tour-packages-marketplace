@@ -16,15 +16,23 @@ def _plain(name: str) -> str:
 
 
 class Names:
+    """For one search: it remembers what it was asked."""
+
     def __init__(self, items: Iterable[tuple[str, str]]) -> None:
         """Of (name, key). A name that two items share is found by none: choosing one of them
         would hide what belongs to the other."""
         self._keys: dict[str, str | None] = {}
+        self._found: dict[str, str | None] = {}
         for name, key in items:
             plain = _plain(name)
             self._keys[plain] = key if self._keys.get(plain, key) == key else None
 
     def find(self, text: str) -> str | None:
+        if text not in self._found:  # a sentence can repeat a word many times
+            self._found[text] = self._find(text)
+        return self._found[text]
+
+    def _find(self, text: str) -> str | None:
         asked = _plain(text)
         if asked in self._keys or not asked:
             return self._keys.get(asked)

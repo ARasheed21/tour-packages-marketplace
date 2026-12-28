@@ -18,6 +18,10 @@ class AIUnavailable(Exception):
     """Slow, down, refused or unreadable. Never holds the visitor's sentence: errors get logged."""
 
 
+class AINotAsked(AIUnavailable):
+    """The call was not made, so it has used nothing of the allowance."""
+
+
 class AIBudgetSpent(AIUnavailable):
     """The free allowance of the day is used up. It starts again at 00:00 UTC."""
 
