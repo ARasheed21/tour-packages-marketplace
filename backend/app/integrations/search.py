@@ -52,8 +52,9 @@ TEXT_VERSION = "1"  # raise it when `documents` or app/search/texts.py builds ot
 _LIST_NAMES = {"min_days": "min_duration", "max_days": "max_duration"}  # else the same name
 _BETWEEN = "\x1f"
 _INDEX_SECONDS = 8.0  # The worker also sends the emails: it must not wait here for long
-# A visitor waits. 95 of 100 calls took 1.56 and 1.07 seconds (docs/search/README.md).
-_READ_SECONDS = 2.0
+# A visitor waits. In the comparison of the models 95 of 100 calls took 1.56 and 1.07 seconds, but
+# from the live API 3 of 10 sentences took the reader more than 2 (docs/search/README.md).
+_READ_SECONDS = 3.0
 _QUESTION_SECONDS = 1.5
 _PAUSE_AFTER_ERROR = timedelta(minutes=5)
 
