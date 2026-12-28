@@ -199,12 +199,8 @@ class RateLimiter:
             return
         key = "/".join((policy.name, *identifiers))
         for item in policy.items:
-            try:
-                window = await self.store.hit(item, key, policy.algorithm)
-            except Exception as exc:
-                if self.metrics is not None:
-                    self.metrics.rejected("limiter_error")
-                log.warning("rate_limit_store_failed", error=type(exc).__name__)
+            window = await self._hit(item, key, policy.algorithm)
+            if window is None:
                 return
             if request is not None:
                 _remember(request, policy, item, window)
@@ -214,6 +210,28 @@ class RateLimiter:
                 if request is not None:
                     request.scope.setdefault("state", {})["rate_limited"] = policy.name
                 raise RateLimitedError(max(1, math.ceil(window.reset_at - time.time())), policy)
+
+    async def allows(self, policy: RatePolicy, *identifiers: str) -> bool:
+        """Count one use of something a request can go on without. Nobody is refused, so it is
+        not reported as a refusal."""
+        if not self.enabled:
+            return True
+        key = "/".join((policy.name, *identifiers))
+        for item in policy.items:
+            window = await self._hit(item, key, policy.algorithm)
+            if window is not None and not window.allowed:
+                return False
+        return True
+
+    async def _hit(self, item: RateLimitItem, key: str, algorithm: Algorithm) -> Window | None:
+        """None: the store failed, and the request goes through."""
+        try:
+            return await self.store.hit(item, key, algorithm)
+        except Exception as exc:
+            if self.metrics is not None:
+                self.metrics.rejected("limiter_error")
+            log.warning("rate_limit_store_failed", error=type(exc).__name__)
+            return None
 
     async def check(self, policy: RatePolicy, request: Request) -> None:
         gateway = gateway_of(request)

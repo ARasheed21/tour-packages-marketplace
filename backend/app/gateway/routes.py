@@ -45,3 +45,8 @@ def cache_public(seconds: int = 60) -> Any:
 def add_header(request: Request, name: str, value: str) -> None:
     """A header for this request's answer, whatever the route returns."""
     request.scope.setdefault("state", {}).setdefault("gateway_headers", {})[name] = value
+
+
+def no_store(request: Request) -> None:
+    """Take a `cache_public` mark back, for an answer that should not outlive this request."""
+    request.scope.get("state", {}).pop(CACHE_KEY, None)
