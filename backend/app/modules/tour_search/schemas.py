@@ -93,3 +93,21 @@ def filters_of(params: TourFilters) -> dict[str, Any]:
     """Those that were sent."""
     sent = params.model_dump(exclude={"q", "words"}, exclude_none=True)
     return {name: value for name, value in sent.items() if value != []}
+
+
+class NotFoundOut(ResponseModel):
+    sentence: str
+    searches: int = Field(description="How often, since it was first typed.")
+
+
+class SearchReportOut(ResponseModel):
+    days: int
+    searches: int
+    without_ai: int = Field(description="Those where the AI did not help, though it was needed.")
+    found_nothing: int = Field(description="No tour, or only the closest ones.")
+    neurons_today: float = Field(description="Used of the AI's allowance since 00:00 UTC.")
+    neurons_per_day: int
+    not_found: list[NotFoundOut] = Field(
+        description="The 20 most frequent sentences whose last search found nothing. Sentences "
+        "are kept for 30 days, and those with an email address or phone number not at all."
+    )

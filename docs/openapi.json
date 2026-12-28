@@ -5871,6 +5871,25 @@
         "title": "NonceResponse",
         "type": "object"
       },
+      "NotFoundOut": {
+        "properties": {
+          "searches": {
+            "description": "How often, since it was first typed.",
+            "title": "Searches",
+            "type": "integer"
+          },
+          "sentence": {
+            "title": "Sentence",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sentence",
+          "searches"
+        ],
+        "title": "NotFoundOut",
+        "type": "object"
+      },
       "NotificationOut": {
         "description": "One item of the caller's inbox.",
         "properties": {
@@ -8991,6 +9010,56 @@
           "email"
         ],
         "title": "ReviewTravelerRef",
+        "type": "object"
+      },
+      "SearchReportOut": {
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "found_nothing": {
+            "description": "No tour, or only the closest ones.",
+            "title": "Found Nothing",
+            "type": "integer"
+          },
+          "neurons_per_day": {
+            "title": "Neurons Per Day",
+            "type": "integer"
+          },
+          "neurons_today": {
+            "description": "Used of the AI's allowance since 00:00 UTC.",
+            "title": "Neurons Today",
+            "type": "number"
+          },
+          "not_found": {
+            "description": "The 20 most frequent sentences whose last search found nothing. Sentences are kept for 30 days, and those with an email address or phone number not at all.",
+            "items": {
+              "$ref": "#/components/schemas/NotFoundOut"
+            },
+            "title": "Not Found",
+            "type": "array"
+          },
+          "searches": {
+            "title": "Searches",
+            "type": "integer"
+          },
+          "without_ai": {
+            "description": "Those where the AI did not help, though it was needed.",
+            "title": "Without Ai",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "searches",
+          "without_ai",
+          "found_nothing",
+          "neurons_today",
+          "neurons_per_day",
+          "not_found"
+        ],
+        "title": "SearchReportOut",
         "type": "object"
       },
       "SeriesPoint": {
@@ -20062,6 +20131,114 @@
         "summary": "Restore Review",
         "tags": [
           "admin: reviews"
+        ]
+      }
+    },
+    "/api/v1/admin/search/report": {
+      "get": {
+        "description": "How often visitors searched with a sentence, what they typed that found nothing, and how\nmuch of today's free AI allowance is used.",
+        "operationId": "search_report_api_v1_admin_search_report_get",
+        "parameters": [
+          {
+            "description": "Today and the days before it, in UTC.",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "description": "Today and the days before it, in UTC.",
+              "maximum": 90,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNAUTHENTICATED`: There is no valid access token or refresh cookie.\n- `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.\n- `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).",
+            "x-error-codes": [
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "SESSION_ENDED"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `ACCOUNT_SUSPENDED`: An admin suspended this account.\n- `FORBIDDEN`: Accounts with this role may not do this.",
+            "x-error-codes": [
+              "ACCOUNT_SUSPENDED",
+              "FORBIDDEN"
+            ]
+          },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Search Report",
+        "tags": [
+          "admin: search"
         ]
       }
     },

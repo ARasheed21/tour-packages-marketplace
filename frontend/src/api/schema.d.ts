@@ -1140,6 +1140,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/search/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Report
+         * @description How often visitors searched with a sentence, what they typed that found nothing, and how
+         *     much of today's free AI allowance is used.
+         */
+        get: operations["search_report_api_v1_admin_search_report_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/settings": {
         parameters: {
             query?: never;
@@ -5294,6 +5315,16 @@ export interface components {
             /** Nonce */
             nonce: string;
         };
+        /** NotFoundOut */
+        NotFoundOut: {
+            /**
+             * Searches
+             * @description How often, since it was first typed.
+             */
+            searches: number;
+            /** Sentence */
+            sentence: string;
+        };
         /**
          * NotificationOut
          * @description One item of the caller's inbox.
@@ -6660,6 +6691,35 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /** SearchReportOut */
+        SearchReportOut: {
+            /** Days */
+            days: number;
+            /**
+             * Found Nothing
+             * @description No tour, or only the closest ones.
+             */
+            found_nothing: number;
+            /** Neurons Per Day */
+            neurons_per_day: number;
+            /**
+             * Neurons Today
+             * @description Used of the AI's allowance since 00:00 UTC.
+             */
+            neurons_today: number;
+            /**
+             * Not Found
+             * @description The 20 most frequent sentences whose last search found nothing. Sentences are kept for 30 days, and those with an email address or phone number not at all.
+             */
+            not_found: components["schemas"]["NotFoundOut"][];
+            /** Searches */
+            searches: number;
+            /**
+             * Without Ai
+             * @description Those where the AI did not help, though it was needed.
+             */
+            without_ai: number;
         };
         /** SeriesPoint */
         SeriesPoint: {
@@ -13239,6 +13299,81 @@ export interface operations {
             };
             /** @description - `INVALID_STATE_TRANSITION`: The current status does not allow this action. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    search_report_api_v1_admin_search_report_get: {
+        parameters: {
+            query?: {
+                /** @description Today and the days before it, in UTC. */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchReportOut"];
+                };
+            };
+            /**
+             * @description - `UNAUTHENTICATED`: There is no valid access token or refresh cookie.
+             *     - `TOKEN_EXPIRED`: The access token has expired. Refresh it and try again.
+             *     - `SESSION_ENDED`: This sign-in was ended (signed out elsewhere, or too old).
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /**
+             * @description - `ACCOUNT_SUSPENDED`: An admin suspended this account.
+             *     - `FORBIDDEN`: Accounts with this role may not do this.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters. */
+            414: {
                 headers: {
                     [name: string]: unknown;
                 };
