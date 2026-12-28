@@ -12,9 +12,11 @@ export type WebEvent =
       props: {
         destination?: string;
         category?: string;
-        sort: TourSort;
+        /** None when the best match comes first. */
+        sort?: TourSort;
         /** Whether words were typed, never which. */
         has_words: boolean;
+        by_sentence?: true;
         min_price?: string;
         max_price?: string;
         results: "0" | "1-5" | "6+";

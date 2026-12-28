@@ -6,6 +6,7 @@ import { comingMonths } from "@/lib/months";
 import { tourFeatures } from "@/test/features";
 import { API, apiError, page } from "@/test/handlers";
 import { renderApp } from "@/test/render";
+import { makeAnswer, makeFound, serveSearch } from "@/test/search";
 import { server } from "@/test/server";
 import { CATEGORIES, DESTINATIONS, makeCard } from "@/test/tours";
 
@@ -105,7 +106,7 @@ describe("Tour list", () => {
       },
     ]);
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Tours in Luxor");
-    expect(screen.getByLabelText("Place or tour")).toHaveValue("nile");
+    expect(screen.getByLabelText("What are you looking for?")).toHaveValue("nile");
   });
 
   it("puts chosen filters in the address, and back undoes them", async () => {
@@ -304,5 +305,238 @@ describe("Tour list", () => {
     await user.click(show);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(router.state.location.search).toBe("?min_price=50");
+  });
+});
+
+describe("A search with a sentence", () => {
+  const SENTENCE = "a family desert trip under $200 with hotel pickup";
+  const ASK = `/tours?ask=${encodeURIComponent(SENTENCE).replaceAll("%20", "+")}`;
+  const understood = makeAnswer({
+    max_price: "200.00",
+    group_size: 4,
+    features: ["hotel_pickup", "family_friendly"],
+    words: "desert",
+  });
+  const box = () => screen.getByLabelText("What are you looking for?");
+  const chips = () =>
+    screen
+      .queryAllByRole("button", { name: /^Remove filter: / })
+      .map((chip) => chip.getAttribute("aria-label")?.replace("Remove filter: ", ""));
+  const status = () => screen.getByRole("status");
+
+  function serve(answers: Parameters<typeof serveSearch>[0]) {
+    const { asked, handler } = serveSearch(answers);
+    const listed = recordSearches();
+    server.use(tourFeatures, handler);
+    return { asked, listed };
+  }
+
+  it("goes from the box into the address, and shows what was understood", async () => {
+    const { asked } = serve({ [SENTENCE]: understood });
+    const { user, router } = renderApp("/tours");
+    await screen.findByRole("article");
+    await user.type(box(), `  ${SENTENCE} {Enter}`);
+    await waitFor(() =>
+      expect(chips()).toEqual([
+        "“desert”",
+        "Up to $200",
+        "4 travelers",
+        "Hotel pickup",
+        "Family friendly",
+      ]),
+    );
+    expect(new URLSearchParams(router.state.location.search).get("ask")).toBe(SENTENCE);
+    expect(box()).toHaveValue(SENTENCE);
+    expect(asked).toHaveLength(1);
+    expect(within(filters()).getByLabelText("Highest price")).toHaveValue("200");
+    expect(within(filters()).getByRole("checkbox", { name: "Hotel pickup" })).toBeChecked();
+  });
+
+  it("goes on with the words and the other filters when one is removed, and back again", async () => {
+    const { asked } = serve({ [SENTENCE]: understood });
+    const { user, router } = renderApp(ASK);
+    const chip = await screen.findByRole("button", { name: "Remove filter: 4 travelers" });
+    chip.focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(router.state.location.search).toBe(
+        "?words=desert&max_price=200&features=hotel_pickup&features=family_friendly",
+      ),
+    );
+    expect(screen.getByRole("button", { name: "Remove filter: Hotel pickup" })).toHaveFocus();
+    await waitFor(() => expect(asked).toHaveLength(2));
+    const sent = new URLSearchParams(asked[1]);
+    expect(sent.get("words")).toBe("desert");
+    expect(sent.has("q")).toBe(false);
+    expect(sent.has("group_size")).toBe(false);
+    expect(box()).toHaveValue("desert");
+
+    await router.navigate(-1);
+    await waitFor(() => expect(box()).toHaveValue(SENTENCE));
+    expect(chips()).toContain("4 travelers");
+    expect(asked).toHaveLength(2); // the sentence isn't read again
+  });
+
+  it("is the plain list again when everything is removed", async () => {
+    const { listed } = serve({ "under $50": makeAnswer({ max_price: "50.00" }) });
+    const { user, router } = renderApp("/tours?ask=under+%2450");
+    await user.click(await screen.findByRole("button", { name: "Remove filter: Up to $50" }));
+    await waitFor(() => expect(router.state.location.search).toBe(""));
+    await waitFor(() => expect(listed).toEqual([{ sort: "newest" }]));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+  });
+
+  it("keeps what was chosen when a sentence follows, and forgets what an old sentence said", async () => {
+    const { asked } = serve({
+      "nile cruise": makeAnswer({ category: "city-tours", max_price: "90.00", words: "nile" }),
+    });
+    const { user, router } = renderApp("/tours?category=city-tours&sort=price_asc");
+    await screen.findByRole("article");
+    await user.type(box(), "nile cruise{Enter}");
+    await waitFor(() => expect(asked).toEqual(["category=city-tours&q=nile+cruise"]));
+    expect(router.state.location.search).toBe("?ask=nile+cruise&category=city-tours");
+
+    await user.click(await screen.findByRole("button", { name: "Remove filter: City Tours" }));
+    await waitFor(() => expect(router.state.location.search).toBe("?words=nile&max_price=90"));
+    await user.clear(box());
+    await user.type(box(), "beach under $300{Enter}");
+    await waitFor(() => expect(router.state.location.search).toBe("?ask=beach+under+%24300"));
+  });
+
+  it("changes a filter in the panel without reading the sentence again", async () => {
+    const { asked } = serve({ [SENTENCE]: understood });
+    const { user, router } = renderApp(ASK);
+    await screen.findByRole("button", { name: "Remove filter: 4 travelers" });
+    await user.selectOptions(within(filters()).getByLabelText("Destination"), "Luxor");
+    await waitFor(() =>
+      expect(router.state.location.search).toBe(
+        "?words=desert&destination=luxor&max_price=200&group_size=4&features=hotel_pickup&features=family_friendly",
+      ),
+    );
+    expect(asked.filter((query) => query.startsWith("q="))).toHaveLength(1);
+  });
+
+  it("sorts what was found in the browser", async () => {
+    const { asked } = serve({
+      desert: makeAnswer(
+        { words: "desert" },
+        {
+          items: [
+            makeFound({ id: "a", title: "Dear", price_per_person: "90.00" }),
+            makeFound({ id: "b", title: "Cheap", price_per_person: "20.00" }),
+          ],
+        },
+      ),
+    });
+    const { user, router } = renderApp("/tours?ask=desert");
+    const titles = () =>
+      screen.getAllByRole("article").map((card) => within(card).getByRole("heading").textContent);
+    await screen.findByRole("link", { name: "Dear" });
+    const sort = screen.getByLabelText("Sort by");
+    expect(sort).toHaveDisplayValue("Best match");
+    expect(within(sort).queryByRole("option", { name: "Most booked" })).toBeNull();
+    expect(titles()).toEqual(["Dear", "Cheap"]);
+    await user.selectOptions(sort, "Lowest price");
+    await waitFor(() => expect(titles()).toEqual(["Cheap", "Dear"]));
+    expect(router.state.location.search).toBe("?ask=desert&sort=price_asc");
+    expect(asked).toHaveLength(1);
+  });
+
+  it("says what a provider hasn't confirmed", async () => {
+    serve({
+      [SENTENCE]: makeAnswer(
+        { features: ["hotel_pickup"] },
+        { items: [makeFound({ not_confirmed: ["hotel_pickup"] })] },
+      ),
+    });
+    renderApp(ASK);
+    expect(await screen.findByRole("article")).toHaveTextContent("Hotel pickup not confirmed");
+  });
+
+  it("says when these are only the closest tours, also to screen readers", async () => {
+    serve({ "sushi in tokyo": makeAnswer({ words: "sushi" }, { closest_only: true }) });
+    renderApp("/tours?ask=sushi+in+tokyo");
+    await waitFor(() =>
+      expect(status()).toHaveTextContent("No exact match. These are the closest tours."),
+    );
+  });
+
+  it("says why a price in another currency was not used, also when nothing is found", async () => {
+    const price = "Prices are in US dollars, so we didn't use the price in your search.";
+    serve({
+      egp: makeAnswer({ words: "trip", ignored: ["max_price", "min_price"] }),
+      none: makeAnswer({ words: "trip", ignored: ["max_price"] }, { items: [] }),
+      hotel: makeAnswer({ words: "5 star hotel", ignored: ["min_rating"] }),
+      both: makeAnswer({ max_price: "200.00", ignored: ["max_price"] }),
+    });
+    const { router } = renderApp("/tours?ask=egp");
+    await waitFor(() => expect(status()).toHaveTextContent(price));
+    await router.navigate("/tours?ask=none");
+    await screen.findByRole("heading", { name: "No tours match your search" });
+    expect(screen.getByText(price)).toBeVisible();
+    for (const other of ["hotel", "both"]) {
+      await router.navigate(`/tours?ask=${other}`);
+      await waitFor(() => expect(status()).toHaveTextContent("1 tour"));
+      expect(status()).not.toHaveTextContent(price);
+    }
+  });
+
+  it("shows the old tours while it searches, and never an answer that comes too late", async () => {
+    let answerSlowly: (() => void) | undefined;
+    const slow = new Promise<void>((resolve) => (answerSlowly = resolve));
+    const named = (title: string) =>
+      makeAnswer({ words: title }, { items: [makeFound({ title })] });
+    serve({
+      slow: async () => {
+        await slow;
+        return named("Slow tour");
+      },
+      quick: named("Quick tour"),
+    });
+    const { user } = renderApp("/tours");
+    await screen.findByRole("link", { name: "Valley of the Kings Day Tour" });
+    await user.type(box(), "slow{Enter}");
+    await waitFor(() => expect(status()).toHaveTextContent("Searching"));
+    expect(screen.getByRole("article")).toBeInTheDocument();
+    expect(chips()).toEqual([]);
+    await user.clear(box());
+    await user.type(box(), "quick{Enter}");
+    await screen.findByRole("link", { name: "Quick tour" });
+    answerSlowly?.();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole("link", { name: "Slow tour" })).toBeNull();
+    expect(chips()).toEqual(["“Quick tour”"]);
+  });
+
+  it("says that it searches when somebody comes with a sentence", async () => {
+    serve({ slow: () => new Promise(() => undefined) });
+    renderApp("/tours?ask=slow&month=2027-03");
+    await waitFor(() => expect(status()).toHaveTextContent("Searching"));
+    expect(status().firstElementChild).not.toHaveClass("sr-only");
+    expect(chips()).toEqual(["March 2027"]);
+  });
+
+  it("offers to try again, and the filters still work", async () => {
+    server.use(http.get(`${API}/search/tours`, () => apiError(422, "VALIDATION_ERROR")));
+    const { user, router } = renderApp("/tours?ask=desert&min_rating=4");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The tours didn't load");
+    await user.click(screen.getByRole("button", { name: "Remove filter: Rated 4 and up" }));
+    await waitFor(() => expect(router.state.location.search).toBe("?ask=desert"));
+  });
+
+  it("clears the text, and keeps the other filters", async () => {
+    serve({ [SENTENCE]: understood });
+    const { user, router } = renderApp(`${ASK}&month=2027-03`);
+    await screen.findByRole("button", { name: "Remove filter: 4 travelers" });
+    await user.clear(box());
+    await user.type(box(), "{Enter}");
+    await waitFor(() => expect(router.state.location.search).toBe("?month=2027-03"));
+  });
+
+  it("explains features as wishes", async () => {
+    serve({ [SENTENCE]: understood });
+    renderApp(ASK);
+    await screen.findByRole("button", { name: "Remove filter: 4 travelers" });
+    expect(within(filters()).getByText("Tours that confirm them come first")).toBeVisible();
   });
 });

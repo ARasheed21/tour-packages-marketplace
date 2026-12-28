@@ -2,11 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useEffect, useRef } from "react";
 
-import { formatMonth, formatPrice, slugLabel } from "@/lib/format";
+import { formatMonth, formatPrice, formatTravelers, slugLabel } from "@/lib/format";
 
 import { categoriesQuery, destinationsQuery, tourFeaturesQuery } from "../api";
 import { featureName } from "../features";
-import { LENGTHS, NO_FILTERS, RATINGS, type TourFilters } from "../search";
+import { lengthLabel, NO_FILTERS, ratingLabel, type TourFilters } from "../search";
 
 function priceLabel(min: string | null, max: string | null): string | null {
   const usd = (value: string) => formatPrice(value, "USD");
@@ -32,21 +32,25 @@ export function ActiveFilters({
   const nameOf = (items: { slug: string; name: string }[] | undefined, slug: string | null) =>
     slug ? (items?.find((item) => item.slug === slug)?.name ?? slugLabel(slug)) : null;
 
-  const rating = RATINGS.find((option) => option.value === filters.minRating);
   const chips: { label: string | null | undefined; clear: Partial<TourFilters> }[] = [
+    { label: filters.words ? `“${filters.words}”` : null, clear: { words: "" } },
     { label: filters.q ? `“${filters.q}”` : null, clear: { q: null } },
     { label: nameOf(destinations.data, filters.destination), clear: { destination: null } },
     { label: nameOf(categories.data, filters.category), clear: { category: null } },
     { label: filters.month ? formatMonth(filters.month) : null, clear: { month: null } },
-    {
-      label: LENGTHS.find((option) => option.value === filters.length)?.label,
-      clear: { length: null },
-    },
+    { label: filters.length ? lengthLabel(filters.length) : null, clear: { length: null } },
     {
       label: priceLabel(filters.minPrice, filters.maxPrice),
       clear: { minPrice: null, maxPrice: null },
     },
-    { label: rating ? `Rated ${rating.label}` : null, clear: { minRating: null } },
+    {
+      label: filters.groupSize ? formatTravelers(Number(filters.groupSize)) : null,
+      clear: { groupSize: null },
+    },
+    {
+      label: filters.minRating ? `Rated ${ratingLabel(filters.minRating)}` : null,
+      clear: { minRating: null },
+    },
     ...filters.features.map((key) => ({
       label: featureName(features.data, key),
       clear: { features: filters.features.filter((other) => other !== key) },

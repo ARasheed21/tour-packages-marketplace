@@ -12,6 +12,7 @@ import {
   Map,
   MapPin,
   ScrollText,
+  SearchX,
   Settings,
   Shapes,
   ShieldBan,
@@ -96,6 +97,7 @@ function menu(waiting: ReturnType<typeof useWaiting>): WorkGroup[] {
       title: "System",
       links: [
         { to: listPath("analytics"), label: "Analytics", Icon: ChartColumn },
+        { to: listPath("search"), label: "Search", Icon: SearchX },
         { to: listPath("settings"), label: "Settings", Icon: Settings },
         { to: listPath("blocks"), label: "Blocked addresses", Icon: ShieldBan },
         { to: listPath("api-keys"), label: "API keys", Icon: KeyRound },

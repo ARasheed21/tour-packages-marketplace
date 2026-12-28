@@ -40,7 +40,7 @@ describe("Moving to another page", () => {
   it("leaves the focus alone when only the filters change", async () => {
     const { router } = renderApp("/tours");
     await screen.findByRole("article");
-    const box = screen.getByLabelText("Place or tour");
+    const box = screen.getByLabelText("What are you looking for?");
     box.focus();
     await router.navigate("/tours?q=nile");
     await waitFor(() => expect(box).toHaveValue("nile"));

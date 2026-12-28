@@ -6,6 +6,13 @@ import { renderApp } from "@/test/render";
 
 afterEach(() => localStorage.clear());
 
+it("says what happens to a typed search", async () => {
+  renderApp("/privacy");
+  await screen.findByRole("heading", { name: "Searching" });
+  expect(screen.getByText(/Cloudflare/)).toHaveTextContent(/30 days, without your name or account/);
+  expect(screen.queryByText(/The words you search for are not kept/)).toBeNull();
+});
+
 describe("the switch for counting visits", () => {
   it("turns counting off in this browser, and on again", async () => {
     const analytics = createAnalytics({ endpoint: "/collect" });

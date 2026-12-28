@@ -13,6 +13,7 @@ export type AdminListName =
   | "media"
   | "analytics"
   | "pricing"
+  | "search"
   | "settings"
   | "blocks"
   | "api-keys"
