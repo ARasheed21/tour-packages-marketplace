@@ -59,7 +59,7 @@ from the marketplace lets another project use it.
   sentence with an email address or a phone number is not saved, and the edge doesn't keep its answer.
 - Measured with 5,040 invented tours on a test machine: about 47 ms per search without the AI's time, and
   the two lists 5 to 33 ms each. No further index is needed.
-- The embedder is asked a second time when it hasn't answered after 1 second. On the live site it missed 1.5
-  seconds in 3 of 10 new sentences and 3 seconds in 5 of 10, while most calls took less than one: waiting
-  longer didn't help. A second call costs about 0.01 neurons. The reader answered in time and costs 9, so it
-  is asked once.
+- The embedder is asked a second time when it hasn't answered after 1 second. On the live site (28 December
+  2026) it missed 1.5 seconds in 3 of 10 new sentences, and with 3 seconds it missed those in 5 of 10. Asked
+  alone it missed 2 of 24 and mostly took less than one. So waiting longer didn't help. A second call costs
+  about 0.01 neurons. The reader answered in time and costs 9, so it is asked once.

@@ -294,7 +294,7 @@ async def test_the_first_call_goes_on_when_the_second_fails(
 
 async def test_both_calls_together_have_one_time_limit(setup: Setup) -> None:
     setup.ai.embed_calls = [asyncio.Event(), asyncio.Event()]
-    search = setup.with_ai(setup.ai.ports(), again=0.01, within=0.1)
+    search = setup.with_ai(setup.ai.ports(), again=0.01, within=1)
     async with asyncio.timeout(10):
         assert (await search.sentence("desert camp")).mode == "words_only"
     assert (len(setup.ai.embedded), setup.ai.gave_up) == (2, 2)

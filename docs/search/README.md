@@ -52,10 +52,11 @@ with `words` instead of `q`: then nothing is read again.
 | `no_reading` | The reader didn't answer in time: rules read the sentence |
 | `words_only` | No meaning: the AI is off, slow, out of budget, or this address asked more than 10 new sentences in a minute or 100 in a day |
 
-`closest_only` is true when nothing matched well. Then the six nearest are shown, or without
-the AI six that fit the filters. In the log, `search_ai_failed`,
-`search_ai_broke` and `search_budget_spent` say why the AI didn't help. No log line holds a sentence.
-How often it happens is in `search_usage` (`searches`, `without_ai`, `found_nothing`).
+`closest_only` is true when nothing matched well. Then the six nearest are shown, or without the AI six that
+fit the filters. In the log, `search_ai_failed`, `search_ai_broke` and `search_budget_spent` say why the AI
+didn't help. `search_asked_again` stands there for each second call to the embedder, with who answered
+(`won`). No log line holds a sentence. How often it happens is in `search_usage` (`searches`, `without_ai`,
+`found_nothing`).
 
 `tests/integration/test_search_quality.py` keeps the quality: the 50 searches with the models' saved
 answers. Run it with `-s` to see the numbers.

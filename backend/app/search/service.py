@@ -168,6 +168,7 @@ class Search:
             return (await ai.embedder.embed([text], query=True))[0]
 
         async def embed_again() -> list[float]:
+            # If the first call answers just now, 0.01 neurons too many can stay counted.
             if not await self._budget.take(to_embed):
                 raise AIUnavailable("no budget for a second call")
             try:
