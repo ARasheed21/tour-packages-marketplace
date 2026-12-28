@@ -44,6 +44,7 @@ describe("What the search does not find, for admins", () => {
     expect(screen.getByText("5%")).toBeVisible();
     expect(screen.getByText("1,235")).toBeVisible();
     expect(screen.getByText(/of 10,000 free/)).toBeVisible();
+    expect(screen.getByText(/Times count from when it was first typed/)).toBeVisible();
 
     await user.click(screen.getByRole("link", { name: "7 days" }));
     await screen.findByRole("link", { name: "7 days", current: "page" });
@@ -53,7 +54,7 @@ describe("What the search does not find, for admins", () => {
   it("has no shares without a search", async () => {
     serve({ searches: 0, without_ai: 0, found_nothing: 0, neurons_today: 0, not_found: [] });
     renderApp("/admin/search");
-    expect(await screen.findByText("Every sentence found something.")).toBeVisible();
+    expect(await screen.findByText("No sentence to show for this period.")).toBeVisible();
     expect(screen.queryByText(/NaN|%/)).toBeNull();
   });
 

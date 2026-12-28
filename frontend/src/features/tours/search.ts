@@ -159,7 +159,8 @@ function group(value: string | null): string | null {
 
 function days(value: string | null): string | null {
   const { min, max } = lengthRange(value);
-  return [min, max].some((n) => n === 0 || (n ?? 0) > MAX_DAYS) ? null : lengthOf(min, max);
+  const refused = [min, max].some((n) => n === 0 || (n ?? 0) > MAX_DAYS);
+  return refused || (min && max && min > max) ? null : lengthOf(min, max);
 }
 
 /** Counts an emoji as one character, as the API does. Half an emoji can't be sent, so it goes. */
@@ -253,14 +254,7 @@ export function toApiQuery(filters: TourFilters): ApiQuery {
 export function toSearchQuery(filters: TourFilters): SearchQuery {
   const query: SearchQuery = toConditions(filters);
   if (filters.words) query.words = filters.words;
-  if (filters.ask) {
-    query.q = filters.ask;
-    if (filters.length) {
-      // What was chosen wins over the sentence. With one end missing, the sentence would set it.
-      query.min_duration ??= 1;
-      query.max_duration ??= MAX_DAYS;
-    }
-  }
+  if (filters.ask) query.q = filters.ask;
   return query;
 }
 

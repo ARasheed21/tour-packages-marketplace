@@ -22066,7 +22066,7 @@ export interface operations {
                 min_rating?: number | string | null;
                 /** @description Only tours with a date in this month that can be booked, such as `2027-03`. Months follow the calendar where the tour happens. `min_price` and `max_price` then count for the dates in it. */
                 month?: string | null;
-                /** @description What the visitor is looking for, in their own words: `a desert trip under $200 with hotel pickup`. The filters that it holds are in `understood`. Filters that are sent beside it win over those. */
+                /** @description What the visitor is looking for, in their own words: `a desert trip under $200 with hotel pickup`. The filters that it holds are in `understood`. Filters that are sent beside it win over those, and features are added to them. */
                 q?: string | null;
                 /** @description `understood.words` of an earlier answer, sent with the filters that are left. Nothing is read from it, so a filter that was removed stays away. Not together with `q`. */
                 words?: string | null;

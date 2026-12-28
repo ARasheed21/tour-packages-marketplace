@@ -442,6 +442,59 @@ describe("A search with a sentence", () => {
     expect(asked).toHaveLength(1);
   });
 
+  it("keeps the order of the old tours while the next search is on its way", async () => {
+    const items = [
+      makeFound({ id: "a", title: "Dear", price_per_person: "90.00" }),
+      makeFound({ id: "b", title: "Cheap", price_per_person: "20.00" }),
+    ];
+    const { handler } = serveSearch({
+      desert: makeAnswer({ words: "desert", max_price: "95.00" }, { items }),
+      "": () => new Promise(() => undefined),
+    });
+    server.use(handler);
+    const { user } = renderApp("/tours?ask=desert&sort=price_asc");
+    await user.click(await screen.findByRole("button", { name: "Remove filter: Up to $95" }));
+    await waitFor(() => expect(status()).toHaveTextContent("Searching"));
+    const [first] = screen.getAllByRole("article");
+    expect(first).toHaveTextContent("Cheap");
+  });
+
+  it("doesn't erase a price that is being typed when the answer comes", async () => {
+    let answerNow: (() => void) | undefined;
+    const wait = new Promise<void>((resolve) => (answerNow = resolve));
+    serve({
+      desert: async () => {
+        await wait;
+        return makeAnswer({ words: "desert", max_price: "200.00" });
+      },
+    });
+    const { user, router } = renderApp("/tours?ask=desert");
+    const lowest = within(await screen.findByRole("group", { name: "Filters" })).getByLabelText(
+      "Lowest price",
+    );
+    await user.type(lowest, "50");
+    answerNow?.();
+    await screen.findByRole("button", { name: "Remove filter: Up to $200" });
+    expect(lowest).toHaveValue("50");
+    await user.type(lowest, "{Enter}");
+    await waitFor(() =>
+      expect(router.state.location.search).toBe("?words=desert&min_price=50&max_price=200"),
+    );
+  });
+
+  it("says when there are more tours than it can show", async () => {
+    const items = Array.from({ length: 50 }, (_, i) => makeFound({ id: `t${i}` }));
+    serve({
+      desert: makeAnswer({ words: "desert" }, { items }),
+      luxor: makeAnswer({ destination: "luxor" }, { items }),
+    });
+    const { router } = renderApp("/tours?ask=desert");
+    await waitFor(() => expect(status()).toHaveTextContent("The 50 best matches"));
+    // Nothing was compared: these are the newest that fit.
+    await router.navigate("/tours?ask=luxor");
+    await waitFor(() => expect(status()).toHaveTextContent("Showing the first 50 tours"));
+  });
+
   it("says what a provider hasn't confirmed", async () => {
     serve({
       [SENTENCE]: makeAnswer(

@@ -268,13 +268,16 @@ def _claims(item: Filter, text: str) -> list[_Claim]:
             and not _NOT_THIS_LONG_BEFORE.search(text[: match.start()])
             and not _NOT_THIS_LONG_AFTER.match(text, match.end())
         ):
-            limit = units.limit.search(re.sub(r"\ban?\s+$", "", text[: match.start()]))
+            ahead = units.limit.search(re.sub(r"\ban?\s+$", "", text[: match.start()]))
+            behind = None if ahead else units.limit_after.match(text, match.end())
+            limit = ahead or behind
             side: Direction | None = None
             if limit:
                 side = "most" if limit["most"] else "least"
-            start = limit.start() if limit else match.start()
+            start = ahead.start() if ahead else match.start()
+            end = behind.end() if behind else match.end()
             value = float(_factor(units, match[0]))
-            claims.append(_Claim(value, (start, match.end()), "own", side, False))
+            claims.append(_Claim(value, (start, end), "own", side, False))
     return claims
 
 

@@ -70,7 +70,11 @@ from the marketplace lets another project use it.
   stays for browsing with filters and for old links.
 - What was chosen before a sentence was typed stays and wins over it. After a chip was removed, all filters come
   from that sentence, so the next sentence starts without them.
-- A chosen length sends both of its ends. Otherwise "up to 3 days" in the sentence would add an end to "8 days or more".
+- When a chosen end of a range and the sentence's other end leave nothing between them ("from $300" and "under
+  $200"), the sentence's goes. Features are wishes, so chosen ones are added to those of the sentence.
+- A sentence is noted as not found only when no other filters were chosen beside it. Otherwise "desert" would
+  look like something that is missing when only the month has no dates.
+- Cloudflare's own log line per request is off, because it holds the whole address and so the sentence.
 - The browser sorts what was found: at most 50 tours, which it has already. "Most booked" is missing there,
   because the cards don't have that number.
 - The visitor isn't told when the AI didn't help. They can't do anything about it, and admins see how often it happens.

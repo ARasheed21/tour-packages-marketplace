@@ -51,6 +51,7 @@ describe("readFilters", () => {
         "destination=Not%20a%20slug&category=../x&min_price=abc&max_price=-5&length=x&min_rating=11&group_size=0&sort=random&month=2027-13",
       ),
     ).toEqual(NO_FILTERS);
+    expect(read("length=5-2")).toEqual(NO_FILTERS);
     expect(read("min_price=100000000&max_price=1.234")).toEqual(NO_FILTERS);
     expect(read(`destination=${"a".repeat(81)}`)).toEqual(NO_FILTERS);
   });
@@ -155,17 +156,6 @@ describe("a search with a sentence", () => {
     expect(toSearchQuery(read("ask=desert+trip&month=2027-03&sort=rating"))).toEqual({
       q: "desert trip",
       month: "2027-03",
-    });
-  });
-
-  it("sends both ends of a chosen length, so that the sentence can't change one of them", () => {
-    expect(toSearchQuery(read("ask=x&length=8%2B"))).toMatchObject({
-      min_duration: 8,
-      max_duration: 365,
-    });
-    expect(toSearchQuery(read("ask=x&length=-5"))).toMatchObject({
-      min_duration: 1,
-      max_duration: 5,
     });
   });
 

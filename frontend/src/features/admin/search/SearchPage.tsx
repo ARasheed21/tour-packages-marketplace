@@ -72,11 +72,12 @@ function Results({ data }: { data: SearchReport }) {
             />
           </ScrollBox>
         ) : (
-          <p className="text-sm text-muted-foreground">Every sentence found something.</p>
+          <p className="text-sm text-muted-foreground">No sentence to show for this period.</p>
         )}
         <Note>
-          The 20 most frequent ones. Sentences are kept for 30 days without who typed them. Those
-          that needed no AI, or have an email address or phone number in them, are not listed.
+          The 20 most frequent ones. Times count from when it was first typed. Sentences are kept
+          for 30 days, without who typed them. Those that needed no AI, were typed beside chosen
+          filters, or have an email address or phone number in them are not listed.
         </Note>
       </Section>
     </div>

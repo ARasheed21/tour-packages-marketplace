@@ -23,7 +23,7 @@ class TourQuestion(TourFilters):
         Field(
             description="What the visitor is looking for, in their own words: `a desert trip "
             "under $200 with hotel pickup`. The filters that it holds are in `understood`. "
-            "Filters that are sent beside it win over those."
+            "Filters that are sent beside it win over those, and features are added to them."
         ),
     ] = None
     words: Annotated[

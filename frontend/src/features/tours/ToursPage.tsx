@@ -13,7 +13,7 @@ import { cn } from "@/lib/cn";
 import { slugLabel } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
-import { destinationsQuery, tourFeaturesQuery, tourSearchQuery } from "./api";
+import { destinationsQuery, type SentenceAnswer, tourFeaturesQuery, tourSearchQuery } from "./api";
 import { ActiveFilters } from "./components/ActiveFilters";
 import { FilterPanel } from "./components/FilterPanel";
 import { SearchNotice } from "./components/SearchNotice";
@@ -216,9 +216,11 @@ const GRID = "grid gap-x-6 gap-y-8 sm:grid-cols-2 xl:grid-cols-3";
 /** The API gives no more than this for a sentence. */
 const MOST_FOUND = 50;
 
-function countLabel(count: number, more: boolean, sentence: boolean): string {
-  if (sentence && count >= MOST_FOUND) return `The ${count} best matches`;
-  if (more) return `Showing the first ${count} tours`;
+function countLabel(count: number, more: boolean, answer: SentenceAnswer | null): string {
+  const full = answer !== null && count >= MOST_FOUND;
+  if (full && answer.understood.words) return `The ${count} best matches`;
+  // Nothing but filters: these are the newest ones that fit, and none is a better match.
+  if (more || full) return `Showing the first ${count} tours`;
   return count === 1 ? "1 tour" : `${count} tours`;
 }
 
@@ -286,10 +288,11 @@ function Results({
 }) {
   const found = search.data?.pages.flatMap((page) => page.items) ?? [];
   const sentence = isSentence(address);
-  const tours = answer ? sortFound(found, address.sort) : found;
+  const [firstPage] = search.data?.pages ?? [];
+  // Also the old ones, so that they don't change places while the next search is on its way.
+  const tours = firstPage?.answer ? sortFound(found, address.sort) : found;
   const { data: features } = useQuery(tourFeaturesQuery);
 
-  const [firstPage] = search.data?.pages ?? [];
   // Another order of what a sentence found is not another search.
   const searched = sentence ? { ...address, sort: NO_FILTERS.sort } : address;
   const { sort } = address;
@@ -367,7 +370,7 @@ function Results({
       text={
         search.isPlaceholderData
           ? "Searching"
-          : countLabel(tours.length, search.hasNextPage, answer !== null)
+          : countLabel(tours.length, search.hasNextPage, answer)
       }
       notice={notice}
       busy={search.isPlaceholderData}

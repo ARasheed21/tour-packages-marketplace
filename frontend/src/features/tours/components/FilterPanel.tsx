@@ -74,18 +74,20 @@ function PriceFilter({
   formId?: string;
   onApplied?: () => void;
 }) {
-  const applied = `${filters.minPrice ?? ""}|${filters.maxPrice ?? ""}`;
-  const [shown, setShown] = useState(applied);
+  const { minPrice, maxPrice } = filters;
+  const applied = `${minPrice ?? ""}|${maxPrice ?? ""}`;
+  const [shown, setShown] = useState({ minPrice, maxPrice });
   const [min, setMin] = useState(filters.minPrice ?? "");
   const [max, setMax] = useState(filters.maxPrice ?? "");
   const [error, setError] = useState<string | null>(null);
   const errorId = useId();
 
-  // The range changed elsewhere: a removed chip, the back button.
-  if (shown !== applied) {
-    setShown(applied);
-    setMin(filters.minPrice ?? "");
-    setMax(filters.maxPrice ?? "");
+  // The range changed elsewhere: a removed chip, the back button, a sentence that is understood
+  // now. The other end stays as it is: somebody may be typing there.
+  if (shown.minPrice !== minPrice || shown.maxPrice !== maxPrice) {
+    setShown({ minPrice, maxPrice });
+    if (shown.minPrice !== minPrice) setMin(minPrice ?? "");
+    if (shown.maxPrice !== maxPrice) setMax(maxPrice ?? "");
     setError(null);
   }
 

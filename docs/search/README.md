@@ -69,7 +69,7 @@ answers. Run it with `-s` to see the numbers.
 
 Admins see it under **Search**: how many searches there were, how many found nothing or went without the AI,
 today's neurons, and the 20 most frequent sentences whose last search found nothing. Sentences that needed no
-AI are only in the counts, because only those that the AI answered are saved.
+AI, or were typed beside chosen filters, are only in the counts.
 
 ## Turning it on
 

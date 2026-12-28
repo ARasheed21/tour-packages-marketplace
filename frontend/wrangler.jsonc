@@ -26,5 +26,11 @@
   "triggers": { "crons": ["5,35 * * * *"] },
   // EDGE_SECRET (or its older name PROXY_SECRET) and JOBS_API_KEY are secrets, set in Cloudflare: Settings,
   // Variables and Secrets.
-  "observability": { "enabled": true },
+  // Our own line per request (worker/edge/log.ts) is enough. Cloudflare's own would hold the whole
+  // address, and with it what somebody typed into the search.
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+  },
 }

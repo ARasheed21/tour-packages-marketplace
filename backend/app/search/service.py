@@ -70,6 +70,24 @@ class _Needs:
     vector: bool
 
 
+def _with_chosen(
+    filters: Sequence[Filter], read: Mapping[str, Any], given: Mapping[str, Any]
+) -> dict[str, Any]:
+    """What was chosen wins over what a sentence says. Of a range that would end before it starts,
+    the sentence's end goes. Wishes are added up: a lost one would hide a provider's "no" to it."""
+    together = {**read, **given}
+    for item in filters:
+        name = item.name
+        if item.kind == "any_of" and name in read and name in given:
+            either = {*read[name], *given[name]}
+            together[name] = [choice.key for choice in item.choices if choice.key in either]
+        if name in read and name not in given and item.other_end and item.other_end in given:
+            chosen = given[item.other_end]
+            if read[name] < chosen if item.kind == "at_most" else read[name] > chosen:
+                del together[name]
+    return together
+
+
 async def _always() -> bool:
     return True
 
@@ -102,7 +120,8 @@ class Search:
         *,
         may_use_ai: Allowed = _always,
     ) -> Found:
-        """`given` are filters that were chosen beside the sentence: they win over it.
+        """`given` are filters that were chosen beside the sentence: they win over it, and choices
+        of which there can be several are added to those that it names.
         `may_use_ai` is asked only when a new answer of the AI is needed."""
         today = self._clock().astimezone(UTC).date()
         filters = self._config.filters
@@ -127,10 +146,12 @@ class Search:
         given = given or {}
         reading = replace(
             reading,
-            filters={**reading.filters, **given},
+            filters=_with_chosen(filters, reading.filters, given),
             ignored=tuple(name for name in reading.ignored if name not in given),
         )
-        return await self._found(text, reading, saved.vector, mode)
+        # With other filters beside it, they can be why nothing fits.
+        note = None if given else text
+        return await self._found(reading, saved.vector, mode, note=note)
 
     async def exact(
         self, words: str, filters: Mapping[str, Any], *, may_use_ai: Allowed = _always
@@ -144,7 +165,7 @@ class Search:
             if saved.vector is None:
                 saved = await self._asked(words, saved, _Needs(False, True), may_use_ai)
                 mode = "full" if saved.vector is not None else "words_only"
-        return await self._found(words, reading, saved.vector, mode)
+        return await self._found(reading, saved.vector, mode)
 
     def _looked_for(self, words: str) -> str:
         return to_look_for(words, self._config.ignored_words)
@@ -222,8 +243,14 @@ class Search:
     # --- the lists ------------------------------------------------------------------------
 
     async def _found(
-        self, text: str, reading: Reading, vector: Sequence[float] | None, mode: Mode
+        self,
+        reading: Reading,
+        vector: Sequence[float] | None,
+        mode: Mode,
+        *,
+        note: str | None = None,
     ) -> Found:
+        """`note` is the sentence, to note with its saved answer whether it found something."""
         words, filters = self._looked_for(reading.words), reading.filters
         where = (self._source, self._tables, self._config.embedder)
         async with self._sessions() as session:
@@ -242,13 +269,14 @@ class Search:
                         closest = await allowed_only(session, self._source, filters, _CLOSEST)
                 ids = merged([with_words, close]) or merged([closest[:_CLOSEST]])
                 found = Found(ids[:LIMIT], reading, mode, closest_only=bool(closest))
-        await self._not_vital(self._counted(text, found), "count")
+        await self._not_vital(self._counted(note, found), "count")
         return found
 
-    async def _counted(self, text: str, found: Found) -> None:
+    async def _counted(self, sentence: str | None, found: Found) -> None:
         nothing = found.closest_only or not found.ids
         today = self._clock().astimezone(UTC).date()
-        await self._answers.used(text, today, 0 if nothing else len(found.ids))
+        if sentence is not None:
+            await self._answers.used(sentence, today, 0 if nothing else len(found.ids))
         await self._budget.count(
             searches=1, without_ai=int(found.mode != "full"), found_nothing=int(nothing)
         )
