@@ -15,6 +15,7 @@ from app.integrations.search import TourSource
 from app.models_registry import SEARCH_TABLES
 from app.modules.catalog.models import Destination
 from app.modules.tours.models import Tour
+from app.search import service
 from app.search.answers import Answers
 from app.search.budget import Budget
 from app.search.ports import AIBudgetSpent, AINotAsked, AIUnavailable
@@ -138,6 +139,15 @@ class Setup:
 
 
 @pytest.fixture
+def logs(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    """What the search logs. `capture_logs` misses it once an earlier test has used that logger."""
+    capture = structlog.testing.LogCapture()
+    logger = structlog.wrap_logger(structlog.PrintLogger(), processors=[capture])
+    monkeypatch.setattr(service, "log", logger)
+    return capture.entries
+
+
+@pytest.fixture
 def setup(sessions: Sessions, engine: AsyncEngine) -> Setup:
     return Setup(sessions, engine)
 
@@ -171,13 +181,13 @@ async def test_the_same_sentence_asks_the_ai_once(setup: Setup) -> None:
 
 
 @pytest.mark.parametrize("error", [AIUnavailable("down"), RuntimeError(EXAMPLE)])
-async def test_the_reading_model_fails(setup: Setup, error: Exception) -> None:
+async def test_the_reading_model_fails(setup: Setup, logs: list[Any], error: Exception) -> None:
     right = await setup.example()
     setup.ai.read_error = error
-    with structlog.testing.capture_logs() as logs:
-        found = await setup.search.sentence(EXAMPLE)
+    found = await setup.search.sentence(EXAMPLE)
     assert (found.ids, found.mode) == (right, "no_reading")
     assert found.reading.filters == {k: v for k, v in EXAMPLE_READ.items() if k != "words"}
+    assert [e["event"] for e in logs] in (["search_ai_failed"], ["search_ai_broke"])
     assert "desert" not in str(logs).lower()
     # The next visitor gets the AI's reading, not the rules'.
     setup.ai.read_error, setup.ai.says = None, EXAMPLE_READ
@@ -255,7 +265,7 @@ async def test_a_saved_answer_needs_no_permission(setup: Setup) -> None:
 
 @pytest.mark.parametrize("table", ["search_answers", "search_usage"])
 async def test_an_answer_that_cannot_be_noted_is_still_given(
-    setup: Setup, monkeypatch: pytest.MonkeyPatch, table: str
+    setup: Setup, logs: list[Any], monkeypatch: pytest.MonkeyPatch, table: str
 ) -> None:
     right = await setup.example()
     setup.ai.says = EXAMPLE_READ
@@ -265,8 +275,7 @@ async def test_an_answer_that_cannot_be_noted_is_still_given(
 
     monkeypatch.setattr(*((Answers, "save") if table == "search_answers" else (Budget, "count")),
                         broken)  # fmt: skip
-    with structlog.testing.capture_logs() as logs:
-        assert (await setup.search.sentence(EXAMPLE)).ids == right
+    assert (await setup.search.sentence(EXAMPLE)).ids == right
     assert [e["event"] for e in logs] == ["search_note_failed"]
     assert "desert" not in str(logs).lower()
 
