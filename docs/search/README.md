@@ -33,8 +33,10 @@ budget is used up it waits for 00:00 UTC. An error here never delays an approval
 1. Rules read the sentence: prices, days, people, months, places, features. If that was all of it, the
    tours that fit are the answer.
 2. Otherwise the AI is asked, unless its answer for the same sentence is saved: the reader for the filters
-   and the words that are left, the embedder for the meaning, both at the same time. They get 2 and 1.5 seconds.
-   "This month" goes by the date in UTC. What the reader says is checked: only filters that we know, in their limits, and numbers that are in the
+   and the words that are left, the embedder for the meaning, both at the same time. They get 3 and 1.5
+   seconds: in the comparison of the models 95 of 100 calls took 1.56 and 1.07, but with 2 for the reader,
+   3 of 10 new sentences on the live site were left to the rules. "This month" goes by the date in UTC. What
+   the reader says is checked: only filters that we know, in their limits, and numbers that are in the
    sentence.
 3. The words and the meaning each give a list of at most 50 tours, only of those that are visible now and fit
    the filters. The lists are merged. Tours that have more of the wished-for features come first; a
