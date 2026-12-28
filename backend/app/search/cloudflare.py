@@ -10,7 +10,8 @@ from typing import Any
 
 import httpx
 
-from app.search.ports import AIBudgetSpent, AIUnavailable, HttpClient
+from app.search.budget import estimated_neurons
+from app.search.ports import AIBudgetSpent, AINotAsked, AIUnavailable, HttpClient
 from app.search.prompt import Example, answer_schema, instructions
 from app.search.types import Filter, Model
 
@@ -20,6 +21,7 @@ _ADDRESS = "https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/{mode
 _ALLOWANCE_USED_UP = 3036
 SECONDS = 10.0
 _MOST_TOKENS_OUT = 250
+_USUAL_TOKENS_OUT = 80
 _MOST_TRIES_TO_PARSE = 20
 
 # These take OpenAI's form of a chat, and think before they answer unless told not to.
@@ -35,7 +37,10 @@ class _WorkersAI:
         model: Model,
         on_usage: OnUsage | None = None,
         seconds: float = SECONDS,
+        not_sent: tuple[type[Exception], ...] = (),
     ) -> None:
+        """`not_sent`: the client's errors that mean that it didn't make the call."""
+        self._not_sent = not_sent
         self.model = model
         self._seconds = seconds
         self._http = http
@@ -54,7 +59,8 @@ class _WorkersAI:
                     "POST", self._url, safe=False, headers=self._headers, json=body
                 )
         except Exception as exc:
-            failure = AIUnavailable(type(exc).__name__)
+            kind = AINotAsked if isinstance(exc, self._not_sent) else AIUnavailable
+            failure = kind(type(exc).__name__)
         else:
             answer = _json(response)
             result = answer.get("result")
@@ -103,9 +109,14 @@ class WorkersAIReader(_WorkersAI):
         examples: Sequence[Example] = (),
         on_usage: OnUsage | None = None,
         seconds: float = SECONDS,
+        not_sent: tuple[type[Exception], ...] = (),
     ) -> None:
-        super().__init__(http, account_id, token, model, on_usage, seconds)
+        super().__init__(http, account_id, token, model, on_usage, seconds, not_sent)
         self._examples = examples
+
+    def neurons(self, sentence: str, filters: Sequence[Filter], today: date) -> float:
+        texts = [instructions(filters, today, self._examples), sentence]
+        return estimated_neurons(self.model, texts, _USUAL_TOKENS_OUT)
 
     async def read(self, sentence: str, filters: Sequence[Filter], today: date) -> dict[str, Any]:
         schema: dict[str, Any] = answer_schema(filters)
@@ -169,8 +180,9 @@ class WorkersAIEmbedder(_WorkersAI):
         *,
         on_usage: OnUsage | None = None,
         seconds: float = SECONDS,
+        not_sent: tuple[type[Exception], ...] = (),
     ) -> None:
-        super().__init__(http, account_id, token, model, on_usage, seconds)
+        super().__init__(http, account_id, token, model, on_usage, seconds, not_sent)
         self.dimensions = dimensions
 
     async def embed(self, texts: Sequence[str], *, query: bool) -> list[list[float]]:
@@ -196,7 +208,8 @@ class WorkersAIEmbedder(_WorkersAI):
             isinstance(vector, list)
             and len(vector) == self.dimensions
             and all(type(n) in (int, float) and math.isfinite(n) for n in vector)
-            and any(vector)
+            # The column holds numbers of 16 bits, up to 65,504 and in small steps.
+            and 0.001 <= max(map(abs, vector)) <= 60_000
         )
 
 

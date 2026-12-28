@@ -5169,6 +5169,127 @@
         "title": "ForgotPasswordRequest",
         "type": "object"
       },
+      "FoundTourOut": {
+        "properties": {
+          "average_rating": {
+            "title": "Average Rating",
+            "type": "string"
+          },
+          "category": {
+            "$ref": "#/components/schemas/CategoryRef"
+          },
+          "cover_image": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TourImageOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/DestinationRef"
+          },
+          "duration_days": {
+            "title": "Duration Days",
+            "type": "integer"
+          },
+          "from_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The lowest price among the dates that can be booked, or `price_per_person` when there is none. When a date sells out or starts, it follows within the hour.",
+            "title": "From Price"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_featured": {
+            "title": "Is Featured",
+            "type": "boolean"
+          },
+          "not_confirmed": {
+            "default": [],
+            "description": "Wished-for features that the provider hasn't answered.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Not Confirmed",
+            "type": "array"
+          },
+          "price_per_person": {
+            "title": "Price Per Person",
+            "type": "string"
+          },
+          "prices_differ": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether some dates that can be booked cost something else than `from_price`.",
+            "title": "Prices Differ"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ProviderRef"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "review_count": {
+            "title": "Review Count",
+            "type": "integer"
+          },
+          "short_description": {
+            "title": "Short Description",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "slug",
+          "short_description",
+          "category",
+          "destination",
+          "provider",
+          "cover_image",
+          "duration_days",
+          "price_per_person",
+          "currency",
+          "average_rating",
+          "review_count",
+          "is_featured",
+          "published_at"
+        ],
+        "title": "FoundTourOut",
+        "type": "object"
+      },
       "FunnelOut": {
         "properties": {
           "counting_since": {
@@ -10240,6 +10361,44 @@
         "title": "TourRejectRequest",
         "type": "object"
       },
+      "TourSearchAnswer": {
+        "properties": {
+          "closest_only": {
+            "description": "Nothing matched well. The tours are the closest ones there are.",
+            "title": "Closest Only",
+            "type": "boolean"
+          },
+          "items": {
+            "description": "At most 50, best first.",
+            "items": {
+              "$ref": "#/components/schemas/FoundTourOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "mode": {
+            "description": "`full`: with all the help that was needed. `no_reading`: simple rules read the sentence. `words_only`: the tours were compared by their words, not by meaning.",
+            "enum": [
+              "full",
+              "no_reading",
+              "words_only"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "understood": {
+            "$ref": "#/components/schemas/UnderstoodOut"
+          }
+        },
+        "required": [
+          "items",
+          "understood",
+          "mode",
+          "closest_only"
+        ],
+        "title": "TourSearchAnswer",
+        "type": "object"
+      },
       "TourSort": {
         "enum": [
           "newest",
@@ -10655,6 +10814,137 @@
           "password"
         ],
         "title": "TravelerRegister",
+        "type": "object"
+      },
+      "UnderstoodOut": {
+        "description": "The filters that were used, by the names they have in the request.",
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination"
+          },
+          "features": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Features",
+            "type": "array"
+          },
+          "group_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Size"
+          },
+          "ignored": {
+            "default": [],
+            "description": "Filters whose number was not used, such as a price in another currency than US dollars.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Ignored",
+            "type": "array"
+          },
+          "max_duration": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Duration"
+          },
+          "max_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Price"
+          },
+          "min_duration": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Duration"
+          },
+          "min_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Price"
+          },
+          "min_rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Rating"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
+          "words": {
+            "description": "What else was looked for in the tours' texts.",
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "words"
+        ],
+        "title": "UnderstoodOut",
         "type": "object"
       },
       "UnreadCount": {
@@ -32192,65 +32482,11 @@
         ]
       }
     },
-    "/api/v1/tour-features": {
+    "/api/v1/search/tours": {
       "get": {
-        "description": "What providers can confirm about a tour, in the order to show it.",
-        "operationId": "list_tour_features_api_v1_tour_features_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/TourFeatureOut"
-                  },
-                  "title": "Response List Tour Features Api V1 Tour Features Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "List Tour Features",
-        "tags": [
-          "tours"
-        ]
-      }
-    },
-    "/api/v1/tours": {
-      "get": {
-        "operationId": "browse_tours_api_v1_tours_get",
+        "description": "Search with a sentence, in any language. An AI helps to understand it, and the search goes\non without it when it doesn't answer. Prices, places and visibility are always checked in the\nlive data.",
+        "operationId": "search_tours_api_v1_search_tours_get",
         "parameters": [
-          {
-            "description": "Matches the tour title or the destination name.",
-            "in": "query",
-            "name": "q",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 100,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Matches the tour title or the destination name.",
-              "title": "Q"
-            }
-          },
           {
             "description": "Destination slug.",
             "in": "query",
@@ -32370,6 +32606,26 @@
             }
           },
           {
+            "description": "Only tours that take a group of so many people.",
+            "in": "query",
+            "name": "group_size",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only tours that take a group of so many people.",
+              "title": "Group Size"
+            }
+          },
+          {
             "in": "query",
             "name": "min_rating",
             "required": false,
@@ -32407,6 +32663,382 @@
               ],
               "description": "Only tours with a date in this month that can be booked, such as `2027-03`. Months follow the calendar where the tour happens. `min_price` and `max_price` then count for the dates in it.",
               "title": "Month"
+            }
+          },
+          {
+            "description": "What the visitor is looking for, in their own words: `a desert trip under $200 with hotel pickup`. The filters that it holds are in `understood`. Filters that are sent beside it win over those.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What the visitor is looking for, in their own words: `a desert trip under $200 with hotel pickup`. The filters that it holds are in `understood`. Filters that are sent beside it win over those.",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "`understood.words` of an earlier answer, sent with the filters that are left. Nothing is read from it, so a filter that was removed stays away. Not together with `q`.",
+            "in": "query",
+            "name": "words",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`understood.words` of an earlier answer, sent with the filters that are left. Nothing is read from it, so a filter that was removed stays away. Not together with `q`.",
+              "title": "Words"
+            }
+          },
+          {
+            "description": "Wished for. Tours whose provider said no are left out. Those that have the most of them come first, and `not_confirmed` lists what a provider hasn't answered. The keys are in `GET /tour-features`.",
+            "in": "query",
+            "name": "features",
+            "required": false,
+            "schema": {
+              "default": [],
+              "description": "Wished for. Tours whose provider said no are left out. Those that have the most of them come first, and `not_confirmed` lists what a provider hasn't answered. The keys are in `GET /tour-features`.",
+              "items": {
+                "enum": [
+                  "hotel_pickup",
+                  "hotel_dropoff",
+                  "airport_pickup",
+                  "air_conditioned",
+                  "family_friendly",
+                  "good_for_seniors",
+                  "beginner_friendly",
+                  "solo_travelers",
+                  "pets_allowed",
+                  "wheelchair_accessible",
+                  "little_walking",
+                  "toilets_on_the_way",
+                  "private_tour",
+                  "english_guide",
+                  "arabic_guide"
+                ],
+                "type": "string"
+              },
+              "maxItems": 15,
+              "title": "Features",
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourSearchAnswer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "414": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `URI_TOO_LONG`: The address is over 32 KB or has over 50 query parameters.",
+            "x-error-codes": [
+              "URI_TOO_LONG"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds.",
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Search Tours",
+        "tags": [
+          "tours"
+        ]
+      }
+    },
+    "/api/v1/tour-features": {
+      "get": {
+        "description": "What providers can confirm about a tour, in the order to show it.",
+        "operationId": "list_tour_features_api_v1_tour_features_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TourFeatureOut"
+                  },
+                  "title": "Response List Tour Features Api V1 Tour Features Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List Tour Features",
+        "tags": [
+          "tours"
+        ]
+      }
+    },
+    "/api/v1/tours": {
+      "get": {
+        "operationId": "browse_tours_api_v1_tours_get",
+        "parameters": [
+          {
+            "description": "Destination slug.",
+            "in": "query",
+            "name": "destination",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Destination slug.",
+              "title": "Destination"
+            }
+          },
+          {
+            "description": "Category slug.",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Category slug.",
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_price",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 99999999.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Price"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_price",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 99999999.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Price"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_duration",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 365,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Duration"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_duration",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 365,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Duration"
+            }
+          },
+          {
+            "description": "Only tours that take a group of so many people.",
+            "in": "query",
+            "name": "group_size",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only tours that take a group of so many people.",
+              "title": "Group Size"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_rating",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 5.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Rating"
+            }
+          },
+          {
+            "description": "Only tours with a date in this month that can be booked, such as `2027-03`. Months follow the calendar where the tour happens. `min_price` and `max_price` then count for the dates in it.",
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only tours with a date in this month that can be booked, such as `2027-03`. Months follow the calendar where the tour happens. `min_price` and `max_price` then count for the dates in it.",
+              "title": "Month"
+            }
+          },
+          {
+            "description": "Matches the tour title or the destination name.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Matches the tour title or the destination name.",
+              "title": "Q"
             }
           },
           {

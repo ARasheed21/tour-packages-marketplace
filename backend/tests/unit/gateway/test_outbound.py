@@ -147,3 +147,18 @@ async def test_a_cancelled_trial_does_not_keep_the_circuit_open() -> None:
     client.transport = working
     assert (await client.post("http://svc/x")).status_code == 200
     assert breaker.state == "closed"
+
+
+async def test_a_try_that_takes_too_long_as_a_whole_is_a_failure_of_the_service() -> None:
+    async def hangs(_: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(10)
+        raise AssertionError
+
+    http = ResilientClient(
+        "x", total=0.02, transport=httpx.MockTransport(hangs), breaker=CircuitBreaker(failures=2)
+    )
+    for _ in range(2):
+        with pytest.raises(TimeoutError):
+            await http.post("https://x.test")
+    with pytest.raises(UpstreamUnavailable):
+        await http.post("https://x.test")

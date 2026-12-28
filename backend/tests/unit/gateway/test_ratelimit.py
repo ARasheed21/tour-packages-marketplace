@@ -138,3 +138,11 @@ async def test_memory_store_windows() -> None:
     assert (first.allowed, first.remaining) == (True, 1)
     assert (second.allowed, second.remaining) == (True, 0)
     assert third.allowed is False and third.reset_at > time.time()
+
+
+async def test_what_a_request_can_go_on_without_is_counted_and_refuses_nobody() -> None:
+    limiter = RateLimiter()
+    policy = RatePolicy("extra", "2/minute")
+    assert [await limiter.allows(policy, "a") for _ in range(3)] == [True, True, False]
+    assert await limiter.allows(policy, "b")
+    assert await RateLimiter(enabled=False).allows(policy, "a")

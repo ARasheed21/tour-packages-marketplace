@@ -32,6 +32,7 @@ from app.core.config import get_settings  # noqa: E402
 from app.core.db import get_session  # noqa: E402
 from app.core.email import FailoverEmailSender, ProviderHealth  # noqa: E402
 from app.core.outbox import OutboxEvent  # noqa: E402
+from app.integrations.search import search_context  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.models_registry import SEARCH_TABLES  # noqa: E402
 from app.modules.analytics.models import (  # noqa: E402
@@ -210,6 +211,11 @@ def app(db_session: AsyncSession, media_root: Path) -> FastAPI:
         bind=db_session.bind, join_transaction_mode="create_savepoint", expire_on_commit=False
     )
     application.state.worker.sessions = in_test
+    # So does the search. The sentences it notes would stay otherwise.
+    search = application.state.search
+    application.state.search = search_context(
+        application.state.settings, None, in_test, wake=search.wake
+    )
     # So do the gateway's lookups of callers and API keys.
     authenticator = application.state.gateway.authenticator
     authenticator.users.sessions = in_test

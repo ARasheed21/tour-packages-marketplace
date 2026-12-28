@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from app.search.cloudflare import WorkersAIEmbedder, WorkersAIReader
-from app.search.ports import AIBudgetSpent, AIUnavailable
+from app.search.ports import AIBudgetSpent, AINotAsked, AIUnavailable
 from app.search.prompt import answer_schema, instructions
 from app.search.types import Model
 from tests.unit.search.fakes import FILTERS
@@ -180,6 +180,8 @@ async def test_nothing_to_embed_asks_nothing() -> None:
         [[1, 0], [1]],  # too short
         [[1, 0], [0, 0]],  # no direction
         [[1, 0], [1, "x"]],
+        [[1, 0], [1e6, 0]],  # more than the column can hold
+        [[1, 0], [1e-9, 0]],  # nothing, once it is in the column
         [[1, 0], None],
         [[1, 0], [True, False]],
         "text",
@@ -194,6 +196,18 @@ async def test_a_number_that_is_not_finite_is_refused() -> None:
     content = b'{"result": {"data": [[NaN, 1]]}}'
     with pytest.raises(AIUnavailable):
         await embedder(FakeHttp(httpx.Response(200, content=content))).embed(["a"], query=True)
+
+
+async def test_a_call_that_was_not_made_is_told_apart() -> None:
+    class Closed(Exception): ...
+
+    for error, expected in ((Closed(), AINotAsked), (RuntimeError(), AIUnavailable)):
+        model = WorkersAIEmbedder(
+            FakeHttp(error), "account", "token", EMBEDDING_GEMMA, 2, not_sent=(Closed,)
+        )
+        with pytest.raises(AIUnavailable) as caught:
+            await model.embed(["a"], query=True)
+        assert type(caught.value) is expected
 
 
 def test_the_instructions_name_every_filter() -> None:

@@ -123,13 +123,17 @@ def _retry_after(response: httpx.Response) -> float | None:
 
 class ResilientClient:
     """One per outside service. `request(..., safe=True)` may be retried: use it only for
-    calls that do no harm when repeated (GET, or a POST the service makes idempotent)."""
+    calls that do no harm when repeated (GET, or a POST the service makes idempotent).
+
+    `timeout` starts again with every step and piece of an answer. `total` is for one whole try,
+    without the wait for a free place, and going over it counts as a failure of the service."""
 
     def __init__(
         self,
         service: str,
         *,
         timeout: httpx.Timeout | float = 10.0,
+        total: float | None = None,
         retry: RetryPolicy | None = None,
         breaker: CircuitBreaker | None = None,
         max_concurrency: int = 4,
@@ -141,6 +145,7 @@ class ResilientClient:
         self.timeout = (
             timeout if isinstance(timeout, httpx.Timeout) else httpx.Timeout(timeout, connect=3.0)
         )
+        self.total = total
         self.retry = retry or RetryPolicy()
         self.breaker = breaker or CircuitBreaker()
         self._slots = asyncio.Semaphore(max_concurrency)
@@ -214,10 +219,9 @@ class ResilientClient:
                 follow_redirects=self.follow_redirects,
             ) as client,
         ):
-            if left is None:
-                return await client.request(method, url, **kwargs)
             # Never past the caller's deadline.
-            async with asyncio.timeout(left):
+            limits = [limit for limit in (left, self.total) if limit is not None]
+            async with asyncio.timeout(min(limits, default=None)):
                 return await client.request(method, url, **kwargs)
 
     @staticmethod

@@ -73,3 +73,9 @@ EXAMPLES: tuple[Example, ...] = (
 )  # fmt: skip
 
 IGNORED_WORDS = ("tour", "tours", "trip", "trips", "travel", "holiday", "رحله", "رحلات", "جوله")
+
+# How near a tour has to be to a sentence to count as a match; 1 is the same direction. In the test
+# searches the best right tour is at 0.66 or nearer. Without a right one the nearest is often just
+# above this too: it catches one of those five. It belongs to the first of EMBEDDERS: another model
+# needs another number.
+MIN_CLOSENESS = 0.64

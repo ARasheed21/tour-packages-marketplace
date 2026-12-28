@@ -8,15 +8,15 @@ no month, and a price only with a unit it knows, such as "$"."""
 import math
 import re
 import unicodedata
-from collections.abc import Awaitable, Callable, Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from functools import lru_cache
 from typing import Any, Literal
 
+from app.search.ports import Resolve
 from app.search.types import Choice, Filter, Reading
 
-Resolve = Callable[[str, str], Awaitable[str | None]]  # (filter, text) -> the project's own key
 Direction = Literal["most", "least", "low", "high"]
 Span = tuple[int, int]
 
@@ -80,7 +80,7 @@ def normalised(sentence: str) -> str:
     # Every decimal digit there is, Arabic and Persian ones among them.
     text = "".join(str(unicodedata.digit(c)) if c.isdecimal() else c for c in text)
     # Cut here: one character can become 18, and what comes after this takes longer for more text.
-    return " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", text).split())[:MAX_WORDS].strip()
+    return " ".join(re.sub(r"[\x00-\x1f\x7f\ud800-\udfff]", " ", text).split())[:MAX_WORDS].strip()
 
 
 def folded(text: str) -> str:
@@ -436,24 +436,43 @@ def _phrases(choice: Choice) -> tuple[str, ...]:
 
 
 async def checked(
-    raw: Any, sentence: str, filters: Sequence[Filter], resolve: Resolve, today: date
+    raw: Any,
+    sentence: str,
+    filters: Sequence[Filter],
+    resolve: Resolve,
+    today: date,
+    left: str | None = None,
 ) -> Reading:
     """What a model answered, without anything that the sentence does not say or that nobody may
     ask for. Numbers and months that stand in the sentence but not in the answer are added: models
-    leave out one end of a range now and then."""
+    leave out one end of a range now and then. `left` is what to look for when the model names
+    nothing, as it does when the rest of the sentence became a filter; otherwise the sentence."""
     text = folded(sentence)
     answer = raw if isinstance(raw, dict) else {}
     kept: dict[str, Any] = {}
+    unknown: list[str] = []
     for item in filters:
         given = answer.get(item.name)
         value = None if given is None else await _checked_value(item, given, text, resolve, today)
+        if value is None and item.kind == "lookup" and not item.named_only:
+            unknown += _short_text(given)
         if value is None:
             value = _stated(item, text, today)[0]
         if value is not None:
             kept[item.name] = value
     words = answer.get("words")
-    left = normalised(words)[:MAX_WORDS].strip() if isinstance(words, str) else ""
-    return Reading(kept, left or normalised(sentence), _other_currency(filters, text))
+    wanted = normalised(words) if isinstance(words, str) else ""
+    wanted = wanted or (normalised(sentence) if left is None else left)
+    for name in unknown:
+        # A place that isn't one of ours can still be in a text: "Mount Sinai".
+        if not _holds(folded(wanted), (name,)):
+            wanted = normalised(f"{wanted} {name}")
+    return Reading(kept, wanted, _other_currency(filters, text))
+
+
+def _short_text(given: Any) -> list[str]:
+    name = folded(given) if isinstance(given, str) and len(given) <= MAX_WORDS else ""
+    return [name] if re.search(r"[^\W_]", name) else []
 
 
 def _stated(item: Filter, text: str, today: date) -> tuple[Any, list[Span]]:
@@ -496,7 +515,10 @@ async def _checked_value(item: Filter, given: Any, text: str, resolve: Resolve, 
         return choice.key
     if item.named_only and not _holds(text, (given,)):
         return None
-    return await resolve(item.name, " ".join(given.split()))
+    if key := await resolve(item.name, " ".join(given.split())):
+        return key
+    # "Petra, Jordan" or "Siwa Oasis": one of our names among other words.
+    return None if item.named_only else (await _named(item, folded(given), resolve))[0]
 
 
 async def read_by_rules(
@@ -586,6 +608,11 @@ async def _named(item: Filter, text: str, resolve: Resolve) -> tuple[str | None,
     if len({key for key, _, _ in wanted}) != 1:
         return None, []
     return wanted[0][0], [span for _, span, _ in wanted]
+
+
+def to_look_for(words: str, ignored_words: Collection[str] = ()) -> str:
+    """Without the words that say nothing about an item. Empty for "the" or an emoji."""
+    return _left(folded(words), (), ignored_words)
 
 
 def _left(text: str, used: Iterable[Span], ignored_words: Collection[str]) -> str:

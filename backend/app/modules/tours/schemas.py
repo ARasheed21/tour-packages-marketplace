@@ -375,21 +375,18 @@ _Rating = Annotated[Decimal, Field(ge=0, le=5, decimal_places=2), AfterValidator
 _DaysBound = Annotated[int, Field(ge=1, le=365)]
 
 
-class TourSearch(BaseModel):
-    """Query parameters of the public tour list."""
+class TourFilters(BaseModel):
+    """What a visitor can narrow the tours by."""
 
-    q: Annotated[
-        str | None,
-        StringConstraints(strip_whitespace=True, max_length=100),
-        AfterValidator(reject_nul),
-        Field(description="Matches the tour title or the destination name."),
-    ] = None
     destination: Annotated[_Slug | None, Field(description="Destination slug.")] = None
     category: Annotated[_Slug | None, Field(description="Category slug.")] = None
     min_price: _PriceBound | None = None
     max_price: _PriceBound | None = None
     min_duration: _DaysBound | None = None
     max_duration: _DaysBound | None = None
+    group_size: Annotated[
+        GroupSize | None, Field(description="Only tours that take a group of so many people.")
+    ] = None
     min_rating: _Rating | None = None
     month: Annotated[
         str | None,
@@ -400,14 +397,30 @@ class TourSearch(BaseModel):
             "`min_price` and `max_price` then count for the dates in it.",
         ),
     ] = None
+
+
+FeatureKeys = Annotated[
+    list[FeatureKey],
+    Field(max_length=len(FEATURES)),
+    AfterValidator(lambda keys: list(dict.fromkeys(keys))),
+]
+
+
+class TourSearch(TourFilters):
+    """Query parameters of the public tour list."""
+
+    q: Annotated[
+        str | None,
+        StringConstraints(strip_whitespace=True, max_length=100),
+        AfterValidator(reject_nul),
+        Field(description="Matches the tour title or the destination name."),
+    ] = None
     features: Annotated[
-        list[FeatureKey],
+        FeatureKeys,
         Field(
-            max_length=len(FEATURES),
             description="Only tours whose provider confirmed every one of these. "
             "The keys are in `GET /tour-features`.",
         ),
-        AfterValidator(lambda keys: list(dict.fromkeys(keys))),
     ] = []
     featured: bool | None = None
     sort: TourSort = TourSort.newest
