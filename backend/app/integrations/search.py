@@ -52,10 +52,9 @@ TEXT_VERSION = "1"  # raise it when `documents` or app/search/texts.py builds ot
 _LIST_NAMES = {"min_days": "min_duration", "max_days": "max_duration"}  # else the same name
 _BETWEEN = "\x1f"
 _INDEX_SECONDS = 8.0  # The worker also sends the emails: it must not wait here for long
-# A visitor waits. In the comparison of the models 95 of 100 calls took 1.56 and 1.07 seconds, but
-# from the live API 3 of 10 sentences took the reader more than 2 (docs/search/README.md).
-_READ_SECONDS = 3.0
-_QUESTION_SECONDS = 1.5
+# A visitor waits, for both models at once. In their comparison 95 of 100 calls took at most
+# 1.56 and 1.07 seconds, but from the live API some take longer (docs/search/README.md).
+_VISITOR_SECONDS = 3.0
 _PAUSE_AFTER_ERROR = timedelta(minutes=5)
 
 
@@ -269,15 +268,15 @@ class _Models:
 
     def for_visitors(self) -> AI:
         reader = WorkersAIReader(
-            self._client("read", _READ_SECONDS, 8),
+            self._client("read", _VISITOR_SECONDS, 8),
             self._account,
             self._token,
             READER,
             examples=EXAMPLES,
-            seconds=_READ_SECONDS,
+            seconds=_VISITOR_SECONDS,
             not_sent=(UpstreamUnavailable,),
         )
-        return AI(reader, self._embedder(EMBEDDERS[0], "question", _QUESTION_SECONDS, 8))
+        return AI(reader, self._embedder(EMBEDDERS[0], "question", _VISITOR_SECONDS, 8))
 
     def for_the_index(self) -> list[WorkersAIEmbedder]:
         return [self._embedder(model, "index", _INDEX_SECONDS, 4) for model in EMBEDDERS]
