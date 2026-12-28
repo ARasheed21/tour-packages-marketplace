@@ -33,11 +33,12 @@ budget is used up it waits for 00:00 UTC. An error here never delays an approval
 1. Rules read the sentence: prices, days, people, months, places, features. If that was all of it, the
    tours that fit are the answer.
 2. Otherwise the AI is asked, unless its answer for the same sentence is saved: the reader for the filters
-   and the words that are left, the embedder for the meaning, both at the same time. Each gets
-   3 seconds. In the comparison of the models 95 of 100 calls took at most 1.56 (reader) and 1.07 seconds
-   (embedder), but on the live site 2 and 1.5 seconds were too few in 3 of 10 new sentences each. "This
-   month" goes by the date in UTC. What the reader says is checked: only filters that we know, in their
-   limits, and numbers that are in the sentence.
+   and the words that are left, the embedder for the meaning, both at the same time. Each gets 3 seconds. In
+   the comparison of the models 95 of 100 calls took at most 1.56 (reader) and 1.07 seconds (embedder), but
+   on the live site 2 and 1.5 seconds were too few in 3 of 10 new sentences each. Some calls to the embedder
+   get stuck, also with 3 seconds. So when it hasn't answered after 1, it is asked a second time and the
+   first answer of the two counts (`app/search/again.py`). "This month" goes by the date in UTC. What the
+   reader says is checked: only filters that we know, in their limits, and numbers that are in the sentence.
 3. The words and the meaning each give a list of at most 50 tours, only of those that are visible now and fit
    the filters. The lists are merged. Tours that have more of the wished-for features come first; a
    provider's "no" leaves the tour out, and what they haven't answered is in `not_confirmed`.
@@ -51,10 +52,11 @@ with `words` instead of `q`: then nothing is read again.
 | `no_reading` | The reader didn't answer in time: rules read the sentence |
 | `words_only` | No meaning: the AI is off, slow, out of budget, or this address asked more than 10 new sentences in a minute or 100 in a day |
 
-`closest_only` is true when nothing matched well. Then the six nearest are shown, or without
-the AI six that fit the filters. In the log, `search_ai_failed`,
-`search_ai_broke` and `search_budget_spent` say why the AI didn't help. No log line holds a sentence.
-How often it happens is in `search_usage` (`searches`, `without_ai`, `found_nothing`).
+`closest_only` is true when nothing matched well. Then the six nearest are shown, or without the AI six that
+fit the filters. In the log, `search_ai_failed`, `search_ai_broke` and `search_budget_spent` say why the AI
+didn't help. `search_asked_again` stands there for each second call to the embedder, with who answered
+(`won`). No log line holds a sentence. How often it happens is in `search_usage` (`searches`, `without_ai`,
+`found_nothing`).
 
 `tests/integration/test_search_quality.py` keeps the quality: the 50 searches with the models' saved
 answers. Run it with `-s` to see the numbers.

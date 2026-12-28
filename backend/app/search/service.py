@@ -10,6 +10,7 @@ from typing import Any, Literal
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.search.again import first_answer
 from app.search.answers import Answers, Saved
 from app.search.budget import Budget, estimated_neurons
 from app.search.lists import LIMIT, allowed_only, by_meaning, by_words
@@ -42,6 +43,9 @@ class SearchConfig:
     embedder: Model  # whose numbers in the index are compared
     min_closeness: float  # from this on an item's text has to do with the question
     ignored_words: Sequence[str] = ()  # said in every search, such as "tour"
+    # Seconds after which a question is embedded a second time, for the calls that get stuck.
+    embed_again_after: float | None = None
+    embed_within: float = 3.0  # seconds, for both calls together
 
 
 @dataclass(frozen=True)
@@ -160,8 +164,28 @@ class Search:
         async def read() -> dict[str, Any] | None:
             return await ai.reader.read(text, self._config.filters, today) if ask_reader else None
 
+        async def embed_once() -> list[float]:
+            return (await ai.embedder.embed([text], query=True))[0]
+
+        async def embed_again() -> list[float]:
+            # If the first call answers just now, 0.01 neurons too many can stay counted.
+            if not await self._budget.take(to_embed):
+                raise AIUnavailable("no budget for a second call")
+            try:
+                return await embed_once()
+            except AINotAsked:
+                await self._not_vital(self._budget.give_back(to_embed), "budget")
+                raise
+
         async def embed() -> list[float] | None:
-            return (await ai.embedder.embed([text], query=True))[0] if ask_embedder else None
+            if not ask_embedder:
+                return None
+            return await first_answer(
+                embed_once,
+                embed_again,
+                after=self._config.embed_again_after,
+                within=self._config.embed_within,
+            )
 
         reading, vector = await asyncio.gather(
             self._or_none(read, ai.reader.model, to_read),
