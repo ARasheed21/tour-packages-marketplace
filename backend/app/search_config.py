@@ -32,6 +32,8 @@ _DAY_WORDS = (("week", 7), ("weeks", 7), ("day trip", 1), ("day tour", 1), ("ي�
               ("يومان", 2), ("اسبوع", 7), ("اسبوعين", 14))  # fmt: skip
 _PEOPLE = ("people", "persons", "person", "adults", "guests", "travelers", "travellers", "friends",
            "of us", "pax", "اشخاص", "شخص", "افراد", "فرد")  # fmt: skip
+# Arabic says "two people" in one word.
+_PEOPLE_WORDS = (("شخصين", 2), ("شخصان", 2), ("فردين", 2), ("فردان", 2))
 _BEFORE_PEOPLE = ("for", "family of", "group of", "party of", "we are", "عائله من", "مجموعه من")
 
 FILTERS: tuple[Filter, ...] = (
@@ -51,7 +53,8 @@ FILTERS: tuple[Filter, ...] = (
     Filter("category", "lookup", "Only when one of these is in the sentence word for word: "
            "Adventure, Water Sports, City Tours, Food and Drink.", named_only=True),
     Filter("group_size", "at_least", "How many people travel, only when the number is given.",
-           units=_PEOPLE, before=_BEFORE_PEOPLE, low=1, high=1000, whole=True),
+           units=_PEOPLE, multiples=_PEOPLE_WORDS, before=_BEFORE_PEOPLE, low=1, high=1000,
+           whole=True),
     Filter("min_rating", "at_least", "Lowest rating in stars, 1 to 5.",
            units=("star", "stars", "نجوم", "نجمه"),
            other_units=("star hotel", "star hotels", "stars hotel"),
