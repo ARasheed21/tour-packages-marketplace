@@ -247,3 +247,46 @@ async def test_rules_leave_a_long_strange_sentence_alone() -> None:
         assert (await read_by_rules(sentence, FILTERS, resolve, TODAY)).filters == {}
         assert (await checked({"max_price": 1}, sentence, FILTERS, resolve, TODAY)).filters == {}
         assert time.perf_counter() - started < 0.5
+
+
+async def test_what_the_model_leaves_out_is_what_the_caller_says() -> None:
+    raw = {"max_price": 50}
+    got = await checked(raw, "camel ride under $50", FILTERS, resolve, TODAY, left="camel ride")
+    assert got.words == "camel ride"
+    assert (await checked(raw, "under $50", FILTERS, resolve, TODAY, left="")).words == ""
+    raw = {"words": "Camels"}
+    assert (await checked(raw, "camel ride", FILTERS, resolve, TODAY, left="x")).words == "camels"
+
+
+@pytest.mark.parametrize(
+    "raw, words",
+    [
+        ({"destination": "Mount Sinai", "words": "moses"}, "moses mount sinai"),
+        ({"destination": "Mount Sinai"}, "walk mount sinai"),
+        ({"destination": "Sinai", "words": "mount sinai"}, "mount sinai"),
+        ({"destination": "Luxor", "words": "moses"}, "moses"),
+        ({"category": "Hiking", "words": "moses"}, "moses"),  # the model's guess, not a name
+        ({"destination": "x" * 300, "words": "moses"}, "moses"),
+        ({"destination": "...", "words": "moses"}, "moses"),
+        ({"destination": ["Sinai"], "words": "moses"}, "moses"),
+    ],
+)
+async def test_a_place_we_do_not_have_is_looked_for_in_the_texts(
+    raw: dict[str, Any], words: str
+) -> None:
+    got = await checked(raw, "walk up mount sinai", FILTERS, resolve, TODAY, left="walk")
+    assert got.words == words
+
+
+@pytest.mark.parametrize(
+    "given, key",
+    [
+        ("Luxor, Egypt", "luxor"),
+        ("Luxor City", "luxor"),
+        ("Cairo and Luxor", None),
+        ("Egypt", None),
+    ],
+)
+async def test_one_of_our_places_among_other_words(given: str, key: str | None) -> None:
+    got = await checked({"destination": given}, "a trip", FILTERS, resolve, TODAY)
+    assert got.filters.get("destination") == key

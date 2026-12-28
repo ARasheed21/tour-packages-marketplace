@@ -10,6 +10,7 @@ from typing import Any
 
 import httpx
 
+from app.search.budget import estimated_neurons
 from app.search.ports import AIBudgetSpent, AIUnavailable, HttpClient
 from app.search.prompt import Example, answer_schema, instructions
 from app.search.types import Filter, Model
@@ -20,6 +21,7 @@ _ADDRESS = "https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/{mode
 _ALLOWANCE_USED_UP = 3036
 SECONDS = 10.0
 _MOST_TOKENS_OUT = 250
+_USUAL_TOKENS_OUT = 80
 _MOST_TRIES_TO_PARSE = 20
 
 # These take OpenAI's form of a chat, and think before they answer unless told not to.
@@ -106,6 +108,10 @@ class WorkersAIReader(_WorkersAI):
     ) -> None:
         super().__init__(http, account_id, token, model, on_usage, seconds)
         self._examples = examples
+
+    def neurons(self, sentence: str, filters: Sequence[Filter], today: date) -> float:
+        texts = [instructions(filters, today, self._examples), sentence]
+        return estimated_neurons(self.model, texts, _USUAL_TOKENS_OUT)
 
     async def read(self, sentence: str, filters: Sequence[Filter], today: date) -> dict[str, Any]:
         schema: dict[str, Any] = answer_schema(filters)

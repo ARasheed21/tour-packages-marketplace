@@ -46,6 +46,16 @@ class Reading:
 
 
 @dataclass(frozen=True)
+class Hit:
+    """One item in a list of results. `preferred`: how many of the wishes that a filter doesn't
+    insist on it is known to have."""
+
+    doc_id: str
+    score: float
+    preferred: int = 0
+
+
+@dataclass(frozen=True)
 class Document:
     doc_id: str
     title: str

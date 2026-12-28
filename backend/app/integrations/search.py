@@ -1,8 +1,11 @@
 """The marketplace side of the search core (app/search): its items are the published tours."""
 
-from collections.abc import Callable, Sequence
+import hashlib
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, timedelta
+from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 import structlog
@@ -16,22 +19,62 @@ from app.core.metrics import Metrics
 from app.core.worker import Sessions, StepResult, backoff_delay
 from app.gateway.outbound import ResilientClient
 from app.models_registry import SEARCH_TABLES
-from app.modules.catalog.models import Category, Destination
-from app.modules.tours.browse import visible
+from app.modules.catalog.models import CatalogStatus, Category, Destination
+from app.modules.tours.browse import filtered, visible
+from app.modules.tours.features import confirmed_count, not_refused
 from app.modules.tours.models import Tour
+from app.modules.tours.schemas import CENTS, TourFilters
+from app.search.answers import Answers
 from app.search.budget import Budget
-from app.search.cloudflare import WorkersAIEmbedder
+from app.search.cloudflare import WorkersAIEmbedder, WorkersAIReader
 from app.search.indexing import EmbedStep, Index
+from app.search.names import Names
+from app.search.ports import Resolve
+from app.search.prompt import instructions
+from app.search.service import AI, Search, SearchConfig
 from app.search.tables import SearchTables
-from app.search.types import Document
-from app.search_config import DAY_LIMIT_NEURONS, DIMENSIONS, EMBEDDERS, SEARCH_LIMIT_NEURONS
+from app.search.types import Document, Model
+from app.search_config import (
+    DAY_LIMIT_NEURONS,
+    DIMENSIONS,
+    EMBEDDERS,
+    EXAMPLES,
+    FILTERS,
+    IGNORED_WORDS,
+    MIN_CLOSENESS,
+    READER,
+    SEARCH_LIMIT_NEURONS,
+)
 
 log = structlog.get_logger()
 
 TEXT_VERSION = "1"  # raise it when `documents` or app/search/texts.py builds other texts
+_LIST_NAMES = {"min_days": "min_duration", "max_days": "max_duration"}  # else the same name
 _BETWEEN = "\x1f"
-_AI_TIMEOUT = 8.0  # seconds. The worker also sends the emails: it must not wait here for long
+_INDEX_SECONDS = 8.0  # The worker also sends the emails: it must not wait here for long
+# A visitor waits. 95 of 100 calls took 1.56 and 1.07 seconds (docs/search/README.md).
+_READ_SECONDS = 2.0
+_QUESTION_SECONDS = 1.5
 _PAUSE_AFTER_ERROR = timedelta(minutes=5)
+
+
+def list_filters(filters: Mapping[str, Any]) -> dict[str, Any]:
+    """A sentence's filters (app/search_config.py) by their names in the tour list. A sentence can
+    hold more decimal places than a price has."""
+    values = {_LIST_NAMES.get(name, name): value for name, value in filters.items()}
+    for name in ("min_price", "max_price", "min_rating"):
+        if name in values:
+            values[name] = Decimal(str(values[name])).quantize(CENTS)
+    return values
+
+
+def sentence_filters(filters: Mapping[str, Any]) -> dict[str, Any]:
+    """The other way round."""
+    names = {ours: name for name, ours in _LIST_NAMES.items()}
+    return {names.get(name, name): value for name, value in filters.items()}
+
+
+SEARCH_CONFIG = SearchConfig(FILTERS, EMBEDDERS[0], MIN_CLOSENESS, IGNORED_WORDS)
 
 
 class TourSource:
@@ -85,6 +128,35 @@ class TourSource:
             for row in await session.execute(self._with_names(stmt))
         ]
 
+    def allowed(self, filters: Mapping[str, Any]) -> Select[str, int]:
+        """By the rules of the tour list, with one difference: a feature that the provider hasn't
+        answered doesn't hide the tour. It comes after those that have it."""
+        wished = filters.get("features") or ()
+        stmt = select(
+            cast(Tour.id, String).label("doc_id"),
+            (confirmed_count(wished) if wished else literal(0)).label("preferred"),
+        ).select_from(Tour)
+        stmt = filtered(visible(stmt), TourFilters(**list_filters(filters)))
+        if wished:
+            stmt = stmt.where(not_refused(wished))
+        return stmt.order_by(Tour.published_at.desc(), Tour.id.desc())
+
+    async def resolver(self, session: AsyncSession) -> Resolve:
+        names = {
+            kind: Names(
+                (row.name, row.slug)
+                for row in await session.execute(
+                    select(model.name, model.slug).where(model.status == CatalogStatus.active)
+                )
+            )
+            for kind, model in (("destination", Destination), ("category", Category))
+        }
+
+        async def resolve(kind: str, text: str) -> str | None:
+            return names[kind].find(text) if kind in names else None
+
+        return resolve
+
     @staticmethod
     def _with_names[S: Select[*tuple[object, ...]]](stmt: S) -> S:
         return stmt.outerjoin(Destination, Destination.id == Tour.destination_id).outerjoin(
@@ -130,6 +202,7 @@ class SearchStep:
 
 @dataclass(frozen=True)
 class SearchContext:
+    search: Search
     tables: SearchTables
     index: Index
     step: SearchStep | None  # None: the AI is off, and only words are indexed
@@ -139,27 +212,80 @@ class SearchContext:
 def search_context(
     settings: Settings, metrics: Metrics | None, sessions: Sessions, wake: Callable[[], None]
 ) -> SearchContext:
-    index = Index(TourSource(), SEARCH_TABLES, EMBEDDERS)
-    if settings.search_ai == "off":
-        return SearchContext(SEARCH_TABLES, index, None, wake)
-    assert settings.cloudflare_account_id and settings.cloudflare_ai_token  # checked at the start
-    token = settings.cloudflare_ai_token.get_secret_value()
-    http = ResilientClient("workers-ai.index", timeout=_AI_TIMEOUT, metrics=metrics)
-    step = EmbedStep(
-        index,
-        [
-            WorkersAIEmbedder(
-                http,
-                settings.cloudflare_account_id,
-                token,
-                model,
-                DIMENSIONS,
-                seconds=_AI_TIMEOUT,
-            )
-            for model in EMBEDDERS
-        ],
-        Budget(sessions, SEARCH_TABLES, SEARCH_LIMIT_NEURONS, DAY_LIMIT_NEURONS, utc_now),
-        delay=backoff_delay,
-        clock=utc_now,
+    source = TourSource()
+    index = Index(source, SEARCH_TABLES, EMBEDDERS)
+    budget = Budget(sessions, SEARCH_TABLES, SEARCH_LIMIT_NEURONS, DAY_LIMIT_NEURONS, utc_now)
+    models: _Models | None = None
+    if settings.search_ai == "on":
+        assert settings.cloudflare_account_id and settings.cloudflare_ai_token  # checked at start
+        models = _Models(
+            settings.cloudflare_account_id,
+            settings.cloudflare_ai_token.get_secret_value(),
+            metrics,
+        )
+    search = Search(
+        sessions,
+        source,
+        SEARCH_TABLES,
+        SEARCH_CONFIG,
+        Answers(sessions, SEARCH_TABLES, (READER, EMBEDDERS[0]), _instructions_version()),
+        budget,
+        models.for_visitors() if models else None,
+        utc_now,
     )
-    return SearchContext(SEARCH_TABLES, index, SearchStep(step), wake)
+    if models is None:
+        return SearchContext(search, SEARCH_TABLES, index, None, wake)
+    step = EmbedStep(index, models.for_the_index(), budget, delay=backoff_delay, clock=utc_now)
+    return SearchContext(search, SEARCH_TABLES, index, SearchStep(step), wake)
+
+
+def _instructions_version() -> str:
+    """Another one when a filter, a feature or an example changes: the reading model's saved
+    answers were given without it."""
+    told = instructions(FILTERS, date(2000, 1, 1), EXAMPLES)
+    return hashlib.sha256(told.encode()).hexdigest()[:16]
+
+
+class _Models:
+    """The models on Workers AI. Each use has a client of its own, so that one that is slow does
+    not close the circuit for the others."""
+
+    def __init__(self, account: str, token: str, metrics: Metrics | None) -> None:
+        self._account = account
+        self._token = token
+        self._metrics = metrics
+
+    def _client(self, use: str, seconds: float, at_once: int) -> ResilientClient:
+        # The client's own limit is a little shorter than the core's: then a call that takes too
+        # long is a failure to it, and after some of those it stops asking for a while.
+        return ResilientClient(
+            f"workers-ai.{use}",
+            timeout=seconds,
+            total=seconds - 0.1,
+            max_concurrency=at_once,
+            metrics=self._metrics,
+        )
+
+    def for_visitors(self) -> AI:
+        reader = WorkersAIReader(
+            self._client("read", _READ_SECONDS, 8),
+            self._account,
+            self._token,
+            READER,
+            examples=EXAMPLES,
+            seconds=_READ_SECONDS,
+        )
+        return AI(reader, self._embedder(EMBEDDERS[0], "question", _QUESTION_SECONDS, 8))
+
+    def for_the_index(self) -> list[WorkersAIEmbedder]:
+        return [self._embedder(model, "index", _INDEX_SECONDS, 4) for model in EMBEDDERS]
+
+    def _embedder(self, model: Model, use: str, seconds: float, at_once: int) -> WorkersAIEmbedder:
+        return WorkersAIEmbedder(
+            self._client(use, seconds, at_once),
+            self._account,
+            self._token,
+            model,
+            DIMENSIONS,
+            seconds=seconds,
+        )

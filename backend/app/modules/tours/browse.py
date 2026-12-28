@@ -1,7 +1,7 @@
 """What anonymous visitors see: published tours of approved providers, and nothing else."""
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
@@ -20,7 +20,7 @@ from app.modules.tours.features import confirmed
 from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourStatus
 from app.modules.tours.pricing import DATE_PRICE, LISTED_PRICE, bookable, listed_price
 from app.modules.tours.repository import CARD_RELATIONS, WITH_RELATIONS
-from app.modules.tours.schemas import CENTS, TourSearch, TourSort
+from app.modules.tours.schemas import CENTS, TourFilters, TourSearch, TourSort
 from app.modules.users.models import ApprovalStatus, ProviderProfile
 
 _MAX_INT = 2**31 - 1
@@ -85,6 +85,64 @@ def visible[S: Select[*tuple[Any, ...]]](stmt: S) -> S:
     )
 
 
+def filtered[S: Select[*tuple[Any, ...]]](stmt: S, params: TourFilters) -> S:
+    """What the filters of the list leave of these tours."""
+    if params.destination is not None:
+        stmt = stmt.where(
+            Tour.destination_id.in_(
+                select(Destination.id).where(Destination.slug == params.destination)
+            )
+        )
+    if params.category is not None:
+        stmt = stmt.where(
+            Tour.category_id.in_(select(Category.id).where(Category.slug == params.category))
+        )
+    # In a month the price is that of a date there, elsewhere the one the list shows.
+    price = LISTED_PRICE if params.month is None else DATE_PRICE
+    in_price_range = []
+    if params.min_price is not None:
+        in_price_range.append(params.min_price <= price)
+    if params.max_price is not None:
+        in_price_range.append(params.max_price >= price)
+    if params.min_duration is not None:
+        stmt = stmt.where(Tour.duration_days >= params.min_duration)
+    if params.max_duration is not None:
+        stmt = stmt.where(Tour.duration_days <= params.max_duration)
+    if params.group_size is not None:
+        stmt = stmt.where(Tour.max_group_size >= params.group_size)
+    if params.min_rating is not None:
+        stmt = stmt.where(Tour.average_rating >= params.min_rating)
+    if params.month is not None:
+        first, next_first = month_bounds(params.month)
+        stmt = stmt.where(
+            exists().where(
+                TourDate.tour_id == Tour.id,
+                TourDate.date >= first,
+                TourDate.date < next_first,
+                *bookable(utc_now()),
+                *in_price_range,
+            )
+        )
+    else:
+        stmt = stmt.where(*in_price_range)
+    return stmt
+
+
+def _listed(stmt: Select[Any], params: TourSearch) -> Select[Any]:
+    stmt = filtered(stmt, params)
+    if params.q:
+        pattern = contains_pattern(params.q)
+        places = select(Destination.id).where(Destination.name.ilike(pattern, escape="\\"))
+        stmt = stmt.where(
+            or_(Tour.title.ilike(pattern, escape="\\"), Tour.destination_id.in_(places))
+        )
+    if params.features:
+        stmt = stmt.where(confirmed(params.features))
+    if params.featured is not None:
+        stmt = stmt.where(Tour.is_featured == params.featured)
+    return stmt
+
+
 class TourBrowser:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
@@ -92,7 +150,7 @@ class TourBrowser:
     async def search(self, params: TourSearch) -> tuple[list[Tour], str | None]:
         order = _ORDERS[params.sort]
         key = tuple_(order.column, Tour.id)
-        stmt = self._filter(visible(select(Tour)), params).options(*CARD_RELATIONS)
+        stmt = _listed(visible(select(Tour)), params).options(*CARD_RELATIONS)
         if params.cursor:
             value, last_id = self._read_cursor(params.cursor, params.sort, order)
             last = tuple_(literal(value, order.column.type), literal(last_id, Tour.id.type))
@@ -107,6 +165,12 @@ class TourBrowser:
         tail = items[-1]
         value = order.dump(order.read(tail))
         return items, encode_cursor({"s": params.sort.value, "v": value, "id": str(tail.id)})
+
+    async def by_ids(self, ids: Collection[uuid.UUID]) -> list[Tour]:
+        """Those that anyone may see, in the order of `ids`, with their features."""
+        stmt = visible(select(Tour)).where(Tour.id.in_(ids)).options(*WITH_RELATIONS)
+        found = {tour.id: tour for tour in (await self.session.execute(stmt)).scalars()}
+        return [found[i] for i in ids if i in found]
 
     async def get(self, tour_id: uuid.UUID) -> Tour:
         stmt = visible(select(Tour)).where(Tour.id == tour_id).options(*WITH_RELATIONS)
@@ -130,56 +194,6 @@ class TourBrowser:
             .limit(MAX_DATES_SHOWN)
         )
         return tour, list((await self.session.execute(stmt)).scalars())
-
-    @staticmethod
-    def _filter(stmt: Select[Any], params: TourSearch) -> Select[Any]:
-        if params.q:
-            pattern = contains_pattern(params.q)
-            places = select(Destination.id).where(Destination.name.ilike(pattern, escape="\\"))
-            stmt = stmt.where(
-                or_(Tour.title.ilike(pattern, escape="\\"), Tour.destination_id.in_(places))
-            )
-        if params.destination is not None:
-            stmt = stmt.where(
-                Tour.destination_id.in_(
-                    select(Destination.id).where(Destination.slug == params.destination)
-                )
-            )
-        if params.category is not None:
-            stmt = stmt.where(
-                Tour.category_id.in_(select(Category.id).where(Category.slug == params.category))
-            )
-        # In a month the price is that of a date there, elsewhere the one the list shows.
-        price = LISTED_PRICE if params.month is None else DATE_PRICE
-        in_price_range = []
-        if params.min_price is not None:
-            in_price_range.append(params.min_price <= price)
-        if params.max_price is not None:
-            in_price_range.append(params.max_price >= price)
-        if params.min_duration is not None:
-            stmt = stmt.where(Tour.duration_days >= params.min_duration)
-        if params.max_duration is not None:
-            stmt = stmt.where(Tour.duration_days <= params.max_duration)
-        if params.min_rating is not None:
-            stmt = stmt.where(Tour.average_rating >= params.min_rating)
-        if params.month is not None:
-            first, next_first = month_bounds(params.month)
-            stmt = stmt.where(
-                exists().where(
-                    TourDate.tour_id == Tour.id,
-                    TourDate.date >= first,
-                    TourDate.date < next_first,
-                    *bookable(utc_now()),
-                    *in_price_range,
-                )
-            )
-        else:
-            stmt = stmt.where(*in_price_range)
-        if params.features:
-            stmt = stmt.where(confirmed(params.features))
-        if params.featured is not None:
-            stmt = stmt.where(Tour.is_featured == params.featured)
-        return stmt
 
     @staticmethod
     def _read_cursor(cursor: str, sort: TourSort, order: _Order) -> tuple[Any, uuid.UUID]:
