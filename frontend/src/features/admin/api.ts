@@ -731,3 +731,17 @@ export function pricingReportQuery(days: number) {
     ...FRESH,
   });
 }
+
+// --- search -----------------------------------------------------------------------------
+
+export type SearchReport = Schemas["SearchReportOut"];
+
+export function searchReportQuery(days: number) {
+  return queryOptions({
+    queryKey: ["admin", "search", days],
+    queryFn: ({ signal }) =>
+      unwrap(api.GET("/api/v1/admin/search/report", { params: { query: { days } }, signal })),
+    placeholderData: keepPreviousData,
+    ...FRESH,
+  });
+}

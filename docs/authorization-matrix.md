@@ -182,6 +182,7 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `GET /api/v1/admin/reviews` | Admin |  |
 | `POST /api/v1/admin/reviews/{review_id}/hide` | Admin |  |
 | `POST /api/v1/admin/reviews/{review_id}/restore` | Admin |  |
+| `GET /api/v1/admin/search/report` | Admin |  |
 | `GET /api/v1/admin/settings` | Admin |  |
 | `PATCH /api/v1/admin/settings` | Admin |  |
 | `GET /api/v1/admin/tours` | Admin |  |

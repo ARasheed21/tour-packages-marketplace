@@ -131,6 +131,7 @@ async def test_every_website_event_is_accepted(
     events = [
         event("page_opened", page="home"),
         event("tours_searched", destination="luxor", sort="newest", has_words=True, results="0"),
+        event("tours_searched", has_words=True, by_sentence=True, results="1-5"),
         event("tour_viewed", tour, price="50.00"),
         event("sign_in_asked", tour),
         event("booking_form_opened", tour, price="50.00"),

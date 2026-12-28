@@ -65,6 +65,7 @@ class ToursSearched(EventProps):
     category: Slug | None = None
     sort: TourSort | None = None
     has_words: bool = False  # whether words were typed, never which
+    by_sentence: bool = False  # the search that understands sentences, not the plain list
     min_price: Price | None = None
     max_price: Price | None = None
     results: Literal["0", "1-5", "6+"]

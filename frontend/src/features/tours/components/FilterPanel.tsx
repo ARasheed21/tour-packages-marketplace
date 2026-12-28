@@ -8,7 +8,16 @@ import { formatMonth, slugLabel } from "@/lib/format";
 
 import { categoriesQuery, destinationsQuery, type TourFeature, tourFeaturesQuery } from "../api";
 import { featureGroups, type FeatureKey, featureName, knownFeatures } from "../features";
-import { isPrice, LENGTHS, monthOptions, RATINGS, type TourFilters } from "../search";
+import {
+  isPrice,
+  isSentence,
+  lengthLabel,
+  LENGTHS,
+  monthOptions,
+  ratingLabel,
+  RATINGS,
+  type TourFilters,
+} from "../search";
 
 type Change = (patch: Partial<TourFilters>) => void;
 
@@ -65,18 +74,20 @@ function PriceFilter({
   formId?: string;
   onApplied?: () => void;
 }) {
-  const applied = `${filters.minPrice ?? ""}|${filters.maxPrice ?? ""}`;
-  const [shown, setShown] = useState(applied);
+  const { minPrice, maxPrice } = filters;
+  const applied = `${minPrice ?? ""}|${maxPrice ?? ""}`;
+  const [shown, setShown] = useState({ minPrice, maxPrice });
   const [min, setMin] = useState(filters.minPrice ?? "");
   const [max, setMax] = useState(filters.maxPrice ?? "");
   const [error, setError] = useState<string | null>(null);
   const errorId = useId();
 
-  // The range changed elsewhere: a removed chip, the back button.
-  if (shown !== applied) {
-    setShown(applied);
-    setMin(filters.minPrice ?? "");
-    setMax(filters.maxPrice ?? "");
+  // The range changed elsewhere: a removed chip, the back button, a sentence that is understood
+  // now. The other end stays as it is: somebody may be typing there.
+  if (shown.minPrice !== minPrice || shown.maxPrice !== maxPrice) {
+    setShown({ minPrice, maxPrice });
+    if (shown.minPrice !== minPrice) setMin(minPrice ?? "");
+    if (shown.maxPrice !== maxPrice) setMax(maxPrice ?? "");
     setError(null);
   }
 
@@ -146,9 +157,12 @@ function PriceFilter({
 /** One checkbox per feature. A chosen one is there even when the list of features isn't. */
 function FeatureFilter({
   chosen,
+  wished,
   onChange,
 }: {
   chosen: readonly FeatureKey[];
+  /** Beside a sentence, tours whose provider hasn't answered are found too. */
+  wished: boolean;
   onChange: (features: FeatureKey[]) => void;
 }) {
   const { data: list = [] } = useQuery(tourFeaturesQuery);
@@ -186,7 +200,9 @@ function FeatureFilter({
   return (
     <fieldset>
       <legend className="text-sm font-medium">Features</legend>
-      <p className="mt-0.5 text-xs text-muted-foreground">Confirmed by the provider</p>
+      <p className="mt-0.5 text-xs text-muted-foreground">
+        {wished ? "Tours that confirm them come first" : "Confirmed by the provider"}
+      </p>
       {missing.map((key) => checkbox({ key, label: featureName(list, key) }))}
       {featureGroups(list).map(({ title, features }) => (
         <fieldset key={title} className="mt-3">
@@ -244,6 +260,7 @@ export function FilterPanel({
         any="Any length"
         value={filters.length}
         options={LENGTHS}
+        nameOf={lengthLabel}
         onChange={(length) => onChange({ length })}
       />
       <PriceFilter
@@ -257,9 +274,14 @@ export function FilterPanel({
         any="Any rating"
         value={filters.minRating}
         options={RATINGS}
+        nameOf={ratingLabel}
         onChange={(minRating) => onChange({ minRating })}
       />
-      <FeatureFilter chosen={filters.features} onChange={(features) => onChange({ features })} />
+      <FeatureFilter
+        wished={isSentence(filters)}
+        chosen={filters.features}
+        onChange={(features) => onChange({ features })}
+      />
     </div>
   );
 }

@@ -13,18 +13,25 @@ import { cn } from "@/lib/cn";
 import { slugLabel } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
-import { destinationsQuery, tourSearchQuery } from "./api";
+import { destinationsQuery, type SentenceAnswer, tourFeaturesQuery, tourSearchQuery } from "./api";
 import { ActiveFilters } from "./components/ActiveFilters";
 import { FilterPanel } from "./components/FilterPanel";
+import { SearchNotice } from "./components/SearchNotice";
 import { TourCard, TourCardSkeleton } from "./components/TourCard";
+import { featureName } from "./features";
 import {
   activeFilterCount,
-  MAX_QUERY_LENGTH,
+  isFiltered,
+  isSentence,
+  MAX_SENTENCE_LENGTH,
   NO_FILTERS,
   readFilters,
-  SORTS,
+  SENTENCE_EXAMPLE,
+  type Sort,
+  sortFound,
+  sortsFor,
   type TourFilters,
-  type TourSort,
+  withUnderstood,
   writeFilters,
 } from "./search";
 
@@ -32,11 +39,26 @@ type Change = (patch: Partial<TourFilters>) => void;
 
 export function ToursPage() {
   const [params, setParams] = useSearchParams();
-  const filters = readFilters(params);
+  const address = readFilters(params);
   const destinations = useQuery(destinationsQuery);
+  const search = useTourSearch(address);
 
-  const change: Change = (patch) =>
-    setParams(writeFilters({ ...filters, ...patch }), { preventScrollReset: true });
+  // Once a sentence is understood, its filters are shown, and changing one of them goes on from
+  // there: the address then has the words and filters that are left, and nothing is read again.
+  const { answer } = search;
+  const filters =
+    address.ask !== null && answer ? withUnderstood(address, answer.understood) : address;
+  const go = (next: TourFilters) => setParams(writeFilters(next), { preventScrollReset: true });
+  const change: Change = (patch) => go({ ...filters, ...patch });
+
+  const onSearch = (text: string | null) => {
+    if (text === typedIn(address)) return;
+    if (text === null) go({ ...address, ask: null, q: null, words: address.words && "" });
+    // The filters beside words are those of an older sentence. A new one starts afresh, but keeps
+    // what somebody chose before typing.
+    else
+      go({ ...(address.words === null ? address : NO_FILTERS), q: null, ask: text, sort: "best" });
+  };
 
   const place = filters.destination
     ? (destinations.data?.find(({ slug }) => slug === filters.destination)?.name ??
@@ -59,15 +81,15 @@ export function ToursPage() {
       </h1>
 
       <div className="mt-5 flex flex-wrap gap-3">
-        <SearchText value={filters.q} onSearch={(q) => change({ q })} />
+        <SearchText value={typedIn(address)} onSearch={onSearch} />
         <PhoneFilters filters={filters} onChange={change} />
         <Select
           aria-label="Sort by"
           className="flex-1 sm:w-48 sm:flex-none"
-          value={filters.sort}
-          onChange={(event) => change({ sort: event.target.value as TourSort })}
+          value={address.sort}
+          onChange={(event) => go({ ...address, sort: event.target.value as Sort })}
         >
-          {SORTS.map(({ value, label }) => (
+          {sortsFor(address).map(({ value, label }) => (
             <option key={value} value={value}>
               {label}
             </option>
@@ -82,6 +104,8 @@ export function ToursPage() {
         <div className="grid min-w-0 gap-5">
           <ActiveFilters filters={filters} onChange={change} onEmptied={focusHeading} />
           <Results
+            search={search}
+            address={address}
             filters={filters}
             onShowAll={() => {
               change(NO_FILTERS);
@@ -94,12 +118,17 @@ export function ToursPage() {
   );
 }
 
+/** What the search box shows for an address. */
+function typedIn({ ask, words, q }: TourFilters): string | null {
+  return (ask ?? words ?? q) || null;
+}
+
 function SearchText({
   value,
   onSearch,
 }: {
   value: string | null;
-  onSearch: (q: string | null) => void;
+  onSearch: (text: string | null) => void;
 }) {
   const [shown, setShown] = useState(value);
   const [text, setText] = useState(value ?? "");
@@ -119,10 +148,11 @@ function SearchText({
     >
       <Input
         type="search"
-        aria-label="Place or tour"
-        placeholder="Search a place or a tour"
+        aria-label="What are you looking for?"
+        placeholder={SENTENCE_EXAMPLE}
+        dir="auto"
         className="border-input bg-surface"
-        maxLength={MAX_QUERY_LENGTH}
+        maxLength={MAX_SENTENCE_LENGTH}
         value={text}
         onChange={(event) => setText(event.target.value)}
       />
@@ -183,8 +213,14 @@ function PhoneFilters({ filters, onChange }: { filters: TourFilters; onChange: C
 
 const GRID = "grid gap-x-6 gap-y-8 sm:grid-cols-2 xl:grid-cols-3";
 
-function countLabel(count: number, more: boolean): string {
-  if (more) return `Showing the first ${count} tours`;
+/** The API gives no more than this for a sentence. */
+const MOST_FOUND = 50;
+
+function countLabel(count: number, more: boolean, answer: SentenceAnswer | null): string {
+  const full = answer !== null && count >= MOST_FOUND;
+  if (full && answer.understood.words) return `The ${count} best matches`;
+  // Nothing but filters: these are the newest ones that fit, and none is a better match.
+  if (more || full) return `Showing the first ${count} tours`;
   return count === 1 ? "1 tour" : `${count} tours`;
 }
 
@@ -197,11 +233,13 @@ const NO_TOURS_YET = "The first tours are on their way";
  */
 function Announced({
   text,
+  notice,
   hidden = false,
   busy = false,
   children,
 }: {
   text: string;
+  notice?: ReactNode;
   /** For when the content says the same to those who see it. */
   hidden?: boolean;
   busy?: boolean;
@@ -209,9 +247,10 @@ function Announced({
 }) {
   return (
     <div aria-busy={busy}>
-      <p role="status" className={cn(hidden ? "sr-only" : "mb-4 text-sm text-muted-foreground")}>
-        {text}
-      </p>
+      <div role="status">
+        <p className={cn(hidden ? "sr-only" : "mb-4 text-sm text-muted-foreground")}>{text}</p>
+        {notice}
+      </div>
       {children}
     </div>
   );
@@ -222,27 +261,57 @@ function resultSize(count: number): "0" | "1-5" | "6+" {
   return count <= 5 ? "1-5" : "6+";
 }
 
-function Results({ filters, onShowAll }: { filters: TourFilters; onShowAll: () => void }) {
-  const search = useInfiniteQuery({
-    ...tourSearchQuery(filters),
+type TourSearch = ReturnType<typeof useTourSearch>;
+
+function useTourSearch(address: TourFilters) {
+  const query = useInfiniteQuery({
+    ...tourSearchQuery(address),
     // The old list stays, dimmed, until the new one arrives.
     placeholderData: keepPreviousData,
   });
-  const tours = search.data?.pages.flatMap((page) => page.items) ?? [];
+  const [first] = query.data?.pages ?? [];
+  // What was understood of the sentence before says nothing about this one.
+  return { query, answer: (!query.isPlaceholderData && first?.answer) || null };
+}
 
+function Results({
+  search: { query: search, answer },
+  address,
+  filters,
+  onShowAll,
+}: {
+  search: TourSearch;
+  address: TourFilters;
+  /** Those of the address, or what its sentence was understood as. */
+  filters: TourFilters;
+  onShowAll: () => void;
+}) {
+  const found = search.data?.pages.flatMap((page) => page.items) ?? [];
+  const sentence = isSentence(address);
   const [firstPage] = search.data?.pages ?? [];
-  useSeen(firstPage && !search.isPlaceholderData ? writeFilters(filters).toString() : null, () => ({
-    name: "tours_searched",
-    props: {
-      destination: filters.destination ?? undefined,
-      category: filters.category ?? undefined,
-      sort: filters.sort,
-      has_words: filters.q !== null,
-      min_price: filters.minPrice ?? undefined,
-      max_price: filters.maxPrice ?? undefined,
-      results: resultSize(firstPage?.items.length ?? 0),
-    },
-  }));
+  // Also the old ones, so that they don't change places while the next search is on its way.
+  const tours = firstPage?.answer ? sortFound(found, address.sort) : found;
+  const { data: features } = useQuery(tourFeaturesQuery);
+
+  // Another order of what a sentence found is not another search.
+  const searched = sentence ? { ...address, sort: NO_FILTERS.sort } : address;
+  const { sort } = address;
+  useSeen(
+    firstPage && !search.isPlaceholderData ? writeFilters(searched).toString() : null,
+    () => ({
+      name: "tours_searched",
+      props: {
+        destination: filters.destination ?? undefined,
+        category: filters.category ?? undefined,
+        sort: sort === "best" ? undefined : sort,
+        has_words: typedIn(address) !== null,
+        by_sentence: sentence || undefined,
+        min_price: filters.minPrice ?? undefined,
+        max_price: filters.maxPrice ?? undefined,
+        results: resultSize(answer?.closestOnly ? 0 : (firstPage?.items.length ?? 0)),
+      },
+    }),
+  );
 
   // After "Load more" the button moves or disappears. The keyboard carries on at the new tours.
   const list = useRef<HTMLUListElement>(null);
@@ -255,7 +324,7 @@ function Results({ filters, onShowAll }: { filters: TourFilters; onShowAll: () =
 
   if (search.isPending) {
     return (
-      <Announced text="Loading tours" hidden>
+      <Announced text={sentence ? "Searching" : "Loading tours"} hidden={!sentence}>
         <div className={GRID}>
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <TourCardSkeleton key={i} />
@@ -274,9 +343,10 @@ function Results({ filters, onShowAll }: { filters: TourFilters; onShowAll: () =
       />
     );
   }
+  const notice = answer ? <SearchNotice answer={answer} found={tours.length} /> : null;
   if (tours.length === 0 && !search.isPlaceholderData) {
-    return filters.q || activeFilterCount(filters) ? (
-      <Announced text={NOTHING_MATCHES} hidden>
+    return sentence || filters.q || isFiltered(filters) ? (
+      <Announced text={NOTHING_MATCHES} notice={notice} hidden>
         <EmptyState
           icon={<SearchX aria-hidden />}
           title={NOTHING_MATCHES}
@@ -297,7 +367,12 @@ function Results({ filters, onShowAll }: { filters: TourFilters; onShowAll: () =
 
   return (
     <Announced
-      text={search.isPlaceholderData ? "Searching" : countLabel(tours.length, search.hasNextPage)}
+      text={
+        search.isPlaceholderData
+          ? "Searching"
+          : countLabel(tours.length, search.hasNextPage, answer)
+      }
+      notice={notice}
       busy={search.isPlaceholderData}
     >
       <ul
@@ -306,7 +381,12 @@ function Results({ filters, onShowAll }: { filters: TourFilters; onShowAll: () =
       >
         {tours.map((tour) => (
           <li key={tour.id}>
-            <TourCard tour={tour} month={filters.month} heading="h2" />
+            <TourCard
+              tour={tour}
+              month={filters.month}
+              notConfirmed={tour.not_confirmed?.map((key) => featureName(features, key))}
+              heading="h2"
+            />
           </li>
         ))}
       </ul>

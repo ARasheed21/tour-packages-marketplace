@@ -535,3 +535,53 @@ async def test_a_hidden_tour_is_gone_from_the_next_answer(setup: Setup) -> None:
         await s.execute(update(Tour).where(text(f"id = '{right[0]}'")).values(status="hidden"))
         await s.commit()
     assert (await setup.search.sentence(EXAMPLE)).ids == right[1:]
+
+
+async def test_chosen_features_are_added_to_those_of_the_sentence(setup: Setup) -> None:
+    """They are wishes: dropping one of them would hide that a provider said no to it."""
+    both = await setup.add("Desert camp", (1, 0), {"family_friendly": True, "hotel_pickup": True})
+    await setup.add("Desert race", (1, 0), {"family_friendly": True, "hotel_pickup": False})
+    setup.ai.says = {"features": ["hotel_pickup"], "words": "desert"}
+    found = await setup.search.sentence(
+        "a desert trip with hotel pickup", {"features": ["family_friendly"]}
+    )
+    assert found.reading.filters["features"] == ["hotel_pickup", "family_friendly"]
+    assert found.ids == [both]
+
+
+@pytest.mark.parametrize(
+    "sentence, given, want",
+    [
+        ("desert under $200", {"min_price": Decimal(300)}, {"min_price": Decimal(300)}),
+        ("desert over $200", {"max_price": Decimal(100)}, {"max_price": Decimal(100)}),
+        (
+            "desert under $200",
+            {"min_price": Decimal(50)},
+            {"min_price": Decimal(50), "max_price": 200},
+        ),
+        ("desert for 5 days", {"min_days": 8}, {"min_days": 8}),
+    ],
+)
+async def test_the_other_end_of_a_chosen_range_goes_when_nothing_could_fit(
+    setup: Setup, sentence: str, given: dict[str, Any], want: dict[str, Any]
+) -> None:
+    setup.ai.says = {"words": "desert"}
+    assert (await setup.search.sentence(sentence, given)).reading.filters == want
+
+
+async def test_only_a_sentence_alone_is_noted_as_not_found(setup: Setup) -> None:
+    """With filters chosen beside it, or after a change, the filters can be why nothing fits."""
+    await setup.add("Desert camp", (1, 0))
+    setup.ai.says = {"words": "desert"}
+    cheap = {"max_price": Decimal(1)}
+    assert (await setup.search.exact("desert", cheap)).ids == []
+    assert (await setup.search.sentence("some desert trip", cheap)).ids == []
+    assert [(r.results, r.hits) for r in await setup.rows(SEARCH_TABLES.answers)] == [
+        (None, 0),
+        (None, 0),
+    ]
+    await setup.search.sentence("some desert trip")
+    noted = {r.sentence: (r.results, r.hits) for r in await setup.rows(SEARCH_TABLES.answers)}
+    assert noted == {"desert": (None, 0), "some desert trip": (1, 1)}
+    (day,) = await setup.rows(SEARCH_TABLES.usage)
+    assert (day.searches, day.found_nothing) == (3, 2)

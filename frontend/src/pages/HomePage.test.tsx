@@ -14,7 +14,7 @@ describe("Home", () => {
 
     const search = screen.getByRole("search");
     await within(search).findByRole("option", { name: "City Tours" });
-    await user.type(within(search).getByLabelText("Where to?"), " nile cruise ");
+    await user.type(within(search).getByLabelText("What are you looking for?"), " nile cruise ");
     await user.selectOptions(within(search).getByLabelText("Type of tour"), "City Tours");
     const [month = ""] = comingMonths(3).slice(-1);
     await user.selectOptions(within(search).getByLabelText("Month"), month);
@@ -22,7 +22,9 @@ describe("Home", () => {
 
     await screen.findByRole("heading", { level: 1, name: /tours/i });
     expect(router.state.location.pathname).toBe("/tours");
-    expect(router.state.location.search).toBe(`?q=nile+cruise&category=city-tours&month=${month}`);
+    expect(router.state.location.search).toBe(
+      `?ask=nile+cruise&category=city-tours&month=${month}`,
+    );
   });
 
   it("shows featured and newest tours, and links destinations to their tours", async () => {

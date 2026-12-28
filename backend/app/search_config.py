@@ -32,26 +32,31 @@ _DAY_WORDS = (("week", 7), ("weeks", 7), ("day trip", 1), ("day tour", 1), ("ي�
               ("يومان", 2), ("اسبوع", 7), ("اسبوعين", 14))  # fmt: skip
 _PEOPLE = ("people", "persons", "person", "adults", "guests", "travelers", "travellers", "friends",
            "of us", "pax", "اشخاص", "شخص", "افراد", "فرد")  # fmt: skip
+# Arabic says "two people" in one word.
+_PEOPLE_WORDS = (("شخصين", 2), ("شخصان", 2), ("فردين", 2), ("فردان", 2))
 _BEFORE_PEOPLE = ("for", "family of", "group of", "party of", "we are", "عائله من", "مجموعه من")
 
 FILTERS: tuple[Filter, ...] = (
     Filter("max_price", "at_most", "Highest price per person, only when it is in US dollars.",
-           units=_DOLLARS, other_units=_OTHER_MONEY, before=AT_MOST, high=1_000_000),
+           units=_DOLLARS, other_units=_OTHER_MONEY, before=AT_MOST, high=1_000_000,
+           other_end="min_price"),
     Filter("min_price", "at_least", "Lowest price per person, only when it is in US dollars.",
            units=_DOLLARS, other_units=_OTHER_MONEY, before=AT_LEAST, plain=False,
-           high=1_000_000),
+           high=1_000_000, other_end="max_price"),
     Filter("max_days", "at_most",
            "Length of the trip in days, or its upper limit. A day trip is 1, a week is 7.",
-           units=_DAYS, multiples=_DAY_WORDS, low=1, high=365, whole=True),
+           units=_DAYS, multiples=_DAY_WORDS, low=1, high=365, whole=True, other_end="min_days"),
     Filter("min_days", "at_least", 'Only for "at least" or "more than" so many days.',
-           units=_DAYS, multiples=_DAY_WORDS, plain=False, low=1, high=365, whole=True),
+           units=_DAYS, multiples=_DAY_WORDS, plain=False, low=1, high=365, whole=True,
+           other_end="max_days"),
     Filter("month", "month", "The month of the trip, only when the sentence names a month."),
     Filter("destination", "lookup",
            "City or area to visit, by its usual English name. Not a country, and not a guess."),
     Filter("category", "lookup", "Only when one of these is in the sentence word for word: "
            "Adventure, Water Sports, City Tours, Food and Drink.", named_only=True),
     Filter("group_size", "at_least", "How many people travel, only when the number is given.",
-           units=_PEOPLE, before=_BEFORE_PEOPLE, low=1, high=1000, whole=True),
+           units=_PEOPLE, multiples=_PEOPLE_WORDS, before=_BEFORE_PEOPLE, low=1, high=1000,
+           whole=True),
     Filter("min_rating", "at_least", "Lowest rating in stars, 1 to 5.",
            units=("star", "stars", "نجوم", "نجمه"),
            other_units=("star hotel", "star hotels", "stars hotel"),

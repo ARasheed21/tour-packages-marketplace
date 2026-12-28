@@ -99,12 +99,20 @@ export function PrivacyPage() {
           Google. No advertising or tracking cookies.
         </p>
       </Part>
+      <Part title="Searching">
+        <p>
+          What you type into the tour search is sent to Cloudflare, whose AI helps us understand it.
+          We keep the text for 30 days, without your name or account, to answer the same search
+          faster and to see what people don&apos;t find. If it has an email address or a phone
+          number in it, we don&apos;t keep it. Please don&apos;t type personal details there.
+        </p>
+      </Part>
       <Part title="Counting visits">
         <p>
           We count which pages and tours are looked at, which filters are used and where a booking
           stops, so that we and our providers can make the tours better and set fair prices. With
           each count we keep the time, your country, the kind of device and the kind of website you
-          came from. The words you search for are not kept.
+          came from. The words you search for are not part of it.
         </p>
         <p>
           We count visits, not people. There is no cookie, and we don&apos;t link a visit to your

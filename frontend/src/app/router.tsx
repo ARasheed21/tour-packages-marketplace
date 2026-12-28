@@ -502,6 +502,13 @@ export const routes: RouteObject[] = [
                 },
               },
               {
+                path: "search",
+                lazy: async () => {
+                  const { SearchPage } = await import("@/features/admin/search/SearchPage");
+                  return { element: <SearchPage /> };
+                },
+              },
+              {
                 path: "pricing",
                 lazy: async () => {
                   const { PricingPage } = await import("@/features/admin/pricing/PricingPage");

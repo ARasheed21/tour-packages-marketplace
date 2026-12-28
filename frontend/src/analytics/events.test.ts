@@ -23,6 +23,7 @@ const EVENTS: {
       category: true,
       sort: true,
       has_words: true,
+      by_sentence: true,
       min_price: true,
       max_price: true,
       results: true,

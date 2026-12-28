@@ -219,6 +219,7 @@ _OPERATIONS: dict[Access, str] = {
         GET /api/v1/admin/reviews
         POST /api/v1/admin/reviews/{review_id}/hide
         POST /api/v1/admin/reviews/{review_id}/restore
+        GET /api/v1/admin/search/report
         GET /api/v1/admin/settings
         PATCH /api/v1/admin/settings
         GET /api/v1/admin/tours

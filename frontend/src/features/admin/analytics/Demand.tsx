@@ -75,8 +75,8 @@ function Lists({ data }: { data: DemandReport }) {
         </Section>
       </div>
       <Note>
-        This counts how often a list was shown. The words people type are never stored, so a search
-        by name only shows up as a search.
+        This counts how often a list was shown, without the words people type. What they typed and
+        did not find is under Search.
       </Note>
     </div>
   );

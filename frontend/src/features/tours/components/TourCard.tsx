@@ -18,11 +18,14 @@ const coveringLink =
 export function TourCard({
   tour,
   month,
+  notConfirmed = [],
   heading: Heading = "h3",
 }: {
   tour: TourCardData;
   /** The month somebody looks for. The tour's page opens with it. */
   month?: string | null;
+  /** The names of the wished-for features that the provider hasn't answered. */
+  notConfirmed?: readonly string[];
   heading?: "h2" | "h3";
 }) {
   return (
@@ -57,6 +60,11 @@ export function TourCard({
         </span>{" "}
         per person
       </p>
+      {notConfirmed.map((name) => (
+        <p key={name} className="mt-1 text-xs text-muted-foreground">
+          {name} not confirmed
+        </p>
+      ))}
     </article>
   );
 }

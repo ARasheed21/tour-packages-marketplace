@@ -7,6 +7,7 @@ import { makeAnalytics } from "@/test/analytics";
 import { BOOKING_ID, makeBooking } from "@/test/bookings";
 import { API, apiError, makeUser, page, signedInAs, tokenFor } from "@/test/handlers";
 import { renderApp } from "@/test/render";
+import { makeAnswer, serveSearch } from "@/test/search";
 import { server } from "@/test/server";
 import { makeCard, makeTour } from "@/test/tours";
 
@@ -106,9 +107,9 @@ describe("tours", () => {
       ),
     );
     const { analytics, events, named } = makeAnalytics();
-    const { user, router } = renderApp("/tours", { analytics });
+    const { router } = renderApp("/tours", { analytics });
     await screen.findByText("1 tour");
-    await user.type(screen.getByLabelText("Place or tour"), "0100 123 Mona{Enter}");
+    await act(() => router.navigate("/tours?q=0100+123+Mona"));
     await screen.findByRole("heading", { name: "No tours match your search" });
     await act(() => router.navigate("/tours?destination=luxor&min_price=20&sort=price_asc"));
     await screen.findByText("1 tour");
@@ -122,6 +123,31 @@ describe("tours", () => {
       { ...plain, destination: "luxor", min_price: "20", sort: "price_asc" },
     ]);
     expect(JSON.stringify(events)).not.toContain("Mona");
+  });
+
+  it("counts a sentence once, with what was understood and never the words", async () => {
+    const { handler } = serveSearch({
+      "Mona in Luxor": makeAnswer({ destination: "luxor", max_price: "90.00", words: "mona" }),
+      "sushi for Mona": makeAnswer({ words: "sushi mona" }, { closest_only: true }),
+    });
+    server.use(handler);
+    const { analytics, events, named } = makeAnalytics();
+    const { user, router } = renderApp("/tours?ask=Mona+in+Luxor", { analytics });
+    await screen.findByText("1 tour");
+    await user.selectOptions(screen.getByLabelText("Sort by"), "Lowest price");
+    await act(() => router.navigate("/tours?ask=sushi+for+Mona"));
+    await screen.findByText(/closest tours/);
+    expect(named("tours_searched").map(({ props }) => props)).toEqual([
+      {
+        by_sentence: true,
+        has_words: true,
+        destination: "luxor",
+        max_price: "90",
+        results: "1-5",
+      },
+      { by_sentence: true, has_words: true, results: "0" },
+    ]);
+    expect(JSON.stringify(events)).not.toMatch(/mona|sushi/i);
   });
 });
 

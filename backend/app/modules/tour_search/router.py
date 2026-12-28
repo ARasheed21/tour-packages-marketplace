@@ -3,15 +3,18 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request
 
 from app import rate_policies
-from app.core.deps import SessionDep
+from app.core.clock import utc_now
+from app.core.deps import AdminUser, SessionDep
 from app.core.error_catalog import documents
 from app.gateway import RateLimiterDep, cache_public, client_ip, no_store, rate_limit
 from app.modules.media.api import MediaDep
-from app.modules.tour_search.schemas import TourQuestion, TourSearchAnswer
+from app.modules.tour_search.report import report
+from app.modules.tour_search.schemas import SearchReportOut, TourQuestion, TourSearchAnswer
 from app.modules.tour_search.service import find_tours
 from app.search.answers import may_be_kept
 
 router = APIRouter(prefix="/search", tags=["tours"])
+admin_router = APIRouter(prefix="/admin/search", tags=["admin: search"])
 
 
 @router.get(
@@ -40,3 +43,16 @@ async def search_tours(
         # we don't save, because it holds an email address or a phone number, they shouldn't.
         no_store(request)
     return answer
+
+
+@admin_router.get("/report", response_model=SearchReportOut)
+async def search_report(
+    _: AdminUser,
+    session: SessionDep,
+    days: Annotated[
+        int, Query(ge=1, le=90, description="Today and the days before it, in UTC.")
+    ] = 30,
+) -> SearchReportOut:
+    """How often visitors searched with a sentence, what they typed that found nothing, and how
+    much of today's free AI allowance is used."""
+    return await report(session, utc_now(), days)

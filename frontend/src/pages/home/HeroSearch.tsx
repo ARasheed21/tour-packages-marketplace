@@ -9,7 +9,12 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { categoriesQuery } from "@/features/tours/api";
 import { toursPath } from "@/features/tours/paths";
-import { MAX_QUERY_LENGTH, monthOptions, readFilters } from "@/features/tours/search";
+import {
+  MAX_SENTENCE_LENGTH,
+  SENTENCE_EXAMPLE,
+  monthOptions,
+  readFilters,
+} from "@/features/tours/search";
 
 /** The white search box on the picture at the top. */
 export function HeroSearch() {
@@ -30,12 +35,13 @@ export function HeroSearch() {
       onSubmit={onSubmit}
       className="grid gap-3.5 rounded-[20px] bg-surface p-4.5 text-left shadow-panel sm:grid-cols-2 sm:items-end lg:grid-cols-[1fr_12rem_12rem_auto]"
     >
-      <FormField label="Where to?">
+      <FormField label="What are you looking for?">
         <Input
-          name="q"
+          name="ask"
           type="search"
-          placeholder="Luxor, Nile cruise"
-          maxLength={MAX_QUERY_LENGTH}
+          dir="auto"
+          placeholder={SENTENCE_EXAMPLE}
+          maxLength={MAX_SENTENCE_LENGTH}
         />
       </FormField>
       <FormField label="Month">

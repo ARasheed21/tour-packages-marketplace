@@ -821,6 +821,11 @@
         },
         "additionalProperties": false,
         "properties": {
+          "by_sentence": {
+            "default": false,
+            "title": "By Sentence",
+            "type": "boolean"
+          },
           "category": {
             "anyOf": [
               {

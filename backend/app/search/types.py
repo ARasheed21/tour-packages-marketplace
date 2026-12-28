@@ -33,6 +33,8 @@ class Filter:
     low: float = 0
     high: float = float("inf")
     whole: bool = False
+    # The filter for the other end of the same range: "max_price" for "min_price".
+    other_end: str | None = None
 
 
 @dataclass(frozen=True)

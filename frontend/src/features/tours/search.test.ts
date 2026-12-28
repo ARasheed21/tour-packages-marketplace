@@ -1,4 +1,16 @@
-import { activeFilterCount, NO_FILTERS, readFilters, toApiQuery, writeFilters } from "./search";
+import {
+  activeFilterCount,
+  lengthLabel,
+  NO_FILTERS,
+  readFilters,
+  sortFound,
+  toApiQuery,
+  toSearchQuery,
+  type TourFilters,
+  withUnderstood,
+  writeFilters,
+} from "./search";
+import { makeAnswer, makeFound } from "@/test/search";
 
 const read = (query: string) => readFilters(new URLSearchParams(query));
 
@@ -9,6 +21,8 @@ describe("readFilters", () => {
         "q=nile&destination=luxor&category=city-tours&month=2027-03&min_price=20&max_price=99.5&length=2-3&min_rating=4&sort=price_asc",
       ),
     ).toEqual({
+      ask: null,
+      words: null,
       q: "nile",
       destination: "luxor",
       category: "city-tours",
@@ -17,6 +31,7 @@ describe("readFilters", () => {
       maxPrice: "99.5",
       length: "2-3",
       minRating: "4",
+      groupSize: null,
       features: [],
       sort: "price_asc",
     });
@@ -33,9 +48,10 @@ describe("readFilters", () => {
   it("ignores what the API would refuse", () => {
     expect(
       read(
-        "destination=Not%20a%20slug&category=../x&min_price=abc&max_price=-5&length=9&min_rating=11&sort=random&month=2027-13",
+        "destination=Not%20a%20slug&category=../x&min_price=abc&max_price=-5&length=x&min_rating=11&group_size=0&sort=random&month=2027-13",
       ),
     ).toEqual(NO_FILTERS);
+    expect(read("length=5-2")).toEqual(NO_FILTERS);
     expect(read("min_price=100000000&max_price=1.234")).toEqual(NO_FILTERS);
     expect(read(`destination=${"a".repeat(81)}`)).toEqual(NO_FILTERS);
   });
@@ -96,5 +112,129 @@ describe("activeFilterCount", () => {
     expect(activeFilterCount(read("q=nile&min_price=5&max_price=50&length=1&sort=rating"))).toBe(2);
     expect(activeFilterCount(read("month=2027-03"))).toBe(1);
     expect(activeFilterCount(read("features=hotel_pickup&features=private_tour"))).toBe(2);
+  });
+});
+
+describe("a search with a sentence", () => {
+  const understood = (changes: Parameters<typeof makeAnswer>[0]) => makeAnswer(changes).understood;
+
+  it("reads a sentence, and prefers it to the old search text", () => {
+    expect(read("ask=%20desert%20trip%20&q=nile&words=x&month=2027-03")).toEqual({
+      ...NO_FILTERS,
+      ask: "desert trip",
+      month: "2027-03",
+      sort: "best",
+    });
+    expect(read(`ask=${"a".repeat(250)}`).ask).toHaveLength(200);
+    expect(read("ask=%20").ask).toBeNull();
+  });
+
+  it("goes through the address and back at every step", () => {
+    for (const query of [
+      "ask=desert+trip&month=2027-03",
+      "words=desert&length=-5&group_size=4&min_rating=4.7&features=hotel_pickup",
+      "words=desert&sort=newest",
+      "words=&max_price=50", // nothing but filters was understood
+      "ask=%D8%B1%D8%AD%D9%84%D8%A9",
+    ])
+      expect(writeFilters(read(query)).toString()).toBe(query);
+  });
+
+  it("is the plain list again when nothing is left of it", () => {
+    expect(writeFilters(read("words=")).toString()).toBe("");
+    expect(read("words=")).toEqual(NO_FILTERS);
+    expect(writeFilters({ ...NO_FILTERS, words: "", sort: "best" }).toString()).toBe("");
+  });
+
+  it("has orders of its own", () => {
+    expect(read("sort=best").sort).toBe("newest");
+    expect(read("ask=x&sort=popularity").sort).toBe("best");
+    expect(read("ask=x&sort=price_asc").sort).toBe("price_asc");
+  });
+
+  it("asks with the sentence and what was chosen beside it", () => {
+    expect(toSearchQuery(read("ask=desert+trip&month=2027-03&sort=rating"))).toEqual({
+      q: "desert trip",
+      month: "2027-03",
+    });
+  });
+
+  it("asks with the words and the filters that are left", () => {
+    expect(toSearchQuery(read("words=desert&length=-5&group_size=4"))).toEqual({
+      words: "desert",
+      max_duration: 5,
+      group_size: 4,
+    });
+    expect(toSearchQuery(read("words=&max_price=50"))).toEqual({ max_price: "50" });
+  });
+
+  it("turns what was understood into filters", () => {
+    const filters: TourFilters = withUnderstood(
+      read("ask=x&sort=price_asc"),
+      understood({
+        destination: "luxor",
+        min_price: "20.50",
+        max_price: "200.00",
+        max_duration: 5,
+        group_size: 2,
+        min_rating: 4,
+        month: "2027-03",
+        features: ["private_tour", "hotel_pickup", "one_of_a_newer_api"],
+        words: "desert",
+      }),
+    );
+    expect(filters).toEqual({
+      ...NO_FILTERS,
+      words: "desert",
+      destination: "luxor",
+      minPrice: "20.50",
+      maxPrice: "200",
+      length: "-5",
+      groupSize: "2",
+      minRating: "4",
+      month: "2027-03",
+      features: ["hotel_pickup", "private_tour"],
+      sort: "price_asc",
+    });
+    expect(read(writeFilters(filters).toString())).toEqual(filters);
+  });
+
+  it.each([
+    [1, 1, "1", "1 day"],
+    [5, 5, "5", "5 days"],
+    [null, 1, "1", "1 day"],
+    [null, 5, "-5", "Up to 5 days"],
+    [1, 3, "-3", "Up to 3 days"],
+    [2, 3, "2-3", "2 to 3 days"],
+    [3, 5, "3-5", "3 to 5 days"],
+    [8, 365, "8+", "8 days or more"],
+    [2, null, "2+", "2 days or more"],
+    [null, null, null, null],
+  ])("names a length from %s to %s", (min, max, length, label) => {
+    const filters = withUnderstood(
+      read("ask=x"),
+      understood({ min_duration: min, max_duration: max }),
+    );
+    expect(filters.length).toBe(length);
+    if (length) expect(lengthLabel(length)).toBe(label);
+  });
+
+  it("sorts what was found, and keeps the best first among equals", () => {
+    const tours = [
+      makeFound({
+        id: "a",
+        price_per_person: "90.00",
+        from_price: "50.00",
+        average_rating: "4.00",
+      }),
+      makeFound({ id: "b", price_per_person: "100.00", published_at: "2027-01-01T00:00:00Z" }),
+      makeFound({ id: "c", price_per_person: "50.00", average_rating: "4.00" }),
+    ];
+    const ids = (sort: TourFilters["sort"]) => sortFound(tours, sort).map(({ id }) => id);
+    expect(ids("best")).toEqual(["a", "b", "c"]);
+    expect(ids("price_asc")).toEqual(["a", "c", "b"]);
+    expect(ids("price_desc")).toEqual(["b", "a", "c"]);
+    expect(ids("newest")).toEqual(["b", "a", "c"]);
+    expect(ids("rating")).toEqual(["b", "a", "c"]);
   });
 });
