@@ -99,7 +99,7 @@ test("a provider sees how many people looked at their tours, and how far they go
 }) => {
   await signIn(context, PROVIDER);
   await page.goto("/provider");
-  await page.getByRole("link", { name: "Insights", exact: true }).click();
+  await page.getByRole("link", { name: "All insights" }).click();
   const funnel = page.getByRole("region", { name: "How far visits get" });
   await expect(funnel.getByRole("listitem").first()).toHaveText(/Looked at a tour\s*\d+\s*100%/);
   // The numbers of one day, with the keyboard alone.
