@@ -23,6 +23,7 @@ from starlette.responses import FileResponse, Response
 
 from app.core.config import Settings
 from app.gateway import GatewayMetrics
+from app.gateway.tracing import SpanKind, span
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
@@ -294,7 +295,8 @@ class S3Storage:
         started = time.perf_counter()
         outcome = "error"
         try:
-            result = await asyncio.to_thread(call, *args, **params)
+            with span(f"{call.__name__} storage", kind=SpanKind.CLIENT):
+                result = await asyncio.to_thread(call, *args, **params)
             outcome = "ok"
             return result
         except Exception as exc:

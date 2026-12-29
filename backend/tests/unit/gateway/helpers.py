@@ -7,13 +7,19 @@ from typing import Any
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
-from app.gateway import GatewayConfig, GatewayPorts, RateLimiter, install_gateway
+from app.gateway import (
+    NO_NATIVE_TELEMETRY,
+    GatewayConfig,
+    GatewayPorts,
+    RateLimiter,
+    install_gateway,
+)
 
 
 def bare_app(
     config: GatewayConfig | None = None, ports: GatewayPorts | None = None, **kw: Any
 ) -> FastAPI:
-    app = FastAPI()
+    app = FastAPI(telemetry=NO_NATIVE_TELEMETRY)
     install_gateway(app, config or GatewayConfig(), ports, **kw)
     app.state.rate_limiter = RateLimiter()
 

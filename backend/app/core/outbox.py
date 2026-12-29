@@ -8,7 +8,8 @@ subscribers.
 import asyncio
 import random
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from enum import StrEnum
 from typing import Any
@@ -29,6 +30,7 @@ from app.core.db import Base
 from app.core.metrics import Metrics
 from app.core.worker import Sessions, Step, StepResult, backoff_delay
 from app.gateway import request_id_ctx
+from app.gateway.tracing import current_traceparent, link_to, span
 
 log = structlog.get_logger()
 
@@ -96,6 +98,7 @@ async def publish(
         actor_id=actor_id,
         correlation_id=request_id_ctx.get(),
         dedupe_key=dedupe_key,
+        trace_parent=current_traceparent(),
         data=data.model_dump(mode="json"),
     )
     stmt = (
@@ -183,6 +186,25 @@ def _describe(exc: Exception) -> str:
     return name[:_MAX_ERROR_LENGTH]
 
 
+@contextmanager
+def _handling(event_type: str, payload: Any) -> Iterator[None]:
+    """The event's part of the trace, which leads back to the request that caused it. That
+    request's id is also in every log line meanwhile. `payload` may be damaged."""
+    saved = payload if isinstance(payload, dict) else {}
+    cause = saved.get("correlation_id")
+    cause = cause if isinstance(cause, str) else None
+    known = event_type if event_type in EVENT_TYPES else "other"
+    with (
+        structlog.contextvars.bound_contextvars(**({"caused_by": cause} if cause else {})),
+        span(
+            f"event {known}",
+            {"request_id": cause} if cause else None,
+            links=link_to(saved.get("trace_parent")),
+        ),
+    ):
+        yield
+
+
 class OutboxRelay(Step):
     """Hands due events to their subscribers (D§7.4).
 
@@ -239,10 +261,11 @@ class OutboxRelay(Step):
             for event_id, event_type, attempts, payload, created_at in rows:
                 age = (now - created_at).total_seconds()
                 try:
-                    async with session.begin_nested():
-                        envelope = Envelope.model_validate(payload)
-                        for fn in self._subscribers.get(event_type, ()):
-                            await fn(session, envelope)
+                    with _handling(event_type, payload):
+                        async with session.begin_nested():
+                            envelope = Envelope.model_validate(payload)
+                            for fn in self._subscribers.get(event_type, ()):
+                                await fn(session, envelope)
                 except Exception as exc:
                     dead = await self._failed(session, event_id, event_type, attempts + 1, exc, now)
                     outcomes.append((event_type, "dead" if dead else "failed", age))

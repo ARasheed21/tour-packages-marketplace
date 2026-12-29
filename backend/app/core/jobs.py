@@ -10,6 +10,7 @@ from typing import Literal
 import structlog
 
 from app.core.alerts import Problem
+from app.gateway.tracing import span
 
 log = structlog.get_logger()
 
@@ -118,7 +119,7 @@ async def run_jobs(
             continue
         started = clock()
         try:
-            with count_item_failures() as failures:
+            with span(f"job {job.name}"), count_item_failures() as failures:
                 result = await job.run(left)
         except Exception as exc:
             log.error("job_failed", job=job.name, exc_info=exc)

@@ -4,17 +4,19 @@ envelope for anything unhandled (GW§6.1)."""
 import os
 import re
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 import structlog
+from opentelemetry.trace import INVALID_SPAN, Span
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from uuid6 import uuid7
 
 from app.gateway.errors import error_response
-from app.gateway.metrics import GatewayMetrics
+from app.gateway.metrics import KNOWN_METHODS, GatewayMetrics
 from app.gateway.state import request_id_ctx
+from app.gateway.tracing import SpanKind, failed, span, trace_id_of
 
 _VALID_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 _TRACEPARENT = re.compile(r"^00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$")
@@ -45,12 +47,16 @@ def route_template(scope: Scope) -> str | None:
     return prefix + path
 
 
+def known_method(scope: Scope) -> str:
+    return scope["method"] if scope["method"] in KNOWN_METHODS else "other"
+
+
 def new_request_id() -> str:
     return f"req_{uuid7().hex}"
 
 
 def trace_id(scope: Scope) -> str:
-    """From a valid W3C traceparent, else a new one. Logged, so a tracing backend fits later."""
+    """For the log while traces are off: from a valid W3C traceparent, else a new one."""
     sent = _header(scope, b"traceparent")
     found = _TRACEPARENT.match(sent) if sent else None
     if found and found[1] != "0" * 32:
@@ -72,9 +78,14 @@ class RequestContext:
     request id (Starlette's outer ServerErrorMiddleware would skip this step's headers)."""
 
     def __init__(
-        self, app: ASGIApp, metrics: GatewayMetrics, on_error: OnError | None = None
+        self,
+        app: ASGIApp,
+        metrics: GatewayMetrics,
+        on_error: OnError | None = None,
+        untraced: Sequence[str] = (),
     ) -> None:
         self.app = app
+        self.untraced = tuple(untraced)  # paths that machines ask all the time
         self.metrics = metrics
         self.on_error = on_error
 
@@ -82,12 +93,21 @@ class RequestContext:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
+        if scope["path"] in self.untraced:
+            await self._answer(scope, receive, send, INVALID_SPAN)
+            return
+        # Always a trace of our own: a visitor's `traceparent` could write into another one, or
+        # ask us not to record it.
+        with span(known_method(scope), kind=SpanKind.SERVER, root=True) as current:
+            await self._answer(scope, receive, send, current)
 
+    async def _answer(self, scope: Scope, receive: Receive, send: Send, current: Span) -> None:
         incoming = _header(scope, b"x-request-id")
         rid = incoming if _VALID_ID.match(incoming) else new_request_id()
-        trace = trace_id(scope)
+        trace = trace_id_of(current) or trace_id(scope)
         token = request_id_ctx.set(rid)
-        structlog.contextvars.bind_contextvars(request_id=rid)
+        structlog.contextvars.bind_contextvars(request_id=rid, trace_id=trace)
+        current.set_attribute("request_id", rid)
         state: dict[str, Any] = scope.setdefault("state", {})
         start = time.perf_counter()
         status = 500
@@ -133,6 +153,13 @@ class RequestContext:
             seconds = time.perf_counter() - start
             route = route_template(scope)
             self.metrics.observe(scope["method"], route, status, seconds)
+            current.update_name(f"{known_method(scope)} {route or 'unmatched'}")
+            current.set_attribute("http.request.method", known_method(scope))
+            current.set_attribute("http.response.status_code", status)
+            if route is not None:
+                current.set_attribute("http.route", route)
+            if status >= 500:
+                failed(current, type(failure).__name__ if failure else str(status))
             user_id = state.get("user_id")  # set by the app when it knows the caller
             log.info(
                 "request",
@@ -142,13 +169,12 @@ class RequestContext:
                 status=status,
                 duration_ms=round(seconds * 1000, 2),
                 user_id=str(user_id) if user_id else None,
-                trace_id=trace,
                 bytes_in=bytes_in,
                 bytes_out=bytes_out,
                 edge=bool(state.get("edge")),
                 **{name: state.get(name) for name in LOG_FIELDS},
             )
-            structlog.contextvars.unbind_contextvars("request_id")
+            structlog.contextvars.unbind_contextvars("request_id", "trace_id")
             request_id_ctx.reset(token)
         if failure is not None:
             if self.on_error is not None:

@@ -18,6 +18,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from uuid6 import uuid7
 
 from app.core.config import Settings
+from app.core.db_tracing import trace_queries
 
 NAMING_CONVENTION = {
     "ix": "ix_%(column_0_label)s",
@@ -59,7 +60,7 @@ def with_checked_server(url: str, *, hosted: bool) -> tuple[URL, dict[str, Any]]
 def create_engine_from_settings(settings: Settings) -> AsyncEngine:
     url, checked = with_checked_server(settings.database_url, hosted=settings.hosted)
     # hide_parameters: error messages end up in the logs, and the values are personal data.
-    return create_async_engine(
+    engine = create_async_engine(
         url,
         pool_pre_ping=True,
         pool_timeout=10,
@@ -74,6 +75,8 @@ def create_engine_from_settings(settings: Settings) -> AsyncEngine:
             "server_settings": {"statement_timeout": str(statement_timeout_ms(settings))},
         },
     )
+    trace_queries(engine)
+    return engine
 
 
 def statement_timeout_ms(settings: Settings) -> int:

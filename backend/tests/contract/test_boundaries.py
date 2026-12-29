@@ -258,6 +258,7 @@ GATEWAY_ALLOWED = {
     "jwt",
     "httpx",
     "structlog",
+    "opentelemetry",
     "prometheus_client",
     "sqlalchemy",
     "uuid6",

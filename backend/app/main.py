@@ -24,6 +24,7 @@ from app.core.outbox import MAX_EVENT_ATTEMPTS, OutboxRelay, install_wakeup, old
 from app.core.storage import create_private_storage, create_storage, serve_private
 from app.core.worker import MAX_ERRORS_IN_A_ROW, Sessions, Worker
 from app.gateway import (
+    NO_NATIVE_TELEMETRY,
     GatewayPorts,
     MemoryStore,
     PostgresStore,
@@ -170,6 +171,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url=None,  # our own page: app/core/api_docs.py
         redoc_url=None,
         responses={"default": {"model": ErrorEnvelope, "description": "Error"}},
+        # FastAPI's own would send exception messages. Ours: app/gateway/tracing.py.
+        telemetry=NO_NATIVE_TELEMETRY,
     )
     app.state.settings = settings
     app.state.engine = create_engine_from_settings(settings)

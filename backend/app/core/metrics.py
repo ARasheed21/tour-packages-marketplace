@@ -70,7 +70,7 @@ class Metrics(GatewayMetrics):
         )
         self._ticks = Counter(
             "tick_runs",
-            "Runs of the scheduled jobs: ok, partial, or failed when most jobs crashed or none could start.",
+            "Runs of the scheduled jobs: ok, partial, or failed (most crashed or none started).",
             ("outcome",),
             registry=self.registry,
         )

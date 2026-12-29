@@ -2,7 +2,7 @@
 
 from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, generate_latest
 
-_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
+KNOWN_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
 # Every reason the gateway turns a request away. Labels only take known values.
 REJECTIONS = frozenset(
     {
@@ -90,7 +90,7 @@ class GatewayMetrics:
         )
 
     def observe(self, method: str, route: str | None, status: int, seconds: float) -> None:
-        known = (method if method in _METHODS else "other", route or "unmatched")
+        known = (method if method in KNOWN_METHODS else "other", route or "unmatched")
         self._requests.labels(*known, str(status)).inc()
         self._seconds.labels(*known).observe(seconds)
         failed = status >= 500

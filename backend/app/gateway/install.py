@@ -13,7 +13,7 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.gateway.client import ClientAddress, client_ip
-from app.gateway.config import GatewayConfig
+from app.gateway.config import ALWAYS_OPEN, GatewayConfig
 from app.gateway.context import OnError, RequestContext
 from app.gateway.errors import GatewayError, error_response, gateway_error_handler
 from app.gateway.human import RecentFailures
@@ -184,7 +184,7 @@ def install_gateway(
         api_prefix=config.api_prefix,
         csp_exempt=config.csp_exempt,
     )
-    app.add_middleware(RequestContext, metrics=metrics, on_error=on_error)
+    app.add_middleware(RequestContext, metrics=metrics, on_error=on_error, untraced=ALWAYS_OPEN)
     return gateway
 
 
