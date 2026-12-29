@@ -63,6 +63,7 @@ _OPERATIONS: dict[Access, str] = {
         POST /api/v1/auth/google
         GET /api/v1/categories
         POST /api/v1/analytics/events
+        POST /api/v1/website-errors
         GET /api/v1/destinations
         GET /api/v1/search/tours
         GET /api/v1/tour-features

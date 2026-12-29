@@ -3,6 +3,7 @@ import { isRouteErrorResponse, Link, useRouteError } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { PageSpinner } from "@/components/ui/spinner";
+import { reportCrash } from "@/lib/crash-reports";
 import { noteReload, reload, shouldReload } from "@/lib/new-version";
 
 import { NotFoundPage } from "./StatusPage";
@@ -15,13 +16,18 @@ import { NotFoundPage } from "./StatusPage";
 export function RouteError() {
   const error = useRouteError();
   const [reloads] = useState(() => shouldReload(error));
+  const missing = isRouteErrorResponse(error) && error.status === 404;
   useEffect(() => {
-    if (!reloads) return;
-    noteReload();
-    reload();
-  }, [reloads]);
+    if (missing) return;
+    if (reloads) {
+      noteReload();
+      reload();
+    } else {
+      reportCrash("page", error);
+    }
+  }, [reloads, missing, error]);
   if (reloads) return <PageSpinner label="Loading the newest version" />;
-  if (isRouteErrorResponse(error) && error.status === 404) return <NotFoundPage />;
+  if (missing) return <NotFoundPage />;
   return (
     <div
       role="alert"

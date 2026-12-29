@@ -3,7 +3,7 @@ import { fileURLToPath, URL } from "node:url";
 
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
@@ -11,8 +11,18 @@ export default defineConfig(({ mode }) => {
   // PC, so the sign-in cookie stays first-party, exactly as it will be behind Cloudflare.
   const apiTarget = env.API_PROXY_TARGET || "http://localhost:8000";
 
+  // Which version a browser runs, for crash reports. In the page and not in the code: there it would
+  // give every file a new name with every commit.
+  const version = /^[0-9a-f]{12}/.exec(env.WORKERS_CI_COMMIT_SHA)?.[0] ?? "dev";
+  const appVersion: Plugin = {
+    name: "app-version",
+    transformIndexHtml: () => [
+      { tag: "meta", attrs: { name: "app-version", content: version }, injectTo: "head" },
+    ],
+  };
+
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), appVersion],
     resolve: {
       alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
     },

@@ -2,6 +2,7 @@ import createClient from "openapi-fetch";
 
 import { REFRESH_PATH, refreshSession } from "@/auth/session";
 import { getAccessToken } from "@/auth/token";
+import { rememberAnswer } from "@/lib/crash-reports";
 
 import { ApiError, networkError, toApiError } from "./errors";
 import { noticeOldAnswer } from "./old-answers";
@@ -14,6 +15,7 @@ async function send(request: Request): Promise<Response> {
   try {
     const response = await fetch(request);
     noticeOldAnswer(response);
+    rememberAnswer(response);
     return response;
   } catch {
     throw networkError();

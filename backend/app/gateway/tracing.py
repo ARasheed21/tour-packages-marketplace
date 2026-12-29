@@ -14,7 +14,7 @@ from opentelemetry.context import Context
 from opentelemetry.trace import Link, Span, SpanContext, SpanKind, Status, StatusCode, TraceFlags
 
 __all__ = [
-    "NO_NATIVE_TELEMETRY",
+    "native_telemetry_off",
     "SpanKind",
     "current_traceparent",
     "failed",
@@ -27,7 +27,7 @@ __all__ = [
 
 # For `FastAPI(telemetry=...)`. FastAPI turns its own on by itself once there is a receiver, with
 # the full address of every request and the message of every exception.
-NO_NATIVE_TELEMETRY: TelemetryConfig = {
+native_telemetry_off: TelemetryConfig = {
     "tracing": False,
     "metrics": False,
     "logs": False,

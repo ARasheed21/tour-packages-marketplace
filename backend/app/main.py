@@ -25,13 +25,13 @@ from app.core.outbox import MAX_EVENT_ATTEMPTS, OutboxRelay, install_wakeup, old
 from app.core.storage import create_private_storage, create_storage, serve_private
 from app.core.worker import MAX_ERRORS_IN_A_ROW, Sessions, Worker
 from app.gateway import (
-    NO_NATIVE_TELEMETRY,
     GatewayPorts,
     MemoryStore,
     PostgresStore,
     RateLimiter,
     default_limits,
     install_gateway,
+    native_telemetry_off,
 )
 from app.integrations.analytics import (
     BOOKING_EVENTS,
@@ -127,6 +127,7 @@ from app.modules.tours.router import provider_router as provider_tours_router
 from app.modules.tours.router import public_router as tours_public_router
 from app.modules.users.router import admin_router as users_admin_router
 from app.modules.users.router import router as users_router
+from app.modules.website_errors.router import router as website_errors_router
 
 NOTIFICATION_CONFIG = Path(__file__).resolve().parent / "notification_config"
 
@@ -175,7 +176,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
         responses={"default": {"model": ErrorEnvelope, "description": "Error"}},
         # FastAPI's own would send exception messages. Ours: app/gateway/tracing.py.
-        telemetry=NO_NATIVE_TELEMETRY,
+        telemetry=native_telemetry_off,
     )
     app.state.settings = settings
     app.state.engine = create_engine_from_settings(settings)
@@ -304,6 +305,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(media_admin_router)
     api.include_router(analytics_router)
     api.include_router(analytics_admin_router)
+    api.include_router(website_errors_router)
     for prefix, tag, scope, everything in (
         ("/provider/analytics", "provider: analytics", own_business, False),
         ("/admin/analytics", "admin: analytics", whole_site, True),

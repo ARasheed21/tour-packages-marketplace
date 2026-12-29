@@ -11272,6 +11272,87 @@
         ],
         "title": "Visibility",
         "type": "string"
+      },
+      "WebsiteErrorIn": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "description": "`page`: a page could not be shown. Else the page is still there: `script`, or a `promise` nobody waited for.",
+            "enum": [
+              "page",
+              "script",
+              "promise"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "description": "The kind of error.",
+            "examples": [
+              "TypeError"
+            ],
+            "maxLength": 40,
+            "pattern": "^[A-Z][A-Za-z]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "page": {
+            "description": "The page as the router knows it, not its address.",
+            "examples": [
+              "/tours/:tourId/:slug?"
+            ],
+            "maxLength": 120,
+            "pattern": "^(/|(/([a-z][a-z-]*|:[A-Za-z]+\\??|\\*))+)$",
+            "title": "Page",
+            "type": "string"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "maxLength": 110,
+                "pattern": "^/assets/[A-Za-z0-9_.-]{1,80}\\.js:[0-9]{1,7}:[0-9]{1,7}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "File, line and column.",
+            "examples": [
+              "/assets/TourPage-B1x9.js:10:2417"
+            ],
+            "title": "Place"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9._-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last answer of the API before the error.",
+            "title": "Request Id"
+          },
+          "version": {
+            "description": "The commit the website was built from, or `dev`.",
+            "maxLength": 12,
+            "pattern": "^([0-9a-f]{12}|dev)$",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "page",
+          "version"
+        ],
+        "title": "WebsiteErrorIn",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -33625,6 +33706,106 @@
         "summary": "List Tour Reviews",
         "tags": [
           "tours"
+        ]
+      }
+    },
+    "/api/v1/website-errors": {
+      "post": {
+        "description": "Report that the website broke in this browser. Anonymous, and without the error's message,\nwhich can hold what somebody typed. It is only logged and counted.",
+        "operationId": "report_error_api_v1_website_errors_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebsiteErrorIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `BAD_REQUEST`: The body could not be read, for example a broken file upload.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB.",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file.",
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them.",
+            "x-error-codes": [
+              "VALIDATION_ERROR"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds.",
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ]
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Report Error",
+        "tags": [
+          "website"
         ]
       }
     },

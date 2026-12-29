@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 
+import { reportCrash } from "@/lib/crash-reports";
 import { reload } from "@/lib/new-version";
 
 import { RouteError } from "./RouteError";
@@ -20,7 +21,10 @@ function open(error: Error) {
   return render(<RouterProvider router={router} />);
 }
 
+vi.mock("@/lib/crash-reports", () => ({ reportCrash: vi.fn() }));
+
 beforeEach(() => {
+  vi.mocked(reportCrash).mockClear();
   vi.mocked(reload).mockClear();
   sessionStorage.clear();
   vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -37,6 +41,7 @@ describe("A page that breaks", () => {
     open(new TypeError(message));
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(reportCrash).not.toHaveBeenCalled();
     expect(screen.getByRole("status")).toHaveTextContent("Loading the newest version");
   });
 
@@ -50,8 +55,10 @@ describe("A page that breaks", () => {
   });
 
   it("asks the person when it broke for another reason", async () => {
-    open(new Error("Cannot read properties of undefined"));
+    const error = new Error("Cannot read properties of undefined");
+    open(error);
     expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(reportCrash).toHaveBeenCalledExactlyOnceWith("page", error);
     expect(reload).not.toHaveBeenCalled();
   });
 

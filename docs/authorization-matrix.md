@@ -40,6 +40,7 @@ else, exactly as if it did not exist. Lists only ever contain the caller's own o
 | `POST /api/v1/auth/google` | Anyone |  |
 | `GET /api/v1/categories` | Anyone |  |
 | `POST /api/v1/analytics/events` | Anyone |  |
+| `POST /api/v1/website-errors` | Anyone |  |
 | `GET /api/v1/destinations` | Anyone |  |
 | `GET /api/v1/search/tours` | Anyone |  |
 | `GET /api/v1/tour-features` | Anyone |  |

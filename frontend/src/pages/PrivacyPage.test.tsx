@@ -13,6 +13,12 @@ it("says what happens to a typed search", async () => {
   expect(screen.queryByText(/The words you search for are not kept/)).toBeNull();
 });
 
+it("names who watches our servers, and what they don't get", async () => {
+  renderApp("/privacy");
+  await screen.findByRole("heading", { name: "When something breaks" });
+  expect(screen.getByText(/Grafana Labs/)).toHaveTextContent(/leave out names, email addresses/);
+});
+
 describe("the switch for counting visits", () => {
   it("turns counting off in this browser, and on again", async () => {
     const analytics = createAnalytics({ endpoint: "/collect" });
