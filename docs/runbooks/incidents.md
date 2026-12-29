@@ -1,6 +1,6 @@
 # When something is wrong
 
-Every answer has an `X-Request-ID` header, and errors repeat it as `request_id`. Search for it in Railway → the service → **Observability**: each request is one JSON line, and errors have their traceback under the same id.
+Every answer has an `X-Request-ID` header, and errors repeat it as `request_id`. Search for it in Railway → the service → **Observability**: each request is one JSON line, and errors have their traceback under the same id. Grafana shows [its steps](monitoring.md#finding-the-cause-of-an-error).
 
 | What you see | Likely reason | What to do |
 | --- | --- | --- |
@@ -123,7 +123,7 @@ Kinds of email that are about everybody, such as the exchange rate, come at most
 
 ## Watching it
 
-`/metrics` has request counts and timings for Prometheus, and the state of the notifications: `notifications_queue_depth` by status, `outbox_oldest_pending_seconds` and `outbox_events_total` by type and outcome. The two gauges are from the last time the worker ran. Six things report problems by themselves:
+[Grafana](monitoring.md) watches the site from outside and reads `/metrics`, and [each of its alerts](alerts.md) says what to do. Until it is [set up](monitoring.md#setting-it-up), and besides it, these report problems by themselves:
 
 - **The API or its database is down:** the [Jobs](../../.github/workflows/jobs.yml) workflow asks `/ready` a few times a day, and GitHub emails the person who last changed its schedule when that fails. It is not more often because each check wakes the free server and uses Neon's hours. GitHub turns the schedule off after 60 days without activity in the repository: turn it on again under **Actions → Jobs**.
 - **A request ended in an unexpected error:** the API emails `ALERT_EMAIL` with the request id, at most once an hour. This needs [emails](deploy.md#turning-on-emails) to be on. The hour starts again when the server restarts.
@@ -131,5 +131,3 @@ Kinds of email that are about everybody, such as the exchange rate, come at most
 - **The database fills up, or its booking counts are wrong:** the API looks once a day and emails `ALERT_EMAIL`. See [above](#the-database-is-filling-up).
 - **A payment or the exchange rate needs a person:** see [above](#a-payment-needs-a-person). `payment_results_total` in `/metrics` counts what Paymob said, by source and outcome.
 - **Notification emails could not be delivered:** the API emails `ALERT_EMAIL` how many, also at most once an hour, and separately from the errors above. See [dead events and emails](#dead-events-and-emails). When every email provider is down, this email cannot arrive either: the log and `/metrics` still say it.
-
-Before real customers arrive, use a monitoring service that checks every minute, on a plan that does not sleep.

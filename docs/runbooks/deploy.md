@@ -49,6 +49,7 @@ PATH=/app/.venv/bin:$PATH python scripts/create_admin.py --reset-password
 | `JWT_KEYS` | Optional. A JSON list `[{"kid":"k2","secret":"…","status":"current"},{"kid":"k1","secret":"…","status":"accepting"}]`, each secret 32 characters or more. Exactly one is `current` and signs; `accepting` ones are only believed. To change the key without a break: add the new one as `accepting`, deploy, swap the two statuses, deploy, remove the old one 15 minutes later. Once it is set, `JWT_SECRET` is not used for access tokens any more; to keep its tokens during the first change, list its value with the kid `k0`. Without `JWT_KEYS`, `JWT_SECRET` is the only key |
 | `JWT_ISSUER`, `JWT_AUDIENCE`, `SESSION_ABSOLUTE_DAYS` | Optional, defaults `tpm-api`, `tpm-web`, `90` |
 | `METRICS_TOKEN` | Secret, made the same way. Send it as a bearer token to read `/metrics`. Or create an API key with `metrics:read` (admin → API keys) and send it as `X-API-Key` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` | Optional, both or neither. Secret, from Grafana Cloud. Where traces, warnings and errors go: [monitoring](monitoring.md#setting-it-up). Without them nothing is sent |
 | `CLIENT_IP_HEADER` | `x-real-ip`. Where the visitor's address is. Railway's edge overwrites it. Only safe while no other service runs in the same Railway project |
 | `PROXY_SECRET` | Secret, 32 characters or more. The same value as in Cloudflare. With it the API believes the visitor's address that the [website's server](website.md) sends |
 | `EDGE_SECRETS` | Optional. The edge secret ring: the current and the previous secret, comma separated, each 32 characters or more. `PROXY_SECRET` keeps working as one of them. To change the secret without downtime: put `new,old` here, then set the new one in Cloudflare, then remove the old one |
@@ -130,9 +131,18 @@ GitHub turns a schedule off after 60 days without activity in the repository. Tu
 
 **Why not more often.** Each run keeps the server and the database awake for 5 to 10 minutes. Every 30 minutes that is at most about 250 server hours a month (under $2 of Railway's $5, at the full 0.5 GB) and about 35 of Neon's 100 compute hours, at its smallest size. Visitors come on top. Every 10 minutes would keep both awake all the time and use up Neon's hours before the month ends.
 
+## Staying awake
+
+Without sleep the first visitor doesn't wait, and an outage can be told from a nap. **Only once the service is on Railway's Free plan** (the trial ends around 11 January 2027), because it uses up the trial's credit faster:
+
+1. Railway → the service → Settings → Deploy: turn **Serverless** off, and redeploy.
+2. Then turn on the parts of [monitoring](monitoring.md#setting-it-up) that keep the server awake.
+3. Look at Railway → Usage each day for a week, and at Memory on Grafana's dashboard. We expect $1.50 to $3 of the monthly $5. If the estimate for the month goes over $4, turn Serverless on again, and remove the scrape job and the outside check in Grafana.
+4. Look at Neon → Usage in the same week. Nothing asks the database while nobody visits, so its compute hours should grow no faster than before. `BOOKING_EXPIRY_INTERVAL_SECONDS` has to stay `0` for that.
+
 ## Limits of the free plans
 
 - Railway: $5 of usage a month. When it is used up, the API stops until the next month. Nothing is billed.
-- The API sleeps after 5 to 10 idle minutes. The next request is slow, and may even get a `502` once.
+- Until it [stays awake](#staying-awake), the API sleeps after 5 to 10 idle minutes. The next request is slow, and may even get a `502` once.
 - While it sleeps, nothing runs. The next tick or request wakes it, and it then sends whatever was waiting.
 - Neon: 1 GB database, 5 GB of files (both buckets together), 100 compute hours a month, and a restore window of 6 hours. Neon stores bucket lifecycle rules but does not run them: the `media_cleanup` job does that work.

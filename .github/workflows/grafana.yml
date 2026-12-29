@@ -1,0 +1,30 @@
+name: Grafana
+
+# Brings the alerts and the dashboard to Grafana (docs/runbooks/monitoring.md).
+on:
+  push:
+    branches: [main]
+    paths: ["infra/grafana/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: grafana
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
+      GRAFANA_TOKEN: ${{ secrets.GRAFANA_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload, once the two secrets are there
+        run: |
+          if [ -z "$GRAFANA_URL" ] || [ -z "$GRAFANA_TOKEN" ]; then
+            echo "::notice::GRAFANA_URL and GRAFANA_TOKEN are not set, so nothing was uploaded."
+            exit 0
+          fi
+          python3 infra/grafana/upload.py

@@ -96,9 +96,9 @@ async def test_each_job_has_a_result_and_a_duration() -> None:
         ("long", "ok"),
         ("late", "skipped"),
     ):
-        assert value(metrics, "job_results_total", job=job, outcome=outcome) == 1, job
-    assert value(metrics, "job_last_duration_seconds", job="items") == 3
-    assert value(metrics, "job_last_duration_seconds", job="late") is None
+        assert value(metrics, "job_results_total", task=job, outcome=outcome) == 1, job
+    assert value(metrics, "job_last_duration_seconds", task="items") == 3
+    assert value(metrics, "job_last_duration_seconds", task="late") is None
 
 
 async def test_a_run_counts_as_success_while_something_worked() -> None:

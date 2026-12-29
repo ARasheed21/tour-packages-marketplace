@@ -20,3 +20,4 @@ One short page per decision that would be expensive to change. The full design i
 15. [Price suggestions: written rules in a package of our own, and the provider decides](0015-price-suggestions.md)
 16. [Tour features: a list in the code, and three answers per tour](0016-tour-features.md)
 17. [The search core: words and meaning in Postgres, with an AI it can do without](0017-search-core.md)
+18. [Observability: OpenTelemetry and Grafana Cloud, without personal data](0018-observability.md)

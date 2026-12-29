@@ -440,5 +440,5 @@ async def test_a_run_is_measured(app: FastAPI, client: AsyncClient, token: None)
     assert (await client.post(URL, headers=AUTH)).status_code == 200
     metrics = app.state.metrics.registry
     assert metrics.get_sample_value("tick_runs_total", {"outcome": "ok"}) == 1
-    labels = {"job": "expire_bookings", "outcome": "ok"}
+    labels = {"task": "expire_bookings", "outcome": "ok"}
     assert metrics.get_sample_value("job_results_total", labels) == 1

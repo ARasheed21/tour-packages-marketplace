@@ -38,8 +38,8 @@ _REPORTED = frozenset({
     "kind", "name", "page", "version", "place",
 })
 # fmt: on
-# One word, such as TimeoutError or /assets/index-B1x.js:10:2. Text could hold anything.
-_WORD = re.compile(r"@?[\w.:/$#\[\]{}=-]{1,200}", re.ASCII)
+# One word, such as TimeoutError, /tours/:slug? or index-B1x.js:10:2. Text could hold anything.
+_WORD = re.compile(r"@?[\w.:/*-]{1,200}\??", re.ASCII)
 _EVENT = re.compile(r"[a-z][a-z0-9_]{0,63}")
 _LEVELS = frozenset({"warning", "error", "critical"})
 # What sends the reports. Its own trouble, sent through itself, would never end.
@@ -166,7 +166,8 @@ def configure_logging(level: str = "INFO") -> None:
     for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
         theirs = logging.getLogger(name)
         theirs.handlers.clear()
-        theirs.propagate = True
+        # Not its line for each request, which has the query string. We write our own.
+        theirs.propagate = name != "uvicorn.access"
     # It logs every address it calls, and the address of the email script is better kept private.
     logging.getLogger("httpx").setLevel(logging.WARNING)
     structlog.configure(

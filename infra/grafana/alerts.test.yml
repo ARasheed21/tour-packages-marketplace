@@ -1,0 +1,139 @@
+# promtool test rules infra/grafana/alerts.test.yml
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+
+# "0x5" repeats 0 five more times, "_" is a missing reading, "0+3x9" counts up by 3.
+tests:
+  - name: Two of three places get no answer from minute 6
+    interval: 2m
+    input_series:
+      - { series: 'probe_success{job="api-health",probe="Frankfurt"}', values: "1 1 1 0 0 0 0 1 1 1" }
+      - { series: 'probe_success{job="api-health",probe="London"}', values: "1 1 1 0 0 0 0 1 1 1" }
+      - { series: 'probe_success{job="api-health",probe="Mumbai"}', values: "1x9" }
+      - { series: "app_info", values: "1x9" }
+    promql_expr_test:
+      # At most 4 minutes after the last good answer.
+      - { expr: 'count(ALERTS{alertname="ApiDown",alertstate="firing"})', eval_time: 7m, exp_samples: [] }
+      - expr: count(ALERTS{alertname="ApiDown",alertstate="firing"})
+        eval_time: 8m
+        exp_samples: [{ labels: "{}", value: 1 }]
+      - { expr: 'count(ALERTS{alertname="ApiDown",alertstate="firing"})', eval_time: 15m, exp_samples: [] }
+
+  - name: One place has a problem of its own
+    interval: 2m
+    input_series:
+      - { series: 'probe_success{job="api-health",probe="Frankfurt"}', values: "1 0x20" }
+      - { series: 'probe_success{job="api-health",probe="London"}', values: "1x21" }
+      - { series: 'probe_success{job="api-health",probe="Mumbai"}', values: "1x21" }
+    alert_rule_test:
+      - { eval_time: 30m, alertname: ApiDown, exp_alerts: [] }
+
+  - name: The home page is gone, the API is not
+    interval: 10m
+    input_series:
+      - { series: 'probe_success{job="website",probe="Frankfurt"}', values: "1 0 0 0" }
+      - { series: 'probe_success{job="website",probe="London"}', values: "1 0 0 0" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname="WebsiteDown"})', eval_time: 20m, exp_samples: [] }
+      - expr: count(ALERTS{alertname="WebsiteDown",alertstate="firing"})
+        eval_time: 25m
+        exp_samples: [{ labels: "{}", value: 1 }]
+
+  - name: Every tenth request fails, then it is over
+    interval: 1m
+    input_series:
+      - { series: 'api_requests_total{result="ok"}', values: "0+9x30 280+10x30" }
+      - { series: 'api_requests_total{result="server_error"}', values: "0+1x30 30x30" }
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="ManyErrors",alertstate="firing"})
+        eval_time: 5m
+        exp_samples: [{ labels: "{}", value: 1 }]
+      - { expr: 'count(ALERTS{alertname="ManyErrors"})', eval_time: 37m, exp_samples: [] }
+      - expr: count(ALERTS{alertname="SomeErrors",alertstate="firing"})
+        eval_time: 40m
+        exp_samples: [{ labels: "{}", value: 1 }]
+
+  - name: One failure on a quiet day
+    interval: 1m
+    input_series:
+      - { series: 'api_requests_total{result="ok"}', values: "0 1 2 3 4x60" }
+      - { series: 'api_requests_total{result="server_error"}', values: "0 0 1x62" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname=~"ManyErrors|SomeErrors"})', eval_time: 5m, exp_samples: [] }
+      - { expr: 'count(ALERTS{alertname=~"ManyErrors|SomeErrors"})', eval_time: 60m, exp_samples: [] }
+
+  - name: Nobody visits
+    interval: 1m
+    input_series:
+      - { series: 'api_requests_total{result="ok"}', values: "0x60" }
+      - { series: 'api_requests_total{result="server_error"}', values: "0x60" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname=~"ManyErrors|SomeErrors"})', eval_time: 60m, exp_samples: [] }
+
+  - name: The jobs run at minute 30 and never again
+    interval: 1m
+    input_series:
+      - { series: tick_last_success_timestamp_seconds, values: "0x29 1800x300" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname="JobsStopped",alertstate="firing"})', eval_time: 120m, exp_samples: [] }
+      - { expr: 'count(ALERTS{alertname="JobsStopped",alertstate="firing"})', eval_time: 180m, exp_samples: [] }
+      - expr: count(ALERTS{alertname="JobsStopped",alertstate="firing"})
+        eval_time: 190m
+        exp_samples: [{ labels: "{}", value: 1 }]
+
+  - name: A restart forgets the last run of the jobs, and one run is missed
+    interval: 1m
+    input_series:
+      - { series: tick_last_success_timestamp_seconds, values: "14400x5 0x49 17700x30" }
+    start_timestamp: 14400
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname="JobsStopped",alertstate="firing"})', eval_time: 54m, exp_samples: [] }
+      - { expr: 'count(ALERTS{alertname="JobsStopped"})', eval_time: 58m, exp_samples: [] }
+
+  - name: The database is gone when the jobs run
+    interval: 1m
+    input_series:
+      - { series: 'tick_runs_total{outcome="ok"}', values: "3x60" }
+      - { series: 'tick_runs_total{outcome="failed"}', values: "0x9 1x60" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname="JobsFailed"})', eval_time: 9m, exp_samples: [] }
+      - expr: count(ALERTS{alertname="JobsFailed",alertstate="firing"})
+        eval_time: 11m
+        exp_samples: [{ labels: "{}", value: 1 }]
+      - { expr: 'count(ALERTS{alertname="JobsFailed"})', eval_time: 50m, exp_samples: [] }
+
+  - name: An event waits from minute 1, then all is done
+    interval: 1m
+    input_series:
+      - { series: outbox_oldest_pending_timestamp_seconds, values: "0 60x29 0x10" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname="EventsWaiting",alertstate="firing"})', eval_time: 16m, exp_samples: [] }
+      - expr: count(ALERTS{alertname="EventsWaiting",alertstate="firing"})
+        eval_time: 20m
+        exp_samples: [{ labels: "{}", value: 1 }]
+      - { expr: 'count(ALERTS{alertname="EventsWaiting"})', eval_time: 35m, exp_samples: [] }
+
+  - name: The website breaks for several visitors
+    interval: 1m
+    input_series:
+      - { series: 'website_errors_total{kind="page"}', values: "0+1x8 8x40" }
+      - { series: 'website_errors_total{kind="script"}', values: "0x48" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname="WebsiteBreaks"})', eval_time: 4m, exp_samples: [] }
+      - expr: count(ALERTS{alertname="WebsiteBreaks",alertstate="firing"})
+        eval_time: 8m
+        exp_samples: [{ labels: "{}", value: 1 }]
+      - { expr: 'count(ALERTS{alertname="WebsiteBreaks"})', eval_time: 45m, exp_samples: [] }
+
+  - name: The readings of /metrics stop, the outside check goes on
+    interval: 1m
+    input_series:
+      - { series: app_info, values: "1x10 _x30" }
+      - { series: 'probe_success{job="api-health",probe="London"}', values: "1x40" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname="MeasurementsStopped"})', eval_time: 24m, exp_samples: [] }
+      - expr: count(ALERTS{alertname="MeasurementsStopped",alertstate="firing"})
+        eval_time: 27m
+        exp_samples: [{ labels: "{}", value: 1 }]
+      # Not asked by anybody is not the same as down.
+      - { expr: 'count(ALERTS{alertname="ApiDown"})', eval_time: 27m, exp_samples: [] }

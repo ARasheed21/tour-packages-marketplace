@@ -57,6 +57,7 @@ other (`integration/test_suspension_race.py`, `integration/test_admin_users.py`)
 | Image uploads                                      | 20 per minute and user                                                                                                             |
 | Booking requests                                   | 10 per minute and user, and 10 waiting for an answer at once (platform setting)                                                    |
 | Every API route                                    | 300 per minute and address when signed out, 600 per user when signed in, and 120 writes per minute (gateway defaults)              |
+| Error reports from browsers                         | 10 per minute and address, 2,000 per day for all, 2 KB. Never touches the database                                                 |
 | Requests at once                                   | 64 inside the app, 16 from one address; more get `503 SERVER_BUSY` with `Retry-After` at once                                      |
 | Time                                               | 15 seconds per request (the tick 55), then `504 TIMEOUT` and a rollback; statements stop a second earlier                          |
 | Address and headers                                | 32 KB address, 50 query parameters, 16 KB of headers; API bodies must be JSON (`415`)                                              |
@@ -291,6 +292,17 @@ bodies, tokens or full emails, and the values in database errors are removed
 (`integration/test_errors.py`). `/metrics` needs a token when hosted. It has counts per route only.
 Reviews show a first name and an initial. Providers see a traveler's email and phone number only
 after they accept, and travelers see the provider's only if the platform setting allows it.
+
+Grafana Cloud gets measurements, traces, warnings and errors. Spans hold the route's pattern and the
+table of a query, never an address, SQL, a value or the message of an error (`unit/gateway/test_tracing.py`,
+`integration/test_tracing.py`). A log line is sent with a list of allowed fields, each one word, and its
+traceback without the messages (`unit/test_logging.py`, `unit/test_telemetry.py`).
+
+### Can somebody misuse the reports of browsers?
+
+`POST /api/v1/website-errors` is open to everybody. It takes only names of our own code: a message, an address
+with an id or an email is a `422`. It writes one log line, never to the database, and is limited per
+address and per day (`integration/test_website_errors.py`). Made-up reports can cause a false alert.
 
 ### Are there forgotten or debug endpoints?
 

@@ -4,7 +4,13 @@ from the gateway, on the same registry."""
 from collections.abc import Mapping
 from datetime import datetime
 
-from prometheus_client import Counter, Gauge, Histogram
+from prometheus_client import (
+    Counter,
+    Gauge,
+    Histogram,
+    ProcessCollector,
+    disable_created_metrics,
+)
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import QueuePool
 
@@ -15,12 +21,16 @@ WEBSITE_ERROR_KINDS = ("page", "script", "promise")
 # 300 is the target: 99% of events within 5 minutes.
 _EVENT_AGES = (1, 5, 15, 60, 300, 900, 3600, 21600)
 
+# A second series for each counter, which nobody reads.
+disable_created_metrics()  # type: ignore[no-untyped-call]
+
 
 class Metrics(GatewayMetrics):
     """One registry per app. Labels only take known values, so visitors cannot grow it."""
 
     def __init__(self, version: str | None = None) -> None:
         super().__init__()
+        ProcessCollector(registry=self.registry)  # memory and CPU, on Linux
         Gauge("app_info", "The version that runs.", ("version",), registry=self.registry).labels(
             version or "unknown"
         ).set(1)
@@ -56,16 +66,17 @@ class Metrics(GatewayMetrics):
             buckets=_EVENT_AGES,
             registry=self.registry,
         )
+        # "task", because Prometheus itself calls where it reads from "job".
         self._jobs = Counter(
             "job_results",
             "Scheduled jobs, by job and outcome: ok, items_failed, failed or skipped.",
-            ("job", "outcome"),
+            ("task", "outcome"),
             registry=self.registry,
         )
         self._job_seconds = Gauge(
             "job_last_duration_seconds",
             "How long a scheduled job took the last time.",
-            ("job",),
+            ("task",),
             registry=self.registry,
         )
         self._ticks = Counter(

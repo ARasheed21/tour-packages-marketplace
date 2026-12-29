@@ -40,7 +40,7 @@ def test_mask_email_without_at_sign() -> None:
     assert mask_email("garbage") == "***"
 
 
-@pytest.mark.parametrize("name", ["some.library", "uvicorn", "uvicorn.error", "uvicorn.access"])
+@pytest.mark.parametrize("name", ["some.library", "uvicorn", "uvicorn.error"])
 def test_a_library_writes_the_same_lines(name: str, lines: Any) -> None:
     with structlog.contextvars.bound_contextvars(request_id="req_1"):
         logging.getLogger(name).warning("The %s broke", "pump")
@@ -50,6 +50,13 @@ def test_a_library_writes_the_same_lines(name: str, lines: Any) -> None:
     assert line["logger"] == name
     assert line["request_id"] == "req_1"
     assert line["timestamp"].endswith("Z")
+
+
+def test_uvicorn_writes_no_query_strings(lines: Any) -> None:
+    """`--no-access-log` only takes its handlers away, so passing its lines on would undo it."""
+    access = logging.getLogger("uvicorn.access")
+    access.info('%s - "%s %s" %d', "10.0.0.1", "GET", f"/x?email={PRIVATE}", 200)
+    assert lines() == []
 
 
 def test_an_error_of_a_library_is_one_line_without_row_values(lines: Any) -> None:
@@ -120,6 +127,22 @@ def test_a_report_holds_only_known_fields(reports: list[Report]) -> None:
 def test_a_known_field_with_free_text_is_hidden(value: str, reports: list[Report]) -> None:
     structlog.get_logger().warning("search_ai_failed", reason=value, error=value)
     assert dict(reports[0].fields) == {"reason": "[hidden]", "error": "[hidden]"}
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("page", "/tours/:tourId/:slug?"),
+        ("page", "/admin/*"),
+        ("place", "/assets/TourPage-B1x_9.js:10:2417"),
+        ("model", "@cf/google/gemma-4-26b-a4b-it"),
+        ("error", "TimeoutError"),
+        ("used_mb", 712.5),
+    ],
+)
+def test_names_of_our_own_arrive(field: str, value: Any, reports: list[Report]) -> None:
+    structlog.get_logger().warning("something", **{field: value})
+    assert reports[0].fields == {field: value}
 
 
 def test_an_odd_event_name_is_not_repeated(reports: list[Report]) -> None:
