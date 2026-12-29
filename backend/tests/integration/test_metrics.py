@@ -5,7 +5,7 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
-from sqlalchemy import update
+from sqlalchemy import event, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid6 import uuid7
 
@@ -82,17 +82,19 @@ async def test_a_drain_updates_the_queue_gauges(
     assert 'outbox_events_total{outcome="processed",type="TourApproved"} 1.0' in text
     for status in ("pending", "sending", "failed", "dead"):
         assert f'notifications_queue_depth{{status="{status}"}} 0.0' in text
-    assert "outbox_oldest_pending_seconds 0.0" in text
+    assert "outbox_oldest_pending_timestamp_seconds 0.0" in text
+    assert 'outbox_event_age_seconds_bucket{le="300.0"} 1.0' in text
 
     app.state.delivery_step.sender.senders.clear()  # nobody takes the next one
     await _approve(db_session)
+    created = utc_now() - timedelta(minutes=10)
     db_session.add(  # fails, and waits for its next try
         OutboxEvent(
             id=uuid7(),
             type="TourApproved",
             version=1,
             payload={"not": "an envelope"},
-            created_at=utc_now() - timedelta(minutes=10),
+            created_at=created,
         )
     )
     await db_session.commit()
@@ -100,8 +102,40 @@ async def test_a_drain_updates_the_queue_gauges(
     text = (await client.get("/metrics")).text
     assert 'notifications_queue_depth{status="pending"} 1.0' in text
     assert 'outbox_events_total{outcome="failed",type="TourApproved"} 1.0' in text
-    [line] = [x for x in text.splitlines() if x.startswith("outbox_oldest_pending_seconds ")]
-    assert 600 <= float(line.split()[1]) < 660
+    oldest = "outbox_oldest_pending_timestamp_seconds"
+    assert app.state.metrics.registry.get_sample_value(oldest) == created.timestamp()
+
+
+@pytest.mark.parametrize("worker", ["inline", "off"])
+async def test_a_published_event_shows_before_the_worker_runs(
+    worker: str, db_session: AsyncSession
+) -> None:
+    app = create_app(get_settings().model_copy(update={"notifications_worker": worker}))
+    before = utc_now().timestamp()
+    await _approve(db_session)
+    oldest = app.state.metrics.registry.get_sample_value("outbox_oldest_pending_timestamp_seconds")
+    if worker == "inline":
+        assert before <= oldest <= utc_now().timestamp()
+    else:  # another process handles it, and would never tell this one
+        assert oldest == 0
+
+
+async def test_monitoring_does_not_ask_the_database(app: FastAPI, client: AsyncClient) -> None:
+    """Asked every minute, it would never sleep, and its free hours would run out."""
+    asked: list[str] = []
+
+    def note(*args: Any) -> None:
+        asked.append(args[2])
+
+    async def connect(*_: Any) -> None:
+        asked.append("a session")
+        raise ConnectionError
+
+    app.state.gateway.blocks.source.sessions = connect
+    event.listen(app.state.engine.sync_engine, "before_cursor_execute", note)
+    for path in ("/health", "/metrics"):
+        assert (await client.get(path)).status_code == 200
+    assert asked == []
 
 
 async def test_dead_and_made_up_events_are_counted(
@@ -117,6 +151,7 @@ async def test_dead_and_made_up_events_are_counted(
         await drain()
     text = (await client.get("/metrics")).text
     assert 'outbox_events_total{outcome="dead",type="other"} 1.0' in text
+    assert "outbox_event_age_seconds_count 1.0" in text  # only once it was given up
     assert "Made up" not in text
 
 

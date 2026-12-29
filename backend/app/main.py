@@ -20,7 +20,7 @@ from app.core.errors import ErrorEnvelope, register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.metrics import Metrics
 from app.core.openapi import install_openapi
-from app.core.outbox import MAX_EVENT_ATTEMPTS, OutboxRelay, install_wakeup, oldest_pending_seconds
+from app.core.outbox import MAX_EVENT_ATTEMPTS, OutboxRelay, install_wakeup, oldest_pending
 from app.core.storage import create_private_storage, create_storage, serve_private
 from app.core.worker import MAX_ERRORS_IN_A_ROW, Sessions, Worker
 from app.gateway import (
@@ -174,8 +174,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.engine = create_engine_from_settings(settings)
     app.state.sessionmaker = create_sessionmaker(app.state.engine)
-    app.state.metrics = Metrics()
-    app.state.email_sender = create_email_sender(settings, ProviderHealth())
+    app.state.metrics = Metrics(version=settings.version)
+    app.state.metrics.watch_pool(app.state.engine)
+    app.state.email_sender = create_email_sender(settings, ProviderHealth(), app.state.metrics)
     app.state.error_alerts = ErrorAlerts(
         settings.alert_email,
         lambda: app.state.email_sender,
@@ -189,10 +190,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.rate_limiter = RateLimiter(
         enabled=settings.environment != "test", store=store, metrics=app.state.metrics
     )
-    app.state.storage = create_storage(settings)
-    app.state.private_storage = create_private_storage(settings)
+    app.state.storage = create_storage(settings, app.state.metrics)
+    app.state.private_storage = create_private_storage(settings, app.state.metrics)
     app.state.notification_wakeup = asyncio.Event()
-    install_wakeup(app.state.notification_wakeup)
+    install_wakeup(
+        app.state.notification_wakeup,
+        # Another process handles the events otherwise, and never tells this one.
+        app.state.metrics.event_waiting if settings.notifications_worker == "inline" else None,
+    )
     app.state.media = MediaContext(
         purposes=PURPOSES,
         public=app.state.storage,
@@ -344,9 +349,10 @@ def _install_notifications(app: FastAPI, settings: Settings) -> None:
     )
 
     async def gauges(sessions: Sessions) -> None:
+        asked_at = utc_now()
         async with sessions() as session:
             depth = await queue_depth(session)
-            app.state.metrics.queues(depth, await oldest_pending_seconds(session, utc_now()))
+            app.state.metrics.queues(depth, await oldest_pending(session), asked_at)
 
     app.state.media_process = MediaProcess(app.state.media, metrics=app.state.metrics)
     app.state.worker = Worker(

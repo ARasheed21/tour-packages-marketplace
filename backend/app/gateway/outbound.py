@@ -154,15 +154,16 @@ class ResilientClient:
         self.metrics = metrics
 
     def _record(self, outcome: str, started: float, status: int | None = None) -> None:
+        seconds = time.perf_counter() - started
         if self.metrics is not None:
-            self.metrics.outbound(self.service, outcome)
+            self.metrics.outbound(self.service, outcome, None if outcome == "open" else seconds)
             self.metrics.circuit(self.service, self.breaker.state)
         log.info(
             "outbound_call",
             service=self.service,
             outcome=outcome,
             status=status,
-            duration_ms=round((time.perf_counter() - started) * 1000, 1),
+            duration_ms=round(seconds * 1000, 1),
         )
 
     async def request(

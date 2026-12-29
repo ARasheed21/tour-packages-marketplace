@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.storage import LocalStorage, S3Storage, create_storage
+from app.gateway import GatewayMetrics
 from app.main import create_app
 from app.modules.tours.models import TourImage
 from tests.conftest import Drain
@@ -79,6 +80,24 @@ async def test_save_and_delete(storage: S3Storage) -> None:
     with pytest.raises(ClientError):
         storage.client.head_object(Bucket="images", Key="tours/1/a.webp")
     await storage.delete("tours/1/a.webp")  # already gone is fine
+
+
+async def test_bucket_calls_are_measured(storage: S3Storage) -> None:
+    storage.metrics = metrics = GatewayMetrics()
+    _make_bucket(storage)
+    await storage.save("tours/1/a.webp", b"data")
+    assert await storage.head("missing") is None
+    storage.bucket = "gone"
+    with pytest.raises(ClientError):
+        await storage.save("tours/1/a.webp", b"data")
+
+    def count(outcome: str) -> float | None:
+        labels = {"service": "storage", "outcome": outcome}
+        return metrics.registry.get_sample_value("outbound_requests_total", labels)
+
+    assert (count("ok"), count("refused")) == (1, 2)
+    timed = "outbound_request_duration_seconds_count"
+    assert metrics.registry.get_sample_value(timed, {"service": "storage"}) == 3
 
 
 def test_public_address_can_be_a_cdn() -> None:

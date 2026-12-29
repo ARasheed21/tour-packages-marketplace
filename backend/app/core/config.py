@@ -98,6 +98,8 @@ class Settings(BaseSettings):
     # a part of the email provider's day (100 at Gmail) for bookings and alerts.
     reset_email_account_daily_cap: int = Field(default=10, ge=1)
     reset_email_daily_cap: int = Field(default=50, ge=1)
+    # The commit that runs, which Railway sets. Shown in /metrics and with every trace.
+    railway_git_commit_sha: str | None = None
     # Calls POST /internal/tick (the scheduled jobs). Unset: the tick answers 404.
     jobs_token: SecretStr | None = None
 
@@ -169,6 +171,10 @@ class Settings(BaseSettings):
     # How much the database may hold at its host, to warn before it is full. Neon's Free plan: 1 GB.
     # 0 turns the warning off.
     database_limit_mb: int = Field(default=1000, ge=0)
+
+    @property
+    def version(self) -> str | None:
+        return self.railway_git_commit_sha[:12] if self.railway_git_commit_sha else None
 
     @property
     def hosted(self) -> bool:

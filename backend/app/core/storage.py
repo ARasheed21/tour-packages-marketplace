@@ -10,11 +10,11 @@ import mimetypes
 import os
 import secrets
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, Protocol
+from typing import TYPE_CHECKING, Annotated, Any, Protocol, TypeVar
 from urllib.parse import quote, urlencode
 
 import structlog
@@ -22,11 +22,14 @@ from fastapi import Depends, Request
 from starlette.responses import FileResponse, Response
 
 from app.core.config import Settings
+from app.gateway import GatewayMetrics
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
 
 log = structlog.get_logger()
+
+T = TypeVar("T")
 
 # Python 3.12 doesn't know WebP, and with `nosniff` browsers refuse a wrongly typed image.
 mimetypes.add_type("image/webp", ".webp")
@@ -246,22 +249,60 @@ def _s3_client(settings: Settings) -> "S3Client":
     )
 
 
+def _outcome(exc: Exception) -> str:
+    from botocore.exceptions import ClientError, ConnectTimeoutError, ReadTimeoutError
+
+    if isinstance(exc, (ConnectTimeoutError, ReadTimeoutError)):
+        return "timeout"
+    if isinstance(exc, ClientError):  # it answered; "missing" is such an answer
+        status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode", 500)
+        return "refused" if status < 500 else "error"
+    return "error"
+
+
 class S3Storage:
     """Files in an S3-compatible bucket that only this API can write. In the public bucket
     anyone can read them; the private one serves them only through presigned links."""
 
-    def __init__(self, client: "S3Client", bucket: str, public_url: str) -> None:
+    def __init__(
+        self,
+        client: "S3Client",
+        bucket: str,
+        public_url: str,
+        metrics: GatewayMetrics | None = None,
+    ) -> None:
         self.client = client
+        self.metrics = metrics
         self.bucket = bucket
         self.public_url = public_url.rstrip("/")
 
     @classmethod
-    def from_settings(cls, settings: Settings, bucket: str | None = None) -> "S3Storage":
+    def from_settings(
+        cls,
+        settings: Settings,
+        bucket: str | None = None,
+        metrics: GatewayMetrics | None = None,
+    ) -> "S3Storage":
         bucket = bucket or settings.s3_bucket
         assert bucket and settings.s3_endpoint_url
         default_url = f"{settings.s3_endpoint_url.rstrip('/')}/{bucket}"
         public_url = settings.s3_public_url if bucket == settings.s3_bucket else None
-        return cls(_s3_client(settings), bucket, public_url or default_url)
+        return cls(_s3_client(settings), bucket, public_url or default_url, metrics)
+
+    async def _call(self, call: Callable[..., T], *args: Any, **params: Any) -> T:
+        """One call to the bucket, in a thread, measured like every other outside service."""
+        started = time.perf_counter()
+        outcome = "error"
+        try:
+            result = await asyncio.to_thread(call, *args, **params)
+            outcome = "ok"
+            return result
+        except Exception as exc:
+            outcome = _outcome(exc)
+            raise
+        finally:
+            if self.metrics is not None:
+                self.metrics.outbound("storage", outcome, time.perf_counter() - started)
 
     async def save(
         self,
@@ -281,12 +322,10 @@ class S3Storage:
             extra["CacheControl"] = cache_control  # keys are random and never reused
         if content_disposition:
             extra["ContentDisposition"] = content_disposition
-        await asyncio.to_thread(
-            self.client.put_object, Bucket=self.bucket, Key=key, Body=data, **extra
-        )
+        await self._call(self.client.put_object, Bucket=self.bucket, Key=key, Body=data, **extra)
 
     async def delete(self, key: str) -> None:
-        await asyncio.to_thread(self.client.delete_object, Bucket=self.bucket, Key=key)
+        await self._call(self.client.delete_object, Bucket=self.bucket, Key=key)
 
     def url(self, key: str) -> str:
         return f"{self.public_url}/{key}"
@@ -295,7 +334,7 @@ class S3Storage:
         from botocore.exceptions import ClientError
 
         try:
-            found = await asyncio.to_thread(self.client.head_object, Bucket=self.bucket, Key=key)
+            found = await self._call(self.client.head_object, Bucket=self.bucket, Key=key)
         except ClientError as exc:
             if exc.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
                 return None
@@ -306,7 +345,7 @@ class S3Storage:
         from botocore.exceptions import ClientError
 
         try:
-            found = await asyncio.to_thread(self.client.get_object, Bucket=self.bucket, Key=key)
+            found = await self._call(self.client.get_object, Bucket=self.bucket, Key=key)
         except ClientError as exc:
             if exc.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
                 raise ObjectMissingError(key) from None
@@ -315,7 +354,7 @@ class S3Storage:
         try:
             if found["ContentLength"] > max_bytes:
                 raise ObjectTooLargeError(key)
-            data = await asyncio.to_thread(body.read, max_bytes + 1)
+            data = await self._call(body.read, max_bytes + 1)
         finally:
             body.close()
         if len(data) > max_bytes:
@@ -354,7 +393,7 @@ class S3Storage:
             }
             if token:
                 params["ContinuationToken"] = token
-            page = await asyncio.to_thread(self.client.list_objects_v2, **params)
+            page = await self._call(self.client.list_objects_v2, **params)
             found += [
                 StoredObject(o["Key"], o["Size"], o["LastModified"])
                 for o in page.get("Contents", [])
@@ -370,17 +409,17 @@ def private_base_url(settings: Settings) -> str:
     return settings.media_base_url.rstrip("/").rsplit("/", 1)[0] + "/media-private"
 
 
-def create_storage(settings: Settings) -> Storage:
+def create_storage(settings: Settings, metrics: GatewayMetrics | None = None) -> Storage:
     """The public store."""
     if settings.s3_bucket:
-        return S3Storage.from_settings(settings)
+        return S3Storage.from_settings(settings, metrics=metrics)
     return LocalStorage(settings.media_root, settings.media_base_url)
 
 
-def create_private_storage(settings: Settings) -> Storage:
+def create_private_storage(settings: Settings, metrics: GatewayMetrics | None = None) -> Storage:
     """The private store: raw uploads in quarantine, and private files."""
     if settings.s3_bucket:
-        return S3Storage.from_settings(settings, settings.s3_private_bucket)
+        return S3Storage.from_settings(settings, settings.s3_private_bucket, metrics)
     secret = hashlib.sha256(b"media-private:" + settings.jwt_secret.get_secret_value().encode())
     return LocalStorage(
         settings.media_local_private_root, private_base_url(settings), secret.digest()

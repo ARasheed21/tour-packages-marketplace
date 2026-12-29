@@ -19,6 +19,7 @@ from app.core.daily import count_today, forget_today
 from app.core.database_size import report_database_size
 from app.core.errors import NotFoundError
 from app.core.jobs import Job, run_jobs
+from app.core.metrics import Metrics
 from app.core.worker import Sessions, Worker
 from app.gateway import GatewayError, RateLimitedError, RateLimiter, budget
 from app.gateway.identity import authenticator_of, credentials_of
@@ -268,6 +269,19 @@ def tick_jobs(
 
 @router.post("/internal/tick", dependencies=[budget(REQUEST_BUDGET)])
 async def tick(request: Request) -> dict[str, Any]:
+    metrics: Metrics = request.app.state.metrics
+    try:
+        return await _tick(request, metrics)
+    except GatewayError as exc:
+        if exc.status_code >= 500:  # otherwise it was refused, and no run
+            metrics.jobs_not_started()
+        raise
+    except BaseException:  # also when the time ran out; such as a database that is down
+        metrics.jobs_not_started()
+        raise
+
+
+async def _tick(request: Request, metrics: Metrics) -> dict[str, Any]:
     settings: Settings = request.app.state.settings
     if not await _authorised(request, settings):
         raise NotFoundError()
@@ -288,6 +302,7 @@ async def tick(request: Request) -> dict[str, Any]:
         settings.database_limit_mb,
     )
     run = await run_jobs(jobs, TICK_BUDGET)
+    metrics.jobs(run, utc_now())
     problems = run.problems()
     # Published in the GitHub Actions log: if the database's history is rewritten later, it no
     # longer leads to the heads printed there (A§10).
