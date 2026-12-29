@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.events import EVENT_TYPES
+from app.core import telemetry
 from app.core.alerts import ErrorAlerts, Problem
 from app.core.api_docs import install_api_docs
 from app.core.audit_context import AuditContextMiddleware
@@ -158,11 +159,13 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             with suppress(asyncio.CancelledError):
                 await task
     await app.state.engine.dispose()
+    await telemetry.stop()
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
+    telemetry.start(settings)
     app = FastAPI(
         title="Tour Packages Marketplace API",
         version="0.1.0",

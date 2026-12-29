@@ -13,9 +13,11 @@ from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.alerts import Problem
+from app.core.background import background_run
 from app.core.clock import utc_now
 from app.core.errors import ConflictError
 from app.core.jobs import count_item_failures, item_failed
+from app.gateway.tracing import failed
 from app.modules.bookings.models import Booking, CancelledBy, CompletedBy, ExpiredReason
 from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.states import BookingAction
@@ -247,13 +249,14 @@ async def run_expiry_loop(
     request publishes its event, so the travelers are notified by the worker."""
     while True:
         problems = []
-        with count_item_failures() as failures:
+        with background_run("booking_expiry") as current, count_item_failures() as failures:
             try:
                 await close_unanswered(sessions)
                 await finish_suspensions(sessions)
                 if also is not None:
                     await also()
             except Exception as exc:  # such as a database that is still waking up
+                failed(current, type(exc).__name__)
                 log.error("booking_expiry_failed", exc_info=exc)
                 problems.append(
                     Problem(
