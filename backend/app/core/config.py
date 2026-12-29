@@ -1,10 +1,10 @@
 import os
+import re
 from datetime import timedelta
 from functools import lru_cache
 from typing import Literal, Self
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
-from opentelemetry.util.re import parse_env_headers
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
@@ -12,6 +12,7 @@ from sqlalchemy.exc import ArgumentError
 
 from app.gateway.identity.tokens import KeyRing, parse_keys
 
+_HEADER_NAME = re.compile(r"[A-Za-z0-9-]+")
 _LOCAL_HOSTS = frozenset({None, "", "localhost", "127.0.0.1", "::1"})
 
 
@@ -184,8 +185,19 @@ class Settings(BaseSettings):
 
     @property
     def otlp_headers(self) -> dict[str, str]:
+        """As in OpenTelemetry's settings: name=value, comma separated, with %20 for a space. Not
+        with its own reader, which logs a value that it can't read, and that is a secret."""
         value = self.otel_exporter_otlp_headers
-        return dict(parse_env_headers(value.get_secret_value(), liberal=True)) if value else {}
+        if value is None:
+            return {}
+        found = {}
+        for part in value.get_secret_value().strip(" \"'").split(","):
+            name, _, content = part.partition("=")
+            content = unquote(content).strip()
+            if not (_HEADER_NAME.fullmatch(name.strip()) and content.isprintable() and content):
+                return {}
+            found[name.strip().lower()] = content
+        return found
 
     @property
     def hosted(self) -> bool:

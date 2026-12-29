@@ -2,6 +2,10 @@
 would make an alert silent, and nobody would notice."""
 
 import re
+import subprocess
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
@@ -50,3 +54,36 @@ def test_a_counter_that_an_alert_reads_is_there_from_the_start() -> None:
     text = generate_latest(Metrics().registry).decode()
     for counter in set(re.findall(r"increase\((\w+_total)", ALERTS)):
         assert re.search(rf"^{counter}{{\S+}} 0\.0$", text, re.MULTILINE), counter
+
+
+def test_an_upload_that_ends_on_another_page_is_no_success() -> None:
+    """A wrong address answers with a page to sign in, which is a 200 in the end."""
+
+    class SignIn(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            self.send_response(302)
+            self.send_header("Location", "/login")
+            self.end_headers()
+
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, *_: object) -> None:
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), SignIn)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    env = {"GRAFANA_URL": f"http://127.0.0.1:{server.server_port}", "GRAFANA_TOKEN": "s3cret"}
+    done = subprocess.run(
+        [sys.executable, str(GRAFANA / "upload.py")],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=20,
+    )
+    server.shutdown()
+    assert done.returncode == 1
+    assert "up to date" not in done.stdout and "/login" in done.stderr
+    assert "s3cret" not in done.stderr

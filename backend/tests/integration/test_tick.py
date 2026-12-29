@@ -442,3 +442,15 @@ async def test_a_run_is_measured(app: FastAPI, client: AsyncClient, token: None)
     assert metrics.get_sample_value("tick_runs_total", {"outcome": "ok"}) == 1
     labels = {"task": "expire_bookings", "outcome": "ok"}
     assert metrics.get_sample_value("job_results_total", labels) == 1
+
+
+async def test_a_run_is_counted_once_when_reporting_it_fails(
+    app: FastAPI, client: AsyncClient, token: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def slow(_: object) -> None:
+        raise TimeoutError
+
+    monkeypatch.setattr(app.state.error_alerts, "background", slow)
+    await client.post(URL, headers=AUTH)
+    assert _runs(app, "ok") == 1
+    assert _runs(app, "failed") == 0

@@ -26,16 +26,11 @@ Secrets go directly into Railway, Grafana and GitHub. Never paste one into a cha
    - `OTEL_EXPORTER_OTLP_HEADERS`, which starts with `Authorization=Basic`
 3. After the deploy open a few tours. Within a minute Grafana → Explore → traces shows them.
 
-**The dashboard and the alerts.** Before you do this, the alerts would report that nothing is measured.
+**Together with [staying awake](deploy.md#staying-awake): everything else.** Reading the measurements and asking from outside keep the server awake. Do the steps in this order: alerts without measurements report at once that nothing is measured.
 
 4. Grafana → Alerting → **Contact points** → the default one: your email address. Press **Test**, and look for the email.
-5. Grafana → Administration → Users and access → **Service accounts**: a new one, role **Editor**, then add a token.
-6. GitHub → the repository → Settings → Secrets and variables → Actions: `GRAFANA_URL` (`https://<your name>.grafana.net`) and `GRAFANA_TOKEN`. Then Actions → **Grafana** → Run workflow. From then on every change to `infra/grafana` goes there by itself.
-
-**Together with [staying awake](deploy.md#staying-awake): measurements and the check from outside.** These two keep the server awake.
-
-7. Grafana → Connections → **Metrics Endpoint** → add a scrape job: name `tour-packages`, address `https://tour-packages-marketplace-production.up.railway.app/metrics`, type **Bearer**, the value of `METRICS_TOKEN` in Railway, every minute. Use this token and not an API key: checking a key asks the database, and it could never sleep again.
-8. Grafana → Testing & synthetics → **Synthetics** → two HTTP checks from Frankfurt, London and Mumbai (or three others). The job names have to be these, because the alerts look for them:
+5. Grafana → Connections → **Metrics Endpoint** → add a scrape job: name `tour-packages`, address `https://tour-packages-marketplace-production.up.railway.app/metrics`, type **Bearer**, the value of `METRICS_TOKEN` in Railway, every minute. Use this token and not an API key: checking a key asks the database, and it could never sleep again.
+6. Grafana → Testing & synthetics → **Synthetics** → two HTTP checks from Frankfurt, London and Mumbai (or three others). The job names have to be these, because the alerts look for them:
 
 | Job name | Address | Every |
 | --- | --- | --- |
@@ -44,7 +39,9 @@ Secrets go directly into Railway, Grafana and GitHub. Never paste one into a cha
 
 That is about 78,000 of the free 100,000 runs a month. Don't use Synthetics' own alerts: ours are enough.
 
-9. Run step 6 again if you did it earlier, and look at the dashboard after a few minutes.
+7. Grafana → Administration → Users and access → **Service accounts**: a new one, role **Editor**, then add a token.
+8. GitHub → the repository → Settings → Secrets and variables → Actions: `GRAFANA_URL` (`https://<your name>.grafana.net`) and `GRAFANA_TOKEN`. Then Actions → **Grafana** → Run workflow. From then on every change to `infra/grafana` goes there by itself.
+9. Look at the dashboard. After a few minutes it has numbers.
 
 ## Changing an alert or the dashboard
 
@@ -52,6 +49,6 @@ Change the files in [infra/grafana](../../infra/grafana). What is changed in Gra
 
 ## What it costs
 
-Nothing: without a card, Grafana stops taking data at a limit, and the site goes on. The Free plan keeps 14 days, with 10,000 series, 50 GB of traces and 50 GB of logs a month. We use around 1,000 series. See Grafana → Administration → Cost management.
+Nothing: without a card, Grafana stops taking data at a limit, and the site goes on. The Free plan keeps 14 days, with 10,000 series, 50 GB of traces and 50 GB of logs a month. We use 1,000 to 4,000 series, depending on how many different pages of the API are used. See Grafana → Administration → Cost management.
 
 To stop sending, remove the two settings in Railway.

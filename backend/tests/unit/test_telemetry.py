@@ -180,7 +180,28 @@ def test_settings_that_cannot_work_stop_the_start(more: dict[str, str], message:
         Settings(_env_file=None, **{**BASE, **more})
 
 
-@pytest.mark.parametrize("sent", ["Authorization=Basic%20abc==", "Authorization=Basic abc=="])
+@pytest.mark.parametrize("sent", ["Authorization: Basic s3cret==", "Basic%20s3cret==", "=s3cret"])
+def test_a_wrong_header_is_not_repeated(sent: str, caplog: pytest.LogCaptureFixture) -> None:
+    """The host keeps the log of a failed start."""
+    with pytest.raises(ValueError, match="OTEL_EXPORTER_OTLP_HEADERS") as raised:
+        Settings(
+            _env_file=None,
+            **BASE,
+            otel_exporter_otlp_endpoint="https://otlp.example.com",
+            otel_exporter_otlp_headers=sent,
+        )
+    assert "s3cret" not in str(raised.value) + caplog.text
+
+
+@pytest.mark.parametrize(
+    "sent",
+    [
+        "Authorization=Basic%20abc==",
+        "Authorization=Basic abc==",
+        '"Authorization=Basic%20abc=="',
+        " Authorization=Basic%20abc== ",
+    ],
+)
 def test_the_header_works_however_it_was_copied(sent: str) -> None:
     settings = Settings(
         _env_file=None,

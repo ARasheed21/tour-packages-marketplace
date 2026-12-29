@@ -44,7 +44,7 @@ Alerts for one request, a payment or a job that failed come from the API itself:
 
 ## JobsFailed
 
-**Now.** In the last run most jobs crashed, or none could start. They are the only regular visitor of the database, so this is how we hear that it is gone.
+**Now.** In the last run most jobs crashed, or none could start, and trying again didn't help. They are the only regular visitor of the database, so this is how we hear that it is gone.
 
 1. Open `/ready` of the API. `DB_UNAVAILABLE`: Neon → project → Usage. When the 100 free hours are used up, it comes back next month or with a paid plan.
 2. `ok`: look for `job_failed` in the list of errors. If all have the same `exception.type`, start with the last deploy.

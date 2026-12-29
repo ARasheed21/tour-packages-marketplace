@@ -44,7 +44,7 @@ _EVENT = re.compile(r"[a-z][a-z0-9_]{0,63}")
 _LEVELS = frozenset({"warning", "error", "critical"})
 # What sends the reports. Its own trouble, sent through itself, would never end.
 _SENDERS = ("opentelemetry", "urllib3", "requests")
-_ROOT = str(Path(__file__).resolve().parents[2]) + "/"
+_ROOT = str(Path(__file__).resolve().parents[2])
 
 _report: Callable[[Report], None] | None = None
 
@@ -61,6 +61,14 @@ def _word(value: object) -> str | int | float | bool:
     return value if isinstance(value, str) and _WORD.fullmatch(value) else "[hidden]"
 
 
+def short_path(file: str, root: str = _ROOT) -> str:
+    """Below our folder or the library's. The whole path can name the owner of the computer."""
+    file, root = file.replace("\\", "/"), root.replace("\\", "/") + "/"
+    if "/site-packages/" in file:  # first: it can be inside our folder
+        return file.rpartition("/site-packages/")[2]
+    return file[len(root) :] if file.startswith(root) else file.rpartition("/")[2]
+
+
 def _frames(exc: BaseException) -> str:
     """Where it happened and which kinds of errors, without their messages: those quote values."""
     parts: list[str] = []
@@ -70,8 +78,7 @@ def _frames(exc: BaseException) -> str:
         seen.add(id(current))
         parts.append(("caused by " if parts else "") + type(current).__name__)
         for frame in traceback.extract_tb(current.__traceback__)[-15:]:
-            file = frame.filename.removeprefix(_ROOT).rpartition("site-packages/")[2]
-            parts.append(f"  {file}:{frame.lineno} in {frame.name}")
+            parts.append(f"  {short_path(frame.filename)}:{frame.lineno} in {frame.name}")
         current = current.__cause__ or (
             None if current.__suppress_context__ else current.__context__
         )

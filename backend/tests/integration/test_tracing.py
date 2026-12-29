@@ -1,6 +1,7 @@
 """Traces through the real app: database queries, events and jobs."""
 
 import asyncio
+import json
 from collections.abc import AsyncIterator
 from datetime import timedelta
 from typing import Any
@@ -111,6 +112,29 @@ async def test_an_event_leads_back_to_its_request(
     assert link.context.span_id == spans.one("request").context.span_id
     assert event.attributes is not None and event.attributes["request_id"] == "req_abc"
     assert PRIVATE not in spans.text()
+
+
+async def test_the_line_about_a_failed_event_names_its_request(
+    app: FastAPI,
+    client: AsyncClient,
+    db_session: AsyncSession,
+    drain: Drain,
+    outbox: Any,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from app.gateway.state import request_id_ctx
+
+    async def broken(*_: object) -> None:
+        raise ValueError(PRIVATE)
+
+    app.state.outbox_relay.subscribe("TourApproved", broken)
+    token = request_id_ctx.set("req_abc")
+    await _publish(db_session)
+    request_id_ctx.reset(token)
+    capsys.readouterr()
+    await drain()
+    [line] = [x for x in capsys.readouterr().out.splitlines() if '"event_failed"' in x]
+    assert json.loads(line)["caused_by"] == "req_abc"
 
 
 async def test_events_from_before_have_no_link(

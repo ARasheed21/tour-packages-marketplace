@@ -230,3 +230,15 @@ async def test_no_alert_without_an_address(
     await _approve(db_session)
     await drain()
     assert refusing.sent == []
+
+
+async def test_visitors_cannot_make_many_series(app: FastAPI, client: AsyncClient) -> None:
+    """Grafana's free plan stops at 10,000. Every method on every address, without an account."""
+    app.state.rate_limiter.enabled = False
+    paths = [path.replace("{", "").replace("}", "") for path in app.openapi()["paths"]]
+    for path in paths:
+        for method in ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "BREW"):
+            await client.request(method, path)
+    text = (await client.get("/metrics")).text
+    assert len([line for line in text.splitlines() if not line.startswith("#")]) < 5_000
+    assert 'route="unmatched",status="405"' in text

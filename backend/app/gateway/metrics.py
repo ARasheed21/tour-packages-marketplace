@@ -90,7 +90,10 @@ class GatewayMetrics:
         )
 
     def observe(self, method: str, route: str | None, status: int, seconds: float) -> None:
-        known = (method if method in KNOWN_METHODS else "other", route or "unmatched")
+        # A method the address doesn't have (405) is an address we don't have. Otherwise a visitor
+        # could make a set of series for each pair of the two.
+        named = route if route is not None and status != 405 else "unmatched"
+        known = (method if method in KNOWN_METHODS else "other", named)
         self._requests.labels(*known, str(status)).inc()
         self._seconds.labels(*known).observe(seconds)
         failed = status >= 500

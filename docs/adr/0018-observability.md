@@ -32,6 +32,11 @@ sending them, because the page and its token were there already.
   alert reads exist from the start, because the first count of a new series is otherwise missed.
 - Alerts are written in Prometheus' format and imported, so `promtool` can prove in CI when each one fires.
 
-**Where this differs from [the design](../superpowers/specs/2026-12-29-observability-design.md):** nothing asks `/ready`
+**Where this differs from [the design](../superpowers/specs/2026-12-29-observability-design.md).** Nothing asks `/ready`
 from outside. Grafana's checks can't be timed to come just after the scheduled jobs, so they would wake the database
-once more each time. The jobs need the database anyway, and report when they can't reach it.
+once more each time. The jobs need the database anyway, and report when they can't reach it. And the site counts as
+down when two places fail at the same time, not twice each. With a check every 2 minutes a second failure takes the
+alert past the 5 minutes we promise. In a try it came 4 minutes and 12 seconds after the server was stopped.
+
+**What it costs the server,** measured with a full load on a test machine: 97 instead of 120 tour lists a second with
+traces on, which is about 2 ms of work for each, and 5 MB of memory. We are far from that load.

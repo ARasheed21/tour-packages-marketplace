@@ -38,8 +38,9 @@ def call(method: str, path: str, body: bytes, kind: str, **headers: str) -> None
         },
     )
     try:
-        with urllib.request.urlopen(request, timeout=30):
-            pass
+        with urllib.request.urlopen(request, timeout=30) as answer:
+            if answer.geturl() != request.full_url:  # such as to a page to sign in
+                raise SystemExit(f"Grafana sent us on to {answer.geturl()}. Is GRAFANA_URL right?")
     except urllib.error.HTTPError as exc:
         raise Refused(exc.code, exc.read().decode(errors="replace")) from None
 

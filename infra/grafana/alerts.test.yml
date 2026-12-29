@@ -90,17 +90,29 @@ tests:
       - { expr: 'count(ALERTS{alertname="JobsStopped",alertstate="firing"})', eval_time: 54m, exp_samples: [] }
       - { expr: 'count(ALERTS{alertname="JobsStopped"})', eval_time: 58m, exp_samples: [] }
 
-  - name: The database is gone when the jobs run
+  - name: The database is gone from the run at minute 35 on
     interval: 1m
     input_series:
-      - { series: 'tick_runs_total{outcome="ok"}', values: "3x60" }
-      - { series: 'tick_runs_total{outcome="failed"}', values: "0x9 1x60" }
+      - { series: 'tick_runs_total{outcome="ok"}', values: "0x4 1x100" }
+      - { series: 'tick_runs_total{outcome="failed"}', values: "0x34 3x29 6x40" }
+      - { series: tick_last_success_timestamp_seconds, values: "0x4 300x100" }
     promql_expr_test:
-      - { expr: 'count(ALERTS{alertname="JobsFailed"})', eval_time: 9m, exp_samples: [] }
+      - { expr: 'count(ALERTS{alertname="JobsFailed"})', eval_time: 35m, exp_samples: [] }
       - expr: count(ALERTS{alertname="JobsFailed",alertstate="firing"})
-        eval_time: 11m
+        eval_time: 42m
         exp_samples: [{ labels: "{}", value: 1 }]
-      - { expr: 'count(ALERTS{alertname="JobsFailed"})', eval_time: 50m, exp_samples: [] }
+      - expr: count(ALERTS{alertname="JobsFailed",alertstate="firing"})
+        eval_time: 72m
+        exp_samples: [{ labels: "{}", value: 1 }]
+
+  - name: The first try finds the database asleep, the second works
+    interval: 1m
+    input_series:
+      - { series: 'tick_runs_total{outcome="ok"}', values: "0x4 1x29 2x29 3x20" }
+      - { series: 'tick_runs_total{outcome="failed"}', values: "0x33 1x60" }
+      - { series: tick_last_success_timestamp_seconds, values: "0x4 300x29 2160x29 3900x20" }
+    promql_expr_test:
+      - { expr: 'count_over_time(ALERTS{alertname="JobsFailed"}[80m])', eval_time: 80m, exp_samples: [] }
 
   - name: An event waits from minute 1, then all is done
     interval: 1m

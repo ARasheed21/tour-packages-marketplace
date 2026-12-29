@@ -173,6 +173,21 @@ def test_an_exception_leaves_types_and_places_only(reports: list[Report]) -> Non
     assert reports[2].fields["logger"] == "some.library"
 
 
+@pytest.mark.parametrize(
+    ("file", "short"),
+    [
+        ("C:\\Users\\Mona\\tours\\backend\\app\\main.py", "app/main.py"),
+        (
+            "C:\\Users\\Mona\\.venv\\Lib\\site-packages\\starlette\\routing.py",
+            "starlette/routing.py",
+        ),
+        ("/usr/lib/python3.12/asyncio/tasks.py", "tasks.py"),
+    ],
+)
+def test_a_place_never_names_the_computers_owner(file: str, short: str) -> None:
+    assert app_logging.short_path(file, "C:\\Users\\Mona\\tours\\backend") == short
+
+
 def test_an_error_that_causes_itself_ends(reports: list[Report]) -> None:
     first, second = ValueError(), KeyError()
     first.__cause__, second.__cause__ = second, first

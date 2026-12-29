@@ -7,6 +7,7 @@ from botocore.exceptions import ClientError
 from fastapi import FastAPI
 from httpx import AsyncClient
 from moto import mock_aws
+from opentelemetry.trace import StatusCode
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,6 +19,7 @@ from app.modules.tours.models import TourImage
 from tests.conftest import Drain
 from tests.factories import make_provider, make_tour
 from tests.helpers import add_photo
+from tests.tracing import Spans
 
 ENDPOINT = "https://storage.example.com"
 S3 = {
@@ -98,6 +100,12 @@ async def test_bucket_calls_are_measured(storage: S3Storage) -> None:
     assert (count("ok"), count("refused")) == (1, 2)
     timed = "outbound_request_duration_seconds_count"
     assert metrics.registry.get_sample_value(timed, {"service": "storage"}) == 3
+
+
+async def test_a_missing_file_is_no_error_in_a_trace(storage: S3Storage, spans: Spans) -> None:
+    _make_bucket(storage)
+    assert await storage.head("missing") is None
+    assert spans.one("head_object storage").status.status_code is StatusCode.UNSET
 
 
 def test_public_address_can_be_a_cdn() -> None:

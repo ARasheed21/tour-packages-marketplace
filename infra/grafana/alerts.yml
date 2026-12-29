@@ -70,9 +70,13 @@ groups:
           description: Requests don't expire, trips don't complete and payments aren't checked again.
           runbook_url: https://github.com/ARasheed21/tour-packages-marketplace/blob/main/docs/runbooks/alerts.md#jobsstopped
 
-      # The jobs are the only regular visitor of the database, so they find out when it is gone.
+      # The jobs are the only regular visitor of the database, so they find out when it is gone. They
+      # run every 30 minutes, and a failed try is repeated within a minute: only when none worked is
+      # the last good run older than 35 minutes. So this comes 5 minutes after the failure.
       - alert: JobsFailed
-        expr: sum(increase(tick_runs_total{outcome="failed"}[35m])) > 0
+        expr: |
+          sum(increase(tick_runs_total{outcome="failed"}[35m])) > 0
+          and time() - max(max_over_time(tick_last_success_timestamp_seconds[40m])) > 2100
         labels: { urgency: now }
         annotations:
           summary: The scheduled jobs failed, perhaps the database is down

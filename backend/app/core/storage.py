@@ -23,7 +23,7 @@ from starlette.responses import FileResponse, Response
 
 from app.core.config import Settings
 from app.gateway import GatewayMetrics
-from app.gateway.tracing import SpanKind, span
+from app.gateway.tracing import SpanKind, failed, span
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
@@ -261,6 +261,13 @@ def _outcome(exc: Exception) -> str:
     return "error"
 
 
+def _is_missing(exc: Exception) -> bool:
+    from botocore.exceptions import ClientError
+
+    code = exc.response.get("Error", {}).get("Code") if isinstance(exc, ClientError) else None
+    return code in ("404", "NoSuchKey", "NotFound")
+
+
 class S3Storage:
     """Files in an S3-compatible bucket that only this API can write. In the public bucket
     anyone can read them; the private one serves them only through presigned links."""
@@ -295,13 +302,18 @@ class S3Storage:
         started = time.perf_counter()
         outcome = "error"
         try:
-            with span(f"{call.__name__} storage", kind=SpanKind.CLIENT):
-                result = await asyncio.to_thread(call, *args, **params)
-            outcome = "ok"
-            return result
-        except Exception as exc:
-            outcome = _outcome(exc)
-            raise
+            with span(f"{call.__name__} storage", kind=SpanKind.CLIENT) as current:
+                try:
+                    result = await asyncio.to_thread(call, *args, **params)
+                except Exception as exc:
+                    outcome = _outcome(exc)
+                    if not _is_missing(exc):  # that is an answer, such as to `head`
+                        failed(current, type(exc).__name__)
+                    problem = exc
+                else:
+                    outcome = "ok"
+                    return result
+            raise problem
         finally:
             if self.metrics is not None:
                 self.metrics.outbound("storage", outcome, time.perf_counter() - started)
@@ -333,23 +345,19 @@ class S3Storage:
         return f"{self.public_url}/{key}"
 
     async def head(self, key: str) -> ObjectInfo | None:
-        from botocore.exceptions import ClientError
-
         try:
             found = await self._call(self.client.head_object, Bucket=self.bucket, Key=key)
-        except ClientError as exc:
-            if exc.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
+        except Exception as exc:
+            if _is_missing(exc):
                 return None
             raise
         return ObjectInfo(found["ContentLength"], found.get("ContentType"))
 
     async def get(self, key: str, max_bytes: int) -> bytes:
-        from botocore.exceptions import ClientError
-
         try:
             found = await self._call(self.client.get_object, Bucket=self.bucket, Key=key)
-        except ClientError as exc:
-            if exc.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
+        except Exception as exc:
+            if _is_missing(exc):
                 raise ObjectMissingError(key) from None
             raise
         body = found["Body"]

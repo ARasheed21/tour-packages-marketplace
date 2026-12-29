@@ -186,13 +186,18 @@ def _describe(exc: Exception) -> str:
     return name[:_MAX_ERROR_LENGTH]
 
 
+def _cause(payload: Any) -> str | None:
+    """The id of the request that published the event."""
+    cause = payload.get("correlation_id") if isinstance(payload, dict) else None
+    return cause if isinstance(cause, str) else None
+
+
 @contextmanager
 def _handling(event_type: str, payload: Any) -> Iterator[None]:
     """The event's part of the trace, which leads back to the request that caused it. That
     request's id is also in every log line meanwhile. `payload` may be damaged."""
     saved = payload if isinstance(payload, dict) else {}
-    cause = saved.get("correlation_id")
-    cause = cause if isinstance(cause, str) else None
+    cause = _cause(payload)
     known = event_type if event_type in EVENT_TYPES else "other"
     with (
         structlog.contextvars.bound_contextvars(**({"caused_by": cause} if cause else {})),
@@ -267,7 +272,10 @@ class OutboxRelay(Step):
                             for fn in self._subscribers.get(event_type, ()):
                                 await fn(session, envelope)
                 except Exception as exc:
-                    dead = await self._failed(session, event_id, event_type, attempts + 1, exc, now)
+                    with structlog.contextvars.bound_contextvars(caused_by=_cause(payload)):
+                        dead = await self._failed(
+                            session, event_id, event_type, attempts + 1, exc, now
+                        )
                     outcomes.append((event_type, "dead" if dead else "failed", age))
                 else:
                     await session.execute(
