@@ -4,6 +4,7 @@ import { RedirectIfSignedIn, RequireAuth } from "@/auth/RequireAuth";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { SiteFrame } from "@/components/layout/SiteFrame";
 import { PageSpinner } from "@/components/ui/spinner";
+import { nameThePage } from "@/lib/crash-reports";
 import { HomePage } from "@/pages/HomePage";
 import { RouteError } from "@/pages/RouteError";
 import { NotFoundPage } from "@/pages/StatusPage";
@@ -552,6 +553,13 @@ export const routes: RouteObject[] = [
   },
 ];
 
+/** The open page as written above, such as /tours/:tourId/:slug?, never its real address. */
+export function pagePattern(matches: { route: { path?: string } }[]): string {
+  return `/${matches.flatMap(({ route }) => route.path ?? []).join("/")}`;
+}
+
 export function createAppRouter() {
-  return createBrowserRouter(routes);
+  const router = createBrowserRouter(routes);
+  nameThePage(() => pagePattern(router.state.matches));
+  return router;
 }

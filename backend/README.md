@@ -108,6 +108,6 @@ CI runs all of these on every pull request against a fresh Postgres 16 with pgve
 
 ## Operations in short
 
-- `/health` says the process runs, `/ready` says the database answers, and `/metrics` has request and notification numbers for Prometheus. When hosted, `/metrics` needs `METRICS_TOKEN`.
+- `/health` says the process runs, `/ready` says the database answers, and `/metrics` has request and notification numbers for Prometheus. When hosted, `/metrics` needs `METRICS_TOKEN`. Traces and errors can go to [Grafana](../docs/runbooks/monitoring.md).
 - Deploying, rolling back and fixing problems: [`docs/runbooks`](../docs/runbooks/deploy.md).
 - Every request is one JSON log line with the route, status, duration, user id and request id.

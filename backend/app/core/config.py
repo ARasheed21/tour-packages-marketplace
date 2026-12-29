@@ -1,7 +1,9 @@
 import os
+import re
 from datetime import timedelta
 from functools import lru_cache
 from typing import Literal, Self
+from urllib.parse import unquote, urlsplit
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -10,6 +12,7 @@ from sqlalchemy.exc import ArgumentError
 
 from app.gateway.identity.tokens import KeyRing, parse_keys
 
+_HEADER_NAME = re.compile(r"[A-Za-z0-9-]+")
 _LOCAL_HOSTS = frozenset({None, "", "localhost", "127.0.0.1", "::1"})
 
 
@@ -98,6 +101,12 @@ class Settings(BaseSettings):
     # a part of the email provider's day (100 at Gmail) for bookings and alerts.
     reset_email_account_daily_cap: int = Field(default=10, ge=1)
     reset_email_daily_cap: int = Field(default=50, ge=1)
+    # The commit that runs, which Railway sets. Shown in /metrics and with every trace.
+    railway_git_commit_sha: str | None = None
+    # Where traces, warnings and errors go (docs/runbooks/monitoring.md): both, as Grafana Cloud
+    # shows them. Unset: nothing is sent.
+    otel_exporter_otlp_endpoint: str | None = None
+    otel_exporter_otlp_headers: SecretStr | None = None
     # Calls POST /internal/tick (the scheduled jobs). Unset: the tick answers 404.
     jobs_token: SecretStr | None = None
 
@@ -171,6 +180,26 @@ class Settings(BaseSettings):
     database_limit_mb: int = Field(default=1000, ge=0)
 
     @property
+    def version(self) -> str | None:
+        return self.railway_git_commit_sha[:12] if self.railway_git_commit_sha else None
+
+    @property
+    def otlp_headers(self) -> dict[str, str]:
+        """As in OpenTelemetry's settings: name=value, comma separated, with %20 for a space. Not
+        with its own reader, which logs a value that it can't read, and that is a secret."""
+        value = self.otel_exporter_otlp_headers
+        if value is None:
+            return {}
+        found = {}
+        for part in value.get_secret_value().strip(" \"'").split(","):
+            name, _, content = part.partition("=")
+            content = unquote(content).strip()
+            if not (_HEADER_NAME.fullmatch(name.strip()) and content.isprintable() and content):
+                return {}
+            found[name.strip().lower()] = content
+        return found
+
+    @property
     def hosted(self) -> bool:
         return self.environment in ("staging", "production")
 
@@ -231,10 +260,10 @@ class Settings(BaseSettings):
             raise ValueError("JOBS_TOKEN must be at least 32 bytes")
         return v
 
-    @field_validator("site_url")
+    @field_validator("site_url", "otel_exporter_otlp_endpoint")
     @classmethod
-    def _no_trailing_slash(cls, v: str) -> str:
-        return v.rstrip("/")
+    def _no_trailing_slash(cls, v: str | None) -> str | None:
+        return v.rstrip("/") if v is not None else None
 
     @field_validator("proxy_secret")
     @classmethod
@@ -284,6 +313,23 @@ class Settings(BaseSettings):
             "https://script.google.com/macros/s/"
         ):
             raise ValueError("EMAIL_SCRIPT_URL is not the address of a deployed Google script")
+        return self
+
+    @model_validator(mode="after")
+    def _telemetry_complete(self) -> Self:
+        address = self.otel_exporter_otlp_endpoint
+        if bool(address) != bool(self.otel_exporter_otlp_headers):
+            raise ValueError(
+                "OTEL_EXPORTER_OTLP_ENDPOINT and OTEL_EXPORTER_OTLP_HEADERS are needed together"
+            )
+        if address is None:
+            return self
+        parts = urlsplit(address)
+        local = not self.hosted and parts.scheme == "http" and parts.hostname in _LOCAL_HOSTS
+        if not (parts.scheme == "https" and parts.hostname) and not local:
+            raise ValueError("OTEL_EXPORTER_OTLP_ENDPOINT must be an https address")
+        if not self.otlp_headers:
+            raise ValueError("OTEL_EXPORTER_OTLP_HEADERS must look like Authorization=Basic%20...")
         return self
 
     @model_validator(mode="after")

@@ -2943,6 +2943,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/website-errors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report Error
+         * @description Report that the website broke in this browser. Anonymous, and without the error's message,
+         *     which can hold what somebody typed. It is only logged and counted.
+         */
+        post: operations["report_error_api_v1_website_errors_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -7608,6 +7629,43 @@ export interface components {
          * @enum {string}
          */
         Visibility: "public" | "private";
+        /** WebsiteErrorIn */
+        WebsiteErrorIn: {
+            /**
+             * Kind
+             * @description `page`: a page could not be shown. Else the page is still there: `script`, or a `promise` nobody waited for.
+             * @enum {string}
+             */
+            kind: "page" | "script" | "promise";
+            /**
+             * Name
+             * @description The kind of error.
+             * @example TypeError
+             */
+            name: string;
+            /**
+             * Page
+             * @description The page as the router knows it, not its address.
+             * @example /tours/:tourId/:slug?
+             */
+            page: string;
+            /**
+             * Place
+             * @description File, line and column.
+             * @example /assets/TourPage-B1x9.js:10:2417
+             */
+            place?: string | null;
+            /**
+             * Request Id
+             * @description The last answer of the API before the error.
+             */
+            request_id?: string | null;
+            /**
+             * Version
+             * @description The commit the website was built from, or `dev`.
+             */
+            version: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -22380,6 +22438,82 @@ export interface operations {
              *     - `INVALID_CURSOR`: The cursor is damaged or belongs to another sort order.
              */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    report_error_api_v1_website_errors_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebsiteErrorIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description - `BAD_REQUEST`: The body could not be read, for example a broken file upload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `PAYLOAD_TOO_LARGE`: The body is over 1 MB, the image over 5 MB or the file over 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `UNSUPPORTED_MEDIA_TYPE`: The body is not JSON, or the image is not a JPEG, PNG or WebP file. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `VALIDATION_ERROR`: Fields are missing or wrong. `details` lists them. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description - `RATE_LIMITED`: Too many requests. Wait for `Retry-After` seconds. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

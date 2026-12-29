@@ -8,7 +8,8 @@ subscribers.
 import asyncio
 import random
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from enum import StrEnum
 from typing import Any
@@ -29,6 +30,7 @@ from app.core.db import Base
 from app.core.metrics import Metrics
 from app.core.worker import Sessions, Step, StepResult, backoff_delay
 from app.gateway import request_id_ctx
+from app.gateway.tracing import current_traceparent, link_to, span
 
 log = structlog.get_logger()
 
@@ -96,6 +98,7 @@ async def publish(
         actor_id=actor_id,
         correlation_id=request_id_ctx.get(),
         dedupe_key=dedupe_key,
+        trace_parent=current_traceparent(),
         data=data.model_dump(mode="json"),
     )
     stmt = (
@@ -121,6 +124,7 @@ async def publish(
 # event of the most recent install_wakeup() call: the process has one running app, and
 # tests (one create_app each) only ever care about the app they just built.
 _wakeup_target: asyncio.Event | None = None
+_on_published: Callable[[datetime], None] | None = None
 _listening = False
 
 
@@ -129,8 +133,11 @@ def _after_commit(session: Session) -> None:
     # of the outermost transaction makes the event visible to the worker.
     if session.in_nested_transaction():
         return
-    if session.info.pop("published", False) and _wakeup_target is not None:
-        _wakeup_target.set()
+    if session.info.pop("published", False):
+        if _on_published is not None:
+            _on_published(utc_now())
+        if _wakeup_target is not None:
+            _wakeup_target.set()
 
 
 def _after_transaction_end(session: Session, transaction: SessionTransaction) -> None:
@@ -140,10 +147,14 @@ def _after_transaction_end(session: Session, transaction: SessionTransaction) ->
         session.info.pop("published", None)
 
 
-def install_wakeup(wakeup: asyncio.Event) -> None:
-    """Set ``wakeup`` after every commit that published an event. Safe to call again."""
-    global _wakeup_target, _listening
+def install_wakeup(
+    wakeup: asyncio.Event, on_published: Callable[[datetime], None] | None = None
+) -> None:
+    """Set ``wakeup`` after every commit that published an event, and tell ``on_published`` the
+    time. Safe to call again."""
+    global _wakeup_target, _on_published, _listening
     _wakeup_target = wakeup
+    _on_published = on_published
     if not _listening:
         event.listen(Session, "after_commit", _after_commit)
         event.listen(Session, "after_transaction_end", _after_transaction_end)
@@ -173,6 +184,30 @@ def _describe(exc: Exception) -> str:
         code = getattr(orig, "sqlstate", None) or getattr(orig, "pgcode", None)
         name = f"{name}: {type(orig).__name__}" + (f" (sqlstate {code})" if code else "")
     return name[:_MAX_ERROR_LENGTH]
+
+
+def _cause(payload: Any) -> str | None:
+    """The id of the request that published the event."""
+    cause = payload.get("correlation_id") if isinstance(payload, dict) else None
+    return cause if isinstance(cause, str) else None
+
+
+@contextmanager
+def _handling(event_type: str, payload: Any) -> Iterator[None]:
+    """The event's part of the trace, which leads back to the request that caused it. That
+    request's id is also in every log line meanwhile. `payload` may be damaged."""
+    saved = payload if isinstance(payload, dict) else {}
+    cause = _cause(payload)
+    known = event_type if event_type in EVENT_TYPES else "other"
+    with (
+        structlog.contextvars.bound_contextvars(**({"caused_by": cause} if cause else {})),
+        span(
+            f"event {known}",
+            {"request_id": cause} if cause else None,
+            links=link_to(saved.get("trace_parent")),
+        ),
+    ):
+        yield
 
 
 class OutboxRelay(Step):
@@ -212,42 +247,55 @@ class OutboxRelay(Step):
     async def run(self, sessions: Sessions) -> StepResult:
         # available_at is the database clock, now the app clock: skew only delays by the skew.
         now = self._clock()
-        outcomes: list[tuple[str, str]] = []
+        outcomes: list[tuple[str, str, float]] = []
         async with sessions() as session, session.begin():
             due = (
-                select(OutboxEvent.id, OutboxEvent.type, OutboxEvent.attempts, OutboxEvent.payload)
+                select(
+                    OutboxEvent.id,
+                    OutboxEvent.type,
+                    OutboxEvent.attempts,
+                    OutboxEvent.payload,
+                    OutboxEvent.created_at,
+                )
                 .where(OutboxEvent.status == OutboxStatus.pending, OutboxEvent.available_at <= now)
                 .order_by(OutboxEvent.available_at, OutboxEvent.id)
                 .limit(self._batch_size)
                 .with_for_update(skip_locked=True)
             )
             rows = (await session.execute(due)).all()
-            for event_id, event_type, attempts, payload in rows:
+            for event_id, event_type, attempts, payload, created_at in rows:
+                age = (now - created_at).total_seconds()
                 try:
-                    async with session.begin_nested():
-                        envelope = Envelope.model_validate(payload)
-                        for fn in self._subscribers.get(event_type, ()):
-                            await fn(session, envelope)
+                    with _handling(event_type, payload):
+                        async with session.begin_nested():
+                            envelope = Envelope.model_validate(payload)
+                            for fn in self._subscribers.get(event_type, ()):
+                                await fn(session, envelope)
                 except Exception as exc:
-                    dead = await self._failed(session, event_id, event_type, attempts + 1, exc, now)
-                    outcomes.append((event_type, "dead" if dead else "failed"))
+                    with structlog.contextvars.bound_contextvars(caused_by=_cause(payload)):
+                        dead = await self._failed(
+                            session, event_id, event_type, attempts + 1, exc, now
+                        )
+                    outcomes.append((event_type, "dead" if dead else "failed", age))
                 else:
                     await session.execute(
                         update(OutboxEvent)
                         .where(OutboxEvent.id == event_id)
                         .values(status=OutboxStatus.processed, processed_at=now)
                     )
-                    outcomes.append((event_type, "processed"))
+                    outcomes.append((event_type, "processed", age))
             next_due = await session.scalar(
                 select(func.min(OutboxEvent.available_at)).where(
                     OutboxEvent.status == OutboxStatus.pending
                 )
             )
         if self._metrics is not None:  # only now is any of it true
-            for event_type, outcome in outcomes:
+            for event_type, outcome, age in outcomes:
                 known = event_type if event_type in EVENT_TYPES else "other"
-                self._metrics.event(known, outcome)
-        dead_types = sorted({event_type for event_type, outcome in outcomes if outcome == "dead"})
+                self._metrics.event(known, outcome, age)
+        dead_types = sorted(
+            {event_type for event_type, outcome, _ in outcomes if outcome == "dead"}
+        )
         if dead_types and self._on_dead is not None:
             await self._on_dead(dead_types)
         return StepResult(done=len(rows), next_due=next_due)
@@ -277,9 +325,8 @@ class OutboxRelay(Step):
         return dead
 
 
-async def oldest_pending_seconds(session: AsyncSession, now: datetime) -> float:
-    """The age of the oldest event that waits to be handled, or 0."""
-    oldest = await session.scalar(
+async def oldest_pending(session: AsyncSession) -> datetime | None:
+    """When the oldest event that waits to be handled was created."""
+    return await session.scalar(
         select(func.min(OutboxEvent.created_at)).where(OutboxEvent.status == OutboxStatus.pending)
     )
-    return max((now - oldest).total_seconds(), 0.0) if oldest is not None else 0.0

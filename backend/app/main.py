@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.events import EVENT_TYPES
+from app.core import telemetry
 from app.core.alerts import ErrorAlerts, Problem
 from app.core.api_docs import install_api_docs
 from app.core.audit_context import AuditContextMiddleware
@@ -20,7 +21,7 @@ from app.core.errors import ErrorEnvelope, register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.metrics import Metrics
 from app.core.openapi import install_openapi
-from app.core.outbox import MAX_EVENT_ATTEMPTS, OutboxRelay, install_wakeup, oldest_pending_seconds
+from app.core.outbox import MAX_EVENT_ATTEMPTS, OutboxRelay, install_wakeup, oldest_pending
 from app.core.storage import create_private_storage, create_storage, serve_private
 from app.core.worker import MAX_ERRORS_IN_A_ROW, Sessions, Worker
 from app.gateway import (
@@ -30,6 +31,7 @@ from app.gateway import (
     RateLimiter,
     default_limits,
     install_gateway,
+    native_telemetry_off,
 )
 from app.integrations.analytics import (
     BOOKING_EVENTS,
@@ -125,6 +127,7 @@ from app.modules.tours.router import provider_router as provider_tours_router
 from app.modules.tours.router import public_router as tours_public_router
 from app.modules.users.router import admin_router as users_admin_router
 from app.modules.users.router import router as users_router
+from app.modules.website_errors.router import router as website_errors_router
 
 NOTIFICATION_CONFIG = Path(__file__).resolve().parent / "notification_config"
 
@@ -157,11 +160,13 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             with suppress(asyncio.CancelledError):
                 await task
     await app.state.engine.dispose()
+    await telemetry.stop()
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
+    telemetry.start(settings)
     app = FastAPI(
         title="Tour Packages Marketplace API",
         version="0.1.0",
@@ -170,12 +175,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url=None,  # our own page: app/core/api_docs.py
         redoc_url=None,
         responses={"default": {"model": ErrorEnvelope, "description": "Error"}},
+        # FastAPI's own would send exception messages. Ours: app/gateway/tracing.py.
+        telemetry=native_telemetry_off,
     )
     app.state.settings = settings
     app.state.engine = create_engine_from_settings(settings)
     app.state.sessionmaker = create_sessionmaker(app.state.engine)
-    app.state.metrics = Metrics()
-    app.state.email_sender = create_email_sender(settings, ProviderHealth())
+    app.state.metrics = Metrics(version=settings.version)
+    app.state.metrics.watch_pool(app.state.engine)
+    app.state.email_sender = create_email_sender(settings, ProviderHealth(), app.state.metrics)
     app.state.error_alerts = ErrorAlerts(
         settings.alert_email,
         lambda: app.state.email_sender,
@@ -189,10 +197,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.rate_limiter = RateLimiter(
         enabled=settings.environment != "test", store=store, metrics=app.state.metrics
     )
-    app.state.storage = create_storage(settings)
-    app.state.private_storage = create_private_storage(settings)
+    app.state.storage = create_storage(settings, app.state.metrics)
+    app.state.private_storage = create_private_storage(settings, app.state.metrics)
     app.state.notification_wakeup = asyncio.Event()
-    install_wakeup(app.state.notification_wakeup)
+    install_wakeup(
+        app.state.notification_wakeup,
+        # Another process handles the events otherwise, and never tells this one.
+        app.state.metrics.event_waiting if settings.notifications_worker == "inline" else None,
+    )
     app.state.media = MediaContext(
         purposes=PURPOSES,
         public=app.state.storage,
@@ -293,6 +305,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(media_admin_router)
     api.include_router(analytics_router)
     api.include_router(analytics_admin_router)
+    api.include_router(website_errors_router)
     for prefix, tag, scope, everything in (
         ("/provider/analytics", "provider: analytics", own_business, False),
         ("/admin/analytics", "admin: analytics", whole_site, True),
@@ -344,9 +357,10 @@ def _install_notifications(app: FastAPI, settings: Settings) -> None:
     )
 
     async def gauges(sessions: Sessions) -> None:
+        asked_at = utc_now()
         async with sessions() as session:
             depth = await queue_depth(session)
-            app.state.metrics.queues(depth, await oldest_pending_seconds(session, utc_now()))
+            app.state.metrics.queues(depth, await oldest_pending(session), asked_at)
 
     app.state.media_process = MediaProcess(app.state.media, metrics=app.state.metrics)
     app.state.worker = Worker(

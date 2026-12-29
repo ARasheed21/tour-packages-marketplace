@@ -66,6 +66,7 @@ from app.modules.settings.models import PlatformSetting  # noqa: E402
 from app.modules.tours.models import Tour  # noqa: E402
 from app.modules.users.models import User  # noqa: E402
 from tests.contract.checks import check_documented  # noqa: E402
+from tests.tracing import Spans, collect  # noqa: E402
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
@@ -221,6 +222,11 @@ def app(db_session: AsyncSession, media_root: Path) -> FastAPI:
     authenticator.users.sessions = in_test
     authenticator.keys.sessions = in_test
     return application
+
+
+@pytest.fixture
+def spans() -> Spans:
+    return collect()
 
 
 Drain = Callable[[], Awaitable[dict[str, int]]]

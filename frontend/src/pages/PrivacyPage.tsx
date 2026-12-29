@@ -122,6 +122,17 @@ export function PrivacyPage() {
         </p>
         <CountingSwitch />
       </Part>
+      <Part title="When something breaks">
+        <p>
+          If a page breaks in your browser, it tells us which page and where in our code, so we can
+          repair it. It doesn&apos;t send what you typed, who you are or the address of the page.
+        </p>
+        <p>
+          We watch how fast and how reliable our service is with Grafana Labs. It gets measurements,
+          the steps our server took and our errors, for 14 days. We leave out names, email
+          addresses, internet addresses, account numbers and everything you wrote.
+        </p>
+      </Part>
       <Part title="Who sees it">
         <p>
           The provider of a tour you book sees your name and the details of that booking. We do not

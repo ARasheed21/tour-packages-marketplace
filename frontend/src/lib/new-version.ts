@@ -10,9 +10,13 @@ const ONCE_IN_MS = 60_000;
 const MISSING_CODE =
   /dynamically imported module|importing a module script failed|not a valid javascript mime type|unable to preload css/i;
 
+export function isMissingCode(error: unknown): boolean {
+  return error instanceof Error && MISSING_CODE.test(error.message);
+}
+
 /** Whether loading the page again is likely to repair this error, and was not just tried. */
 export function shouldReload(error: unknown, now = Date.now()): boolean {
-  if (!(error instanceof Error) || !MISSING_CODE.test(error.message)) return false;
+  if (!isMissingCode(error)) return false;
   if (!navigator.onLine) return false;
   try {
     const last = sessionStorage.getItem(KEY) ?? "0";

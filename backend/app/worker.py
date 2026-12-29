@@ -9,6 +9,7 @@ process, so it also looks for work every POLL_SECONDS (spec D§9.5).
 import asyncio
 from contextlib import suppress
 
+from app.core import telemetry
 from app.main import create_app
 
 POLL_SECONDS = 60
@@ -31,6 +32,7 @@ async def main() -> None:
         with suppress(asyncio.CancelledError):
             await poller
         await app.state.engine.dispose()
+        await telemetry.stop()
 
 
 if __name__ == "__main__":

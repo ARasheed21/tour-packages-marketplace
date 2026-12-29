@@ -11,7 +11,7 @@ import structlog
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.logging import mask_email
-from app.gateway import CircuitBreaker, ResilientClient
+from app.gateway import CircuitBreaker, GatewayMetrics, ResilientClient
 
 log = structlog.get_logger("email")
 
@@ -57,13 +57,18 @@ class MailjetEmailSender:
         sender: str,
         sender_name: str,
         transport: httpx.AsyncBaseTransport | None = None,
+        metrics: GatewayMetrics | None = None,
     ) -> None:
         self.auth = httpx.BasicAuth(api_key, secret_key)
         self.sender = {"Email": sender, "Name": sender_name}
         # Not retried: a repeated send could deliver the email twice. ProviderHealth below is
         # this sender's breaker (it also knows about quotas), so the client has none of its own.
         self.client = ResilientClient(
-            "email.mailjet", timeout=10, transport=transport, breaker=CircuitBreaker.disabled()
+            "email.mailjet",
+            timeout=10,
+            transport=transport,
+            breaker=CircuitBreaker.disabled(),
+            metrics=metrics,
         )
 
     async def send(
@@ -116,6 +121,7 @@ class GmailScriptSender:
         key: str,
         sender_name: str,
         transport: httpx.AsyncBaseTransport | None = None,
+        metrics: GatewayMetrics | None = None,
     ) -> None:
         self.url = url
         self.key = key
@@ -127,6 +133,7 @@ class GmailScriptSender:
             transport=transport,
             follow_redirects=True,
             breaker=CircuitBreaker.disabled(),
+            metrics=metrics,
         )
 
     async def send(self, to: str, subject: str, body: str) -> None:
@@ -320,13 +327,14 @@ class FailoverEmailSender:
         raise last or NoProviderError()
 
 
-def _configured(settings: Settings) -> dict[str, EmailSender]:
+def _configured(settings: Settings, metrics: GatewayMetrics | None) -> dict[str, EmailSender]:
     found: dict[str, EmailSender] = {}
     if settings.email_script_url and settings.email_script_key:
         found["gmail_script"] = GmailScriptSender(
             settings.email_script_url.get_secret_value(),
             settings.email_script_key.get_secret_value(),
             settings.email_from_name,
+            metrics=metrics,
         )
     if settings.mailjet_api_key and settings.mailjet_secret_key and settings.email_from:
         found["mailjet"] = MailjetEmailSender(
@@ -334,16 +342,19 @@ def _configured(settings: Settings) -> dict[str, EmailSender]:
             settings.mailjet_secret_key.get_secret_value(),
             settings.email_from,
             settings.email_from_name,
+            metrics=metrics,
         )
     return found
 
 
 def create_email_sender(
-    settings: Settings, health: ProviderHealth | None = None
+    settings: Settings,
+    health: ProviderHealth | None = None,
+    metrics: GatewayMetrics | None = None,
 ) -> FailoverEmailSender:
     """The providers named in EMAIL_PROVIDERS, in that order, that have their settings. With
     none, emails are only logged."""
-    configured = _configured(settings)
+    configured = _configured(settings, metrics)
     senders: list[tuple[str, EmailSender]] = [
         (name, configured[name]) for name in settings.email_providers if name in configured
     ]

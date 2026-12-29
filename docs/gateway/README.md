@@ -8,7 +8,7 @@ around its route. It imports nothing from the marketplace, so another FastAPI pr
 
 | Step | Does | Answers when it refuses |
 | --- | --- | --- |
-| `RequestContext` | `X-Request-ID` (kept if valid, else `req_<uuid7>`), trace id from `traceparent`, one access-log line, metrics, `Server-Timing`, the 500 envelope | `500 INTERNAL_ERROR` |
+| `RequestContext` | `X-Request-ID` (kept if valid, else `req_<uuid7>`), a trace of its own (OpenTelemetry), one access-log line, metrics, `Server-Timing`, the 500 envelope | `500 INTERNAL_ERROR` |
 | `SecurityHeaders` | nosniff, `X-Frame-Options`, `Referrer-Policy`, CSP and CORP, HSTS when hosted, `Cache-Control: no-store` on the API | |
 | `ClientAddress` | the visitor's address from the edge (with any secret of the ring) or the hosting proxy; marks `edge` | |
 | `TrustedHostMiddleware` | only with `allowed_hosts` | `400` |

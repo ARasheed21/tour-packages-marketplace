@@ -281,6 +281,9 @@ class Envelope(BaseModel):
     actor_id: UUID | None
     correlation_id: str | None
     dedupe_key: str | None
+    # Where the request that caused it is in the traces (a W3C traceparent). Optional: events saved
+    # before 2027 have none, and so does everything while traces are off.
+    trace_parent: str | None = None
     data: dict[str, Any]
 
 

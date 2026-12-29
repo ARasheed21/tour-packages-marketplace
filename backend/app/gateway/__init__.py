@@ -47,9 +47,11 @@ from app.gateway.ratelimit import (
 from app.gateway.routes import budget, cache_public, no_store
 from app.gateway.runtime import Gateway, gateway_of
 from app.gateway.state import remaining_budget, request_id_ctx
+from app.gateway.tracing import native_telemetry_off
 from app.gateway.versions import ApiVersion, deprecated, version_marker
 
 __all__ = [
+    "native_telemetry_off",
     "ApiVersion",
     "Authenticator",
     "KeyRing",

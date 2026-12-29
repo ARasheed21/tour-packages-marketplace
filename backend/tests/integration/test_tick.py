@@ -10,7 +10,7 @@ import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from uuid6 import uuid7
 
 from app.core.alerts import Problem
@@ -398,3 +398,59 @@ async def test_a_tick_ends_price_suggestions(
     assert (await client.post(URL, headers=AUTH)).json()["jobs"]["price_suggestions"] == 1
     await db_session.refresh(found)
     assert found.status == "expired"
+
+
+def _runs(app: FastAPI, outcome: str) -> float | None:
+    found: float | None = app.state.metrics.registry.get_sample_value(
+        "tick_runs_total", {"outcome": outcome}
+    )
+    return found
+
+
+def _database_down(app: FastAPI) -> Sessions:
+    engine = create_async_engine("postgresql+asyncpg://nobody@127.0.0.1:1/none")
+    app.state.worker.sessions = async_sessionmaker(engine)
+    return app.state.worker.sessions
+
+
+async def test_a_run_without_a_database_counts_as_failed(
+    app: FastAPI, client: AsyncClient, token: None
+) -> None:
+    _database_down(app)  # a few jobs have nothing to do and succeed even so
+    assert (await client.post(URL, headers=AUTH)).status_code == 200
+    assert (_runs(app, "ok"), _runs(app, "partial"), _runs(app, "failed")) == (0, 0, 1)
+
+
+async def test_a_run_that_cannot_check_its_api_key_counts_as_failed(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    app.state.gateway.authenticator.keys.sessions = _database_down(app)
+    key = "tpm_test_" + "a" * 8 + "_" + "b" * 43
+    r = await client.post(URL, headers={"X-API-Key": key})
+    assert r.status_code >= 500
+    assert _runs(app, "failed") == 1
+
+
+async def test_a_refused_call_is_no_run(app: FastAPI, client: AsyncClient, token: None) -> None:
+    assert (await client.post(URL, headers={"Authorization": "Bearer no"})).status_code == 404
+    assert _runs(app, "failed") == 0
+
+
+async def test_a_run_is_measured(app: FastAPI, client: AsyncClient, token: None) -> None:
+    assert (await client.post(URL, headers=AUTH)).status_code == 200
+    metrics = app.state.metrics.registry
+    assert metrics.get_sample_value("tick_runs_total", {"outcome": "ok"}) == 1
+    labels = {"task": "expire_bookings", "outcome": "ok"}
+    assert metrics.get_sample_value("job_results_total", labels) == 1
+
+
+async def test_a_run_is_counted_once_when_reporting_it_fails(
+    app: FastAPI, client: AsyncClient, token: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def slow(_: object) -> None:
+        raise TimeoutError
+
+    monkeypatch.setattr(app.state.error_alerts, "background", slow)
+    await client.post(URL, headers=AUTH)
+    assert _runs(app, "ok") == 1
+    assert _runs(app, "failed") == 0

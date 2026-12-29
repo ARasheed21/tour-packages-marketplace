@@ -54,6 +54,18 @@
       "title": "Source",
       "type": "string"
     },
+    "trace_parent": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Trace Parent"
+    },
     "type": {
       "title": "Type",
       "type": "string"

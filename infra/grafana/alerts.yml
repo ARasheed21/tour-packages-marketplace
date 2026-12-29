@@ -1,0 +1,113 @@
+# When Grafana tells us, in Prometheus' format. alerts.test.yml proves when each one fires
+# (`promtool test rules infra/grafana/alerts.test.yml`), and upload.py brings them to Grafana.
+# "urgency: now" is an outage; "today" can wait until the morning.
+groups:
+  - name: marketplace
+    interval: 1m
+    query_offset: 0s # Grafana would look a minute back by default, and hear of an outage later
+    rules:
+      # Each place asks every 2 minutes, so without a good answer for 190 seconds its last try failed.
+      # Two places at once rule out a problem on the way from one of them. Waiting for a second
+      # failure would be calmer, but would take longer than the 5 minutes we promise.
+      - alert: ApiDown
+        expr: count(max_over_time(probe_success{job="api-health"}[190s]) == 0) >= 2
+        labels: { urgency: now }
+        annotations:
+          summary: The API doesn't answer
+          description: "{{ $value }} of 3 places in the world got no good answer from /health."
+          runbook_url: https://github.com/ARasheed21/tour-packages-marketplace/blob/main/docs/runbooks/alerts.md#apidown
+
+      - alert: WebsiteDown
+        expr: count(max_over_time(probe_success{job="website"}[21m]) == 0) >= 2
+        labels: { urgency: now }
+        annotations:
+          summary: The website doesn't open
+          description: "{{ $value }} of 3 places in the world could not open the home page."
+          runbook_url: https://github.com/ARasheed21/tour-packages-marketplace/blob/main/docs/runbooks/alerts.md#websitedown
+
+      # The target allows 0.5% in 14 days. 7% is 14 times that: a day of it uses up the 14 days. The
+      # 5 minutes end the alert soon after it is over. One failure among three visitors is no outage.
+      - alert: ManyErrors
+        expr: |
+          (
+            sum(increase(api_requests_total{result="server_error"}[1h]))
+              / sum(increase(api_requests_total[1h])) > 0.07
+          )
+          and
+          (
+            sum(increase(api_requests_total{result="server_error"}[5m]))
+              / sum(increase(api_requests_total[5m])) > 0.07
+          )
+          and sum(increase(api_requests_total[1h])) >= 20
+        labels: { urgency: now }
+        annotations:
+          summary: Many requests fail
+          description: "{{ $value | humanizePercentage }} of the last hour's requests ended in an error of ours."
+          runbook_url: https://github.com/ARasheed21/tour-packages-marketplace/blob/main/docs/runbooks/alerts.md#manyerrors
+
+      - alert: SomeErrors
+        expr: |
+          (
+            sum(increase(api_requests_total{result="server_error"}[6h]))
+              / sum(increase(api_requests_total[6h])) > 0.03
+          )
+          and sum(increase(api_requests_total[6h])) >= 50
+        for: 5m
+        labels: { urgency: today }
+        annotations:
+          summary: More requests fail than we allow
+          description: "{{ $value | humanizePercentage }} of the last 6 hours' requests ended in an error of ours."
+          runbook_url: https://github.com/ARasheed21/tour-packages-marketplace/blob/main/docs/runbooks/alerts.md#someerrors
+
+      # The value is 0 after a restart, so the largest of the last hours counts. The half hour lets a
+      # new server have its first run.
+      - alert: JobsStopped
+        expr: time() - max(max_over_time(tick_last_success_timestamp_seconds[3h])) > 7200
+        for: 35m
+        labels: { urgency: today }
+        annotations:
+          summary: The scheduled jobs don't run
+          description: Requests don't expire, trips don't complete and payments aren't checked again.
+          runbook_url: https://github.com/ARasheed21/tour-packages-marketplace/blob/main/docs/runbooks/alerts.md#jobsstopped
+
+      # The jobs are the only regular visitor of the database, so they find out when it is gone. They
+      # run every 30 minutes, and a failed try is repeated within a minute: only when none worked is
+      # the last good run older than 35 minutes. So this comes 5 minutes after the failure.
+      - alert: JobsFailed
+        expr: |
+          sum(increase(tick_runs_total{outcome="failed"}[35m])) > 0
+          and time() - max(max_over_time(tick_last_success_timestamp_seconds[40m])) > 2100
+        labels: { urgency: now }
+        annotations:
+          summary: The scheduled jobs failed, perhaps the database is down
+          description: Most of the jobs crashed, or none could start.
+          runbook_url: https://github.com/ARasheed21/tour-packages-marketplace/blob/main/docs/runbooks/alerts.md#jobsfailed
+
+      - alert: EventsWaiting
+        expr: |
+          (time() - max(outbox_oldest_pending_timestamp_seconds) > 900)
+          and max(outbox_oldest_pending_timestamp_seconds) > 0
+        for: 2m
+        labels: { urgency: today }
+        annotations:
+          summary: Work piles up behind the scenes
+          description: "The oldest event waits for {{ $value | humanizeDuration }}. Emails and refunds are late."
+          runbook_url: https://github.com/ARasheed21/tour-packages-marketplace/blob/main/docs/runbooks/alerts.md#eventswaiting
+
+      # A browser sends at most 5 for each page load, so this is more than one visitor or page.
+      - alert: WebsiteBreaks
+        expr: sum(increase(website_errors_total[30m])) > 5
+        labels: { urgency: today }
+        annotations:
+          summary: The website breaks in visitors' browsers
+          description: "{{ $value | humanize }} errors in half an hour."
+          runbook_url: https://github.com/ARasheed21/tour-packages-marketplace/blob/main/docs/runbooks/alerts.md#websitebreaks
+
+      # Without measurements none of the others can fire, and silence would look like health.
+      - alert: MeasurementsStopped
+        expr: absent_over_time(app_info[15m]) or absent_over_time(probe_success{job="api-health"}[15m])
+        labels: { urgency: today }
+        annotations:
+          summary: Grafana doesn't hear from us
+          description: The other alerts can't fire until this is repaired.
+          runbook_url: https://github.com/ARasheed21/tour-packages-marketplace/blob/main/docs/runbooks/alerts.md#measurementsstopped

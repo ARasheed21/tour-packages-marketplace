@@ -15,6 +15,7 @@ import structlog
 from app.gateway.errors import GatewayError
 from app.gateway.metrics import GatewayMetrics
 from app.gateway.state import remaining_budget
+from app.gateway.tracing import SpanKind, failed, span
 
 log = structlog.get_logger("outbound")
 
@@ -154,15 +155,16 @@ class ResilientClient:
         self.metrics = metrics
 
     def _record(self, outcome: str, started: float, status: int | None = None) -> None:
+        seconds = time.perf_counter() - started
         if self.metrics is not None:
-            self.metrics.outbound(self.service, outcome)
+            self.metrics.outbound(self.service, outcome, None if outcome == "open" else seconds)
             self.metrics.circuit(self.service, self.breaker.state)
         log.info(
             "outbound_call",
             service=self.service,
             outcome=outcome,
             status=status,
-            duration_ms=round((time.perf_counter() - started) * 1000, 1),
+            duration_ms=round(seconds * 1000, 1),
         )
 
     async def request(
@@ -177,7 +179,11 @@ class ResilientClient:
                 raise UpstreamUnavailable(self.service)
             started = time.perf_counter()
             try:
-                response = await self._once(method, url, **kwargs)
+                with span(f"{method} {self.service}", kind=SpanKind.CLIENT) as current:
+                    response = await self._once(method, url, **kwargs)
+                    current.set_attribute("http.response.status_code", response.status_code)
+                    if response.status_code >= 500:
+                        failed(current, str(response.status_code))
             except (httpx.TransportError, TimeoutError) as exc:
                 self.breaker.failure()
                 self._record("timeout" if _is_timeout(exc) else "error", started)

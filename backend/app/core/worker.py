@@ -15,7 +15,9 @@ from typing import Protocol
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.background import background_run
 from app.core.clock import utc_now
+from app.gateway.tracing import failed
 
 log = structlog.get_logger()
 
@@ -83,11 +85,16 @@ class Worker:
         while True:
             # Cleared before the work, so a commit during it wakes the next round.
             wakeup.clear()
-            try:
-                _, next_due, finished = await self._drain(DRAIN_BUDGET)
-            except Exception as exc:  # such as a database that is still waking up
-                errors += 1
-                log.error("worker_failed", errors_in_a_row=errors, exc_info=exc)
+            broken = False
+            with background_run("worker") as current:
+                try:
+                    _, next_due, finished = await self._drain(DRAIN_BUDGET)
+                except Exception as exc:  # such as a database that is still waking up
+                    broken = True
+                    errors += 1
+                    failed(current, type(exc).__name__)
+                    log.error("worker_failed", errors_in_a_row=errors, exc_info=exc)
+            if broken:
                 if errors < MAX_ERRORS_IN_A_ROW:
                     await self._sleep(ERROR_PAUSE)
                 else:

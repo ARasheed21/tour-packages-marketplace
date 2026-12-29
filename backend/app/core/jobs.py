@@ -5,10 +5,12 @@ from collections.abc import Awaitable, Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from typing import Literal
 
 import structlog
 
 from app.core.alerts import Problem
+from app.gateway.tracing import span
 
 log = structlog.get_logger()
 
@@ -56,6 +58,22 @@ class JobsRun:
     done: dict[str, int] = field(default_factory=dict)  # -1: the whole job failed
     failed_items: dict[str, int] = field(default_factory=dict)  # by job, only where there are any
     skipped: list[str] = field(default_factory=list)  # no time was left for them
+    seconds: dict[str, float] = field(default_factory=dict)  # by job, of those that ran
+    crashed: list[str] = field(default_factory=list)  # the jobs that failed as a whole
+
+    @property
+    def outcome(self) -> Literal["ok", "partial", "failed"]:
+        """`failed`: most jobs crashed, which is what a database that is down looks like. The
+        others had nothing to do and never asked it."""
+        if 2 * len(self.crashed) > len(self.seconds):
+            return "failed"
+        return "partial" if self.crashed or self.failed_items or self.skipped else "ok"
+
+    def job_outcomes(self) -> dict[str, str]:
+        found = dict.fromkeys(self.seconds, "ok")
+        found |= dict.fromkeys(self.failed_items, "items_failed")
+        found |= dict.fromkeys(self.crashed, "failed")
+        return found | dict.fromkeys(self.skipped, "skipped")
 
     def problems(self) -> list[Problem]:
         return [
@@ -99,13 +117,17 @@ async def run_jobs(
             log.warning("job_skipped", job=job.name, reason="no time left")
             run.skipped.append(job.name)
             continue
+        started = clock()
         try:
-            with count_item_failures() as failures:
+            with span(f"job {job.name}"), count_item_failures() as failures:
                 result = await job.run(left)
         except Exception as exc:
             log.error("job_failed", job=job.name, exc_info=exc)
             run.done[job.name] = FAILED
+            run.crashed.append(job.name)
             continue
+        finally:
+            run.seconds[job.name] = clock() - started
         if failures.count:
             run.failed_items[job.name] = failures.count
         if isinstance(result, dict):
