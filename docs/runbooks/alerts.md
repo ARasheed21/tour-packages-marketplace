@@ -25,7 +25,7 @@ Alerts for one request, a payment or a job that failed come from the API itself:
 **Now.** Over 7% of the last hour's requests ended in an error of ours, and still do. At this speed one day uses up all the errors we allow in 14 days.
 
 1. The list of errors on the dashboard: is it one type, or one `route`?
-2. Did it start with a line "New version" in the charts? [Roll back](rollback.md) first, and look for the reason afterwards.
+2. Did it start with a blue band "New version or restart" in the charts? [Roll back](rollback.md) first, and look for the reason afterwards.
 3. `DB_UNAVAILABLE`, or errors with `connect`: Neon → project → Usage, and [neonstatus.com](https://neonstatus.com).
 4. `504`: something is slow. Open a trace of such a request ([how](monitoring.md#finding-the-cause-of-an-error)): the longest bar is the reason.
 5. `503 SERVER_BUSY`: more visitors than the server can take, or a flood. See `gateway_rejections_total` and [blocked addresses](incidents.md).

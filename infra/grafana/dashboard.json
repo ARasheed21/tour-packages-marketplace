@@ -26,7 +26,7 @@
   "annotations": {
     "list": [
       {
-        "name": "New version",
+        "name": "New version or restart",
         "datasource": {
           "type": "prometheus",
           "uid": "grafanacloud-prom"
@@ -34,7 +34,7 @@
         "enable": true,
         "iconColor": "blue",
         "expr": "count by (version) (app_info) unless count by (version) (app_info offset 2m)",
-        "titleFormat": "Version {{version}}",
+        "titleFormat": "Started: {{version}}",
         "step": "60s"
       }
     ]
@@ -95,8 +95,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
+                "color": "text",
                 "value": null
+              },
+              {
+                "color": "red",
+                "value": 0
               },
               {
                 "color": "orange",
@@ -163,8 +167,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
+                "color": "text",
                 "value": null
+              },
+              {
+                "color": "red",
+                "value": 0
               },
               {
                 "color": "orange",
@@ -231,8 +239,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
+                "color": "text",
                 "value": null
+              },
+              {
+                "color": "red",
+                "value": 0
               },
               {
                 "color": "orange",
@@ -299,8 +311,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "text",
                 "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
               },
               {
                 "color": "orange",
