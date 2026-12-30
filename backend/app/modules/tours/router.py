@@ -14,7 +14,7 @@ from app.modules.tours.browse import TourBrowser
 from app.modules.tours.images import TourImageService
 from app.modules.tours.models import TourStatus
 from app.modules.tours.moderation import TourModerationService
-from app.modules.tours.photos import Photos, build_many, build_one
+from app.modules.tours.photos import Photos, build_cards, build_many, build_one
 from app.modules.tours.pricing import price_of, with_different_prices
 from app.modules.tours.schemas import (
     AdminTourDateUpdate,
@@ -59,7 +59,7 @@ async def browse_tours(
     params: Annotated[TourSearch, Query()], session: SessionDep, media: MediaDep
 ) -> Page[TourCardOut]:
     rows, next_cursor = await TourBrowser(session).search(params)
-    items = await build_many(TourCardOut, session, media, rows)
+    items = await build_cards(TourCardOut, session, media, rows)
     different = await with_different_prices(session, [t.id for t in rows], utc_now())
     for item in items:
         item.prices_differ = item.id in different

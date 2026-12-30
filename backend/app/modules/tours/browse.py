@@ -9,7 +9,8 @@ from typing import Any
 
 from sqlalchemy import ColumnElement, Select, exists, literal, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import InstrumentedAttribute
+from sqlalchemy.orm import InstrumentedAttribute, contains_eager, defer, joinedload, selectinload
+from sqlalchemy.orm.interfaces import ORMOption
 
 from app.core.clock import utc_now
 from app.core.db import contains_pattern
@@ -19,12 +20,49 @@ from app.modules.catalog.models import Category, Destination
 from app.modules.tours.features import confirmed
 from app.modules.tours.models import Tour, TourDate, TourDateStatus, TourStatus
 from app.modules.tours.pricing import DATE_PRICE, LISTED_PRICE, bookable, listed_price
-from app.modules.tours.repository import CARD_RELATIONS, WITH_RELATIONS
 from app.modules.tours.schemas import CENTS, TourFilters, TourSearch, TourSort
 from app.modules.users.models import ApprovalStatus, ProviderProfile
 
 _MAX_INT = 2**31 - 1
 MAX_DATES_SHOWN = 750  # a little over DATES_AHEAD, for dates from before that limit
+
+
+# What belongs to a tour once comes with the tour, by a join: one question instead of one for each
+# (docs/adr/0019). The provider is joined by `visible`. Only the photos and the features are lists.
+_PLACES: tuple[ORMOption, ...] = (
+    joinedload(Tour.category).load_only(Category.name, Category.slug, raiseload=True),
+    joinedload(Tour.destination).load_only(
+        Destination.name, Destination.country_code, Destination.slug, raiseload=True
+    ),
+)
+_CARD: tuple[ORMOption, ...] = (
+    *_PLACES,
+    contains_eager(Tour.provider).load_only(ProviderProfile.business_name, raiseload=True),
+    selectinload(Tour.images),
+    # The long texts, which a card doesn't show.
+    *(
+        defer(column, raiseload=True)
+        for column in (
+            Tour.description,
+            Tour.meeting_point,
+            Tour.included_items,
+            Tour.excluded_items,
+        )
+    ),
+)
+_PAGE: tuple[ORMOption, ...] = (
+    *_PLACES,
+    contains_eager(Tour.provider).load_only(
+        ProviderProfile.business_name,
+        ProviderProfile.description,
+        ProviderProfile.location,
+        ProviderProfile.logo_media_id,
+        raiseload=True,
+    ),
+    joinedload(Tour.policy),
+    selectinload(Tour.images),
+    selectinload(Tour.features),
+)
 
 
 def _to_datetime(raw: Any) -> datetime:
@@ -150,7 +188,7 @@ class TourBrowser:
     async def search(self, params: TourSearch) -> tuple[list[Tour], str | None]:
         order = _ORDERS[params.sort]
         key = tuple_(order.column, Tour.id)
-        stmt = _listed(visible(select(Tour)), params).options(*CARD_RELATIONS)
+        stmt = _listed(visible(select(Tour)), params).options(*_CARD)
         if params.cursor:
             value, last_id = self._read_cursor(params.cursor, params.sort, order)
             last = tuple_(literal(value, order.column.type), literal(last_id, Tour.id.type))
@@ -167,13 +205,22 @@ class TourBrowser:
         return items, encode_cursor({"s": params.sort.value, "v": value, "id": str(tail.id)})
 
     async def by_ids(self, ids: Collection[uuid.UUID]) -> list[Tour]:
-        """Those that anyone may see, in the order of `ids`, with their features."""
-        stmt = visible(select(Tour)).where(Tour.id.in_(ids)).options(*WITH_RELATIONS)
+        """Those that anyone may see, in the order of `ids`, for cards and with their features."""
+        features = selectinload(Tour.features)
+        stmt = visible(select(Tour)).where(Tour.id.in_(ids)).options(*_CARD, features)
         found = {tour.id: tour for tour in (await self.session.execute(stmt)).scalars()}
         return [found[i] for i in ids if i in found]
 
     async def get(self, tour_id: uuid.UUID) -> Tour:
-        stmt = visible(select(Tour)).where(Tour.id == tour_id).options(*WITH_RELATIONS)
+        """With all that the tour's page shows."""
+        return await self._one(tour_id, *_PAGE)
+
+    async def check(self, tour_id: uuid.UUID) -> None:
+        """404 unless anyone may see the tour."""
+        await self._one(tour_id)
+
+    async def _one(self, tour_id: uuid.UUID, *options: ORMOption) -> Tour:
+        stmt = visible(select(Tour)).where(Tour.id == tour_id).options(*options)
         tour: Tour | None = (await self.session.execute(stmt)).scalar_one_or_none()
         if tour is None:
             raise NotFoundError("Tour not found.")
@@ -182,7 +229,7 @@ class TourBrowser:
     async def upcoming_dates(self, tour_id: uuid.UUID) -> tuple[Tour, list[TourDate]]:
         """Open dates that haven't started. Fully reserved dates are included with 0 places
         left."""
-        tour = await self.get(tour_id)
+        tour = await self._one(tour_id)
         stmt = (
             select(TourDate)
             .where(

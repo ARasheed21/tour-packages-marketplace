@@ -39,6 +39,13 @@ class Photos:
         return await cls.of_images(session, media, (i for t in tours for i in t.images))
 
     @classmethod
+    async def of_covers(
+        cls, session: AsyncSession, media: media_api.MediaContext, tours: Iterable[Tour]
+    ) -> Self:
+        """Only the first photo of each tour, which is all that a card shows."""
+        return await cls.of_images(session, media, (i for t in tours for i in t.images[:1]))
+
+    @classmethod
     async def with_logo(
         cls, session: AsyncSession, media: media_api.MediaContext, tour: Tour
     ) -> Self:
@@ -64,4 +71,12 @@ async def build_many[B: _Built](
     model: type[B], session: AsyncSession, media: media_api.MediaContext, tours: list[Tour]
 ) -> list[B]:
     photos = await Photos.of_tours(session, media, tours)
+    return [model.build(t, photos) for t in tours]
+
+
+async def build_cards[B: _Built](
+    model: type[B], session: AsyncSession, media: media_api.MediaContext, tours: list[Tour]
+) -> list[B]:
+    """For a model that shows no photo but the cover."""
+    photos = await Photos.of_covers(session, media, tours)
     return [model.build(t, photos) for t in tours]
