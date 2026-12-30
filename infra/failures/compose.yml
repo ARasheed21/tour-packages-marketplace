@@ -1,0 +1,102 @@
+# The lab of the failure tests (docs/runbooks/failure-tests.md). lab.py starts it.
+# The ports on this machine are free ones, so two labs can run side by side.
+
+x-way: &way
+  image: ${TOXIPROXY_IMAGE:-ghcr.io/shopify/toxiproxy:2.12.0}
+  command: ["-host=0.0.0.0"]
+  ports: ["127.0.0.1::8474"]
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: tpm
+      POSTGRES_PASSWORD: tpm
+    volumes:
+      - ../load/data.sql:/lab/data.sql:ro
+      - ../load/rules.sql:/lab/rules.sql:ro
+      - ./rules.sql:/lab/more-rules.sql:ro
+      - ./.lab/tls:/tls:ro
+    # As on Neon: TLS. The key has to belong to Postgres.
+    entrypoint: >-
+      bash -c "install -o postgres -m 600 /tls/lab.key /tmp/lab.key &&
+      exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tls/lab.crt
+      -c ssl_key_file=/tmp/lab.key"
+    healthcheck:
+      # Not over the socket: the first start answers there before it is finished.
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U tpm"]
+      interval: 1s
+      retries: 60
+
+  # One way for each thing the API depends on, so that one can break alone.
+  way-db:
+    <<: *way
+    networks: {default: {aliases: ["db.lab"]}}
+  way-paymob:
+    <<: *way
+    networks: {default: {aliases: ["accept.paymob.com"]}}
+  way-email:
+    <<: *way
+    networks: {default: {aliases: ["script.google.com", "api.mailjet.com"]}}
+  way-ai:
+    <<: *way
+    networks: {default: {aliases: ["api.cloudflare.com"]}}
+  way-storage:
+    <<: *way
+    networks: {default: {aliases: ["storage.lab"]}}
+
+  # Stands in for all of them, and for the exchange rate, and keeps a record.
+  outside:
+    image: python:3.12-slim
+    command: ["python", "-u", "/lab/outside.py"]
+    ports: ["127.0.0.1::8080"]
+    volumes:
+      - ./outside.py:/lab/outside.py:ro
+      - ./.lab/tls:/tls:ro
+    networks: {default: {aliases: ["open.er-api.com"]}}
+
+  api:
+    image: ${API_IMAGE:-tpm-failures-api}
+    cpus: 1
+    mem_limit: 512m
+    memswap_limit: 512m
+    ports: ["127.0.0.1::8000"]
+    volumes:
+      - ./fill.py:/lab/fill.py:ro
+      - ./.lab/tls/ca.crt:/tls/ca.crt:ro
+    environment:
+      ENVIRONMENT: staging
+      DATABASE_URL: postgresql://tpm:tpm@db.lab:5432/tpm
+      JWT_SECRET: only-for-the-lab-only-for-the-lab-only
+      ACCESS_TOKEN_TTL_MINUTES: "1440"
+      PROXY_SECRET: the-edge-of-the-lab-the-edge-of-the-lab
+      ORIGIN_LOCK: enforce
+      JOBS_TOKEN: the-jobs-of-the-lab-the-jobs-of-the-lab
+      METRICS_TOKEN: only-for-the-lab
+      # The tests start the jobs themselves, over /internal/tick as live does.
+      BOOKING_EXPIRY_INTERVAL_SECONDS: "0"
+      SITE_URL: https://lab.example
+      ALERT_EMAIL: team@example.com
+      NOTIFICATION_EMAIL_DAILY_CAP: "10000"
+      PAYMENTS: test
+      PAYMOB_SECRET_KEY: egy_sk_test_lab
+      PAYMOB_PUBLIC_KEY: egy_pk_test_lab
+      PAYMOB_API_KEY: lab
+      PAYMOB_HMAC_SECRET: the-signature-of-the-lab
+      PAYMOB_INTEGRATION_IDS: "6741"
+      EMAIL_SCRIPT_URL: https://script.google.com/macros/s/lab/exec
+      EMAIL_SCRIPT_KEY: lab
+      MAILJET_API_KEY: lab
+      MAILJET_SECRET_KEY: lab
+      EMAIL_FROM: lab@example.com
+      SEARCH_AI: "on"
+      CLOUDFLARE_ACCOUNT_ID: lab
+      CLOUDFLARE_AI_TOKEN: lab
+      S3_ENDPOINT_URL: https://storage.lab
+      S3_BUCKET: public
+      S3_PRIVATE_BUCKET: private
+      S3_ACCESS_KEY_ID: lab
+      S3_SECRET_ACCESS_KEY: lab
+      # Who signed the lab's certificates.
+      SSL_CERT_FILE: /tls/ca.crt
+      AWS_CA_BUNDLE: /tls/ca.crt
