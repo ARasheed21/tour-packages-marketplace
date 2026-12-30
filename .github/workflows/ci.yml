@@ -121,6 +121,7 @@ jobs:
           uv sync --frozen
           uv run alembic upgrade head
           uv run python scripts/seed.py
+          ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=only-for-this-test-run uv run python scripts/create_admin.py
       - name: Copy it with the read-only account, and restore the copy
         run: |
           owner=postgresql://tpm:tpm@localhost:5432/tpm
@@ -141,6 +142,10 @@ jobs:
           [[ "$left" =~ ^[1-9][0-9]*\|0\|t\|0$ ]]
       - name: A database that has tables is refused
         run: "! TARGET_URL=$SCRATCH_URL infra/backup/restore.sh copies/*.tar.gpg"
+      - name: "The drill: an API that runs on the copy"
+        run: |
+          psql -q -d postgresql://tpm:tpm@localhost:5432/tpm -c 'CREATE DATABASE drill'
+          TARGET_URL=postgresql://tpm:tpm@localhost:5432/drill infra/backup/drill.sh copies/*.tar.gpg
 
   # The built website, the Worker, the API and a database together, in a real browser.
   journeys:
