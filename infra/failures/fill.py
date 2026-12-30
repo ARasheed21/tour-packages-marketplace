@@ -8,14 +8,13 @@ from datetime import UTC, datetime
 
 sys.path.insert(0, "/app")
 
-from sqlalchemy import text
-
 from app import models_registry  # noqa: F401 - register every model with the mapper
 from app.core.config import get_settings
 from app.core.db import create_engine_from_settings, create_sessionmaker
 from app.core.security import create_access_token
 from app.integrations.search import search_context
 from app.modules.users.models import UserRole
+from sqlalchemy import text
 
 
 async def main() -> None:
@@ -34,7 +33,8 @@ async def main() -> None:
         await session.execute(text("UPDATE provider_profiles SET online_payments = true"))
         # Far away, so that cancelling is free, and with room for every test.
         await session.execute(
-            text("UPDATE tour_dates SET capacity = 500 WHERE starts_at > now() + interval '30 days'")
+            text("""UPDATE tour_dates SET capacity = 500
+                WHERE starts_at > now() + interval '30 days'""")
         )
         await session.commit()
 
@@ -57,7 +57,11 @@ async def main() -> None:
     found = {
         "travelers": [token(user, session, UserRole.traveler) for user, session in travelers],
         "dates": [
-            {"id": str(date), "tour": str(tour), "provider": token(user, session, UserRole.provider)}
+            {
+                "id": str(date),
+                "tour": str(tour),
+                "provider": token(user, session, UserRole.provider),
+            }
             for date, tour, user, session in dates
         ],
     }

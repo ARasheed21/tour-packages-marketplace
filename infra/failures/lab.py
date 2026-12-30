@@ -17,7 +17,7 @@ import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 
 import httpx
 from cryptography import x509
@@ -47,7 +47,7 @@ def compose(*command: str, **options: Any) -> subprocess.CompletedProcess[str]:
     project = os.environ.get("LAB_PROJECT", "tpm-failures")
     done = subprocess.run(
         ["docker", "compose", "-p", project, "-f", str(HERE / "compose.yml"), *command],
-        text=True, capture_output=True, **options,
+        check=False, text=True, capture_output=True, **options,
     )  # fmt: skip
     if done.returncode != 0:
         raise RuntimeError(f"{' '.join(command)}\n{done.stdout[-2000:]}\n{done.stderr[-4000:]}")
@@ -72,7 +72,8 @@ def certificates() -> None:
             .not_valid_before(now - dt.timedelta(days=1))
             .not_valid_after(now + dt.timedelta(days=30))
             .add_extension(
-                x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False
+                x509.SubjectKeyIdentifier.from_public_key(key.public_key()),
+                critical=False,
             )
             .add_extension(
                 x509.AuthorityKeyIdentifier.from_issuer_public_key(signer.public_key()),
@@ -123,8 +124,16 @@ class Way:
         port = WAYS[name].rsplit(":", 1)[1]
         self._proxy = f"{address}/proxies/{name}"
         self._http = httpx.Client(timeout=10)
-        wait_until(f"the way to {name}", lambda: self._http.get(f"{address}/version").is_success)
-        made = {"name": name, "listen": f"0.0.0.0:{port}", "upstream": WAYS[name], "enabled": True}
+        wait_until(
+            f"the way to {name}",
+            lambda: self._http.get(f"{address}/version").is_success,
+        )
+        made = {
+            "name": name,
+            "listen": f"0.0.0.0:{port}",
+            "upstream": WAYS[name],
+            "enabled": True,
+        }
         self._http.post(f"{address}/populate", json=[made]).raise_for_status()
 
     def _add(self, kind: str, **attributes: int) -> None:
@@ -173,6 +182,7 @@ class Lab:
     def __init__(self) -> None:
         self.told: dict[str, str] = {}  # key: the booking its visitor was told about
         self.maybe_twice = False  # an email may have been sent twice in this test
+        self._sent_twice: dict[str, int] = {}  # by address, in the tests before
         self._people = ""
 
     # --- starting ----------------------------------------------------------------------
@@ -187,6 +197,7 @@ class Lab:
         compose("up", "-d", "--wait", *others)
         self.ways = {name: Way(name, self._address(f"way-{name}", 8474)) for name in WAYS}
         self.outside = httpx.Client(base_url=self._address("outside", 8080), timeout=10)
+        self.storage = self._address("way-storage", 443, "https")
         self.start_api()  # applies the migrations
         hashed = "not-a-password"  # nobody signs in: the tokens are made in fill.py
         sizes = [part for name, count in SIZE.items() for part in ("-v", f"{name}={count}")]
@@ -196,12 +207,14 @@ class Lab:
         self.travelers = iter(found["travelers"])
         self.dates = itertools.cycle(found["dates"])
         assert self.tick()["jobs"]["exchange_rate"] == 1, "no exchange rate, so nobody can pay"
+        # Reminders for the sample bookings: the first test must not break them half way.
+        wait_until("all work is done", self.settled)
 
     def stop(self) -> None:
         compose("down", "-v", "--remove-orphans", "-t", "1")
 
-    def _address(self, service: str, port: int) -> str:
-        return "http://" + compose("port", service, str(port)).stdout.strip()
+    def _address(self, service: str, port: int, scheme: str = "http") -> str:
+        return f"{scheme}://" + compose("port", service, str(port)).stdout.strip()
 
     def start_api(self) -> float:
         """Starts it, if it isn't running. How long until it was ready."""
@@ -224,7 +237,16 @@ class Lab:
 
     def _psql(self, *arguments: str) -> str:
         return compose(
-            "exec", "-T", "db", "psql", "-XqAt", "-v", "ON_ERROR_STOP=1", "-U", "tpm", *arguments
+            "exec",
+            "-T",
+            "db",
+            "psql",
+            "-XqAt",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-U",
+            "tpm",
+            *arguments,
         ).stdout.strip()
 
     def sql(self, query: str) -> str:
@@ -266,9 +288,7 @@ class Lab:
 
     # --- what visitors do ---------------------------------------------------------------
 
-    def ask(
-        self, method: str, path: str, token: str | None = None, **more: Any
-    ) -> httpx.Response:
+    def ask(self, method: str, path: str, token: str | None = None, **more: Any) -> httpx.Response:
         headers = more.pop("headers", {})
         # Everybody has their own address, as behind the real edge.
         headers["X-Visitor-IP"] = str(ipaddress.IPv4Address(0x0A000001 + random.getrandbits(23)))
@@ -281,7 +301,11 @@ class Lab:
 
     def book(self, trip: Trip) -> httpx.Response:
         answer = self.ask(
-            "POST", "/bookings", trip.token, json=trip.body, headers={"Idempotency-Key": trip.key}
+            "POST",
+            "/bookings",
+            trip.token,
+            json=trip.body,
+            headers={"Idempotency-Key": trip.key},
         )
         if answer.status_code == 201:
             booking = answer.json()["id"]
@@ -336,6 +360,26 @@ class Lab:
         status: str = self.ask("GET", f"/bookings/{booking}", trip.token).json()["status"]
         return status
 
+    def overdue(self, booking: str) -> None:
+        """The time to pay is over, for longer than anybody could still be on the page."""
+        self.sql(f"""
+            UPDATE payment_attempts SET expires_at = now() - interval '2 hours' WHERE payment_id IN
+              (SELECT id FROM payments WHERE reference_id = '{booking}');
+            UPDATE bookings SET payment_due_at = now() - interval '2 hours'
+              WHERE id = '{booking}'""")
+
+    def cancelled(self) -> tuple[Trip, str]:
+        """Paid, and cancelled in time: all the money has to go back."""
+        trip, booking = self.paid()
+        answer = self.ask("POST", f"/bookings/{booking}/cancel", trip.token)
+        assert answer.status_code == 200, answer.text
+        return trip, booking
+
+    def refund_of(self, booking: str) -> str:
+        return self.sql(f"""
+            SELECT r.status FROM payment_refunds r JOIN payments p ON p.id = r.payment_id
+            WHERE p.reference_id = '{booking}'""")
+
     # --- the other side -----------------------------------------------------------------
 
     def record(self) -> dict[str, Any]:
@@ -378,7 +422,13 @@ class Lab:
 
     def check(self) -> None:
         """The rules that hold after every test, whatever was broken in it."""
-        wait_until("all work is done", self.settled)
+        try:
+            wait_until("all work is done", self.settled, 5)
+        except AssertionError:
+            # If the API lost its connection just after saving, nobody told the background work.
+            # Live, the next jobs find it, at most 30 minutes later.
+            self.tick()
+            wait_until("all work is done", self.settled)
         broken = [
             *self._psql("-f", "/lab/rules.sql").splitlines(),
             *self._psql("-f", "/lab/more-rules.sql").splitlines(),
@@ -433,8 +483,12 @@ class Lab:
                 theirs[email["to"]] = theirs.get(email["to"], 0) + 1
         missing = {to: count for to, count in ours.items() if theirs.get(to, 0) < count}
         assert not missing, f"we say these were sent: {missing}"
-        more = {to: count for to, count in theirs.items() if count > ours.get(to, 0)}
-        assert not more or self.maybe_twice, f"sent more often than we know of: {more}"
+        more = {to: n - ours.get(to, 0) for to, n in theirs.items() if n > ours.get(to, 0)}
+        if self.maybe_twice:
+            self._sent_twice = more
+        if more != self._sent_twice:
+            found = [e for e in record["emails"] if e["to"] in more]
+            raise AssertionError(f"sent more often than we know of: {more}: {found}")
 
 
 @dataclass
@@ -456,7 +510,7 @@ class Crowd:
         self._threads = [threading.Thread(target=self._run, daemon=True) for _ in range(people)]
         self._next = threading.Lock()
 
-    def __enter__(self) -> "Crowd":
+    def __enter__(self) -> Self:
         for thread in self._threads:
             thread.start()
         return self

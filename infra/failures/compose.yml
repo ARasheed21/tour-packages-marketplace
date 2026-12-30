@@ -43,6 +43,7 @@ services:
     networks: {default: {aliases: ["api.cloudflare.com"]}}
   way-storage:
     <<: *way
+    ports: ["127.0.0.1::8474", "127.0.0.1::443"]  # a browser sends its photo there by itself
     networks: {default: {aliases: ["storage.lab"]}}
 
   # Stands in for all of them, and for the exchange rate, and keeps a record.

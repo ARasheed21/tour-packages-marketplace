@@ -118,7 +118,10 @@ class Outside(Handler):
         if path == "/v1/intention/":
             with LOCK:
                 order = next(NUMBERS)
-                ORDERS[order] = {"amount": given["amount"], "reference": given["special_reference"]}
+                ORDERS[order] = {
+                    "amount": given["amount"],
+                    "reference": given["special_reference"],
+                }
             if self.done("intention"):
                 self.answer({"intention_order_id": order, "client_secret": f"secret-{order}"})
         elif path == "/api/ecommerce/orders/transaction_inquiry":
