@@ -7,7 +7,9 @@ Every answer has an `X-Request-ID` header, and errors repeat it as `request_id`.
 | The first request is slow or gets a `502` | The free server was asleep | Nothing |
 | `/health` works, `/ready` says `DB_UNAVAILABLE` | Neon is down, or its free hours are used up | Neon → project → Usage, and neonstatus.com |
 | The deploy never gets healthy | A migration or a setting | Read the deploy log. A wrong setting is named there. `lock timeout`: something was reading the table the whole time, such as the backup. Deploy again later. `violates check constraint` or `violates foreign key constraint`: a row breaks a new rule, and has to be corrected first. The version before keeps running. [Roll back](rollback.md) |
-| `500 INTERNAL_ERROR` | A bug, or the image bucket refuses | Search the logs for the request id |
+| `503 DB_UNAVAILABLE` everywhere, and the email "The database can't be reached" | As above, or it restarted. `db_unavailable` in the logs names the error | As above. After a restart it works again by itself, within a minute |
+| Uploads fail with `502 UPSTREAM_UNAVAILABLE` | The photo bucket is down | `media_storage_unavailable` in the logs; neonstatus.com. Everything else works |
+| `500 INTERNAL_ERROR` | A bug | Search the logs for the request id |
 | Railway says the service is stopped | The month's $5 is used up, or the 30-day trial ended | Railway → Usage. After the trial, choose the Free plan and redeploy |
 | Nobody gets emails | `email_provider_failed` or `email_failed` in the logs has an error code. `delivery_dead` means one email gave up; see below | `no_script`: the Google script's deployment is gone or not open to anyone. `wrong_key`: `EMAIL_SCRIPT_KEY`. `daily_limit`: Gmail's 100 a day. `script_failed`: look under **Executions** in the script. If the log says `email_sent`, look in the spam folder |
 | The website says "Please use the website's address" everywhere (`403 EDGE_REQUIRED`) | The website's server and the API don't have the same secret | Set `ORIGIN_LOCK` to `report` in Railway, which brings the website back. Then set the same secret in both ([how](website.md#the-first-setup)) |

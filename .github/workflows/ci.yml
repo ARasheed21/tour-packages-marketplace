@@ -37,6 +37,12 @@ jobs:
       - run: uv sync --frozen
       - run: uv run ruff check .
       - run: uv run ruff format --check .
+      - name: The lab's and the drill's Python as well
+        run: |
+          for folder in failures backup; do
+            (cd "../infra/$folder" && uv run --project ../../backend ruff check --config ../../backend/pyproject.toml . &&
+              uv run --project ../../backend ruff format --check --config ../../backend/pyproject.toml .)
+          done
       - run: uv run mypy
       - run: uv run pytest -q
       - name: OpenAPI contract is current

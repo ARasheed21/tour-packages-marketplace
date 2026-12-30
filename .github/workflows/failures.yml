@@ -1,0 +1,45 @@
+name: Failure tests
+
+# Breaks what the API depends on, one thing at a time, in a lab on GitHub's machine. Never on the
+# live site. docs/runbooks/failure-tests.md explains the tests.
+on:
+  pull_request:
+    paths:
+      - "backend/app/**"
+      - "backend/migrations/**"
+      - "backend/Dockerfile"
+      - "backend/entrypoint.sh"
+      - "backend/uv.lock"
+      - "infra/failures/**"
+      - "infra/load/data.sql"
+      - "infra/load/rules.sql"
+      - ".github/workflows/failures.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: failures-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  break:
+    name: ${{ matrix.what }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false  # each file breaks something else
+      matrix:
+        what: [lab, database, payments, services, killed]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --project backend --frozen
+      - name: Break it
+        working-directory: infra/failures
+        run: uv run --project ../../backend pytest -v -rP --durations=5 "test_$WHAT.py"
+        env:
+          WHAT: ${{ matrix.what }}

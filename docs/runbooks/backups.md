@@ -6,16 +6,30 @@ Once a day the whole database is copied to a private GitHub repository, `tour-pa
 - **What is not in it:** the photos. They are files in Neon's bucket, and the database only has their addresses. Two analytics tables are copied empty: the raw events (their daily totals are copied) and the daily secrets, which must not outlive their day. So are two search tables: the index, which is made again from the tours, and what visitors typed. Settings and secrets in Railway and Cloudflare are not in it either.
 - **Why not here:** this repository is public, and so are the files its runs keep.
 
-The scripts are in [infra/backup](../../infra/backup) and tested in CI. The private repository holds only the two workflows and the copies, and runs the scripts from `main` here.
+The scripts are in [infra/backup](../../infra/backup) and tested in CI. The private repository holds only the three workflows and the copies, and runs the scripts from `main` here.
 
 ## The first setup
 
 1. **A passphrase:** 20 characters or more, from your password manager. Keep it there. Without it no copy can ever be opened.
 2. **A read-only account:** Neon → **SQL Editor** → paste [reader-role.sql](../../infra/backup/reader-role.sql) with a password of your own (12 characters or more) → Run.
-3. **The private repository** `tour-packages-backups`, with the two files of [private-repository](../../infra/backup/private-repository) in `.github/workflows/`. A later change to them here has to be copied there.
+3. **The private repository** `tour-packages-backups`, with the three files of [private-repository](../../infra/backup/private-repository) in `.github/workflows/`. A later change to them here has to be copied there.
 4. In its `backup.yml`, replace `HOST` with the host from Neon → **Connect** with *connection pooling off* (`ep-….neon.tech`).
 5. There: **Settings → Secrets and variables → Actions → New repository secret**: `BACKUP_DATABASE_PASSWORD` = the password from step 2, and `BACKUP_PASSPHRASE`.
 6. **Actions → Backup → Run workflow**. The step "Copy, encrypt and test" must end with "Restored and compared: … all the same".
+
+## How long a restore takes
+
+Once a month the workflow **Drill** in `tour-packages-backups` practises it on GitHub's machine: the newest copy goes into a throwaway database, the API starts on it, and a visitor, a traveler and an admin ask it questions. Emails, payments and the background work are off, and it has no key that could turn them on.
+
+| Drill of the copy from 30 December 2026 (51 tables, 974 rows) | Time |
+| --- | --- |
+| Get the copy and the programs | 12 s |
+| Restore it and compare every table | 1 s |
+| Apply newer migrations and start the API | 8 s |
+| Ask it questions | 2 s |
+| **Together** | **23 s** |
+
+The goal is 60 minutes. The computers need less than one of them, and most of the rest is for a person: noticing the problem, making the new database, and changing the address in Railway. That part has not been practised yet. When the data grows, look at the drill's numbers again.
 
 ## Restoring
 
@@ -25,7 +39,7 @@ Always into a new, empty database. The live one is not touched until you switch 
 2. **A new database:** Neon → your project → **Databases** → **New database**, for example `restored`. If the Neon account is the problem, make a new Neon project, or use any other Postgres 17 with pgvector 0.8 or later and a certificate from a public authority.
 3. Copy its address with *connection pooling off*. In `tour-packages-backups`, save it as the secret `RESTORE_DATABASE_URL`.
 4. **Actions → Restore → Run workflow**. Leave the field empty for the newest copy. For an older one, open that day's Backup run and copy the number at the end of its address.
-5. It must end with "all the same". Then Railway → Variables: `DATABASE_URL` = the same address, and redeploy. Newer migrations are applied at the start.
+5. It must end with "all the same". Then Railway → Variables: `DATABASE_URL` = the same address, and redeploy. Newer migrations are applied at the start. Emails that were waiting when the copy was made are sent again. Refunds are not: Paymob is asked first.
 6. Check `/ready`, sign in, and look at a booking. The restore ended every session, so everybody signs in once more.
 7. **Take back again what was taken back since the copy.** Old passwords, suspended accounts and revoked API keys work again, because the copy is older. If the old database still answers, this lists them (put the copy's time in it):
 
@@ -60,6 +74,7 @@ GitHub emails the person who last changed the schedule. The older copies stay.
 | `certificate verify failed` | The server at that address is not the one it says. Compare the address with Neon's; don't go around it |
 | `The restored database differs` | The copy cannot be trusted, so it was not kept. Run it again; if it repeats, it is a bug in the scripts |
 | `extension "vector" is not available` | The test database has no pgvector. The image in `backup.yml` must be `pgvector/pgvector:pg17` |
+| `The restored copy is not right` (Drill) | The copy is complete, but the API can't work with it. The line names the question that failed. Try the same with the version before |
 | `the free storage is nearly full` | The copy was saved. Lower `retention-days` in `backup.yml` |
 
-A run that never started sends no email. Look at the list of runs once a month, and practise a restore into a throwaway database twice a year.
+A run that never started sends no email. Look at the list of runs once a month, and at the last **Drill**.
