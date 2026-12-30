@@ -118,7 +118,7 @@ async def upload_content(
 
 @router.post(
     "/{media_id}/complete",
-    responses=documents("MEDIA_NOT_UPLOADED", "MEDIA_SIZE_MISMATCH"),
+    responses=documents("MEDIA_NOT_UPLOADED", "MEDIA_SIZE_MISMATCH", "UPSTREAM_UNAVAILABLE"),
     status_code=status.HTTP_202_ACCEPTED,
     response_model=MediaView,
 )

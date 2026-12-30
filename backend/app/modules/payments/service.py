@@ -83,7 +83,9 @@ async def payment_of(
 async def _attempt_for_update(
     session: AsyncSession, attempt_id: uuid.UUID
 ) -> PaymentAttempt | None:
-    return await session.get(PaymentAttempt, attempt_id, with_for_update=True)
+    return await session.get(
+        PaymentAttempt, attempt_id, with_for_update=True, populate_existing=True
+    )
 
 
 async def _running(session: AsyncSession, payment: Payment) -> PaymentAttempt | None:

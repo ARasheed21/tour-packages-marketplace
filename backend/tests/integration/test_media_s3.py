@@ -3,6 +3,7 @@
 moto accepts presigned POST forms but does not enforce their size range, so here the policy is
 read back instead; scripts/check_object_storage.py checks the real service (Task M1.1)."""
 
+import asyncio
 import base64
 import json
 from collections.abc import Iterator
@@ -12,6 +13,7 @@ from typing import Any
 
 import pytest
 import requests
+from botocore.exceptions import EndpointConnectionError
 from fastapi import FastAPI
 from httpx import AsyncClient
 from moto import mock_aws
@@ -145,6 +147,47 @@ async def test_a_direct_upload(
         json={"media_id": media_id},
     )
     assert r.status_code == 201, r.text
+
+
+@pytest.mark.parametrize("how", ["gone", "silent"])
+async def test_complete_while_the_storage_is_down(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    direct: tuple[S3Storage, S3Storage],
+    monkeypatch: pytest.MonkeyPatch,
+    how: str,
+) -> None:
+    _, private = direct
+    provider = await make_provider(db_session)
+    created = await client.post(
+        "/api/v1/media/uploads",
+        headers=auth_headers(provider),
+        json={
+            "purpose": "tour_photo",
+            "filename": "a.jpg",
+            "content_type": "image/jpeg",
+            "size_bytes": 5,
+        },
+    )
+    media_id = created.json()["media_id"]
+    held: list[bool] = []
+
+    async def down(_: str) -> None:
+        held.append(db_session.in_transaction())
+        if how == "silent":
+            await asyncio.sleep(30)
+        raise EndpointConnectionError(endpoint_url=ENDPOINT)
+
+    monkeypatch.setattr("app.modules.media.service.STORAGE_SECONDS", 0.1)
+    with monkeypatch.context() as patched:
+        patched.setattr(private, "head", down)
+        r = await client.post(f"/api/v1/media/{media_id}/complete", headers=auth_headers(provider))
+    assert (r.status_code, r.json()["error"]["code"]) == (502, "UPSTREAM_UNAVAILABLE")
+    assert held == [False], "it kept a database connection while it waited for the storage"
+
+    await private.save(f"raw/{media_id}", b"12345")
+    r = await client.post(f"/api/v1/media/{media_id}/complete", headers=auth_headers(provider))
+    assert (r.status_code, r.json()["status"]) == (202, "uploaded")
 
 
 async def test_an_oversized_direct_upload_is_refused_on_complete(

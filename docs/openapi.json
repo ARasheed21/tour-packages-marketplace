@@ -26550,6 +26550,19 @@
               "MEDIA_SIZE_MISMATCH"
             ]
           },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "- `UPSTREAM_UNAVAILABLE`: An outside service we depend on is not answering.",
+            "x-error-codes": [
+              "UPSTREAM_UNAVAILABLE"
+            ]
+          },
           "default": {
             "content": {
               "application/json": {

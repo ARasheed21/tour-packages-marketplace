@@ -37,8 +37,14 @@ gpg --batch --quiet --pinentry-mode loopback --decrypt --passphrase-fd 3 \
 tar -C "$work" -xf "$work/backup.tar" database.dump fingerprint.txt
 
 # All or nothing: an error leaves the target empty.
-pg_restore --no-owner --no-acl --exit-on-error --single-transaction \
-  --dbname="$TARGET_URL" "$work/database.dump"
+# What Postgres says can quote a row, so only the parts that name tables are printed.
+if ! pg_restore --no-owner --no-acl --exit-on-error --single-transaction \
+  --dbname="$TARGET_URL" "$work/database.dump" 2>"$work/errors.txt"; then
+  echo "pg_restore failed, and the target is still empty:" >&2
+  grep -oE 'COPY failed for table "[a-z_]+"|extension "[a-z_]+" is not available|violates [a-z -]+ constraint "[a-z0-9_]+"|permission denied [a-z ]+|connection to server|server version' \
+    "$work/errors.txt" | sort -u | sed 's/^/  /' >&2 || true
+  exit 1
+fi
 
 psql -Xq -v ON_ERROR_STOP=1 -d "$TARGET_URL" -f "$here/fingerprint.sql" >"$work/restored.txt"
 if ! diff "$work/fingerprint.txt" "$work/restored.txt" >"$work/differences.txt"; then

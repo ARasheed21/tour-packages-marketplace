@@ -1,0 +1,52 @@
+# Lives in the PRIVATE repository tour-packages-backups as .github/workflows/drill.yml.
+# Once a month: puts the newest copy into a throwaway database on GitHub's machine, starts the API
+# on it, asks it questions, and says how long that took. It never touches the live database, and
+# has no key with which it could send an email or move money.
+name: Drill
+
+on:
+  schedule:
+    - cron: "23 4 3 * *"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+
+jobs:
+  drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      empty:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: drill
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-retries 10
+    steps:
+      - name: Start the clock
+        run: echo "DRILL_STARTED=$(date +%s)" >>"$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          repository: ARasheed21/tour-packages-marketplace
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: infra/backup/install-client.sh
+      - name: Download the newest copy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=database&per_page=100" \
+            --jq '[.artifacts[] | select(.expired | not)] | max_by(.created_at) | .workflow_run.id')
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name database --dir copy
+          ls -l copy
+      - name: Restore it, start the API and ask it questions
+        env:
+          TARGET_URL: postgresql://postgres:drill@localhost:5432/postgres
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: infra/backup/drill.sh copy/*.tar.gpg

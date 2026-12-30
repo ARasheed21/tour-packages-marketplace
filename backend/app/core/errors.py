@@ -6,9 +6,12 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
+from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.core.db import DatabaseUnavailable, is_unavailable, took_too_long
 from app.gateway.errors import Details, GatewayError, error_body, error_response
 
 log = structlog.get_logger()
@@ -138,9 +141,36 @@ async def _pool_timeout(_: Request, exc: Exception) -> JSONResponse:
     )
 
 
+def _reason(exc: Exception) -> str:
+    """The class only: a message can hold data."""
+    return type(exc.orig).__name__ if isinstance(exc, DBAPIError) else str(exc)
+
+
+async def _database_error(request: Request, exc: Exception) -> JSONResponse:
+    """A visitor can try again after these two. Every other one is a bug."""
+    if is_unavailable(exc):
+        log.error("db_unavailable", error=_reason(exc))
+        answer = error_response(
+            503,
+            "DB_UNAVAILABLE",
+            "Something is not working right now. Please try again in a moment.",
+            headers={"Retry-After": "5"},
+        )
+        alerts = getattr(request.app.state, "error_alerts", None)
+        if alerts is not None:
+            answer.background = BackgroundTask(alerts.database_unavailable)
+        return answer
+    if isinstance(exc, DBAPIError) and took_too_long(exc):
+        log.warning("db_statement_timeout")
+        return error_response(504, "TIMEOUT", "The request took too long. Try again.")
+    raise exc
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """The app's handlers. The gateway's install adds the one for AppError (a GatewayError)."""
     app.add_exception_handler(PoolTimeoutError, _pool_timeout)
+    app.add_exception_handler(DatabaseUnavailable, _database_error)
+    app.add_exception_handler(DBAPIError, _database_error)
     app.add_exception_handler(RequestValidationError, _validation_error)
     app.add_exception_handler(StarletteHTTPException, _http_error)
     app.add_exception_handler(Exception, _unhandled_error)

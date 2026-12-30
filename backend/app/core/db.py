@@ -1,13 +1,15 @@
+import asyncio
 import ssl
 import uuid
 from collections.abc import AsyncIterator
 from datetime import datetime
 from typing import Any
 
+import asyncpg  # type: ignore[import-untyped]
 from fastapi import Request
-from sqlalchemy import DateTime, MetaData, Select, func, select
-from sqlalchemy.engine import URL, make_url
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import DateTime, MetaData, Select, event, func, select
+from sqlalchemy.engine import URL, ExceptionContext, make_url
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -57,6 +59,60 @@ def with_checked_server(url: str, *, hosted: bool) -> tuple[URL, dict[str, Any]]
     return parsed.difference_update_query(["ssl"]), {"ssl": ssl.create_default_context()}
 
 
+# Seconds that a connection gets to say goodbye. SQLAlchemy gives it 2, on top of the time that a
+# request already waited, and a database that doesn't answer uses all of them.
+GOODBYE_SECONDS = 0.3
+
+
+class DatabaseUnavailable(Exception):
+    """The database can't be reached, or doesn't answer any more."""
+
+
+class _Connection(asyncpg.Connection):  # type: ignore[misc]
+    async def close(self, *, timeout: float | None = None) -> None:  # noqa: ASYNC109
+        """SQLAlchemy names a time only when it gives a connection up, for example because its
+        request was cancelled. If that doesn't work in time, it just drops the connection."""
+        if timeout is None:
+            await super().close()
+            return
+        async with asyncio.timeout(min(timeout, GOODBYE_SECONDS)):
+            await super().close(timeout=timeout)
+
+
+async def _connect(*args: Any, **params: Any) -> asyncpg.Connection:
+    try:
+        return await asyncpg.connect(*args, connection_class=_Connection, **params)
+    except ssl.SSLCertVerificationError:
+        raise  # somebody else answers there, or a setting is wrong: not a thing that passes
+    except (
+        OSError,  # with TimeoutError
+        asyncpg.InterfaceError,
+        asyncpg.PostgresConnectionError,
+        asyncpg.CannotConnectNowError,
+        asyncpg.TooManyConnectionsError,
+    ) as exc:
+        raise DatabaseUnavailable(type(exc).__name__) from exc
+
+
+def _no_answer(error: ExceptionContext) -> None:
+    """A question took longer than `command_timeout`, or its connection broke. The pool's own
+    check of a connection doesn't come by here, but a request's time is over before that one's."""
+    if isinstance(error.original_exception, OSError):
+        error.is_disconnect = True  # nobody knows what this connection would say next
+        raise DatabaseUnavailable(type(error.original_exception).__name__)
+
+
+def is_unavailable(exc: BaseException) -> bool:
+    return isinstance(exc, DatabaseUnavailable) or (
+        isinstance(exc, DBAPIError) and exc.connection_invalidated
+    )
+
+
+def took_too_long(exc: DBAPIError) -> bool:
+    """Postgres stopped the statement, because of `statement_timeout`."""
+    return bool(getattr(exc.orig, "sqlstate", None) == asyncpg.QueryCanceledError.sqlstate)
+
+
 def create_engine_from_settings(settings: Settings) -> AsyncEngine:
     url, checked = with_checked_server(settings.database_url, hosted=settings.hosted)
     # hide_parameters: error messages end up in the logs, and the values are personal data.
@@ -68,6 +124,7 @@ def create_engine_from_settings(settings: Settings) -> AsyncEngine:
         # Seconds. A database that hangs must not hold requests forever.
         connect_args={
             **checked,
+            "async_creator_fn": _connect,
             "timeout": 10,
             "command_timeout": 30,
             # A slow statement must not outlive its request: one second under the gateway's
@@ -76,6 +133,7 @@ def create_engine_from_settings(settings: Settings) -> AsyncEngine:
         },
     )
     trace_queries(engine)
+    event.listen(engine.sync_engine, "handle_error", _no_answer)
     return engine
 
 

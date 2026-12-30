@@ -11,8 +11,11 @@ import os
 import secrets
 import time
 from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Protocol, TypeVar
 from urllib.parse import quote, urlencode
@@ -268,6 +271,21 @@ def _is_missing(exc: Exception) -> bool:
     return code in ("404", "NoSuchKey", "NotFound")
 
 
+def is_down(exc: Exception) -> bool:
+    """The bucket doesn't answer, or not now. A refusal is something else: it stays one until a
+    person changes a key or a setting."""
+    from botocore.exceptions import ClientError, HTTPClientError
+    from botocore.exceptions import ConnectionError as NotConnected
+
+    if isinstance(exc, ClientError):
+        return _outcome(exc) == "error"
+    return isinstance(exc, (OSError, HTTPClientError, NotConnected))
+
+
+# Calls at once. When the bucket is silent, each one keeps its thread for up to 45 seconds.
+STORAGE_THREADS = 8
+
+
 class S3Storage:
     """Files in an S3-compatible bucket that only this API can write. In the public bucket
     anyone can read them; the private one serves them only through presigned links."""
@@ -283,6 +301,8 @@ class S3Storage:
         self.metrics = metrics
         self.bucket = bucket
         self.public_url = public_url.rstrip("/")
+        # Not the threads that everybody shares: finding the address of the database needs them.
+        self._threads = ThreadPoolExecutor(STORAGE_THREADS, f"storage-{bucket}")
 
     @classmethod
     def from_settings(
@@ -304,7 +324,8 @@ class S3Storage:
         try:
             with span(f"{call.__name__} storage", kind=SpanKind.CLIENT) as current:
                 try:
-                    result = await asyncio.to_thread(call, *args, **params)
+                    work = partial(copy_context().run, call, *args, **params)
+                    result = await asyncio.get_running_loop().run_in_executor(self._threads, work)
                 except Exception as exc:
                     outcome = _outcome(exc)
                     if not _is_missing(exc):  # that is an answer, such as to `head`

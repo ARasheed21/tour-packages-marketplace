@@ -22,3 +22,4 @@ One short page per decision that would be expensive to change. The full design i
 17. [The search core: words and meaning in Postgres, with an AI it can do without](0017-search-core.md)
 18. [Observability: OpenTelemetry and Grafana Cloud, without personal data](0018-observability.md)
 19. [Load tests in a lab, and a tour that is read with few queries](0019-load-tests.md)
+20. [Failure tests: break each dependency on purpose, and check the other side's record](0020-failure-tests.md)
