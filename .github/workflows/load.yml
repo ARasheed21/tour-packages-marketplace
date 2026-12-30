@@ -9,7 +9,7 @@ on:
     inputs:
       what:
         type: choice
-        options: [short, full, soak]
+        options: [short, full, soak, copies]
         default: short
       old:
         description: "full: the commit to compare with"
@@ -56,6 +56,18 @@ jobs:
         if: always()
         with:
           name: full
+
+  copies:
+    if: inputs.what == 'copies'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 infra/load/lab.py copies
+      - uses: ./.github/actions/load-report
+        if: always()
+        with:
+          name: copies
 
   soak:
     if: github.event_name == 'push' || inputs.what == 'soak'

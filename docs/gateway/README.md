@@ -49,7 +49,9 @@ Then the route's dependencies: `rate_limit(...)` (and the default limits), `idem
        on_error=alerts,          # optional: async (scope, exception, request_id)
        raw_paths=[r"^/api/v1/files/[^/]+$"],   # API paths whose bodies are not JSON
    )
-   app.state.rate_limiter = RateLimiter(store=MemoryStore(), metrics=metrics)
+   # Several copies of the app: store=PostgresStore(sessions with connections of their own). It
+   # counts the policies marked `shared`. Everything else is counted in each copy's memory.
+   app.state.rate_limiter = RateLimiter(metrics=metrics)
    api = APIRouter(prefix="/api/v1", dependencies=[Depends(default_limits)])
    ```
 

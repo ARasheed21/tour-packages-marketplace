@@ -11,7 +11,7 @@ const dates = new SharedArray("dates", () => JSON.parse(open("/out/target.json")
 const tours = new SharedArray("tours", () => JSON.parse(open("/out/target.json")).tours);
 const { wanted, destinations, categories } = target[0];
 
-const API = "http://api:8000/api/v1";
+const API = `http://${__ENV.TARGET || "api"}:8000/api/v1`;
 const EDGE = "the-edge-of-the-lab-the-edge-of-the-lab";
 const PASSWORD = "Passw0rd!";
 const waited = new Trend("waited", true);

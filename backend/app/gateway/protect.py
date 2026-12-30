@@ -2,6 +2,7 @@
 shedding and deadlines (GW§6.3 to §6.6). Each works on a bare Starlette app."""
 
 import asyncio
+import contextvars
 import ipaddress
 import re
 import time
@@ -20,7 +21,7 @@ from app.gateway.clock import Clock, utc_now
 from app.gateway.config import OriginLockMode
 from app.gateway.errors import error_response
 from app.gateway.metrics import GatewayMetrics
-from app.gateway.ports import BlockListSource
+from app.gateway.ports import BlockListSource, Counts
 from app.gateway.routes import CACHE_KEY, TIMEOUT_KEY
 from app.gateway.state import deadline_ctx
 
@@ -40,6 +41,11 @@ async def _refuse(
     await response(scope, receive, send)
 
 
+async def _busy(scope: Scope, receive: Receive, send: Send) -> None:
+    text = "The server is busy. Please try again in a moment."
+    await _refuse(scope, receive, send, 503, "SERVER_BUSY", text, **{"Retry-After": "2"})
+
+
 # --- origin lock (GW§6.3) -----------------------------------------------------------------
 
 
@@ -55,18 +61,27 @@ class OriginLock:
         api_prefix: str = "/api/",
         exempt: Sequence[str] = (),
         accept: Callable[[Request], Awaitable[bool]] | None = None,
+        patience: float = 5.0,
     ) -> None:
         self.app = app
         self.mode = mode
         # Direct calls this accepts anyway, in `enforce`: machines with a working API key.
         self.accept = accept
+        self.patience = patience  # seconds for `accept`: the request's time limit begins later
         self.metrics = metrics
         self.api_prefix = api_prefix
         self.exempt = tuple(exempt)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http" and self.mode != "off" and self._direct(scope):
-            if self.mode == "enforce" and not await self._accepted(scope, receive):
+            try:
+                async with asyncio.timeout(self.patience):
+                    refused = self.mode == "enforce" and not await self._accepted(scope, receive)
+            except TimeoutError:
+                self.metrics.rejected("timeout")
+                await _busy(scope, receive, send)
+                return
+            if refused:
                 self.metrics.rejected("origin")
                 await _refuse(
                     scope, receive, send, 403, "EDGE_REQUIRED", "Use the website's address."
@@ -94,9 +109,15 @@ class OriginLock:
 # --- block list (GW§6.4) ------------------------------------------------------------------
 
 
+READ_SECONDS = 30.0  # then a reading is given up, and the next one can start
+
+
 class BlockList:
     """The blocked networks, read from the app's source at most once a minute. If reading
-    fails, the last list stays (fail open), with a metric and a warning."""
+    fails, the last list stays (fail open), with a metric and a warning. It stays as well when
+    reading takes longer than `patience`: this comes before a request's time limit, so a
+    database that hangs would hold up every visitor for as long as it likes. Just after a start
+    there is no last list, and nobody is blocked until the first one is read."""
 
     def __init__(
         self,
@@ -104,18 +125,22 @@ class BlockList:
         metrics: GatewayMetrics,
         cache_seconds: float = 60.0,
         clock: Clock = utc_now,
+        patience: float = 1.0,
     ) -> None:
         self.source = source
         self.metrics = metrics
         self.cache_seconds = cache_seconds
+        self.patience = patience
         self.clock = clock
         self._networks: list[Network] = []
         self._loaded_at: float | None = None
-        self._lock = asyncio.Lock()
+        self._reading: asyncio.Task[None] | None = None
+        self._reading_since = 0.0
 
     def invalidate(self) -> None:
         """Read again on the next request, such as after an admin added a block."""
         self._loaded_at = None
+        self._reading = None  # what is being read may be from before it
 
     async def networks(self) -> list[Network]:
         if self.source is None:
@@ -123,17 +148,32 @@ class BlockList:
         now = time.monotonic()
         if self._loaded_at is not None and now - self._loaded_at < self.cache_seconds:
             return self._networks
-        async with self._lock:
-            if self._loaded_at is not None and now - self._loaded_at < self.cache_seconds:
-                return self._networks
-            try:
-                found = await self.source.networks()
-                self._networks = [ipaddress.ip_network(n, strict=False) for n in found]
-            except Exception as exc:
-                self.metrics.rejected("block_list_error")
-                log.warning("block_list_unavailable", error=type(exc).__name__)
-            self._loaded_at = now  # also after a failure: try again in a minute, not at once
+        if self._reading is None or self._reading.done():
+            self._reading_since = now
+            # Not in this request's context: the reading can outlive it, and is for everybody.
+            self._reading = asyncio.create_task(
+                self._read(self.source), context=contextvars.Context()
+            )
+        left = self._reading_since + self.patience - now
+        if left > 0:  # `wait` neither cancels the reading nor raises
+            await asyncio.wait({self._reading}, timeout=left)
         return self._networks
+
+    async def _read(self, source: BlockListSource) -> None:
+        found = None
+        try:
+            async with asyncio.timeout(READ_SECONDS):
+                found = [ipaddress.ip_network(n, strict=False) for n in await source.networks()]
+        except Exception as exc:
+            self.metrics.rejected("block_list_error")
+            log.warning("block_list_unavailable", error=type(exc).__name__)
+        if self._reading is not asyncio.current_task():
+            return  # a newer one is on its way
+        if found is not None:
+            self._networks = found
+        # Also after a failure: try again in a minute, not at once.
+        self._loaded_at = time.monotonic()
+        self._reading = None
 
     async def blocked(self, host: str | None) -> bool:
         if not host:
@@ -175,29 +215,24 @@ class BlockListGuard:
 
 
 class AutoBlocker:
-    """Counts rate-limited auth requests per address; past the threshold within an hour, the
-    address is blocked for a while (GW§6.4). In memory: one instance."""
+    """Counts rate-limited auth requests per address, over all copies of the app. At every
+    `threshold`-th within an hour the address is blocked for a while (GW§6.4)."""
 
-    WINDOW = 3600.0
+    WINDOW = 3600
 
-    def __init__(self, blocks: BlockList, threshold: int, seconds: int) -> None:
+    def __init__(self, blocks: BlockList, counts: Counts, threshold: int, seconds: int) -> None:
         self.blocks = blocks
+        self.counts = counts
         self.threshold = threshold
         self.seconds = seconds
-        self._hits: dict[str, list[float]] = {}
 
     async def limited(self, network: str) -> bool:
         """Count one; True when this one blocked the network. Never this machine itself."""
         if _loopback(network):
             return False
-        now = time.monotonic()
-        recent = [t for t in self._hits.get(network, []) if now - t < self.WINDOW]
-        recent.append(now)
-        if len(recent) < self.threshold:
-            self._hits[network] = recent
-            self._forget_old(now)
+        # Exactly one request gets each number, so two copies never block for the same one.
+        if await self.counts.add(f"refused/{network}", self.WINDOW) % self.threshold:
             return False
-        self._hits.pop(network, None)
         try:
             await self.blocks.block(network, "auto", self.seconds)
         except Exception as exc:
@@ -205,10 +240,6 @@ class AutoBlocker:
             return False
         log.warning("auto_blocked", seconds=self.seconds)
         return True
-
-    def _forget_old(self, now: float) -> None:
-        if len(self._hits) > 10_000:  # bounded: drop addresses with nothing recent
-            self._hits = {k: v for k, v in self._hits.items() if v and now - v[-1] < self.WINDOW}
 
 
 def _loopback(network: str) -> bool:
@@ -455,15 +486,7 @@ class LoadShedder:
         if greedy or self.in_flight >= self.max_in_flight:
             self.metrics.rejected("shed_client" if greedy else "shed")
             scope.setdefault("state", {})["shed"] = True
-            await _refuse(
-                scope,
-                receive,
-                send,
-                503,
-                "SERVER_BUSY",
-                "The server is busy. Please try again in a moment.",
-                **{"Retry-After": "2"},
-            )
+            await _busy(scope, receive, send)
             return
         self.in_flight += 1
         self._by_client[who] += 1

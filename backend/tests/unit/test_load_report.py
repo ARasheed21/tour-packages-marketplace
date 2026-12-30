@@ -96,3 +96,21 @@ def test_a_report_says_what_did_not_pass(report):
     text, _ = report.write("short", {**BASIS, "rate": 20, "mixed": limited, "last_places": PLACES})
     assert "**Not passed:** The targets were missed at 20 requests a second." in text
     assert "8.0%" in text
+
+
+def test_the_report_of_one_copy_and_two(report):
+    counting = {"ms": 18.4, "per_second": 160.0, "db_ms": 0.21}
+    found = {
+        **BASIS, "rate": 20, "one": _image(20, 0.4), "two": _image(30, 0.2), "counting": counting,
+    }  # fmt: skip
+    text, graph = report.write("copies", found)
+    assert "One copy: within the targets up to **20 requests a second**" in text
+    assert "Two copies: within the targets up to **30 requests a second**" in text
+    assert "400 ms one copy, 200 ms two copies" in text
+    assert "7 of 15" in text and "7 of 30" in text
+    assert "0.21 ms" in text and "copies.svg" in text
+    assert "Two copies" in graph
+    kept = {**found["two"], "steps": [run[:3] for run in found["two"]["steps"]]}
+    assert report.failures("copies", {**found, "two": kept}) == []
+    unfair = {**kept, "last_places": [{**PLACES, "sold": 11}] * 3}
+    assert len(report.failures("copies", {**found, "two": unfair})) == 1

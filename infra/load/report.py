@@ -8,7 +8,7 @@ from typing import Any
 import results
 
 Found = dict[str, Any]  # as saved in the .json file
-NAMES = {"old": "Before", "new": "After"}
+NAMES = {"old": "Before", "new": "After", "one": "One copy", "two": "Two copies"}
 KEEPS = 0.7
 NORMAL_AGAIN = 30
 
@@ -27,15 +27,18 @@ def write(name: str, found: Found) -> tuple[str, str | None]:
         lines += _soak(found["soak"])
         return "\n".join(lines), None
     images = [i for i in NAMES if i in found]
-    lines += ["![Good answers and waiting time at each rate](full.svg)", ""]
+    lines += [f"![Good answers and waiting time at each rate]({name}.svg)", ""]
     lines += _limits(found, images)
     for image in images:
         title = f"## {_name(images, image)}: more and more requests"
-        lines += ["", title, "", *_steps(found[image]["steps"])]
+        lines += ["", title, "", *_steps(found[image]["steps"], 30 if image == "two" else 15)]
     lines += ["", f"## A minute with {found['rate']} requests a second", ""]
     mixed = [_mixed(found[i]["mixed"]) for i in images]
     lines += _table(_MIXED, mixed, [_name(images, i) for i in images])
     lines += ["", *_places({_name(images, i): found[i]["last_places"] for i in images})]
+    if name == "copies":
+        lines += ["", *_counting(found["counting"])]
+        return "\n".join(lines) + "\n", graph(found, images)
     lines += ["", f"## Five times {found['rate'] // 2} requests a second for 30 seconds", ""]
     for image in images:
         again = results.median(found[image]["spike"])
@@ -54,11 +57,13 @@ def failures(name: str, found: Found) -> list[str]:
         ]
     if name == "short":
         return [*_slow([found["mixed"]]), *_unfair([found["last_places"]])]
-    new = found["new"]
+    new = found["two" if name == "copies" else "new"]
     out = [*_slow(new["mixed"]), *_unfair(new["last_places"])]
     runs = [[_step(load["step"]) for load in run] for run in new["steps"]]
     if statistics.median(results.kept(run) for run in runs) < KEEPS:
         out.append(f"Far above the limit less than {KEEPS:.0%} of the good answers are left.")
+    if name == "copies":
+        return out
     again = results.median(new["spike"])
     if again is None or again > NORMAL_AGAIN:
         out.append(f"After the peak it took more than {NORMAL_AGAIN} seconds to be normal again.")
@@ -148,6 +153,18 @@ def _places(by_name: dict[str, list[Found]]) -> list[str]:
     return lines
 
 
+def _counting(found: Found) -> list[str]:
+    return [
+        "## Counting for all copies together",
+        "",
+        "Two copies count in the database, and the one copy above counted in its memory.",
+        "",
+        f"- A sign-in's two limits take {found['ms']:.0f} ms, in one statement.",
+        f"- The three connections of one copy count {found['per_second']:.0f} sign-ins a second.",
+        f"- Each sign-in costs the database {found['db_ms']:.2f} ms of its CPU.",
+    ]
+
+
 def _soak(soak: Found) -> list[str]:
     step, memory = _step(soak["step"]), soak["memory"]
     return [
@@ -187,9 +204,9 @@ def _value(value: float | None, unit: str) -> str:
     return "none" if value is None else f"{value:.0f}{unit}"
 
 
-def _steps(runs: Sequence[Sequence[Found]]) -> list[str]:
+def _steps(runs: Sequence[Sequence[Found]], connections: int = 15) -> list[str]:
     head = ("Good answers a second", "95% of pages within", "Refused", "Broken", "Unexpected",
-            "Sent on time", "CPU of the API", "CPU of the database",
+            "Sent on time", "CPU of each copy", "CPU of the database",
             "Connections in use")  # fmt: skip
     rows, names = [], []
     for step in _rates(runs):
@@ -203,7 +220,7 @@ def _steps(runs: Sequence[Sequence[Found]]) -> list[str]:
                 *(f"{share:.1%}" for share in shares),
                 _value(_middle(step, lambda r: r["api_cpu"]), "%"),
                 _value(_middle(step, lambda r: r["db_cpu"]), "%"),
-                _value(_middle(step, lambda r: r["connections"]), " of 15"),
+                _value(_middle(step, lambda r: r["connections"]), f" of {connections}"),
             ]
         )
     return _table(head, rows, names)
@@ -227,9 +244,10 @@ def _limits(found: Found, images: Sequence[str]) -> list[str]:
         lines.append(f"- The limit: {results.compare_limits(*limits)}.")
         old, new = (results.median([s["p95"] for s in found[i]["mixed"]]) for i in images)
         if old is not None and new is not None:
+            first, second = (_name(images, i).lower() for i in images)
             lines.append(
-                f"- 95% within, at {found['rate']} a second: {_ms(old)} before, {_ms(new)} after "
-                f"({results.compare(old, new)})."
+                f"- 95% within, at {found['rate']} a second: "
+                f"{_ms(old)} {first}, {_ms(new)} {second} ({results.compare(old, new)})."
             )
     return lines
 
@@ -237,7 +255,7 @@ def _limits(found: Found, images: Sequence[str]) -> list[str]:
 # --- the graph -------------------------------------------------------------------------------
 
 _INK, _QUIET, _GRID = "#191919", "#666666", "#e7e7e7"
-_COLORS = {"old": "#f47230", "new": "#257de0"}
+_COLORS = {"old": "#f47230", "new": "#257de0", "one": "#f47230", "two": "#257de0"}
 _WIDTH, _LEFT, _RIGHT, _HIGH = 760, 62, 90, 200
 _MOST_MS = 2000.0
 

@@ -128,10 +128,11 @@ async def test_a_run_in_which_everything_failed_is_no_success() -> None:
 async def test_database_connections_are_read_when_somebody_looks() -> None:
     metrics = Metrics()
     engine = create_async_engine("postgresql+asyncpg://nobody@localhost/none", pool_size=5)
-    metrics.watch_pool(engine)
+    counts = create_async_engine(engine.url, pool_size=3, max_overflow=0)
+    metrics.watch_pools(engine, counts)
     assert value(metrics, "db_connections", state="in_use") == 0
     assert value(metrics, "db_connections", state="idle") == 0
-    assert value(metrics, "db_connections", state="max") == 15  # 5, and 10 more when it is busy
+    assert value(metrics, "db_connections", state="max") == 18  # 5, 10 more when it is busy, and 3
 
 
 def test_the_version_that_runs_is_named() -> None:

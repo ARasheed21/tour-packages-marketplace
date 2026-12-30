@@ -69,7 +69,9 @@ def test_slow(lab: Lab) -> None:
     started = time.monotonic()
     answer = lab.book(trip)
     assert time.monotonic() - started < REQUEST_LIMIT + SLACK
-    assert (answer.status_code, answer.json()["error"]["code"]) == (504, "TIMEOUT")
+    # A new connection needs many questions, and is given up after 10 seconds.
+    code = answer.json()["error"]["code"]
+    assert (answer.status_code, code) in ((504, "TIMEOUT"), (503, "DB_UNAVAILABLE"))
     lab.ways["db"].mend()
     wait_until("the booking works", lambda: lab.book(trip).status_code == 201, BACK_TO_NORMAL)
 

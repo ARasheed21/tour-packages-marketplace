@@ -1,7 +1,8 @@
+import contextlib
 import time
+from collections.abc import Sequence
 
 import pytest
-from limits import RateLimitItem
 from starlette.requests import Request
 
 from app.gateway import (
@@ -15,7 +16,7 @@ from app.gateway import (
     RatePolicy,
     rate_limit,
 )
-from app.gateway.ratelimit import Algorithm, Window
+from app.gateway.ratelimit import Algorithm, Count, Window
 from tests.unit.gateway.helpers import bare_app, client
 
 
@@ -47,14 +48,45 @@ async def test_disabled_limits_count_nothing() -> None:
 
 
 class BrokenStore:
-    async def hit(self, item: RateLimitItem, key: str, algorithm: Algorithm) -> Window:
+    async def hit_all(self, counts: Sequence[Count]) -> list[Window]:
+        raise ConnectionError("store down")
+
+    async def add(self, key: str, seconds: int) -> int:
+        raise ConnectionError("store down")
+
+    async def count(self, key: str, seconds: int) -> int:
         raise ConnectionError("store down")
 
 
-async def test_a_broken_store_lets_requests_through() -> None:
+async def test_a_broken_store_leaves_each_copy_its_own_count() -> None:
     limiter = RateLimiter(store=BrokenStore())
+    policy = RatePolicy("x", "2/minute", shared=True)
+    await limiter.hit(policy, "k")
+    await limiter.hit(policy, "k")
+    with pytest.raises(RateLimitedError):
+        await limiter.hit(policy, "k")
+    assert [await limiter.add("failed/k", 60) for _ in range(2)] == [1, 2]
+    assert await limiter.count("failed/k", 60) == 2
+
+
+async def test_only_shared_policies_go_to_the_store() -> None:
+    """The others stop floods, and must not cost a trip to the database for each page."""
+    store = MemoryStore()
+    one, two = RateLimiter(store=store), RateLimiter(store=store)
+    for policy, together in ((RatePolicy("s", "1/minute", shared=True), True),
+                             (RatePolicy("own", "1/minute"), False)):  # fmt: skip
+        await one.hit(policy, "k")
+        assert await two.allows(policy, "k") is not together
+
+
+async def test_after_a_refusal_the_next_limits_are_not_counted() -> None:
+    """Or one address could use up the limit of somebody else's email, and lock them out."""
+    limiter = RateLimiter()
+    mine, theirs = RatePolicy("ip", "1/minute"), RatePolicy("email", "2/minute", shared=True)
     for _ in range(5):
-        await limiter.hit(RatePolicy("x", "1/minute"), "k")
+        with contextlib.suppress(RateLimitedError):
+            await limiter.hit_all((mine, ("1.2.3.4",)), (theirs, ("mona",)))
+    assert await limiter.allows(theirs, "mona")
 
 
 def _request(body: bytes = b"", address: str = "10.0.0.1") -> Request:
@@ -132,9 +164,9 @@ async def test_memory_store_windows() -> None:
 
     store = MemoryStore()
     item = parse("2/minute")
-    first = await store.hit(item, "k", "fixed")
-    second = await store.hit(item, "k", "fixed")
-    third = await store.hit(item, "k", "fixed")
+    [first] = await store.hit_all([Count(item, "k", "fixed")])
+    [second] = await store.hit_all([Count(item, "k", "fixed")])
+    [third] = await store.hit_all([Count(item, "k", "fixed")])
     assert (first.allowed, first.remaining) == (True, 1)
     assert (second.allowed, second.remaining) == (True, 0)
     assert third.allowed is False and third.reset_at > time.time()

@@ -17,6 +17,7 @@ from app.core.email import EmailRefusedError, FailoverEmailSender, ProviderHealt
 from app.core.outbox import MAX_EVENT_ATTEMPTS, OutboxEvent, publish
 from app.main import create_app
 from tests.conftest import Drain
+from tests.helpers import alerts_wait
 
 
 async def test_metrics_count_requests_by_route(client: AsyncClient) -> None:
@@ -191,7 +192,6 @@ async def test_dead_deliveries_alert_once_an_hour(
     db_session: AsyncSession,
     drain: Drain,
     refusing: _Refusing,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     app.state.error_alerts.to = "alerts@example.com"
     await _approve(db_session, "mona@example.com")
@@ -203,8 +203,7 @@ async def test_dead_deliveries_alert_once_an_hour(
     await _approve(db_session)
     await drain()
     assert len(refusing.sent) == 1
-    later = alerts.time.monotonic() + alerts.COOLDOWN_SECONDS + 1
-    monkeypatch.setattr(alerts.time, "monotonic", lambda: later)
+    await alerts_wait(db_session, app, alerts.COOLDOWN_SECONDS + 1)
     await _approve(db_session)
     await drain()
     assert len(refusing.sent) == 2

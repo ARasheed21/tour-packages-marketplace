@@ -9,7 +9,8 @@ python scripts/migrate.py
 if [ -n "$ADMIN_EMAIL" ] && [ -n "$ADMIN_PASSWORD" ]; then
   python scripts/create_admin.py || echo "The admin account was not created, see above." >&2
 fi
-# One worker: the rate limits are kept in memory, and hosts may set WEB_CONCURRENCY.
+# One worker, although hosts may set WEB_CONCURRENCY: some state is kept in memory. A second copy of
+# the container works, see docs/runbooks/copies.md.
 # No access log: it would print query strings. The API writes its own, without them.
 exec uvicorn app.main:create_app --factory \
   --host 0.0.0.0 --port "${PORT:-8000}" \

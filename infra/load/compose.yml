@@ -60,6 +60,7 @@ services:
       PROXY_SECRET: the-edge-of-the-lab-the-edge-of-the-lab
       ORIGIN_LOCK: enforce
       METRICS_TOKEN: only-for-the-lab
+      RATE_LIMIT_STORE: ${RATE_LIMIT_STORE:-memory}
       BOOKING_EXPIRY_INTERVAL_SECONDS: "0"
       SITE_URL: https://lab.example
       SEARCH_AI: "on"
@@ -70,6 +71,18 @@ services:
       # Who signed the lab's certificates: for the database and the AI, and for the traces.
       SSL_CERT_FILE: /tls/ca.crt
       REQUESTS_CA_BUNDLE: /tls/ca.crt
+
+  # Only for `lab.py copies`.
+  api-2:
+    extends: {service: api}
+    ports: !override ["127.0.0.1:18001:8000"]
+    profiles: ["copies"]
+
+  balancer:
+    image: nginx:1.29-alpine
+    profiles: ["copies"]
+    volumes:
+      - ../failures/balancer.conf:/etc/nginx/nginx.conf:ro
 
   k6:
     image: grafana/k6:2.4.0

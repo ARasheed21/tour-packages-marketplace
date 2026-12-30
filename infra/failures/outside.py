@@ -196,10 +196,28 @@ class Outside(Handler):
         if method == "DELETE":
             FILES.pop(path, None)
             return self.send(b"", 204, "text/plain")
+        if "list-type=2" in self.path:
+            return self.send(listing(path, self.path), 200, "application/xml")
         if path not in FILES:
             return self.send(b"", 404, "application/xml")
         data, kind_of = FILES[path]
         self.send(b"" if method == "HEAD" else data, 200, kind_of, len(data))
+
+
+def listing(bucket: str, asked: str) -> bytes:
+    """The files of a bucket, all as new as can be: the clean-up leaves those alone."""
+    prefix = parse_qs(urlsplit(asked).query).get("prefix", [""])[0]
+    start = f"{bucket.rstrip('/')}/"
+    now = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
+    found = "".join(
+        f"<Contents><Key>{name.removeprefix(start)}</Key><LastModified>{now}</LastModified>"
+        f"<Size>{len(data)}</Size></Contents>"
+        for name, (data, _) in FILES.items() if name.startswith(start + prefix)
+    )  # fmt: skip
+    space = 'xmlns="http://s3.amazonaws.com/doc/2006-03-01/"'
+    return (
+        f"<ListBucketResult {space}><IsTruncated>false</IsTruncated>{found}</ListBucketResult>"
+    ).encode()
 
 
 class Tests(Handler):

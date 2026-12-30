@@ -15,6 +15,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Iterator
+from concurrent.futures import Future
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Self
@@ -42,12 +43,15 @@ REQUEST_LIMIT = 15.0  # seconds: REQUEST_BUDGET_SECONDS, as live
 # the driver once added; backend/tests/integration/test_database_down.py measures more exactly.
 SLACK = 1.5
 BACK_TO_NORMAL = 30.0
+COPIES = ("api", "api-2")[: int(os.environ.get("LAB_COPIES", "1"))]
+FILES = ("compose.yml", "two.yml")[: len(COPIES)]
 
 
 def compose(*command: str, **options: Any) -> subprocess.CompletedProcess[str]:
     project = os.environ.get("LAB_PROJECT", "tpm-failures")
+    files = [part for name in FILES for part in ("-f", str(HERE / name))]
     done = subprocess.run(
-        ["docker", "compose", "-p", project, "-f", str(HERE / "compose.yml"), *command],
+        ["docker", "compose", "-p", project, *files, *command],
         check=False, text=True, capture_output=True, **options,
     )  # fmt: skip
     if done.returncode != 0:
@@ -117,6 +121,14 @@ def wait_until(what: str, ready: Callable[[], object], seconds: float = 60) -> f
         time.sleep(0.2)
 
 
+def unanswered(request: "Future[httpx.Response]") -> bool:
+    """Whether the API died with it. The balancer in front of two copies says so with a 502."""
+    try:
+        return request.result().status_code == 502
+    except httpx.HTTPError:
+        return True
+
+
 class Way:
     """The way from the API to one thing it depends on."""
 
@@ -182,7 +194,7 @@ class Trip:
 class Lab:
     def __init__(self) -> None:
         self.told: dict[str, str] = {}  # key: the booking its visitor was told about
-        self.maybe_twice = False  # one email may have been sent twice in this test
+        self.maybe_twice = False  # each copy may have sent one email twice in this test
         self._sent_twice: dict[str, int] = {}  # by address, in the tests before
         self._people = ""
 
@@ -220,19 +232,39 @@ class Lab:
     def start_api(self) -> float:
         """Starts it, if it isn't running. How long until it was ready."""
         started = time.monotonic()
-        compose("up", "-d", "--no-deps", "api")
-        self.http = httpx.Client(
-            base_url=self._address("api", 8000),
+        compose("up", "-d", "--no-deps", *COPIES)
+        self.copies = {name: self._client(name) for name in COPIES}
+        for name, copy in self.copies.items():
+            wait_until(name, lambda copy=copy: copy.get("/ready").is_success, 90)
+        if len(COPIES) == 1:
+            self.http = self.copies["api"]
+        else:
+            compose("up", "-d", "--no-deps", "balancer")
+            self.http = self._client("balancer")
+            # Just after a start nginx may know only one, and then a test of two proves nothing.
+            seen = set[str]()
+
+            def both() -> bool:
+                answer = self.http.get("/ready")
+                if answer.is_success:
+                    seen.add(answer.headers["X-Copy"].split(", ")[-1])  # the one that answered
+                return len(seen) == len(COPIES)
+
+            wait_until("the balancer uses both", both)
+        return time.monotonic() - started
+
+    def _client(self, service: str) -> httpx.Client:
+        return httpx.Client(
+            base_url=self._address(service, 8000),
             timeout=60,
             limits=httpx.Limits(max_connections=100),
             headers={"X-Proxy-Secret": "the-edge-of-the-lab-the-edge-of-the-lab"},
         )
-        wait_until("the API", lambda: self.http.get("/ready").is_success, 90)
-        return time.monotonic() - started
 
-    def kill(self) -> None:
-        """As when the host stops it, or it runs out of memory: no warning, no goodbye."""
-        compose("kill", "-s", "KILL", "api")
+    def kill(self, *copies: str) -> None:
+        """As when the host stops it, or it runs out of memory: no warning, no goodbye. All copies,
+        unless some are named."""
+        compose("kill", "-s", "KILL", *(copies or COPIES))
 
     # --- the database -------------------------------------------------------------------
 
@@ -289,22 +321,28 @@ class Lab:
 
     # --- what visitors do ---------------------------------------------------------------
 
-    def ask(self, method: str, path: str, token: str | None = None, **more: Any) -> httpx.Response:
+    def ask(
+        self, method: str, path: str, token: str | None = None, copy: str | None = None, **more: Any
+    ) -> httpx.Response:
+        """`copy`: past the balancer, to this one."""
         headers = more.pop("headers", {})
         # Everybody has their own address, as behind the real edge.
-        headers["X-Visitor-IP"] = str(ipaddress.IPv4Address(0x0A000001 + random.getrandbits(23)))
+        address = str(ipaddress.IPv4Address(0x0A000001 + random.getrandbits(23)))
+        headers.setdefault("X-Visitor-IP", address)
         if token:
             headers["Authorization"] = f"Bearer {token}"
-        return self.http.request(method, f"/api/v1{path}", headers=headers, **more)
+        http: httpx.Client = self.copies[copy] if copy else self.http
+        return http.request(method, f"/api/v1{path}", headers=headers, **more)
 
     def trip(self) -> Trip:
         return Trip(next(self.travelers), next(self.dates))
 
-    def book(self, trip: Trip) -> httpx.Response:
+    def book(self, trip: Trip, copy: str | None = None) -> httpx.Response:
         answer = self.ask(
             "POST",
             "/bookings",
             trip.token,
+            copy,
             json=trip.body,
             headers={"Idempotency-Key": trip.key},
         )
@@ -393,19 +431,20 @@ class Lab:
 
     def logged(self, event: str) -> int:
         """How often the API logged this since it was started."""
-        return compose("logs", "--no-log-prefix", "api").stdout.count(f'"{event}"')
+        return compose("logs", "--no-log-prefix", *COPIES).stdout.count(f'"{event}"')
 
     def lose_next(self, call: str, *, after: float = 0) -> None:
         """The next such call does its work, but the answer never arrives."""
         self.outside.post("/lab/next", json={"call": call, "seconds": after}).raise_for_status()
 
-    def tick(self) -> dict[str, Any]:
+    def tick(self, copy: str | None = None, *, wait: bool = True) -> dict[str, Any]:
         """The scheduled jobs, which live run every 30 minutes."""
+        http = self.copies[copy] if copy else self.http
         token = {"Authorization": "Bearer the-jobs-of-the-lab-the-jobs-of-the-lab"}
-        answer = self.http.post("/internal/tick", headers=token)
-        if answer.status_code == 429:
+        answer = http.post("/internal/tick", headers=token)
+        if answer.status_code == 429 and wait:
             time.sleep(int(answer.headers["Retry-After"]))
-            answer = self.http.post("/internal/tick", headers=token)
+            answer = http.post("/internal/tick", headers=token)
         assert answer.status_code == 200, answer.text
         done: dict[str, Any] = answer.json()
         return done
@@ -489,7 +528,9 @@ class Lab:
         missing = {to: count for to, count in ours.items() if theirs.get(to, 0) < count}
         assert not missing, f"we say these were sent: {missing}"
         more = {to: n - ours.get(to, 0) for to, n in theirs.items() if n > ours.get(to, 0)}
-        if self.maybe_twice and sum(more.values()) == sum(self._sent_twice.values()) + 1:
+        # Each copy sends one at a time.
+        new = sum(more.values()) - sum(self._sent_twice.values())
+        if self.maybe_twice and 1 <= new <= len(COPIES):
             self._sent_twice = more
         if more != self._sent_twice:
             found = [e for e in record["emails"] if e["to"] in more]

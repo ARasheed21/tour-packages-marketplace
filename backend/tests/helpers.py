@@ -2,8 +2,11 @@ from collections.abc import Awaitable, Callable
 from io import BytesIO
 from typing import Any
 
+from fastapi import FastAPI
 from httpx import AsyncClient, Response
 from PIL import Image
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.security import create_access_token
@@ -90,3 +93,15 @@ async def add_photo(
         headers=auth_headers(user),
         json={"media_id": media_id} | body,
     )
+
+
+async def alerts_wait(session: AsyncSession, app: FastAPI, seconds: float) -> None:
+    """So much time goes by for the pauses between alerts: the copy's own and the shared ones."""
+    quiet = app.state.error_alerts._quiet_until
+    quiet.update({kind: until - seconds for kind, until in quiet.items()})
+    shorter = "expires_at = expires_at - make_interval(secs => :seconds)"
+    await session.execute(
+        text(f"UPDATE rate_limit_counters SET {shorter} WHERE key LIKE 'pause:%'"),  # noqa: S608
+        {"seconds": seconds},
+    )
+    await session.commit()

@@ -2,7 +2,7 @@
 
 They answer what visitors see, and what is left behind, when something that the API depends on breaks. Everything runs on one machine in Docker: [infra/failures](../../infra/failures). **There is no setting to point them at the live site.** Why it is built like this: [ADR 20](../adr/0020-failure-tests.md).
 
-They run on each pull request that changes the API or the lab, in five parts side by side, about 5 minutes. By hand: GitHub → Actions → **Failure tests** → Run workflow.
+They run on each pull request that changes the API or the lab, with one copy of the API and with two, in parts side by side, about 10 minutes. By hand: GitHub → Actions → **Failure tests** → Run workflow.
 
 On your own machine, with Docker and uv:
 
@@ -11,7 +11,7 @@ cd infra/failures
 uv run --project ../../backend pytest test_payments.py
 ```
 
-Two at once need a name each: `LAB_PROJECT=second uv run …`.
+With two copies behind a balancer: `LAB_COPIES=2 uv run …`. Two labs at once need a name each: `LAB_PROJECT=second uv run …`.
 
 ## What is broken, and what has to happen
 
@@ -27,6 +27,8 @@ Two at once need a name each: `LAB_PROJECT=second uv run …`.
 | | The AI is slow, silent or gone | The search answers by words |
 | | The photo storage is silent or gone | Only uploads fail |
 | `test_killed.py` | The API is killed in a booking, an event, an email, a refund, a payment message | The work is finished once. Only an email can arrive twice |
+| `test_two_copies.py` | One of two copies is killed, alone or under load | The other one goes on, and finishes what was left |
+| | Both do the same at the same moment: jobs, one booking, the same error, a guessed password | It counts, and happens, as with one copy |
 
 After every test: the places taken equal the open bookings, every booking that a visitor was told about exists once, Paymob's record equals our ledger, and no event, email or refund is left behind.
 

@@ -1,7 +1,7 @@
 """Event, notification and media counts in the Prometheus format. The request series come
 from the gateway, on the same registry."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import datetime
 
 from prometheus_client import (
@@ -195,16 +195,18 @@ class Metrics(GatewayMetrics):
     def website_error(self, kind: str) -> None:
         self._website_errors.labels(kind).inc()
 
-    def watch_pool(self, engine: AsyncEngine) -> None:
-        """Read from the engine whenever somebody asks for the measurements. Costs no query."""
+    def watch_pools(self, *engines: AsyncEngine) -> None:
+        """Read from the engines whenever somebody asks for the measurements. Costs no query."""
 
-        def pool() -> QueuePool:  # not kept: dispose() makes a new one
-            found = engine.pool
-            assert isinstance(found, QueuePool)
-            return found
+        def total(number: Callable[[QueuePool], int]) -> Callable[[], float]:
+            def read() -> float:
+                pools = [engine.pool for engine in engines]  # not kept: dispose() makes new ones
+                return sum(number(pool) for pool in pools if isinstance(pool, QueuePool))
 
-        self._connections.labels("in_use").set_function(lambda: pool().checkedout())
-        self._connections.labels("idle").set_function(lambda: pool().checkedin())
+            return read
+
+        self._connections.labels("in_use").set_function(total(lambda pool: pool.checkedout()))
+        self._connections.labels("idle").set_function(total(lambda pool: pool.checkedin()))
         self._connections.labels("max").set_function(
-            lambda: pool().size() + max(pool()._max_overflow, 0)
+            total(lambda pool: pool.size() + max(pool._max_overflow, 0))
         )

@@ -25,7 +25,7 @@ from app.gateway.idempotency import (
 )
 from app.gateway.identity.authenticate import Authenticator
 from app.gateway.metrics import GatewayMetrics
-from app.gateway.ports import BlockListSource, HumanCheck, PrincipalKey
+from app.gateway.ports import BlockListSource, Counts, HumanCheck, PrincipalKey
 from app.gateway.protect import (
     AutoBlocker,
     BlockList,
@@ -36,7 +36,7 @@ from app.gateway.protect import (
     RequestShape,
     SecurityHeaders,
 )
-from app.gateway.ratelimit import RateLimitedError
+from app.gateway.ratelimit import RateLimitedError, RateLimiter
 from app.gateway.runtime import Gateway, gateway_of
 
 # Outermost first. A test asserts the app gets exactly this order.
@@ -65,6 +65,8 @@ class GatewayPorts:
     authenticator: Authenticator | None = None
     # Tells people from bots on forms (`human_check()`). None: the check is off.
     human: HumanCheck | None = None
+    # Where failed sign-ins and refusals are counted. None: in this copy's memory.
+    counts: Counts | None = None
 
 
 async def _rate_limited(request: Request, exc: Exception) -> JSONResponse:
@@ -104,15 +106,18 @@ def install_gateway(
     ports = ports or GatewayPorts()
     metrics = metrics or GatewayMetrics()
     blocks = BlockList(ports.block_source, metrics, config.block_cache_seconds)
+    counts = ports.counts or RateLimiter()
     gateway = Gateway(
         config=config,
         metrics=metrics,
         blocks=blocks,
-        auto_blocker=AutoBlocker(blocks, config.auto_block_threshold, config.auto_block_seconds),
+        auto_blocker=AutoBlocker(
+            blocks, counts, config.auto_block_threshold, config.auto_block_seconds
+        ),
         idempotency=ports.idempotency,
         authenticator=ports.authenticator,
         human=ports.human,
-        failures=RecentFailures(),
+        failures=RecentFailures(counts),
     )
     if ports.principal_key is not None:
         gateway.principal_key = ports.principal_key
