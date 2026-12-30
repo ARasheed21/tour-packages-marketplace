@@ -32,10 +32,10 @@
 | Connections to the database that the settings allow | 15, or 18 with shared counts | 36 |
 
 - **45% more, and not twice as much.** The API's CPU was the limit with one copy, and again with two: 98% in each, with 29 of 30 connections in use. But each of the two did less than one alone, 43 good answers against 59. We didn't measure why. Everything shared one machine with 4 CPUs, and live that would be different. [The whole report](../load-tests/2026-12-30-copies.md).
-- **One copy killed under load:** in 48 repeats, somebody got a booking at least every 0.9 seconds. Of about 430 tries, up to 10 got none, and each worked when it was sent again with the same key.
+- **One copy killed under load:** in 48 repeats, somebody got a booking at least every 0.9 seconds. Of about 510 tries, 3 to 9 got none, and each worked when it was sent again with the same key.
 - **The jobs on both copies at once:** each expired booking, refund and email was done by one of them.
 
-**What the lab found.** With a very slow database some answers took 31 seconds instead of 15. Once a minute each copy reads the list of blocked addresses again. That read came before the request's time limit began, and everybody waited for it. It had always been so, but two copies read twice as often. Now a request waits one second at most, and the last list stays meanwhile.
+**What the lab found.** With a very slow database some answers took 31 seconds instead of 15. Once a minute each copy reads the list of blocked addresses again. That read came before the request's time limit began, and everybody waited for it. It had always been so, but two copies read twice as often. Now a request waits one second at most, and the last list stays meanwhile. In one run before this fix, bookings also stopped for 18 seconds after a copy was killed. This fault can do that, but we didn't prove that it was the cause. The 48 repeats after the fix never showed it.
 
 **Rejected.**
 
