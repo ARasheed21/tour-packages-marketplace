@@ -1,0 +1,70 @@
+name: Load tests
+
+# Never on every pull request: GitHub's machines differ, and the noise would cause false alarms.
+# docs/runbooks/load-tests.md explains the reports.
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      what:
+        type: choice
+        options: [short, full, soak]
+        default: short
+      old:
+        description: "full: the commit to compare with"
+        default: origin/main
+  push:
+    branches: ["load/**"]
+    paths-ignore: ["docs/**", "**.md"]
+  pull_request:
+    paths: ["infra/load/**", ".github/actions/load-report/**", ".github/workflows/load.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-${{ github.event_name }}-${{ inputs.what }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  short:
+    if: >-
+      github.event_name == 'schedule' || github.event_name == 'pull_request' || inputs.what == 'short'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 infra/load/lab.py short
+      - uses: ./.github/actions/load-report
+        if: always()
+        with:
+          name: short
+
+  full:
+    if: github.event_name == 'push' || inputs.what == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      OLD: ${{ inputs.old || 'origin/main' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: python3 infra/load/lab.py full --old "$OLD"
+      - uses: ./.github/actions/load-report
+        if: always()
+        with:
+          name: full
+
+  soak:
+    if: github.event_name == 'push' || inputs.what == 'soak'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 infra/load/lab.py soak
+      - uses: ./.github/actions/load-report
+        if: always()
+        with:
+          name: soak

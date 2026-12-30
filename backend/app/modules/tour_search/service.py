@@ -17,7 +17,7 @@ from app.modules.tour_search.schemas import (
 )
 from app.modules.tours.browse import TourBrowser
 from app.modules.tours.features import answers
-from app.modules.tours.photos import build_many
+from app.modules.tours.photos import build_cards
 from app.modules.tours.pricing import with_different_prices
 from app.modules.tours.schemas import TourCardOut
 from app.search.service import Search
@@ -38,7 +38,7 @@ async def find_tours(
     # From here on the session is used. Before, it would hold a connection while the AI answers.
     # A tour that was hidden in between is left out.
     tours = await TourBrowser(session).by_ids([UUID(i) for i in found.ids])
-    cards = await build_many(TourCardOut, session, media, tours)
+    cards = await build_cards(TourCardOut, session, media, tours)
     different = await with_different_prices(session, [t.id for t in tours], utc_now())
     wished = found.reading.filters.get("features", [])
     items = []

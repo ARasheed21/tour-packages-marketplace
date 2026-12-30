@@ -1,0 +1,80 @@
+# The lab of the load tests (docs/runbooks/load-tests.md). lab.py starts it.
+name: tpm-load
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    cpus: 1
+    mem_limit: 1g
+    environment:
+      POSTGRES_USER: tpm
+      POSTGRES_PASSWORD: tpm
+    volumes:
+      - .:/lab:ro
+      - ./.lab/tls:/tls:ro
+    # As on Neon: TLS, room for the API and its background work. The key has to belong to Postgres.
+    entrypoint: >-
+      bash -c "install -o postgres -m 600 /tls/lab.key /tmp/lab.key &&
+      exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tls/lab.crt
+      -c ssl_key_file=/tmp/lab.key -c shared_buffers=256MB -c log_min_duration_statement=1000"
+    healthcheck:
+      # Not over the socket: the first start answers there before it is finished.
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U tpm"]
+      interval: 1s
+      retries: 60
+
+  # The way from Railway to Neon. lab.py sets the delay.
+  way:
+    image: ${TOXIPROXY_IMAGE:-ghcr.io/shopify/toxiproxy:2.12.0}
+    command: ["-host=0.0.0.0"]
+    ports: ["127.0.0.1:18474:8474"]
+
+  # The AI and the receiver of traces.
+  outside:
+    image: python:3.12-slim
+    command: ["python", "-u", "/lab/outside.py"]
+    volumes:
+      - .:/lab:ro
+      - ./.lab/tls:/tls:ro
+    networks:
+      default:
+        aliases: ["api.cloudflare.com"]
+
+  api:
+    image: ${API_IMAGE:-tpm-load-api:new}
+    # Railway's Free plan. The same number twice: no swap.
+    cpus: 1
+    mem_limit: 512m
+    memswap_limit: 512m
+    depends_on: [way, outside]
+    ports: ["127.0.0.1:18000:8000"]
+    volumes:
+      - .:/lab:ro
+      - ./.lab/tls/ca.crt:/tls/ca.crt:ro
+    environment:
+      ENVIRONMENT: staging
+      DATABASE_URL: postgresql://tpm:tpm@way:5432/tpm
+      JWT_SECRET: only-for-the-lab-only-for-the-lab-only
+      # Longer than any test, so that signing in again isn't part of one. Checking costs the same.
+      ACCESS_TOKEN_TTL_MINUTES: "1440"
+      PROXY_SECRET: the-edge-of-the-lab-the-edge-of-the-lab
+      ORIGIN_LOCK: enforce
+      METRICS_TOKEN: only-for-the-lab
+      BOOKING_EXPIRY_INTERVAL_SECONDS: "0"
+      SITE_URL: https://lab.example
+      SEARCH_AI: "on"
+      CLOUDFLARE_ACCOUNT_ID: lab
+      CLOUDFLARE_AI_TOKEN: lab
+      OTEL_EXPORTER_OTLP_ENDPOINT: https://outside
+      OTEL_EXPORTER_OTLP_HEADERS: Authorization=lab
+      # Who signed the lab's certificates: for the database and the AI, and for the traces.
+      SSL_CERT_FILE: /tls/ca.crt
+      REQUESTS_CA_BUNDLE: /tls/ca.crt
+
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: ["tests"]
+    user: "0"
+    volumes:
+      - ./k6:/tests:ro
+      - ./.lab/out:/out

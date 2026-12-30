@@ -21,3 +21,4 @@ One short page per decision that would be expensive to change. The full design i
 16. [Tour features: a list in the code, and three answers per tour](0016-tour-features.md)
 17. [The search core: words and meaning in Postgres, with an AI it can do without](0017-search-core.md)
 18. [Observability: OpenTelemetry and Grafana Cloud, without personal data](0018-observability.md)
+19. [Load tests in a lab, and a tour that is read with few queries](0019-load-tests.md)

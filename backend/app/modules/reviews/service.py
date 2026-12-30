@@ -51,7 +51,7 @@ class ReviewService:
     async def list_public(
         self, tour_id: uuid.UUID, params: PageParams
     ) -> tuple[list[Review], str | None]:
-        await TourBrowser(self.session).get(tour_id)  # 404 unless the public can see the tour
+        await TourBrowser(self.session).check(tour_id)
         filters = ReviewFilters(tour_id=tour_id, status=ReviewStatus.visible)
         return await self.list_page(filters, params)
 

@@ -1,0 +1,24 @@
+name: Load test report
+description: Shows the report on the run's page and keeps it with its graph and numbers.
+inputs:
+  name:
+    description: short, full or soak
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+      run: |
+        if [ -f "infra/load/.lab/out/$NAME.md" ]; then
+          cat "infra/load/.lab/out/$NAME.md" >> "$GITHUB_STEP_SUMMARY"
+        fi
+    - uses: actions/upload-artifact@v4
+      with:
+        name: load-${{ inputs.name }}
+        path: |
+          infra/load/.lab/out/${{ inputs.name }}.*
+        if-no-files-found: ignore
+        include-hidden-files: true
+        retention-days: 90
