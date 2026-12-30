@@ -37,7 +37,7 @@ WAYS = {
     "db": "db:5432",
     **dict.fromkeys(("paymob", "email", "ai", "storage"), "outside:443"),
 }
-SIZE = {"tours": 40, "people": 2000, "bookings": 400}
+SIZE = {"tours": 40, "people": 9000, "bookings": 400}
 REQUEST_LIMIT = 15.0  # seconds: REQUEST_BUDGET_SECONDS, as live
 # What one busy machine may add to a limit before it counts as broken. Less than the 2 seconds that
 # the driver once added; backend/tests/integration/test_database_down.py measures more exactly.

@@ -166,7 +166,8 @@ def test_one_is_killed_while_a_booking_is_saved(lab: Lab) -> None:
     wait_until("its event is done", lambda: lab.sql(left) == "0")
 
 
-def test_one_is_killed_under_load(lab: Lab) -> None:
+@pytest.mark.parametrize('n', range(6))
+def test_one_is_killed_under_load(lab: Lab, n: int) -> None:
     dead = COPIES[1]
     with Crowd(lab, people=12) as crowd:
         wait_until("bookings work", lambda: crowd.done >= 12)
@@ -181,6 +182,12 @@ def test_one_is_killed_under_load(lab: Lab) -> None:
             if crowd.done > before:
                 now = time.monotonic()
                 longest, last, before = max(longest, now - last), now, crowd.done
+            elif time.monotonic() - last > 3 and not getattr(crowd, "told", False):
+                crowd.told = True
+                print("STUCK", [(t.status, round(t.seconds, 1)) for t in crowd.tries[-15:]])
+                print(lab.sql("""SELECT pid, client_addr, state, wait_event_type, wait_event,
+                  round(extract(epoch from now()-xact_start)), pg_blocking_pids(pid), left(query, 90)
+                  FROM pg_stat_activity WHERE state <> 'idle' OR wait_event_type = 'Lock'"""))
             time.sleep(0.05)
         without = crowd.done
         lab.start_api()
@@ -188,6 +195,10 @@ def test_one_is_killed_under_load(lab: Lab) -> None:
     lost = [t for t in crowd.tries if t.status != 201]
     print(f"{len(lost)} of {len(crowd.tries)} tries got no booking, the longest time without one "
           f"was {longest:.1f} s, the slowest answer {crowd.slowest:.1f} s")  # fmt: skip
+    print(Counter((t.status, round(t.seconds)) for t in crowd.tries))
+    from lab import compose
+    log = compose("logs","--no-log-prefix","--since","45s","balancer").stdout.splitlines()
+    print("\n".join("NGX "+l[:330] for l in log if "[error]" in l or '" 50' in l))
     assert crowd.gave_up == []
     assert crowd.answers <= {201, 502}
     assert lost, "nothing was in its hands, so this proves nothing"

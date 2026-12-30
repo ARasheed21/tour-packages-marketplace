@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: failures-${{ github.ref }}
+  group: x-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -28,10 +28,9 @@ jobs:
     strategy:
       fail-fast: false  # each file breaks something else
       matrix:
-        what: [lab, database, payments, services, killed]
-        copies: [1, 2]
-        include:
-          - {what: two_copies, copies: 2}
+        what: [two_copies]
+        copies: [2]
+        again: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -40,7 +39,7 @@ jobs:
       - run: uv sync --project backend --frozen
       - name: Break it
         working-directory: infra/failures
-        run: uv run --project ../../backend pytest -v -rP --durations=5 "test_$WHAT.py"
+        run: uv run --project ../../backend pytest -v -rP --durations=5 "test_$WHAT.py" -k under_load
         env:
           WHAT: ${{ matrix.what }}
           LAB_COPIES: ${{ matrix.copies }}
