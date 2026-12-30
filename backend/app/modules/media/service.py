@@ -1,5 +1,6 @@
 """Uploads: create, receive (proxy mode), complete, view and delete (M§8, M§9.1)."""
 
+import asyncio
 import hashlib
 import re
 import unicodedata
@@ -22,7 +23,8 @@ from app.core.errors import (
     UnprocessableError,
 )
 from app.core.images import make_variants_async
-from app.core.storage import IMMUTABLE, PresignedUpload, delete_files
+from app.core.storage import IMMUTABLE, ObjectInfo, PresignedUpload, delete_files
+from app.gateway import UpstreamUnavailable
 from app.modules.media.context import (
     FORM_USABLE,
     IDEMPOTENCY_WINDOW,
@@ -38,6 +40,8 @@ from app.modules.media.schemas import UploadCreate, UploadTarget
 
 # The last part of the storage is kept for the uploads without a quota, which only admins make.
 BUDGET_SHARE = 0.9
+# How long somebody waits for the storage to say that their file has arrived.
+STORAGE_SECONDS = 8
 
 
 log = structlog.get_logger()
@@ -285,15 +289,23 @@ class MediaService:
         return await self.complete(media_id, owner_id)
 
     async def complete(self, media_id: uuid.UUID, owner_id: uuid.UUID) -> Media:
-        item = await self.owned(media_id, owner_id, for_update=True)
+        item = await self.owned(media_id, owner_id)
         if item.status != MediaStatus.PENDING:
             await self.session.commit()
             return item  # called again: the current state
         spec = self.ctx.purposes.get(item.purpose)
         if spec is None:
             raise unknown_purpose(item.purpose)
-        item.raw_key = item.raw_key or f"raw/{item.id}"
-        info = await self.ctx.private.head(item.raw_key)
+        raw_key = item.raw_key or f"raw/{item.id}"
+        # While a storage that hangs is asked, no connection to the database is held: a few of
+        # these at once would leave none for everybody else.
+        await self.session.commit()
+        info = await self._arrived(raw_key)
+        item = await self.owned(media_id, owner_id, for_update=True)
+        if item.status != MediaStatus.PENDING:
+            await self.session.commit()
+            return item  # called twice at once, and the other was first
+        item.raw_key = raw_key
         if info is None:
             raise ConflictError(
                 "MEDIA_NOT_UPLOADED", "The file has not arrived. Upload it, then complete."
@@ -312,6 +324,14 @@ class MediaService:
         await self.session.commit()
         self.ctx.wake()
         return item
+
+    async def _arrived(self, raw_key: str) -> ObjectInfo | None:
+        try:
+            async with asyncio.timeout(STORAGE_SECONDS):
+                return await self.ctx.private.head(raw_key)
+        except Exception as exc:
+            log.warning("media_storage_unavailable", error=type(exc).__name__)
+            raise UpstreamUnavailable("storage") from exc
 
     # --- read and delete ---------------------------------------------------------------
 

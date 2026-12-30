@@ -6,6 +6,7 @@ IdempotencyCapture step and stored; a 5xx, and a refusal such as 401, 403, 422 o
 record, so the client may retry. Records are per principal: nobody can replay another caller's
 answer."""
 
+import asyncio
 import hashlib
 import json
 from dataclasses import dataclass
@@ -34,6 +35,10 @@ MAX_STORED_REFUSAL = 4 * 1024
 _NOT_KEPT = frozenset({401, 403, 422, 429})
 MAX_RECORDS_PER_PRINCIPAL = 500
 _KEPT_HEADERS = ("location",)
+# Storing or dropping a record must not keep a connection busy when the database is stuck. A
+# record that stays `running` can be taken over soon after the request's own time is up.
+SETTLE_SECONDS = 5
+_settling: set[asyncio.Task[None]] = set()
 
 
 @dataclass(frozen=True)
@@ -342,6 +347,12 @@ class IdempotencyCapture:
 
         try:
             await self.app(scope, receive, capturing_send)
+        except asyncio.CancelledError:
+            # The time is up, or the caller left: nobody waits for this as well.
+            task = asyncio.create_task(_settle(scope, None))
+            _settling.add(task)
+            task.add_done_callback(_settling.discard)
+            raise
         except BaseException:
             await _settle(scope, None)
             raise
@@ -364,9 +375,10 @@ async def _settle(scope: Scope, stored: Stored | None) -> None:
         return
     store, record = handle
     try:
-        if stored is None:
-            await store.drop(record)
-        else:
-            await store.finish(record, stored)
+        async with asyncio.timeout(SETTLE_SECONDS):
+            if stored is None:
+                await store.drop(record)
+            else:
+                await store.finish(record, stored)
     except Exception as exc:  # the answer is sent; a stale record times out by itself
         log.warning("idempotency_settle_failed", error=type(exc).__name__)

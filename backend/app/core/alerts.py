@@ -51,6 +51,14 @@ class ErrorAlerts:
             "Search the logs for the request id. For the next hour, other errors are only logged.",
         )
 
+    async def database_unavailable(self) -> None:
+        await self._send(
+            "database",
+            "The database can't be reached",
+            "Visitors get an error, because the API can't reach its database.\n\n"
+            "What to do: docs/runbooks/incidents.md. For the next hour, this is only logged.",
+        )
+
     async def deliveries_failing(self, count: int) -> None:
         """Notification emails that were just given up on."""
         await self._send(
