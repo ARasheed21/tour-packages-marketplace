@@ -19,6 +19,7 @@ Two at once need a name each: `LAB_PROJECT=second uv run …`.
 | --- | --- | --- |
 | `test_database.py` | The database is frozen or gone for a minute, slow, or works too slowly | An error within 15 seconds, `/ready` within 2, normal again within 30 |
 | | The connection is lost while a booking is saved | The same key again gives one booking |
+| | It is gone just after an email was sent | The email is sent again: once more, not more often |
 | `test_payments.py` | Paymob is silent when somebody wants to pay | The booking waits, and nobody pays twice |
 | | Its message comes many times, too late, or never | Applied once. Too late: the money goes back |
 | | It is silent before or after a refund | It is asked before anything is sent again |

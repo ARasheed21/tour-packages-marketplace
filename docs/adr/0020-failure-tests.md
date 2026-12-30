@@ -20,7 +20,7 @@ The 2 extra seconds came from the driver. When a request's time is up, SQLAlchem
 - Paymob's message comes five times at once, too late, or never.
 - The API is killed in a booking, an event, a refund or a payment message: the work is finished once. An event is saved in the same transaction as the booking (the outbox), and is marked done in the same transaction as its effect.
 
-**One thing can happen twice: an email.** If the API dies after sending one and before saving that, it is sent again. An email service can't be asked, and there is no undo, so the choice is between "maybe twice" and "maybe never".
+**One thing can happen twice: an email.** If the API dies, or the database breaks, after sending one and before saving that, it is sent again. An email service can't be asked, and there is no undo, so the choice is between "maybe twice" and "maybe never".
 
 **How it is made certain.** Toxiproxy can't cut a connection at one exact moment, and a test that hits it by luck proves nothing. So a trigger in the lab's database holds a commit open for some seconds, and the stand-in for Paymob does what it was asked and then hangs up. Each test also proves that the fault was there: no booking works while the database is broken, and the record of the stand-in shows no call while Paymob is silent.
 

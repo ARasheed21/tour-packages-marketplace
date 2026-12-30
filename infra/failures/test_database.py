@@ -6,10 +6,18 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
+import pytest
 
 from lab import BACK_TO_NORMAL, REQUEST_LIMIT, SLACK, Crowd, Lab, wait_until
 
 A_MINUTE = 60
+
+
+@pytest.fixture(autouse=True)
+def maybe_an_email_twice(lab: Lab) -> None:
+    """If the database breaks just after an email was sent, that can't be saved, and the email is
+    sent again. The worker sends one at a time, so it is one email at most in each test."""
+    lab.maybe_twice = True
 
 
 def broken_for_a_minute(lab: Lab, break_it: Callable[[], None]) -> tuple[Crowd, float]:
@@ -88,6 +96,21 @@ def test_connection_lost_while_saving(lab: Lab) -> None:
 
 def test_frozen_while_saving(lab: Lab) -> None:
     assert lost_while_saving(lab, lab.ways["db"].freeze), "the database was already saving it"
+
+
+def test_gone_after_an_email_was_sent(lab: Lab) -> None:
+    """It was sent, and saving that failed. After its lease it is sent once more."""
+    sent = lab.asked("email")
+    with lab.held("notification_attempts", saving=False, seconds=3):
+        lab.booked()
+        lab.wait_for_hold()
+        lab.ways["db"].cut()
+        lab.wait_for_no_hold()
+    assert lab.asked("email") == sent + 1
+    lab.ways["db"].mend()
+    lab.later(hours=1)
+    lab.tick()
+    wait_until("it was sent again", lambda: lab.asked("email") == sent + 2)
 
 
 def test_the_database_drops_the_save(lab: Lab) -> None:
