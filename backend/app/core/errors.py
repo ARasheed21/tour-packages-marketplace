@@ -141,10 +141,15 @@ async def _pool_timeout(_: Request, exc: Exception) -> JSONResponse:
     )
 
 
+def _reason(exc: Exception) -> str:
+    """The class only: a message can hold data."""
+    return type(exc.orig).__name__ if isinstance(exc, DBAPIError) else str(exc)
+
+
 async def _database_error(request: Request, exc: Exception) -> JSONResponse:
     """A visitor can try again after these two. Every other one is a bug."""
     if is_unavailable(exc):
-        log.error("db_unavailable", error=str(exc) if isinstance(exc, DatabaseUnavailable) else "")
+        log.error("db_unavailable", error=_reason(exc))
         answer = error_response(
             503,
             "DB_UNAVAILABLE",

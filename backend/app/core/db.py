@@ -82,6 +82,8 @@ class _Connection(asyncpg.Connection):  # type: ignore[misc]
 async def _connect(*args: Any, **params: Any) -> asyncpg.Connection:
     try:
         return await asyncpg.connect(*args, connection_class=_Connection, **params)
+    except ssl.SSLCertVerificationError:
+        raise  # somebody else answers there, or a setting is wrong: not a thing that passes
     except (
         OSError,  # with TimeoutError
         asyncpg.InterfaceError,
@@ -93,7 +95,8 @@ async def _connect(*args: Any, **params: Any) -> asyncpg.Connection:
 
 
 def _no_answer(error: ExceptionContext) -> None:
-    """A question took longer than `command_timeout`, or its connection broke."""
+    """A question took longer than `command_timeout`, or its connection broke. The pool's own
+    check of a connection doesn't come by here, but a request's time is over before that one's."""
     if isinstance(error.original_exception, OSError):
         error.is_disconnect = True  # nobody knows what this connection would say next
         raise DatabaseUnavailable(type(error.original_exception).__name__)

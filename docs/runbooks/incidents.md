@@ -8,6 +8,7 @@ Every answer has an `X-Request-ID` header, and errors repeat it as `request_id`.
 | `/health` works, `/ready` says `DB_UNAVAILABLE` | Neon is down, or its free hours are used up | Neon → project → Usage, and neonstatus.com |
 | The deploy never gets healthy | A migration or a setting | Read the deploy log. A wrong setting is named there. `lock timeout`: something was reading the table the whole time, such as the backup. Deploy again later. `violates check constraint` or `violates foreign key constraint`: a row breaks a new rule, and has to be corrected first. The version before keeps running. [Roll back](rollback.md) |
 | `503 DB_UNAVAILABLE` everywhere, and the email "The database can't be reached" | As above, or it restarted. `db_unavailable` in the logs names the error | As above. After a restart it works again by itself, within a minute |
+| Uploads fail with `500`, and the email names `/media/…/complete` | The bucket refuses our key, or it is gone | Compare `S3_…` in Railway with Neon → Object storage |
 | Uploads fail with `502 UPSTREAM_UNAVAILABLE` | The photo bucket is down | `media_storage_unavailable` in the logs; neonstatus.com. Everything else works |
 | `500 INTERNAL_ERROR` | A bug | Search the logs for the request id |
 | Railway says the service is stopped | The month's $5 is used up, or the 30-day trial ended | Railway → Usage. After the trial, choose the Free plan and redeploy |

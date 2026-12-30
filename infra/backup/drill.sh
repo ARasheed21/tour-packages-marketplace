@@ -19,6 +19,9 @@ if [[ ! "$TARGET_URL" =~ ^postgresql://([^@/]*@)?(localhost|127\.0\.0\.1)(:[0-9]
   exit 1
 fi
 
+# These could still lead psql to another server than the one in the address.
+unset PGHOST PGHOSTADDR PGPORT PGSERVICE PGSERVICEFILE PGOPTIONS
+
 work="$(mktemp -d)"
 api=""
 finish() {
@@ -42,13 +45,16 @@ step() {
 step "Get the copy and the programs"
 
 "$here/restore.sh" "$file"
+unset BACKUP_PASSPHRASE
 step "Restore it and compare every table"
 
 # An environment of its own, with nothing inherited. Without the addresses and keys of the email
 # services, the payment company, the AI and the photo storage, it can't reach any of them, and
 # the background work that would use them is off as well.
 port=8123
-python="$(cd "$here/../../backend" && pwd)/.venv/bin/python"
+# Not backend/.venv, where a developer has the test tools.
+export UV_PROJECT_ENVIRONMENT="$work/venv"
+python="$UV_PROJECT_ENVIRONMENT/bin/python"
 run=(env -i PATH="$PATH" HOME="$HOME" PYTHONPATH="$here/../../backend"
   ENVIRONMENT=test
   DATABASE_URL="${TARGET_URL/#postgresql:/postgresql+asyncpg:}"
@@ -73,7 +79,7 @@ for _ in $(seq 120); do
   kill -0 "$api" 2>/dev/null || break
   sleep 0.5
 done
-if [[ "${ready:-}" != yes ]]; then
+if [[ "${ready:-}" != yes ]] || ! kill -0 "$api" 2>/dev/null; then
   echo "The API did not start on the restored database." >&2
   exit 1
 fi

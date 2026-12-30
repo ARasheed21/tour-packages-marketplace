@@ -17,6 +17,6 @@ UNION ALL
 SELECT 'A paid booking that is not accepted, or the reverse', count(*) FROM bookings b
   LEFT JOIN payments p ON p.reference_id = b.id
   WHERE b.payment_required AND (
-    (b.status = 'accepted') <> (p.state = 'paid' AND NOT EXISTS (SELECT 1 FROM payment_refunds r
-       WHERE r.payment_id = p.id AND r.reason <> 'paid_twice')) IS TRUE)
+    (b.status = 'accepted') <> coalesce(p.state = 'paid' AND NOT EXISTS (SELECT 1 FROM payment_refunds r
+       WHERE r.payment_id = p.id AND r.reason <> 'paid_twice'), false))
   HAVING count(*) > 0;

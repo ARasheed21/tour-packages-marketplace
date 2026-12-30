@@ -42,7 +42,7 @@ On 30 December 2026, on one machine:
 
 1. **An error in the teardown** means that a rule is broken after the test: something was lost or doubled. That is the worst kind. The message names the rule and the rows.
 2. **"… so nothing was broken"** means that the lab didn't break what it should. The test says nothing about the API; look at the lab.
-3. **A time over its limit** by less than a second can be a busy machine. Start it once more.
+3. **A time over its limit** by a second can be a busy machine. Start it once more.
 
 The last lines of the API's log are under each failure.
 

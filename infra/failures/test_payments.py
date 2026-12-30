@@ -82,7 +82,9 @@ def test_the_message_never_comes(lab: Lab) -> None:
     lab.overdue(booking)
 
     lab.ways["paymob"].freeze()
+    failed = lab.logged("payment_ask_failed")
     lab.tick()
+    assert lab.logged("payment_ask_failed") > failed, "Paymob wasn't asked"
     assert lab.status(trip, booking) == "awaiting_payment"
 
     lab.ways["paymob"].mend()

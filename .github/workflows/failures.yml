@@ -5,11 +5,8 @@ name: Failure tests
 on:
   pull_request:
     paths:
-      - "backend/app/**"
-      - "backend/migrations/**"
-      - "backend/Dockerfile"
-      - "backend/entrypoint.sh"
-      - "backend/uv.lock"
+      - "backend/**"
+      - "!backend/tests/**"
       - "infra/failures/**"
       - "infra/load/data.sql"
       - "infra/load/rules.sql"

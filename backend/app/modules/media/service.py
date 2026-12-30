@@ -5,6 +5,7 @@ import hashlib
 import re
 import unicodedata
 import uuid
+from contextlib import suppress
 from datetime import datetime
 from typing import Any
 
@@ -23,7 +24,7 @@ from app.core.errors import (
     UnprocessableError,
 )
 from app.core.images import make_variants_async
-from app.core.storage import IMMUTABLE, ObjectInfo, PresignedUpload, delete_files
+from app.core.storage import IMMUTABLE, ObjectInfo, PresignedUpload, delete_files, is_down
 from app.gateway import UpstreamUnavailable
 from app.modules.media.context import (
     FORM_USABLE,
@@ -312,11 +313,15 @@ class MediaService:
             )
         if info.size > spec.max_bytes or info.size != item.declared_size:
             # Not what was announced. The link still works until it expires: upload again.
-            await delete_files(self.ctx.private, [item.raw_key])
+            declared = item.declared_size
+            await self.session.commit()
+            with suppress(TimeoutError):  # the cleanup job finds what is left
+                async with asyncio.timeout(STORAGE_SECONDS):
+                    await delete_files(self.ctx.private, [raw_key])
             raise UnprocessableError(
                 "MEDIA_SIZE_MISMATCH",
                 "The file that arrived is not the size that was announced.",
-                {"declared": item.declared_size, "received": info.size},
+                {"declared": declared, "received": info.size},
             )
         item.status = MediaStatus.UPLOADED
         item.next_attempt_at = self.ctx.clock()
@@ -330,6 +335,8 @@ class MediaService:
             async with asyncio.timeout(STORAGE_SECONDS):
                 return await self.ctx.private.head(raw_key)
         except Exception as exc:
+            if not is_down(exc):
+                raise  # such as a wrong key: somebody has to hear of it
             log.warning("media_storage_unavailable", error=type(exc).__name__)
             raise UpstreamUnavailable("storage") from exc
 
@@ -362,7 +369,10 @@ class MediaService:
     async def owned(
         self, media_id: uuid.UUID, owner_id: uuid.UUID, *, for_update: bool = False
     ) -> Media:
-        item = await self.session.get(Media, media_id, with_for_update=for_update)
+        # Locked, it may have changed since it was last read here.
+        item = await self.session.get(
+            Media, media_id, with_for_update=for_update, populate_existing=for_update
+        )
         if item is None or item.owner_id != owner_id or item.status == MediaStatus.DELETED:
             raise not_found()
         return item

@@ -34,11 +34,16 @@ def test_email_down_for_an_hour(lab: Lab) -> None:
 
 
 def test_email_is_silent(lab: Lab) -> None:
-    """Whoever books doesn't wait for the email."""
+    """Whoever books doesn't wait for the email, also while one hangs."""
+    sent = lab.asked("email")
     lab.ways["email"].freeze()
+    lab.booked()
+    sending = "SELECT count(*) FROM notification_deliveries WHERE status = 'sending'"
+    wait_until("an email is on its way", lambda: lab.sql(sending) != "0")
     started = time.monotonic()
     lab.booked()
     assert time.monotonic() - started < 3
+    assert lab.asked("email") == sent, "it arrived, so nothing was broken"
     lab.kill()
     lab.ways["email"].mend()
     lab.later(hours=1)

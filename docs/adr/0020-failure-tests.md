@@ -9,7 +9,7 @@
 | The database freezes | An answer after 17.0 seconds, with a limit of 15 | 15.3 seconds |
 | The database is gone | `500 INTERNAL_ERROR`, as for a bug | `503 DB_UNAVAILABLE` with `Retry-After`, and an email to the team that says so |
 | The photo storage is gone | `500 INTERNAL_ERROR` | `502 UPSTREAM_UNAVAILABLE` |
-| The photo storage is silent | Each upload held one of the 15 database connections while it waited | It holds none |
+| The photo storage is silent | Each upload held one of the 15 database connections, and one of the threads that everybody shares, while it waited | It holds neither |
 
 The 2 extra seconds came from the driver. When a request's time is up, SQLAlchemy closes its connection politely and waits up to 2 seconds for the goodbye, which a frozen database never sends. Now it waits 0.3 seconds.
 

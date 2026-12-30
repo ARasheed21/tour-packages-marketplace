@@ -38,8 +38,9 @@ WAYS = {
 }
 SIZE = {"tours": 40, "people": 2000, "bookings": 400}
 REQUEST_LIMIT = 15.0  # seconds: REQUEST_BUDGET_SECONDS, as live
-# What one busy machine may add to a limit before it counts as broken.
-SLACK = 0.8
+# What one busy machine may add to a limit before it counts as broken. Less than the 2 seconds that
+# the driver once added; backend/tests/integration/test_database_down.py measures more exactly.
+SLACK = 1.5
 BACK_TO_NORMAL = 30.0
 
 
@@ -181,7 +182,7 @@ class Trip:
 class Lab:
     def __init__(self) -> None:
         self.told: dict[str, str] = {}  # key: the booking its visitor was told about
-        self.maybe_twice = False  # an email may have been sent twice in this test
+        self.maybe_twice = False  # one email may have been sent twice in this test
         self._sent_twice: dict[str, int] = {}  # by address, in the tests before
         self._people = ""
 
@@ -390,6 +391,10 @@ class Lab:
     def asked(self, call: str) -> int:
         return int(self.record()["asked"].get(call, 0))
 
+    def logged(self, event: str) -> int:
+        """How often the API logged this since it was started."""
+        return compose("logs", "--no-log-prefix", "api").stdout.count(f'"{event}"')
+
     def lose_next(self, call: str, *, after: float = 0) -> None:
         """The next such call does its work, but the answer never arrives."""
         self.outside.post("/lab/next", json={"call": call, "seconds": after}).raise_for_status()
@@ -484,7 +489,7 @@ class Lab:
         missing = {to: count for to, count in ours.items() if theirs.get(to, 0) < count}
         assert not missing, f"we say these were sent: {missing}"
         more = {to: n - ours.get(to, 0) for to, n in theirs.items() if n > ours.get(to, 0)}
-        if self.maybe_twice:
+        if self.maybe_twice and sum(more.values()) == sum(self._sent_twice.values()) + 1:
             self._sent_twice = more
         if more != self._sent_twice:
             found = [e for e in record["emails"] if e["to"] in more]
