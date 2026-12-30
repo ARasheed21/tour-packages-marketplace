@@ -162,7 +162,13 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
     """Request-scoped session. Services own commit; unhandled errors roll back on close."""
     sessionmaker: async_sessionmaker[AsyncSession] = request.app.state.sessionmaker
     async with sessionmaker() as session:
-        yield session
+        try:
+            yield session
+        except asyncio.CancelledError:
+            # The request's time is up. A polite rollback would wait for the database once more, and
+            # one that doesn't answer never lets go. Postgres rolls back when the connection ends.
+            await session.invalidate()
+            raise
 
 
 def violated_constraint(exc: IntegrityError) -> str | None:

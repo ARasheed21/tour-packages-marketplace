@@ -588,8 +588,10 @@ def counting() -> dict[str, Any]:
 
 def _db_seconds() -> float:
     """CPU time of the database's container so far."""
-    told = compose("exec", "-T", "db", "cat", "/sys/fs/cgroup/cpu.stat", stdout=subprocess.PIPE)
-    return int(told.stdout.split()[1]) / 1e6
+    newer, older = "/sys/fs/cgroup/cpu.stat", "/sys/fs/cgroup/cpuacct/cpuacct.usage"
+    read = f"cat {newer} 2>/dev/null || cat {older}"
+    told = compose("exec", "-T", "db", "sh", "-c", read, stdout=subprocess.PIPE).stdout.split()
+    return int(told[1]) / 1e6 if told[0] == "usage_usec" else int(told[0]) / 1e9
 
 
 def profile(image: str, rate: int) -> None:

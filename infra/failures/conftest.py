@@ -31,6 +31,8 @@ def pytest_runtest_makereport() -> Generator[None, pytest.TestReport, pytest.Tes
     if report.failed:
         try:
             log = compose("logs", "--tail", "80", *COPIES).stdout
+            if len(COPIES) > 1:
+                log += compose("logs", "--tail", "80", "balancer").stdout
         except RuntimeError as exc:
             log = str(exc)
         report.sections.append(("The API's log", log))

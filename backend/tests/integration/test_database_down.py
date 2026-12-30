@@ -5,10 +5,10 @@ import asyncio
 import contextlib
 import time
 from collections.abc import AsyncIterator
-from typing import Any
+from typing import Annotated, Any
 
 import pytest
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from sqlalchemy import make_url, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
@@ -19,6 +19,7 @@ from app.core.db import (
     GOODBYE_SECONDS,
     create_engine_from_settings,
     create_sessionmaker,
+    get_session,
 )
 from app.core.errors import register_exception_handlers
 from app.gateway import GatewayConfig, GatewayPorts, SqlIdempotencyStore, idempotent
@@ -132,6 +133,26 @@ async def test_gone_is_a_clear_error_and_one_alert(way: Way, broken: AsyncEngine
             assert (r.status_code, r.json()["error"]["code"]) == (503, "DB_UNAVAILABLE")
             assert r.headers["Retry-After"] == "5"
     assert outbox.subjects == ["The database can't be reached"]
+
+
+async def test_frozen_while_the_request_waits_for_something_else(
+    way: Way, broken: AsyncEngine
+) -> None:
+    """Its connection is in a transaction, and nobody waits for that connection any more."""
+    app, _ = _app(broken)
+    app.state.sessionmaker = create_sessionmaker(broken)
+
+    @app.get("/api/v1/waits")
+    async def waits(session: Annotated[AsyncSession, Depends(get_session)]) -> None:
+        await session.execute(text("SELECT 1"))
+        way.freeze()
+        await asyncio.sleep(5)
+
+    async with client(app) as c:
+        started = time.monotonic()
+        async with asyncio.timeout(4):
+            assert (await c.get("/api/v1/waits")).status_code == 504
+        assert time.monotonic() - started < BUDGET + GOODBYE_SECONDS + 0.5
 
 
 async def test_frozen_is_answered_in_time(way: Way, broken: AsyncEngine) -> None:

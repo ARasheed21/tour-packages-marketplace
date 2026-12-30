@@ -96,7 +96,9 @@ class OriginLock:
 
 class BlockList:
     """The blocked networks, read from the app's source at most once a minute. If reading
-    fails, the last list stays (fail open), with a metric and a warning."""
+    fails, the last list stays (fail open), with a metric and a warning. It stays as well when
+    reading takes longer than `patience`: this comes before a request's time limit, so a
+    database that hangs would hold up every visitor for as long as it likes."""
 
     def __init__(
         self,
@@ -104,18 +106,22 @@ class BlockList:
         metrics: GatewayMetrics,
         cache_seconds: float = 60.0,
         clock: Clock = utc_now,
+        patience: float = 1.0,
     ) -> None:
         self.source = source
         self.metrics = metrics
         self.cache_seconds = cache_seconds
+        self.patience = patience
         self.clock = clock
         self._networks: list[Network] = []
         self._loaded_at: float | None = None
-        self._lock = asyncio.Lock()
+        self._reading: asyncio.Task[None] | None = None
+        self._reading_since = 0.0
 
     def invalidate(self) -> None:
         """Read again on the next request, such as after an admin added a block."""
         self._loaded_at = None
+        self._reading = None  # what is being read may be from before it
 
     async def networks(self) -> list[Network]:
         if self.source is None:
@@ -123,17 +129,29 @@ class BlockList:
         now = time.monotonic()
         if self._loaded_at is not None and now - self._loaded_at < self.cache_seconds:
             return self._networks
-        async with self._lock:
-            if self._loaded_at is not None and now - self._loaded_at < self.cache_seconds:
-                return self._networks
-            try:
-                found = await self.source.networks()
-                self._networks = [ipaddress.ip_network(n, strict=False) for n in found]
-            except Exception as exc:
-                self.metrics.rejected("block_list_error")
-                log.warning("block_list_unavailable", error=type(exc).__name__)
-            self._loaded_at = now  # also after a failure: try again in a minute, not at once
+        if self._reading is None:
+            self._reading_since = now
+            self._reading = asyncio.create_task(self._read(self.source))
+        left = self._reading_since + self.patience - now
+        if left > 0:  # `wait` neither cancels the reading nor raises
+            await asyncio.wait({self._reading}, timeout=left)
         return self._networks
+
+    async def _read(self, source: BlockListSource) -> None:
+        found = None
+        try:
+            async with asyncio.timeout(self.cache_seconds):
+                found = [ipaddress.ip_network(n, strict=False) for n in await source.networks()]
+        except Exception as exc:
+            self.metrics.rejected("block_list_error")
+            log.warning("block_list_unavailable", error=type(exc).__name__)
+        if self._reading is not asyncio.current_task():
+            return  # a newer one is on its way
+        if found is not None:
+            self._networks = found
+        # Also after a failure: try again in a minute, not at once.
+        self._loaded_at = time.monotonic()
+        self._reading = None
 
     async def blocked(self, host: str | None) -> bool:
         if not host:

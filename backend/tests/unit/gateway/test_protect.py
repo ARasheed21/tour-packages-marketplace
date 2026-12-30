@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 from collections.abc import AsyncIterator, Sequence
 from datetime import datetime
 
@@ -7,6 +8,8 @@ import pytest
 from fastapi import FastAPI
 
 from app.gateway import GatewayConfig, GatewayPorts, budget
+from app.gateway.metrics import GatewayMetrics
+from app.gateway.protect import AutoBlocker, BlockList
 from app.gateway.ratelimit import RateLimiter
 from tests.unit.gateway.helpers import bare_app, client
 
@@ -82,6 +85,51 @@ async def test_the_list_is_read_once_a_minute_and_fails_open() -> None:
         assert (await c.get("/api/v1/things")).status_code == 403  # the last list stays
     async with client(bare_app(ports=GatewayPorts(block_source=Blocks(fail=True)))) as c:
         assert (await c.get("/api/v1/things")).status_code == 200
+
+
+class SlowBlocks(Blocks):
+    """Answers only when it is told to."""
+
+    def __init__(self, networks: Sequence[str] = ()) -> None:
+        super().__init__(networks)
+        self.answers = asyncio.Event()
+
+    async def networks(self) -> Sequence[str]:
+        found = list(await super().networks())
+        await self.answers.wait()
+        return found
+
+
+async def test_a_database_that_hangs_holds_nobody_up_for_long() -> None:
+    """It is read before a request's own time limit begins, so nothing else would end the wait."""
+    source = SlowBlocks(["203.0.113.0/24"])
+    blocks = BlockList(source, GatewayMetrics(), cache_seconds=0.5, patience=0.2)
+    source.answers.set()
+    assert await blocks.blocked("203.0.113.1")
+    source.answers.clear()
+    await asyncio.sleep(0.6)  # time to read it again
+
+    started = time.monotonic()
+    async with asyncio.timeout(1):
+        found = await asyncio.gather(*(blocks.blocked("203.0.113.1") for _ in range(20)))
+    assert all(found), "the last list stays meanwhile"
+    assert time.monotonic() - started < 0.35
+    started = time.monotonic()
+    assert await blocks.blocked("203.0.113.1")
+    assert time.monotonic() - started < 0.1, "only the first ones wait"
+    assert source.reads == 2, "one asks for all"
+
+
+async def test_a_block_that_is_added_during_a_slow_read_counts() -> None:
+    source = SlowBlocks()
+    blocks = BlockList(source, GatewayMetrics(), patience=0.05)
+    assert not await blocks.blocked("203.0.113.1")
+    source.list.append("203.0.113.1")
+    blocks.invalidate()  # the read that is on its way doesn't know the new one
+    source.answers.set()
+    assert await blocks.blocked("203.0.113.1")
+    await asyncio.sleep(0.01)
+    assert await blocks.blocked("203.0.113.1")
 
 
 async def test_repeated_refusals_of_auth_limits_block_the_address() -> None:
@@ -272,8 +320,6 @@ async def test_work_after_the_answer_is_not_cut_off() -> None:
 
 
 async def test_this_machine_is_never_blocked_by_itself() -> None:
-    from app.gateway.metrics import GatewayMetrics
-    from app.gateway.protect import AutoBlocker, BlockList
 
     source = Blocks()
     blocker = AutoBlocker(

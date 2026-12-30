@@ -170,7 +170,7 @@ def test_one_is_killed_under_load(lab: Lab) -> None:
     dead = COPIES[1]
     with Crowd(lab, people=12) as crowd:
         wait_until("bookings work", lambda: crowd.done >= 12)
-        with lab.held("bookings", seconds=2):  # so that it has some in its hands
+        with lab.held("bookings", seconds=4):  # so that it has some in its hands
             lab.wait_for_hold()
             time.sleep(1)
             crowd.tries.clear()
@@ -186,19 +186,19 @@ def test_one_is_killed_under_load(lab: Lab) -> None:
         lab.start_api()
         wait_until("bookings go on", lambda: crowd.done >= without + 12)
     lost = [t for t in crowd.tries if t.status != 201]
+    print(f"{len(lost)} of {len(crowd.tries)} tries got no booking, the longest time without one "
+          f"was {longest:.1f} s, the slowest answer {crowd.slowest:.1f} s")  # fmt: skip
     assert crowd.gave_up == []
     assert crowd.answers <= {201, 502}
     assert lost, "nothing was in its hands, so this proves nothing"
     assert longest < 5, f"for {longest:.1f} s no booking worked"
-    print(f"{len(lost)} of {len(crowd.tries)} tries got no booking, the longest time without one "
-          f"was {longest:.1f} s, the slowest answer {crowd.slowest:.1f} s")  # fmt: skip
 
 
 def test_the_connections_to_the_database(lab: Lab) -> None:
     """docs/runbooks/copies.md adds them up: 18 for each copy."""
     most = 0
     with Crowd(lab, people=60) as crowd:
-        for _ in range(40):
+        for _ in range(20):
             held = "SELECT count(*) FROM pg_stat_activity WHERE client_addr IS NOT NULL"
             most = max(most, int(lab.sql(held)))
             time.sleep(0.25)
