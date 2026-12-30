@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import delete, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from app.core.alerts import RETRY_SECONDS, ErrorAlerts
+from app.core.alerts import COOLDOWN_SECONDS, RETRY_SECONDS, ErrorAlerts
 from app.core.pauses import claim, set_pause
 from app.core.worker import Sessions
 from app.modules.gateway_admin.models import RateLimitCounter
@@ -66,6 +66,24 @@ async def test_an_alert_that_failed_is_tried_again_soon(sessions: Sessions) -> N
             text("SELECT extract(epoch FROM expires_at - now()) FROM rate_limit_counters")
         )
     assert left is not None and RETRY_SECONDS - 30 < left <= RETRY_SECONDS
+
+
+async def test_a_copy_that_dies_while_it_tells_does_not_hide_the_problem(
+    sessions: Sessions,
+) -> None:
+    left = "SELECT extract(epoch FROM expires_at - now()) FROM rate_limit_counters"
+    seen = []
+
+    class Slow(Outbox):
+        async def send(self, to: str, subject: str, body: str) -> None:
+            async with sessions() as session:
+                seen.append(await session.scalar(text(left)))
+
+    await copy(Slow(), sessions).deliveries_failing(1)
+    async with sessions() as session:
+        seen.append(await session.scalar(text(left)))
+    assert seen[0] <= RETRY_SECONDS  # what the others see if it never gets further
+    assert seen[1] > COOLDOWN_SECONDS - 30
 
 
 async def test_without_the_database_each_copy_tells(sessions: Sessions) -> None:

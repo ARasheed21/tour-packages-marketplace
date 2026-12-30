@@ -34,5 +34,6 @@
 **Consequences.**
 
 - New state in memory needs an answer to "what if there are two?". A new limit that protects money, emails or a password gets `shared=True`.
+- Failed sign-ins and refusals are now counted in windows that begin with the first one, also with one copy. Before, the window moved along. For a bot check after three failures that is close enough.
 - `/metrics` answers for one copy. With two, the measurements have to be sent instead.
 - Each copy may use 18 connections. [The runbook](../runbooks/copies.md) adds them up.

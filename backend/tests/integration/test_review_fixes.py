@@ -26,7 +26,7 @@ from tests.factories import (
     make_tour_date,
     make_user,
 )
-from tests.helpers import add_photo, auth_headers
+from tests.helpers import add_photo, alerts_wait, auth_headers
 
 Outbox = list[tuple[str, str, str]]
 NEW_PASSWORD = "N3w-Passw0rd!"
@@ -170,7 +170,7 @@ async def test_an_unexpected_error_is_emailed_once_an_hour(
     app_with_boom_route: FastAPI,
     client: AsyncClient,
     outbox: Outbox,
-    monkeypatch: pytest.MonkeyPatch,
+    db_session: AsyncSession,
 ) -> None:
     app_with_boom_route.state.error_alerts.to = "owner@example.com"
     first = await client.get("/_test/boom")
@@ -182,8 +182,7 @@ async def test_an_unexpected_error_is_emailed_once_an_hour(
     assert first.json()["error"]["request_id"] in text
     assert "secret internal detail" not in text
 
-    later = alerts.time.monotonic() + alerts.COOLDOWN_SECONDS + 1
-    monkeypatch.setattr(alerts.time, "monotonic", lambda: later)
+    await alerts_wait(db_session, app_with_boom_route, alerts.COOLDOWN_SECONDS + 1)
     await client.get("/_test/boom")
     assert len(outbox) == 2
 
@@ -199,7 +198,7 @@ async def test_no_alert_without_an_address_or_for_expected_errors(
 
 
 async def test_a_failed_alert_is_tried_again_sooner(
-    app_with_boom_route: FastAPI, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    app_with_boom_route: FastAPI, client: AsyncClient, db_session: AsyncSession
 ) -> None:
     tries: list[str] = []
 
@@ -213,8 +212,7 @@ async def test_a_failed_alert_is_tried_again_sooner(
     await client.get("/_test/boom")
     await client.get("/_test/boom")
     assert len(tries) == 1
-    later = alerts.time.monotonic() + alerts.RETRY_SECONDS + 1
-    monkeypatch.setattr(alerts.time, "monotonic", lambda: later)
+    await alerts_wait(db_session, app_with_boom_route, alerts.RETRY_SECONDS + 1)
     await client.get("/_test/boom")
     assert len(tries) == 2
 

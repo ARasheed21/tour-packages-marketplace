@@ -1,7 +1,7 @@
 """Runs in the API's container: what it costs to count in the database, as JSON.
 
-    python counts.py         one sign-in after the other, and then as many as its connections allow
-    python counts.py busy    as many as the database allows"""
+python counts.py         one sign-in after the other, and then as many as its connections allow
+python counts.py busy    as many as the database allows"""
 
 import asyncio
 import json

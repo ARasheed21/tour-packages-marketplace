@@ -139,21 +139,25 @@ class ErrorAlerts:
         if self.to is None or now < self._quiet_until.get(kind, 0.0):
             return False
         self._quiet_until[kind] = now + COOLDOWN_SECONDS
-        if not await self._first_copy(kind):
+        first = await self._first_copy(kind)
+        if first is False:
             # Another copy of the API is telling them. If that didn't work, we try next time.
             self._quiet_until[kind] = now + RETRY_SECONDS
             return False
         sent = await send_quietly(self._sender(), Email(self.to, subject, body))
+        if sent and first:
+            await self._ask(lambda sessions: set_pause(sessions, kind, COOLDOWN_SECONDS))
         if not sent:
             self._quiet_until[kind] = now + RETRY_SECONDS
-            await self._ask(lambda sessions: set_pause(sessions, kind, RETRY_SECONDS))
         return sent
 
-    async def _first_copy(self, kind: str) -> bool:
+    async def _first_copy(self, kind: str) -> bool | None:
+        """None: nobody knows, and then each copy tells. Better two emails than none."""
         if kind == "database":
-            return True  # it can't be asked, so each copy tells
-        claimed = await self._ask(lambda sessions: claim(sessions, kind, COOLDOWN_SECONDS))
-        return claimed is not False  # better two emails than none
+            return None
+        # A short pause until the email is sent: a copy that dies before that must not keep the
+        # others quiet for an hour.
+        return await self._ask(lambda sessions: claim(sessions, kind, RETRY_SECONDS))
 
     async def _ask[T](self, question: Callable[[Sessions], Awaitable[T]]) -> T | None:
         """None: the database didn't answer, and an alert doesn't wait for it."""

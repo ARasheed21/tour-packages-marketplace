@@ -14,6 +14,7 @@ from app.modules.bookings.counts import report_wrong_counts
 from app.modules.bookings.models import BookingStatus
 from app.modules.tours.models import Tour, TourDate
 from tests.factories import make_booking, make_provider, make_tour, make_tour_date, make_user
+from tests.helpers import alerts_wait
 
 Sessions = async_sessionmaker[AsyncSession]
 TOKEN = "t" * 40
@@ -147,12 +148,12 @@ async def test_the_run_checks_once_a_day_and_again_if_the_email_failed(
     assert (await tick())["counts_wrong"] == 1
     assert owner == []
     app.state.email_sender = working
-    app.state.error_alerts._quiet_until.clear()  # half an hour later
+    await alerts_wait(db_session, app, 1800)
     assert (await tick())["counts_wrong"] == 1
     assert sorted(subject for _, subject, _ in owner) == [
         "Some booking counts are wrong",
         "The database is almost full",
     ]
-    app.state.error_alerts._quiet_until.clear()
+    await alerts_wait(db_session, app, 7200)
     assert "counts_wrong" not in await tick()
     assert len(owner) == 2

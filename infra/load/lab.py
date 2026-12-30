@@ -53,7 +53,8 @@ busiest_k6: list[float] = []  # of every test, for the report
 
 @dataclass(frozen=True)
 class Setup:
-    """How the API runs. In `copies` both go through the balancer, so only the copies differ."""
+    """How the API runs. In `copies` both go through the balancer. Two copies count in the
+    database and one in its memory, as each would live, so the difference includes that cost."""
 
     copies: tuple[str, ...] = ("api",)
     addresses: tuple[str, ...] = (API,)

@@ -183,7 +183,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = create_engine_from_settings(settings)
     app.state.sessionmaker = create_sessionmaker(app.state.engine)
     app.state.metrics = Metrics(version=settings.version)
-    app.state.metrics.watch_pool(app.state.engine)
     app.state.email_sender = create_email_sender(settings, ProviderHealth(), app.state.metrics)
     app.state.error_alerts = ErrorAlerts(
         settings.alert_email,
@@ -192,12 +191,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.counts_engine = None
     store = None
+    engines = [app.state.engine]
     if settings.rate_limit_store == "postgres":
         app.state.counts_engine = create_counts_engine(settings)
+        engines.append(app.state.counts_engine)
         store = PostgresStore(
             create_sessionmaker(app.state.counts_engine),
             secret=settings.jwt_secret.get_secret_value().encode(),
         )
+    app.state.metrics.watch_pools(*engines)
     app.state.rate_limiter = RateLimiter(
         enabled=settings.environment != "test", store=store, metrics=app.state.metrics
     )

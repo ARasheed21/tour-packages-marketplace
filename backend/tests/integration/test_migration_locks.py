@@ -95,3 +95,35 @@ async def _start(engine: AsyncEngine) -> None:
     )  # fmt: skip
     said, _ = await started.communicate()
     assert started.returncode == 0, said.decode()[-2000:]
+
+
+async def test_it_waits_as_long_as_another_copy_needs(engine: AsyncEngine) -> None:
+    """The other one's migration is no reason to give up, and costs none of the tries."""
+    head = await _revision(engine)
+    async with engine.connect() as other:
+        await other.execute(text("SELECT pg_advisory_xact_lock(hashtext('migrations'))"))
+        moving = asyncio.create_task(_move(engine, "upgrade", "head", 1))
+        await asyncio.sleep(3.5)  # longer than one try waits for a table
+        assert not moving.done()
+    await moving
+    assert await _revision(engine) == head
+
+
+async def test_the_lock_outlives_a_long_migration(engine: AsyncEngine) -> None:
+    """Hosts end a transaction in which nothing happens. The one with the lock waits like that."""
+    head = await _revision(engine)
+    limit = f'ALTER DATABASE "{engine.url.database}" SET idle_in_transaction_session_timeout'
+    async with engine.connect() as reader:
+        await reader.execute(READ)
+        async with engine.begin() as conn:
+            await conn.execute(text(f"{limit} = '1s'"))  # for connections made from now on
+        try:
+            moving = asyncio.create_task(_move(engine, "downgrade", "0031", 5))
+            await asyncio.sleep(4)
+            await reader.rollback()
+            await moving
+        finally:
+            async with engine.begin() as conn:
+                await conn.execute(text(f"{limit} = 0"))
+            await _move(engine, "upgrade", "head", 5)
+    assert await _revision(engine) == head

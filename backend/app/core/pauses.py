@@ -25,7 +25,7 @@ async def claim(sessions: Sessions, name: str, seconds: float) -> bool:
 
 
 async def set_pause(sessions: Sessions, name: str, seconds: float) -> None:
-    """The pause ends so many seconds from now, such as sooner because it didn't work out."""
+    """The pause ends so many seconds from now, such as later because it worked."""
     async with sessions() as session, session.begin():
         await session.execute(
             text("""

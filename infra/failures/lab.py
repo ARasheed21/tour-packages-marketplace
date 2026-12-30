@@ -428,12 +428,12 @@ class Lab:
         """The next such call does its work, but the answer never arrives."""
         self.outside.post("/lab/next", json={"call": call, "seconds": after}).raise_for_status()
 
-    def tick(self, copy: str | None = None) -> dict[str, Any]:
+    def tick(self, copy: str | None = None, *, wait: bool = True) -> dict[str, Any]:
         """The scheduled jobs, which live run every 30 minutes."""
         http = self.copies[copy] if copy else self.http
         token = {"Authorization": "Bearer the-jobs-of-the-lab-the-jobs-of-the-lab"}
         answer = http.post("/internal/tick", headers=token)
-        if answer.status_code == 429:
+        if answer.status_code == 429 and wait:
             time.sleep(int(answer.headers["Retry-After"]))
             answer = http.post("/internal/tick", headers=token)
         assert answer.status_code == 200, answer.text

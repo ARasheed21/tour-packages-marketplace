@@ -117,7 +117,9 @@ def test_the_jobs_run_on_both_at_once(lab: Lab) -> None:
     lab.sql(f"""UPDATE bookings SET created_at = created_at - interval '3 days'
                 WHERE id IN ({quoted(unanswered)})""")
 
-    ran = on_both(lab.tick)
+    lab.sql("DELETE FROM rate_limit_counters")
+    early_in_a_minute(lab, 10)
+    ran = on_both(lambda copy: lab.tick(copy, wait=False))  # or they wouldn't run together
 
     done = Counter[str]()
     for each in ran:
@@ -201,5 +203,6 @@ def test_the_connections_to_the_database(lab: Lab) -> None:
             most = max(most, int(lab.sql(held)))
             time.sleep(0.25)
     assert crowd.answers <= {201}, crowd.answers
-    assert most <= 18 * len(COPIES)
+    assert 18 < most <= 18 * len(COPIES), most  # more than one copy could have
+    assert lab.sql("SELECT count(*) > 0 FROM rate_limit_counters") == "t"
     print(f"at most {most} connections")

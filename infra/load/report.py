@@ -157,6 +157,8 @@ def _counting(found: Found) -> list[str]:
     return [
         "## Counting for all copies together",
         "",
+        "Two copies count in the database, and the one copy above counted in its memory.",
+        "",
         f"- A sign-in's two limits take {found['ms']:.0f} ms, in one statement.",
         f"- The three connections of one copy count {found['per_second']:.0f} sign-ins a second.",
         f"- Each sign-in costs the database {found['db_ms']:.2f} ms of its CPU.",

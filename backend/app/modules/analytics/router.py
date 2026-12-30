@@ -31,7 +31,8 @@ router = APIRouter(prefix="/analytics", tags=["analytics"])
 admin_router = APIRouter(prefix="/admin/analytics", tags=["admin: analytics"])
 
 ANALYTICS = RatePolicy("analytics", "60/minute")  # per address
-ANALYTICS_ALL = RatePolicy("analytics-all", "6000/day", key=Key.global_)  # everyone together
+# Everyone together, on all copies: it keeps the free database from filling up.
+ANALYTICS_ALL = RatePolicy("analytics-all", "6000/day", key=Key.global_, shared=True)
 REPORTS = RatePolicy("analytics-reports", "60/minute", key=Key.principal)
 MAX_DAYS = 366
 DEFAULT_DAYS = 30

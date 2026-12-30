@@ -29,12 +29,15 @@ Back to one copy: 1 replica. The variable can stay.
 | One copy | 18 |
 | Two copies | 36 |
 | Two copies during a deploy, when two new ones run beside them | 72 |
+| Three copies during a deploy | 108 |
 
-Neon's smallest size allows [about 105](https://neon.com/docs/connect/connection-pooling.md), and the daily backup needs one or two. So a fourth copy doesn't fit any more during a deploy. Then use Neon's pooled address, or a smaller pool.
+Neon's smallest size allows [about 105](https://neon.com/docs/connect/connection-pooling.md), and the daily backup needs one or two. So a third copy doesn't fit during a deploy. It needs a smaller pool in each copy, or a larger database.
+
+**Not Neon's pooled address** (the one with `-pooler`): the API sets its time limits when it connects, and a pooler like that can refuse it. The API then doesn't start. That would need a change in the code first.
 
 ## What stays apart
 
-- **General limits** (300 requests a minute for each address, and the like) are counted by each copy, so two copies allow twice as many. They stop floods, and Cloudflare does that before us.
+- **General limits** (300 requests a minute for each address, and the like) are counted by each copy, so two copies allow twice as many. They stop floods, and Cloudflare does that before us. The same goes for the daily limit of error reports from browsers.
 - **A blocked address** is known to the other copy after a minute at most.
 - **Circuit breakers and load shedding** protect one copy each. That is right: one can have a problem that the other doesn't have.
 - **`/metrics` tells about one copy**, and nobody can choose which one answers. Its counters would jump between two copies and the graphs would be wrong. Before the second copy starts, the measurements have to be sent by each copy, as the traces are already.
