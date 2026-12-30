@@ -21,11 +21,25 @@
 - **The key is a keyed hash**, so that no emails and addresses lie in the table. It is also always short: a very long "email" would not fit into the index, its count would fail, and a failed count was no limit.
 - **If the database doesn't answer in 2 seconds, the copy counts in its memory.** Before, a failed count let everybody through.
 
-**What we measured.** NUMBERS
+**What we measured.**
+
+| | One copy | Two copies |
+| --- | --- | --- |
+| Good answers a second, at most | 59 | 86 |
+| Rate within our targets | 40 | 50: no clear difference, the runs overlap |
+| 95% of pages within, at 20 requests a second | 240 ms | 138 ms |
+| Tries to guess a password, in a minute | 5 | 5, or 10 if each counts for itself |
+| Connections to the database, at most | 15, or 18 with shared counts | 36 |
+
+- **45% more, and not twice as much.** The API's CPU was the limit with one copy. With two, the database had 85% of a CPU to do, and all of it ran on one machine with 4 CPUs. [The whole report](../load-tests/2026-12-30-copies.md).
+- **One copy killed under load:** a visitor's booking went on after less than a second. Of about 420 tries, 3 to 9 got no booking, and each worked when it was sent again with the same key.
+- **The jobs on both copies at once:** each expired booking, refund and email was done by one of them.
+
+**What the lab found.** With a very slow database some answers took 31 seconds instead of 15. Once a minute each copy reads the list of blocked addresses again. That read came before the request's time limit began, and everybody waited for it. It had always been so, but two copies read twice as often. Now a request waits one second at most, and the last list stays meanwhile.
 
 **Rejected.**
 
-- **Redis.** It is the usual answer and counts faster. But it is one more service that can fail, needs a plan of its own, and would do here what a few statements do. REDIS
+- **Redis.** It is the usual answer and counts faster. But it is one more service that can fail, needs a plan of its own, and would do here what a few statements do. A sign-in's two counts cost the database 0.47 ms of CPU and the visitor one trip. So **about 100 sign-ins or bookings a second** would take a fifth of Neon's smallest size, a quarter of a CPU. That is when Redis becomes worth a thought, or a larger database. One copy can count about 150 a second over its three connections.
 - **All limits in Postgres.** Every page would pay for a count that Cloudflare makes unnecessary. It cost 26% of the requests a second when we measured it.
 - **Sliding windows.** They are exact, but need more writes. With fixed ones somebody can get up to twice the limit for a moment around the end of a minute. For five tries that changes nothing.
 - **Sticky sessions** (a visitor always gets the same copy). Railway doesn't have them, they spread the load worse, and an attacker simply doesn't take part.
