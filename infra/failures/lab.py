@@ -241,7 +241,16 @@ class Lab:
         else:
             compose("up", "-d", "--no-deps", "balancer")
             self.http = self._client("balancer")
-            wait_until("the balancer", lambda: self.http.get("/ready").is_success)
+            # Just after a start nginx may know only one, and then a test of two proves nothing.
+            seen = set[str]()
+
+            def both() -> bool:
+                answer = self.http.get("/ready")
+                if answer.is_success:
+                    seen.add(answer.headers["X-Copy"].split(", ")[-1])  # the one that answered
+                return len(seen) == len(COPIES)
+
+            wait_until("the balancer uses both", both)
         return time.monotonic() - started
 
     def _client(self, service: str) -> httpx.Client:

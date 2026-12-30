@@ -2,6 +2,7 @@
 shedding and deadlines (GW§6.3 to §6.6). Each works on a bare Starlette app."""
 
 import asyncio
+import contextvars
 import ipaddress
 import re
 import time
@@ -40,6 +41,11 @@ async def _refuse(
     await response(scope, receive, send)
 
 
+async def _busy(scope: Scope, receive: Receive, send: Send) -> None:
+    text = "The server is busy. Please try again in a moment."
+    await _refuse(scope, receive, send, 503, "SERVER_BUSY", text, **{"Retry-After": "2"})
+
+
 # --- origin lock (GW§6.3) -----------------------------------------------------------------
 
 
@@ -55,18 +61,27 @@ class OriginLock:
         api_prefix: str = "/api/",
         exempt: Sequence[str] = (),
         accept: Callable[[Request], Awaitable[bool]] | None = None,
+        patience: float = 5.0,
     ) -> None:
         self.app = app
         self.mode = mode
         # Direct calls this accepts anyway, in `enforce`: machines with a working API key.
         self.accept = accept
+        self.patience = patience  # seconds for `accept`: the request's time limit begins later
         self.metrics = metrics
         self.api_prefix = api_prefix
         self.exempt = tuple(exempt)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http" and self.mode != "off" and self._direct(scope):
-            if self.mode == "enforce" and not await self._accepted(scope, receive):
+            try:
+                async with asyncio.timeout(self.patience):
+                    refused = self.mode == "enforce" and not await self._accepted(scope, receive)
+            except TimeoutError:
+                self.metrics.rejected("timeout")
+                await _busy(scope, receive, send)
+                return
+            if refused:
                 self.metrics.rejected("origin")
                 await _refuse(
                     scope, receive, send, 403, "EDGE_REQUIRED", "Use the website's address."
@@ -94,11 +109,15 @@ class OriginLock:
 # --- block list (GW§6.4) ------------------------------------------------------------------
 
 
+READ_SECONDS = 30.0  # then a reading is given up, and the next one can start
+
+
 class BlockList:
     """The blocked networks, read from the app's source at most once a minute. If reading
     fails, the last list stays (fail open), with a metric and a warning. It stays as well when
     reading takes longer than `patience`: this comes before a request's time limit, so a
-    database that hangs would hold up every visitor for as long as it likes."""
+    database that hangs would hold up every visitor for as long as it likes. Just after a start
+    there is no last list, and nobody is blocked until the first one is read."""
 
     def __init__(
         self,
@@ -129,9 +148,12 @@ class BlockList:
         now = time.monotonic()
         if self._loaded_at is not None and now - self._loaded_at < self.cache_seconds:
             return self._networks
-        if self._reading is None:
+        if self._reading is None or self._reading.done():
             self._reading_since = now
-            self._reading = asyncio.create_task(self._read(self.source))
+            # Not in this request's context: the reading can outlive it, and is for everybody.
+            self._reading = asyncio.create_task(
+                self._read(self.source), context=contextvars.Context()
+            )
         left = self._reading_since + self.patience - now
         if left > 0:  # `wait` neither cancels the reading nor raises
             await asyncio.wait({self._reading}, timeout=left)
@@ -140,7 +162,7 @@ class BlockList:
     async def _read(self, source: BlockListSource) -> None:
         found = None
         try:
-            async with asyncio.timeout(self.cache_seconds):
+            async with asyncio.timeout(READ_SECONDS):
                 found = [ipaddress.ip_network(n, strict=False) for n in await source.networks()]
         except Exception as exc:
             self.metrics.rejected("block_list_error")
@@ -464,15 +486,7 @@ class LoadShedder:
         if greedy or self.in_flight >= self.max_in_flight:
             self.metrics.rejected("shed_client" if greedy else "shed")
             scope.setdefault("state", {})["shed"] = True
-            await _refuse(
-                scope,
-                receive,
-                send,
-                503,
-                "SERVER_BUSY",
-                "The server is busy. Please try again in a moment.",
-                **{"Retry-After": "2"},
-            )
+            await _busy(scope, receive, send)
             return
         self.in_flight += 1
         self._by_client[who] += 1

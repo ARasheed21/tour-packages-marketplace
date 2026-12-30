@@ -4,7 +4,7 @@ Live has one copy: Railway's Free plan allows no more. This page says when a sec
 
 ## When
 
-- The API's CPU is above 80% at busy times, and a [profile](load-tests.md) shows no waste. One copy is within the targets up to about 40 to 50 requests a second.
+- The API's CPU is above 80% at busy times, and a [profile](load-tests.md) shows no waste. One copy is within the targets up to about 40 requests a second.
 - Or a restart of the API must not be noticed any more.
 
 A second copy doesn't help when the database is slow or full. It makes that worse.

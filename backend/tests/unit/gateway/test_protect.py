@@ -6,10 +6,15 @@ from datetime import datetime
 
 import pytest
 from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import PlainTextResponse
+from starlette.routing import Route
 
 from app.gateway import GatewayConfig, GatewayPorts, budget
 from app.gateway.metrics import GatewayMetrics
-from app.gateway.protect import AutoBlocker, BlockList
+from app.gateway.protect import AutoBlocker, BlockList, OriginLock
 from app.gateway.ratelimit import RateLimiter
 from tests.unit.gateway.helpers import bare_app, client
 
@@ -342,3 +347,39 @@ async def test_refusals_add_up_over_copies_and_block_once() -> None:
     blocked = [await copies[i % 2].limited("203.0.113.1") for i in range(5)]
     assert blocked == [False, False, False, True, False]
     assert source.added == [("203.0.113.1", "auto")]
+
+
+async def test_a_database_that_hangs_does_not_hold_a_direct_call_with_a_key() -> None:
+    """The key is checked before the request's own time limit begins."""
+
+    async def hangs(request: Request) -> bool:
+        await asyncio.sleep(5)
+        return True
+
+    app = Starlette(routes=[Route("/api/v1/things", lambda r: PlainTextResponse("ok"))])
+    lock = OriginLock(app, "enforce", GatewayMetrics(), accept=hangs, patience=0.1)
+    async with (
+        asyncio.timeout(2),
+        AsyncClient(transport=ASGITransport(app=lock), base_url="http://test") as c,
+    ):
+        r = await c.get("/api/v1/things")
+    assert (r.status_code, r.json()["error"]["code"]) == (503, "SERVER_BUSY")
+
+
+async def test_a_reading_that_was_ended_from_outside_is_replaced() -> None:
+    source = SlowBlocks(["203.0.113.1"])
+    blocks = BlockList(source, GatewayMetrics(), patience=0.05)
+    assert not await blocks.blocked("203.0.113.1")
+    assert blocks._reading is not None
+    blocks._reading.cancel()
+    source.answers.set()
+    await asyncio.sleep(0.01)
+    assert await blocks.blocked("203.0.113.1")
+
+
+async def test_no_cache_reads_every_time() -> None:
+    source = Blocks(["203.0.113.1"])
+    blocks = BlockList(source, GatewayMetrics(), cache_seconds=0)
+    assert await blocks.blocked("203.0.113.1")
+    assert await blocks.blocked("203.0.113.1")
+    assert source.reads == 2

@@ -167,6 +167,7 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
         except asyncio.CancelledError:
             # The request's time is up. A polite rollback would wait for the database once more, and
             # one that doesn't answer never lets go. Postgres rolls back when the connection ends.
+            # The price is a new connection, also when something else was slow.
             await session.invalidate()
             raise
 
