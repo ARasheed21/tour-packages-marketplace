@@ -35,7 +35,8 @@ def test_there_is_no_percentile_of_nothing():
 def test_a_step_within_the_targets():
     step = results.measure(_requests(1000), rate=50, seconds=20)
     assert step.meets_targets
-    assert step.good_per_second == 50
+    assert step.good_per_second == pytest.approx(50, rel=0.01)
+    assert step.on_time == 1
     assert step.p95 == 0.1
 
 
@@ -44,7 +45,7 @@ def test_fast_refusals_do_not_make_a_step_look_fast():
         _requests(100, seconds=0.4) + _requests(900, status=503, seconds=0.001), rate=50, seconds=20
     )
     assert step.p95 == 0.4
-    assert step.good_per_second == 5
+    assert step.good_per_second == 5  # a second, of the 20
     assert step.refused == 0.9
     assert not step.meets_targets
 
@@ -64,7 +65,22 @@ def test_a_step_in_which_the_api_was_gone():
 
 
 def test_a_run_that_ended_early_does_not_meet_the_targets():
-    assert not results.measure(_requests(500), rate=50, seconds=20).meets_targets
+    step = results.measure(_requests(500), rate=50, seconds=20)
+    assert step.on_time == 0.5
+    assert not step.meets_targets
+
+
+def test_slow_tour_pages_cannot_hide_behind_fast_lists():
+    pages = _requests(60, seconds=2, kind="tour_page") + _requests(140, kind="tour_page")
+    step = results.measure(_requests(800) + pages, rate=50, seconds=20)
+    assert step.p95 == 2
+    assert not step.meets_targets
+
+
+def test_an_answer_after_the_end_of_a_step_does_not_count_for_its_speed():
+    # Sent within 20 seconds, but the server needed 40 for them.
+    late = [Request(i / 50, i / 50 + 0.1, 200, "tour_list") for i in range(1000)]
+    assert results.measure(late, rate=50, seconds=20).good_per_second == pytest.approx(25, rel=0.02)
 
 
 def test_a_limit_of_requests_is_not_a_good_answer():
@@ -88,9 +104,10 @@ def test_only_the_pages_with_a_target_count_for_the_time():
 
 
 def _step(rate, ok, good=None):
-    seconds = 0.1 if ok else 3.0
-    count = int((good if good is not None else rate) * 20)
-    return results.measure(_requests(count, seconds=seconds), rate=rate, seconds=20)
+    count = (good if good is not None else rate) * 20
+    refused = _requests(rate * 20 - count, status=503)
+    some = _requests(count, seconds=0.01 if ok else 0.6, every=19 / count)
+    return results.measure(some + refused, rate=rate, seconds=20)
 
 
 def test_the_limit_is_the_last_rate_before_the_first_failure():
@@ -102,7 +119,9 @@ def test_the_limit_is_the_last_rate_before_the_first_failure():
 
 
 def test_whether_it_collapses_past_the_limit():
-    assert results.kept([_step(50, True), _step(100, False, 80), _step(200, False, 60)]) == 0.75
+    assert results.kept(
+        [_step(50, True), _step(100, False, 80), _step(200, False, 60)]
+    ) == pytest.approx(0.75, rel=0.01)
     assert results.kept([]) == 0
 
 
@@ -118,6 +137,12 @@ def test_a_good_second_between_bad_ones_is_not_normal():
         for t in range(100, 300)
     ]
     assert results.recovery(requests, end_of_peak=10, until=30) == 6
+
+
+def test_a_second_in_which_nobody_asked_for_a_page_is_no_bad_one():
+    requests = [Request(t / 10, 0.1, 200, "tour_page") for t in range(100, 300)]
+    requests[20:30] = [Request(12.5, 0.1, 200, "catalog")]
+    assert results.recovery(requests, end_of_peak=10, until=30) == 0
 
 
 def test_it_never_is_normal_again():
@@ -142,6 +167,12 @@ def test_a_small_difference_is_none():
     assert results.compare(100, 89) == "lower"
     assert results.compare(0, 0) == "no difference"
     assert results.compare(0, 50) == "higher"
+
+
+def test_a_limit_changed_only_if_every_run_says_so():
+    assert results.compare_limits([15, 20, 15], [30, 25, 30]) == "higher"
+    assert results.compare_limits([15, 20, 15], [30, 20, 30]) == "no clear difference"
+    assert results.compare_limits([30, 25], [15, 20]) == "lower"
 
 
 def test_the_median_of_three_runs():
@@ -169,5 +200,4 @@ def test_reading_the_file_of_k6(tmp_path):
             Request(1699999999.0, 3.0, 0, "book"),
         ]
     }
-    assert run.dropped == {"r50": 2}
     assert run.waited == [1.234]

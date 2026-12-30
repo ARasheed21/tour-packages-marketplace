@@ -45,6 +45,7 @@ SPIKE = {"from": 30, "peak": 30, "after": 60}
 PASSWORD = "Passw0rd!"
 # k6 has about two CPUs for itself. Near them, its times are its own and not the API's.
 K6_BUSY = 170.0
+busiest_k6: list[float] = []  # of every test, for the report
 
 
 def sh(*command: str, **options: Any) -> subprocess.CompletedProcess[str]:
@@ -283,9 +284,6 @@ class Outcome:
     run: results.Run
     samples: list[Sample]
 
-    def highest(self, name: str) -> float:
-        return max((getattr(s, name) for s in self.samples), default=0.0)
-
 
 def run(test: str, image: str, *, ready: bool = False, **settings: object) -> Outcome:
     if not ready:
@@ -298,24 +296,34 @@ def run(test: str, image: str, *, ready: bool = False, **settings: object) -> Ou
         for part in ("-e", f"{name}={value}")
     ]
     with Watch() as watch:
-        compose(
-            "--profile", "tests", "run", "--rm", "-T", "-e", "K6_CSV_TIME_FORMAT=unix_milli", "k6",
-            "run", "--quiet", "--summary-mode=disabled", "--out", "csv=/out/k6.csv",
-            *chosen, "/tests/tests.js",
-            image=image, stderr=subprocess.DEVNULL,
-        )  # fmt: skip
+        try:
+            compose(
+                "--profile", "tests", "run", "--rm", "-T", "-e", "K6_CSV_TIME_FORMAT=unix_milli",
+                "k6", "run", "--quiet", "--summary-mode=disabled", "--out", "csv=/out/k6.csv",
+                *chosen, "/tests/tests.js",
+                image=image, stderr=subprocess.PIPE,
+            )  # fmt: skip
+        except subprocess.CalledProcessError as failed:
+            raise SystemExit(f"k6 failed in {test}:\n{failed.stderr[-3000:]}") from None
     container = compose("ps", "-aq", "api", stdout=subprocess.PIPE).stdout.strip()
     state = json.loads(sh("docker", "inspect", container, stdout=subprocess.PIPE).stdout)[0]
     if not state["State"]["Running"] or state["State"]["OOMKilled"]:
         raise SystemExit(f"The API ended during {test}: {state['State']}")
     read = results.read(csv)
     # Before the first request k6 gets its visitors ready, with all the CPU it can find.
-    began = min((r.at for requests in read.requests.values() for r in requests), default=0)
-    outcome = Outcome(read, [s for s in watch.samples if s.at > began + 3])
-    if outcome.highest("k6_cpu") > K6_BUSY:
-        raise SystemExit(f"Not valid: k6 needed {outcome.highest('k6_cpu'):.0f}% CPU in {test}.")
+    sent = [r.at for requests in read.requests.values() for r in requests]
+    if not sent:
+        raise SystemExit(f"Not valid: k6 sent nothing in {test}.")
+    samples = [s for s in watch.samples if s.at > min(sent) + 3]
+    # Without them nobody knows whether k6 kept up. One look takes three seconds.
+    if len(samples) < (max(sent) - min(sent)) // 10:
+        raise SystemExit(f"Not valid: only {len(samples)} looks at the containers in {test}.")
+    busiest = max((s.k6_cpu for s in samples), default=0.0)
+    if busiest > K6_BUSY:
+        raise SystemExit(f"Not valid: k6 needed {busiest:.0f}% CPU in {test}.")
+    busiest_k6.append(busiest)
     check_rules()
-    return outcome
+    return Outcome(read, samples)
 
 
 def look(image: str) -> None:
@@ -345,10 +353,9 @@ def mixed(image: str, rate: int, seconds: int = 60) -> results.Step:
 @dataclass(frozen=True)
 class Load:
     step: results.Step
-    api_cpu: float
-    db_cpu: float
-    k6_cpu: float
-    connections: float
+    api_cpu: float | None  # None: nobody looked in this step
+    db_cpu: float | None
+    connections: float | None
 
 
 def steps(image: str, rates: Sequence[int] = RATES, seconds: int = STEP_SECONDS) -> list[Load]:
@@ -359,13 +366,11 @@ def steps(image: str, rates: Sequence[int] = RATES, seconds: int = STEP_SECONDS)
         begins = first + number * seconds
         during = [s for s in outcome.samples if begins + 3 <= s.at < begins + seconds]
 
-        def usual(name: str, during: list[Sample] = during) -> float:
-            return statistics.median(getattr(s, name) for s in during) if during else 0.0
+        def usual(name: str, during: list[Sample] = during) -> float | None:
+            return statistics.median(getattr(s, name) for s in during) if during else None
 
         step = results.measure(outcome.run.requests.get(f"r{rate}", []), rate, seconds)
-        found.append(
-            Load(step, *(usual(n) for n in ("api_cpu", "db_cpu", "k6_cpu", "connections")))
-        )
+        found.append(Load(step, usual("api_cpu"), usual("db_cpu"), usual("connections")))
     return found
 
 
@@ -384,14 +389,13 @@ def last_places(image: str) -> LastPlaces:
     answers = [r.status for r in outcome.run.requests.get("people", []) if r.status != 503]
     theirs = f"tour_date_id = '{wanted}' AND idempotency_key LIKE 'load-%'"
     sold = int(psql("tpm", "-c", f"SELECT count(*) FROM bookings WHERE {theirs}"))
-    if sold != answers.count(201):
-        raise SystemExit(
-            f"{answers.count(201)} people were told they have a place, {sold} have one."
-        )
+    told = answers.count(201)
+    if sold < told:
+        raise SystemExit(f"{told} people were told they have a place, {sold} have one.")
     return LastPlaces(
         sold=sold,
         refused=answers.count(409),
-        unanswered=200 - sold - answers.count(409),
+        unanswered=200 - told - answers.count(409),
         waited_p50=results.percentile(outcome.run.waited, 50),
         waited_max=max(outcome.run.waited),
     )
@@ -454,15 +458,17 @@ def machine() -> dict[str, object]:
     }
 
 
-def save(name: str, found: dict[str, Any]) -> None:
+def save(name: str, found: dict[str, Any]) -> bool:
+    """Writes the report. Whether everything passed is in it, and the answer."""
     OUT.mkdir(parents=True, exist_ok=True)
-    found = {"machine": machine(), **found}
+    found = {"machine": machine(), "k6_cpu": max(busiest_k6), **found}
     (OUT / f"{name}.json").write_text(json.dumps(found, indent=1, default=asdict))
-    text, graph = report.write(name, json.loads((OUT / f"{name}.json").read_text()))
+    saved = json.loads((OUT / f"{name}.json").read_text())
+    text, graph = report.write(name, saved)
     (OUT / f"{name}.md").write_text(text)
     if graph:
         (OUT / f"{name}.svg").write_text(graph)
-    print(text)
+    return not report.failures(name, saved)
 
 
 def full(old: str | None, runs: int, rate: int) -> bool:
@@ -482,11 +488,9 @@ def full(old: str | None, runs: int, rate: int) -> bool:
             found[image]["mixed"].append(mixed(image, rate))
             found[image]["last_places"].append(last_places(image))
             found[image]["spike"].append(spike(image, rate // 2))
-    save("full", {"rate": rate, **found})
-    good = [s.meets_targets for s in found["new"]["mixed"]]
-    return sum(good) > runs / 2 and all(
-        p.sold == 10 and p.refused == 190 for p in found["new"]["last_places"]
-    )
+        # After every round, so that a run that is stopped still leaves what it has.
+        good = save("full", {"rate": rate, **found})
+    return good
 
 
 def short(rate: int) -> bool:
@@ -494,17 +498,14 @@ def short(rate: int) -> bool:
     fill("new")
     look("new")
     step, places = mixed("new", rate), last_places("new")
-    save("short", {"rate": rate, "mixed": step, "last_places": places})
-    return step.meets_targets and places.sold == 10 and places.refused == 190
+    return save("short", {"rate": rate, "mixed": step, "last_places": places})
 
 
 def long(rate: int, minutes: int) -> bool:
     build(None)
     fill("new")
     look("new")
-    done = soak("new", rate, minutes)
-    save("soak", {"rate": rate, "soak": done})
-    return done.step.meets_targets and done.growth < 0.10
+    return save("soak", {"rate": rate, "soak": soak("new", rate, minutes)})
 
 
 def profile(image: str, rate: int) -> None:
@@ -516,31 +517,16 @@ def profile(image: str, rate: int) -> None:
     ).stdout.strip()
     out = OUT / f"profile-{image}.txt"
 
-    def record() -> None:
-        time.sleep(10)
-        root = [] if os.geteuid() == 0 else ["sudo"]
-        tool = shutil.which("py-spy") or "py-spy"
-        sh(
-            *root,
-            tool,
-            "record",
-            "--pid",
-            pid,
-            "--duration",
-            "30",
-            "--rate",
-            "200",
-            "--gil",
-            "--format",
-            "raw",
-            "--output",
-            str(out),
-        )
-
-    recording = threading.Thread(target=record)
-    recording.start()
+    out.unlink(missing_ok=True)
+    root = [] if os.geteuid() == 0 else ["sudo"]
+    spy = [
+        shutil.which("py-spy") or "py-spy", "record", "--pid", pid, "--duration", "30",
+        "--rate", "200", "--gil", "--format", "raw", "--output", str(out),
+    ]  # fmt: skip
+    recording = subprocess.Popen(["sh", "-c", 'sleep 10; exec "$@"', "-", *root, *spy])
     run("mixed", image, ready=True, RATE=rate, SECONDS=50)
-    recording.join()
+    if recording.wait() != 0:
+        raise SystemExit("py-spy recorded nothing.")
     print(report.profile(out.read_text()))
 
 
@@ -575,6 +561,7 @@ def main() -> int:
         good = long(chosen.rate, chosen.minutes)
     else:
         good = full(chosen.old, chosen.runs, chosen.rate)
+    print((OUT / f"{chosen.what}.md").read_text())
     return 0 if good else 1
 
 

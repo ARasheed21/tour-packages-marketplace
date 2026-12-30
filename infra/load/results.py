@@ -37,7 +37,6 @@ class Request:
 @dataclass
 class Run:
     requests: dict[str, list[Request]] = field(default_factory=dict)  # by k6's scenario
-    dropped: dict[str, int] = field(default_factory=dict)  # those k6 could not send on time
     waited: list[float] = field(default_factory=list)  # seconds of a person, all tries together
 
 
@@ -45,9 +44,10 @@ class Run:
 class Step:
     rate: float  # requests a second that were asked for
     sent: int
-    good_per_second: float
+    on_time: float  # the share of the wanted requests that k6 could send
+    good_per_second: float  # those answered within the step
     p50: float | None  # seconds, of the good answers of pages with a target
-    p95: float | None
+    p95: float | None  # of the slower kind of page
     refused: float  # shares of all that were sent: 503, which is polite
     broken: float  # another 5xx, or no answer
     unexpected: float  # a 4xx that nobody should have got, such as 429
@@ -56,7 +56,6 @@ class Step:
 
 def read(path: Path) -> Run:
     requests: dict[str, list[Request]] = defaultdict(list)
-    dropped: dict[str, int] = defaultdict(int)
     waited = []
     with path.open(newline="") as file:
         for row in csv.DictReader(file):
@@ -71,11 +70,9 @@ def read(path: Path) -> Run:
                             row["name"],
                         )
                     )
-                case "dropped_iterations":
-                    dropped[row["scenario"]] += int(float(row["metric_value"]))
                 case "waited":
                     waited.append(float(row["metric_value"]) / 1000)
-    return Run(dict(requests), dict(dropped), waited)
+    return Run(dict(requests), waited)
 
 
 def percentile(values: Iterable[float], percent: float) -> float:
@@ -91,8 +88,15 @@ def measure(requests: Sequence[Request], rate: float, seconds: float) -> Step:
     good = [r for r in requests if r.good]
     refused = sum(r.status == 503 for r in requests)
     broken = sum(r.status == 0 or (r.status >= 500 and r.status != 503) for r in requests)
-    times = [r.seconds for r in good if r.kind in WITH_TARGET]
-    p95 = percentile(times, 95) if times else None
+    pages: dict[str, list[float]] = defaultdict(list)
+    for r in good:
+        if r.kind in WITH_TARGET:
+            pages[r.kind].append(r.seconds)
+    times = [t for some in pages.values() for t in some]
+    # Each kind by itself. Together, slow tour pages would hide behind the many lists.
+    p95 = max((percentile(some, 95) for some in pages.values()), default=None)
+    ends = min((r.at for r in requests), default=0.0) + seconds
+    in_time = sum(r.at + r.seconds <= ends for r in good)
 
     def share(count: int) -> float:
         return count / sent if sent else 0.0
@@ -101,7 +105,8 @@ def measure(requests: Sequence[Request], rate: float, seconds: float) -> Step:
     return Step(
         rate=rate,
         sent=sent,
-        good_per_second=len(good) / seconds,
+        on_time=sent / (rate * seconds),
+        good_per_second=in_time / seconds,
         p50=percentile(times, 50) if times else None,
         p95=p95,
         refused=share(refused),
@@ -146,8 +151,8 @@ def recovery(requests: Sequence[Request], end_of_peak: float, until: float) -> f
         some = by_second[second]
         pages = [r.seconds for r in some if r.good and r.kind in WITH_TARGET]
         # One slow answer of five is no peak: most of them have to be fast.
-        normal = bool(pages) and all(r.good for r in some)
-        if not (normal and percentile(pages, 50) < TARGET_SECONDS):
+        fast = not pages or percentile(pages, 50) < TARGET_SECONDS
+        if not (some and all(r.good for r in some) and fast):
             last_bad = second
     normal_from = last_bad + 1
     return normal_from if normal_from < math.floor(until - end_of_peak) else None
@@ -167,6 +172,13 @@ def compare(old: float, new: float) -> str:
     if abs(new - old) <= NOISE * old:
         return "no difference"
     return "higher" if new > old else "lower"
+
+
+def compare_limits(old: Sequence[float], new: Sequence[float]) -> str:
+    """The rates are far apart, so one step more can be chance. Every run has to agree."""
+    if min(new) > max(old):
+        return "higher"
+    return "lower" if max(new) < min(old) else "no clear difference"
 
 
 def median(values: Sequence[float | None]) -> float | None:

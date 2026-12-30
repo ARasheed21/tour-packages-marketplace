@@ -9,6 +9,7 @@ import pytest
 
 _FOLDER = Path(__file__).resolve().parents[3] / "infra" / "load"
 MACHINE = {"cpu": "Some CPU", "cpus": 4, "commit": "abc1234", "delay_ms": 8}
+BASIS = {"machine": MACHINE, "k6_cpu": 61.0}
 PLACES = {"sold": 10, "refused": 190, "unanswered": 0, "waited_p50": 1.2, "waited_max": 3.4}
 
 
@@ -26,12 +27,12 @@ def _step(rate, p95=0.2, good=None, meets=True):
     return {
         "rate": rate, "sent": rate * 25, "good_per_second": rate if good is None else good,
         "p50": p95 and p95 / 2, "p95": p95, "refused": 0.0, "broken": 0.0, "unexpected": 0.0,
-        "meets_targets": meets,
+        "on_time": 1.0, "meets_targets": meets,
     }  # fmt: skip
 
 
 def _load(step):
-    return {"step": step, "api_cpu": 90.0, "db_cpu": 30.0, "k6_cpu": 40.0, "connections": 7.0}
+    return {"step": step, "api_cpu": 90.0, "db_cpu": None, "connections": 7.0}
 
 
 def _image(limit, p95):
@@ -44,14 +45,14 @@ def _image(limit, p95):
 
 
 def test_the_full_report_compares_old_and_new(report):
-    found = {"machine": MACHINE, "rate": 20, "old": _image(10, 0.4), "new": _image(30, 0.2)}
+    found = {**BASIS, "rate": 20, "old": _image(10, 0.4), "new": _image(30, 0.2)}
     text, graph = report.write("full", found)
     assert "Before: within the targets up to **10 requests a second**" in text
     assert "After: within the targets up to **30 requests a second**" in text
     assert "The limit: higher." in text
     assert "400 ms before, 200 ms after (lower)" in text
     assert "normal again after 6 s" in text
-    assert "| 40 a second | 0.0 | none |" in text  # nobody got a page
+    assert "| 40 a second | 0.0 | none | 0.0% |" in text  # nobody got a page
     root = ElementTree.fromstring(graph)
     assert len(root.findall("{*}polyline")) == 4
     for line in root.findall("{*}polyline"):
@@ -59,16 +60,39 @@ def test_the_full_report_compares_old_and_new(report):
 
 
 def test_the_full_report_of_one_version(report):
-    text, graph = report.write("full", {"machine": MACHINE, "rate": 20, "new": _image(30, 0.2)})
+    text, graph = report.write("full", {**BASIS, "rate": 20, "new": _image(30, 0.2)})
     assert "This version: within the targets up to **30 requests a second**" in text
     assert "Before" not in text + graph
 
 
 def test_the_short_report_and_the_long_one(report):
-    found = {"machine": MACHINE, "rate": 20, "mixed": _step(20), "last_places": PLACES}
+    found = {**BASIS, "rate": 20, "mixed": _step(20), "last_places": PLACES}
     text, graph = report.write("short", found)
     assert "1 of 1 runs" in text and "10 sold, 0 people without an answer" in text
     assert graph is None
     soak = {"step": _step(20), "growth": 0.021, "memory": [150.0, 152.0, 155.0]}
-    text, _ = report.write("soak", {"machine": MACHINE, "rate": 20, "soak": soak})
+    text, _ = report.write("soak", {**BASIS, "rate": 20, "soak": soak})
     assert "150 MB in the first minute, 155 MB in the last one" in text and "+2.1%" in text
+
+
+def test_a_report_says_what_did_not_pass(report):
+    good = {**BASIS, "rate": 20, "old": _image(10, 0.4), "new": _image(30, 0.2)}
+    assert report.failures("full", good) == [
+        "Far above the limit less than 70% of the good answers are left."
+    ]
+    good["new"]["steps"] = [[_load(_step(30)), _load(_step(60, good=25, meets=False))]] * 3
+    assert report.failures("full", good) == []
+    assert "**Passed.**" in report.write("full", good)[0]
+    # What only the old code does wrong is no failure of the new one.
+    good["old"]["mixed"] = [_step(20, 3.0, meets=False)] * 3
+    assert report.failures("full", good) == []
+    good["new"].update(
+        mixed=[_step(20), _step(20, meets=False), _step(20, meets=False)],
+        last_places=[PLACES, {**PLACES, "sold": 11}, PLACES],
+        spike=[None, 4, None],
+    )
+    assert len(report.failures("full", good)) == 3
+    limited = {**_step(20, meets=False), "unexpected": 0.08}
+    text, _ = report.write("short", {**BASIS, "rate": 20, "mixed": limited, "last_places": PLACES})
+    assert "**Not passed:** The targets were missed at 20 requests a second." in text
+    assert "8.0%" in text

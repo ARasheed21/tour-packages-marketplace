@@ -9,14 +9,19 @@ import results
 
 Found = dict[str, Any]  # as saved in the .json file
 NAMES = {"old": "Before", "new": "After"}
+KEEPS = 0.7
+NORMAL_AGAIN = 30
 
 
 def write(name: str, found: Found) -> tuple[str, str | None]:
     """The page in Markdown, and the graph in SVG if there is anything to draw."""
-    lines = [f"# Load test: {name}", "", _machine(found["machine"]), ""]
+    lines = [f"# Load test: {name}", "", _machine(found), ""]
+    failed = failures(name, found)
+    lines += [f"**Not passed:** {f}" for f in failed] or ["**Passed.**"]
+    lines.append("")
     if name == "short":
         lines += _table(_MIXED, [_mixed([found["mixed"]])], [f"{found['rate']} a second"])
-        lines += ["", *_places({"new": [found["last_places"]]})]
+        lines += ["", *_places({"This version": [found["last_places"]]})]
         return "\n".join(lines), None
     if name == "soak":
         lines += _soak(found["soak"])
@@ -39,14 +44,51 @@ def write(name: str, found: Found) -> tuple[str, str | None]:
     return "\n".join(lines) + "\n", graph(found, images)
 
 
+def failures(name: str, found: Found) -> list[str]:
+    """What the new code had to do and didn't, as in the design's table of tests."""
+    if name == "soak":
+        soak = found["soak"]
+        return [
+            *_slow([soak["step"]]),
+            *(["Memory grew by 10% or more."] if soak["growth"] >= 0.10 else []),
+        ]
+    if name == "short":
+        return [*_slow([found["mixed"]]), *_unfair([found["last_places"]])]
+    new = found["new"]
+    out = [*_slow(new["mixed"]), *_unfair(new["last_places"])]
+    runs = [[_step(load["step"]) for load in run] for run in new["steps"]]
+    if statistics.median(results.kept(run) for run in runs) < KEEPS:
+        out.append(f"Far above the limit less than {KEEPS:.0%} of the good answers are left.")
+    again = results.median(new["spike"])
+    if again is None or again > NORMAL_AGAIN:
+        out.append(f"After the peak it took more than {NORMAL_AGAIN} seconds to be normal again.")
+    return out
+
+
+def _slow(runs: Sequence[Found]) -> list[str]:
+    good = sum(run["meets_targets"] for run in runs)
+    if good > len(runs) / 2:
+        return []
+    return [f"The targets were missed at {runs[0]['rate']} requests a second."]
+
+
+def _unfair(runs: Sequence[Found]) -> list[str]:
+    if all(run["sold"] == 10 and run["refused"] == 190 for run in runs):
+        return []
+    return ["The last 10 places: not everybody got the right answer."]
+
+
 def _name(images: Sequence[str], image: str) -> str:
     return NAMES[image] if len(images) > 1 else "This version"
 
 
-def _machine(machine: Found) -> str:
+def _machine(found: Found) -> str:
+    machine = found["machine"]
     return (
         f"Commit {machine['commit']}, on {machine['cpus']} CPUs ({machine['cpu']}). The API has "
-        f"one of them and 0.5 GB. Every answer of the database takes {machine['delay_ms']} ms longer. "
+        f"one of them and 0.5 GB. Every answer of the database takes "
+        f"{machine['delay_ms']} ms longer. "
+        f"k6 itself used {found['k6_cpu']:.0f}% of a CPU at its busiest. "
         "Compare only numbers of the same report: another machine gives others."
     )
 
@@ -68,7 +110,15 @@ def _table(head: Sequence[str], rows: Sequence[Sequence[str]], names: Sequence[s
 
 # --- a fixed rate ----------------------------------------------------------------------------
 
-_MIXED = ("Half of the pages within", "95% within", "Refused", "Broken", "Within the targets")
+_MIXED = (
+    "Half of the pages within",
+    "95% within",
+    "Refused",
+    "Broken",
+    "Unexpected",
+    "Sent on time",
+    "Within the targets",
+)
 
 
 def _mixed(runs: Sequence[Found]) -> list[str]:
@@ -78,6 +128,8 @@ def _mixed(runs: Sequence[Found]) -> list[str]:
         _ms(results.median([s.p95 for s in steps])),
         f"{statistics.median(s.refused for s in steps):.1%}",
         f"{statistics.median(s.broken for s in steps):.1%}",
+        f"{statistics.median(s.unexpected for s in steps):.1%}",
+        f"{statistics.median(s.on_time for s in steps):.0%}",
         f"{sum(s.meets_targets for s in steps)} of {len(steps)} runs",
     ]
 
@@ -131,51 +183,54 @@ def _p95(run: Found) -> float | None:
     return value
 
 
+def _value(value: float | None, unit: str) -> str:
+    return "none" if value is None else f"{value:.0f}{unit}"
+
+
 def _steps(runs: Sequence[Sequence[Found]]) -> list[str]:
-    head = ("Good answers a second", "95% of pages within", "Refused", "Broken", "CPU of the API",
-            "CPU of the database", "Connections in use")  # fmt: skip
+    head = ("Good answers a second", "95% of pages within", "Refused", "Broken", "Unexpected",
+            "Sent on time", "CPU of the API", "CPU of the database",
+            "Connections in use")  # fmt: skip
     rows, names = [], []
     for step in _rates(runs):
         names.append(f"{step[0]['step']['rate']:.0f} a second")
+        shares = (statistics.median(r["step"][name] for r in step)
+                  for name in ("refused", "broken", "unexpected", "on_time"))  # fmt: skip
         rows.append(
             [
                 f"{_middle(step, _good):.1f}",
                 _ms(_middle(step, _p95)),
-                f"{_middle(step, lambda r: r['step']['refused']):.1%}",
-                f"{_middle(step, lambda r: r['step']['broken']):.1%}",
-                f"{_middle(step, lambda r: r['api_cpu']):.0f}%",
-                f"{_middle(step, lambda r: r['db_cpu']):.0f}%",
-                f"{_middle(step, lambda r: r['connections']):.0f} of 15",
+                *(f"{share:.1%}" for share in shares),
+                _value(_middle(step, lambda r: r["api_cpu"]), "%"),
+                _value(_middle(step, lambda r: r["db_cpu"]), "%"),
+                _value(_middle(step, lambda r: r["connections"]), " of 15"),
             ]
         )
     return _table(head, rows, names)
 
 
 def _limits(found: Found, images: Sequence[str]) -> list[str]:
-    lines, limits = [], []
+    lines: list[str] = []
+    limits: list[list[float]] = []
     for image in images:
         runs = [[_step(load["step"]) for load in run] for run in found[image]["steps"]]
         each = [results.limit_of(run) for run in runs]
-        limits.append(statistics.median(each))
+        limits.append(each)
         kept = statistics.median(results.kept(run) for run in runs)
+        all_runs = ", ".join(f"{e:.0f}" for e in each)
         lines.append(
-            f"- {_name(images, image)}: within the targets up to **{limits[-1]:.0f} requests a "
-            f"second** (the runs: {', '.join(f'{e:.0f}' for e in each)}). Far above it, "
-            f"{kept:.0%} of the best number of good answers is left."
+            f"- {_name(images, image)}: within the targets up to "
+            f"**{statistics.median(each):.0f} requests a second** (the runs: {all_runs}). "
+            f"Far above it, {kept:.0%} of the best number of good answers is left."
         )
     if len(limits) == 2:
-        word = results.compare(*limits)
-        lines.append(f"- The limit: {word}.")
+        lines.append(f"- The limit: {results.compare_limits(*limits)}.")
         old, new = (results.median([s["p95"] for s in found[i]["mixed"]]) for i in images)
         if old is not None and new is not None:
             lines.append(
                 f"- 95% within, at {found['rate']} a second: {_ms(old)} before, {_ms(new)} after "
                 f"({results.compare(old, new)})."
             )
-    busiest = max(load["k6_cpu"] for i in images for run in found[i]["steps"] for load in run)
-    lines.append(
-        f"- k6 itself never used more than {busiest:.0f}% of a CPU, so it wasn't the limit."
-    )
     return lines
 
 

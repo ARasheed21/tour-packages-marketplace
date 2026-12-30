@@ -17,13 +17,13 @@ on:
   push:
     branches: ["load/**"]
   pull_request:
-    paths: ["infra/load/**", ".github/workflows/load.yml"]
+    paths: ["infra/load/**", ".github/actions/load-report/**", ".github/workflows/load.yml"]
 
 permissions:
   contents: read
 
 concurrency:
-  group: load-${{ github.event_name }}-${{ github.ref }}
+  group: load-${{ github.event_name }}-${{ inputs.what }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
