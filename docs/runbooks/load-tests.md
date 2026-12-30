@@ -9,6 +9,7 @@ They answer how many requests the API copes with, what happens above that, and w
 | `short` | Every Monday, and when a pull request changes the lab | About 10 minutes |
 | `full`, three times old and new in turn | Each push to a branch whose name starts with `load/` | About an hour |
 | `soak`, 30 minutes of steady load | The same | About 40 minutes |
+| `copies`, one copy of the API and two in turn, three times | By hand | About an hour |
 
 Or by hand: GitHub → Actions → **Load tests** → Run workflow. The report is on the run's page, and its graph is under Artifacts.
 

@@ -114,3 +114,16 @@ async def test_the_limiter_works_on_postgres(pg: PostgresStore) -> None:
     with pytest.raises(RateLimitedError) as refused:
         await limiter.hit(policy, "x")
     assert 1 <= refused.value.retry_after <= 3600
+
+
+async def test_the_clean_up_gets_through_many(pg: PostgresStore, engine: AsyncEngine) -> None:
+    """Guessing with many emails leaves some rows for each, faster than one batch is cleaned."""
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("""INSERT INTO rate_limit_counters (key, window_start, count, expires_at)
+                SELECT 'old:' || n, 'epoch', 1, now() - interval '1 minute'
+                FROM generate_series(1, 25) n""")
+        )
+    await pg.add("new/one", 3600)
+    assert await pg.cleanup(limit=10) == 25
+    assert await pg.count("new/one", 3600) == 1

@@ -223,18 +223,25 @@ class PostgresStore:
             await session.commit()
         return rows
 
-    async def cleanup(self, limit: int = 5000) -> int:
-        async with self.sessions() as session:
-            result = await session.execute(
-                text("""
-                    DELETE FROM rate_limit_counters WHERE ctid IN (
-                        SELECT ctid FROM rate_limit_counters WHERE expires_at < now() LIMIT :n
-                    )
-                """),
-                {"n": limit},
-            )
-            await session.commit()
-        return int(getattr(result, "rowcount", 0) or 0)
+    async def cleanup(self, limit: int = 5000, batches: int = 40) -> int:
+        """Delete what is over, in short steps. Returns how many."""
+        gone = 0
+        for _ in range(batches):
+            async with self.sessions() as session:
+                result = await session.execute(
+                    text("""
+                        DELETE FROM rate_limit_counters WHERE ctid IN (
+                            SELECT ctid FROM rate_limit_counters WHERE expires_at < now() LIMIT :n
+                        )
+                    """),
+                    {"n": limit},
+                )
+                await session.commit()
+            deleted = int(getattr(result, "rowcount", 0) or 0)
+            gone += deleted
+            if deleted < limit:
+                break
+        return gone
 
 
 _START = "to_timestamp(floor(extract(epoch FROM now()) / :period{n}) * :period{n})"

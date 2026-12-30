@@ -56,7 +56,7 @@ PATH=/app/.venv/bin:$PATH python scripts/create_admin.py --reset-password
 | `ORIGIN_LOCK` | Optional, default `report` when hosted. API calls that skip the website's server are logged (`origin_direct_call`) and counted; `enforce` refuses them with `403 EDGE_REQUIRED`. See [the origin lock](#the-origin-lock). Back to `report` in a minute if something breaks |
 | `MAX_IN_FLIGHT` | Optional, default `64`. Requests inside the app at once; more get `503 SERVER_BUSY` |
 | `REQUEST_BUDGET_SECONDS` | Optional, default `15`. Then `504 TIMEOUT`; statements stop a second earlier. The tick has 55 |
-| `RATE_LIMIT_STORE` | Optional, default `memory`. `postgres` when the API runs on more than one instance |
+| `RATE_LIMIT_STORE` | Optional, default `memory`. `postgres` when the API has [more than one copy](copies.md): the limits that protect passwords, emails, bookings and money are then counted for all of them together |
 | `ALLOWED_HOSTS` | Optional, a JSON list. Leave it out: Railway already routes by host. With it, other `Host` headers get `400` (include Railway's health-check host) |
 | `FORWARDED_ALLOW_IPS` | `100.64.0.0/10`. The proxies whose `X-Forwarded-Proto` is believed |
 | `BOOKING_EXPIRY_INTERVAL_SECONDS` | `0`. Unanswered requests are closed by the [scheduled tick](#the-scheduled-tick) instead, which wakes the database far less often. Requests may close up to 30 minutes after their 48 hours |

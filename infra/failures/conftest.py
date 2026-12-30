@@ -2,7 +2,7 @@ from collections.abc import Generator, Iterator
 
 import pytest
 
-from lab import Lab, compose
+from lab import COPIES, Lab, compose
 
 
 @pytest.fixture(scope="session")
@@ -30,7 +30,7 @@ def pytest_runtest_makereport() -> Generator[None, pytest.TestReport, pytest.Tes
     report = yield
     if report.failed:
         try:
-            log = compose("logs", "--no-log-prefix", "--tail", "80", "api").stdout
+            log = compose("logs", "--tail", "80", *COPIES).stdout
         except RuntimeError as exc:
             log = str(exc)
         report.sections.append(("The API's log", log))

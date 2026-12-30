@@ -3,10 +3,9 @@ memory. After the restart the work is finished, once."""
 
 from concurrent.futures import ThreadPoolExecutor
 
-import httpx
 import pytest
 
-from lab import Lab, Trip, wait_until
+from lab import Lab, Trip, unanswered, wait_until
 
 
 def killed_in_a_booking(lab: Lab, trip: Trip, *, saving: bool) -> str:
@@ -15,8 +14,7 @@ def killed_in_a_booking(lab: Lab, trip: Trip, *, saving: bool) -> str:
         first = pool.submit(lab.book, trip)
         lab.wait_for_hold()
         lab.kill()
-        with pytest.raises(httpx.HTTPError):
-            first.result()
+        assert unanswered(first)
         lab.wait_for_no_hold()
     return lab.sql(f"SELECT count(*) FROM bookings WHERE idempotency_key = '{trip.key}'")
 
@@ -97,8 +95,7 @@ def test_in_a_payment_message(lab: Lab) -> None:
         first = pool.submit(lab.deliver, message)
         lab.wait_for_hold()
         lab.kill()
-        with pytest.raises(httpx.HTTPError):
-            first.result()
+        assert unanswered(first)
         lab.wait_for_no_hold()
     lab.start_api()
     assert lab.status(trip, booking) == "awaiting_payment"

@@ -1,0 +1,18 @@
+# On top of compose.yml, with LAB_COPIES=2: a second copy of the API, and who chooses between them.
+# What a second copy needs live is the same: this setting, and no files on the server's disk.
+
+services:
+  api:
+    environment:
+      RATE_LIMIT_STORE: postgres
+
+  api-2:
+    extends: {file: compose.yml, service: api}
+    environment:
+      RATE_LIMIT_STORE: postgres
+
+  balancer:
+    image: nginx:1.29-alpine
+    ports: ["127.0.0.1::8000"]
+    volumes:
+      - ./balancer.conf:/etc/nginx/nginx.conf:ro

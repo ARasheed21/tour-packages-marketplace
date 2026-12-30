@@ -1,7 +1,7 @@
 name: Failure tests
 
-# Breaks what the API depends on, one thing at a time, in a lab on GitHub's machine. Never on the
-# live site. docs/runbooks/failure-tests.md explains the tests.
+# Breaks what the API depends on, one thing at a time, in a lab on GitHub's machine, with one copy
+# of the API and with two. Never on the live site. docs/runbooks/failure-tests.md explains the tests.
 on:
   pull_request:
     paths:
@@ -22,13 +22,16 @@ concurrency:
 
 jobs:
   break:
-    name: ${{ matrix.what }}
+    name: ${{ matrix.what }}${{ matrix.copies == 2 && ', two copies' || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false  # each file breaks something else
       matrix:
         what: [lab, database, payments, services, killed]
+        copies: [1, 2]
+        include:
+          - {what: two_copies, copies: 2}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -40,3 +43,4 @@ jobs:
         run: uv run --project ../../backend pytest -v -rP --durations=5 "test_$WHAT.py"
         env:
           WHAT: ${{ matrix.what }}
+          LAB_COPIES: ${{ matrix.copies }}

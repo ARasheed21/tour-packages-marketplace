@@ -1,0 +1,38 @@
+# 21. Two copies: share only what must not double, and in Postgres
+
+**Decision.** A second copy of the API is turned on with settings. Limits that protect passwords, emails, bookings and money are counted in Postgres for all copies together (`RATE_LIMIT_STORE=postgres`). General limits stay in each copy's memory. A lab runs two copies behind nginx, which picks one at random as Railway does, and repeats all failure tests with them: [infra/failures](../../infra/failures). Live keeps one copy.
+
+**Why.** Everything that matters was already in the database, with row locks. But some state had stayed in memory, and nobody had tried what a second copy does to it. The lab showed it: somebody who guesses a password got 10 tries a minute instead of 5. During a deploy the old and the new version can run side by side, so this isn't only about growth.
+
+| In one copy's memory | Two copies would | Now |
+| --- | --- | --- |
+| Limits for sign-in, passwords, bookings, payments, emails and the AI | Allow twice as much | Shared |
+| Failed sign-ins and refusals, which lead to a bot check or a block | Notice an attacker later | Shared |
+| The pause between two emails about the same problem | Send two | Shared |
+| General limits | Allow twice as much | Each copy, on purpose |
+| Wake-up of the background worker | Wake only its own | Each copy: `SKIP LOCKED` lets each worker take what no other one has |
+| Migrations at the start | Apply them twice, and one copy fails to start | One after the other, with a lock |
+
+**How a shared count works.**
+
+- **One statement counts several limits in their order, and stops at the first that is refused.** If all were counted always, one address could use up the limit of somebody else's email and lock them out.
+- **Its own three connections.** A request often holds one of the fifteen when it is counted. If the count took a second one from the same pool, enough requests at once would each hold one and wait for another: a deadlock that no single request shows.
+- **The database's clock** says which minute it is.
+- **The key is a keyed hash**, so that no emails and addresses lie in the table. It is also always short: a very long "email" would not fit into the index, its count would fail, and a failed count was no limit.
+- **If the database doesn't answer in 2 seconds, the copy counts in its memory.** Before, a failed count let everybody through.
+
+**What we measured.** NUMBERS
+
+**Rejected.**
+
+- **Redis.** It is the usual answer and counts faster. But it is one more service that can fail, needs a plan of its own, and would do here what a few statements do. REDIS
+- **All limits in Postgres.** Every page would pay for a count that Cloudflare makes unnecessary. It cost 26% of the requests a second when we measured it.
+- **Sliding windows.** They are exact, but need more writes. With fixed ones somebody can get up to twice the limit for a moment around the end of a minute. For five tries that changes nothing.
+- **Sticky sessions** (a visitor always gets the same copy). Railway doesn't have them, they spread the load worse, and an attacker simply doesn't take part.
+- **A message between the copies** when an address is blocked. A minute later is early enough.
+
+**Consequences.**
+
+- New state in memory needs an answer to "what if there are two?". A new limit that protects money, emails or a password gets `shared=True`.
+- `/metrics` answers for one copy. With two, the measurements have to be sent instead.
+- Each copy may use 18 connections. [The runbook](../runbooks/copies.md) adds them up.

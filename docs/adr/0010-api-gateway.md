@@ -18,8 +18,8 @@ but were spread over `app/core/*`, each written for one need, so another project
 **Consequences.** One front door with a fixed, tested order (`ORDER` in `install.py`,
 `unit/gateway/test_install.py`). `tests/contract/test_boundaries.py` fails if the package imports the
 app. The audit and media modules may use the gateway, as they used `app.core` before. Limits and
-breakers are in memory while there is one Railway instance; `RATE_LIMIT_STORE=postgres` switches the
-counters to an unlogged table when there are more. The origin lock starts in `report` mode and is
+breakers are in memory while there is one Railway instance; when there are more, `RATE_LIMIT_STORE=postgres`
+moves the counts that must not double to an unlogged table ([ADR 21](0021-two-copies.md)). The origin lock starts in `report` mode and is
 enforced once the edge is live. Bookings and media keep their own idempotency keys (they already replay, and their
 contracts differ: concurrent double clicks all succeed, media keys expire after an hour); the generic
 replay serves the routes that had none (reviews, problem reports, announcements). Phases: G1 the

@@ -3,6 +3,7 @@
     python3 infra/load/lab.py short                       # 5 minutes: does the lab still work
     python3 infra/load/lab.py full --old origin/main      # old and new code in turn, three times
     python3 infra/load/lab.py soak                        # 30 minutes of steady load
+    python3 infra/load/lab.py copies                      # one copy of the API and two, in turn
     python3 infra/load/lab.py profile                     # where the API's time goes
     python3 infra/load/lab.py down
 
@@ -34,12 +35,14 @@ REPOSITORY = HERE.parents[1]
 LAB = HERE / ".lab"
 OUT = LAB / "out"
 API = "http://127.0.0.1:18000"
+SECOND = "http://127.0.0.1:18001"
 WAY = "http://127.0.0.1:18474"
 # Milliseconds on the way from the database to the API. With it /ready takes as much longer than
 # /health as it does live: about 65 ms on 2026-12-30.
 DELAY_MS = 8
 SIZE = {"tours": 2000, "people": 10_000, "bookings": 60_000}
 RATES = (10, 15, 20, 25, 30, 35, 40, 50, 70, 100)
+COPIES_RATES = (20, 30, 40, 50, 60, 70, 85, 100, 120, 150)
 STEP_SECONDS = 25
 SPIKE = {"from": 30, "peak": 30, "after": 60}
 PASSWORD = "Passw0rd!"
@@ -48,12 +51,35 @@ K6_BUSY = 170.0
 busiest_k6: list[float] = []  # of every test, for the report
 
 
+@dataclass(frozen=True)
+class Setup:
+    """How the API runs. In `copies` both go through the balancer, so only the copies differ."""
+
+    copies: tuple[str, ...] = ("api",)
+    addresses: tuple[str, ...] = (API,)
+    target: str = "api"
+    store: str = "memory"
+
+
+ALONE = Setup()
+SETUPS = {
+    "one": Setup(target="balancer"),
+    "two": Setup(("api", "api-2"), (API, SECOND), "balancer", "postgres"),
+}
+setup = ALONE  # what `fresh` starts
+
+
 def sh(*command: str, **options: Any) -> subprocess.CompletedProcess[str]:
     return subprocess.run(command, check=True, text=True, **options)
 
 
 def compose(*command: str, image: str = "new", **options: Any) -> subprocess.CompletedProcess[str]:
-    env = {**os.environ, "API_IMAGE": f"tpm-load-api:{image}"}
+    env = {
+        **os.environ,
+        "API_IMAGE": f"tpm-load-api:{image}",
+        "RATE_LIMIT_STORE": setup.store,
+        "COMPOSE_PROFILES": "copies",
+    }
     return sh("docker", "compose", "-f", str(HERE / "compose.yml"), *command, env=env, **options)
 
 
@@ -167,9 +193,14 @@ def set_way(delay_ms: int) -> None:
 
 def start_api(image: str) -> None:
     compose(
-        "up", "-d", "--no-deps", "--force-recreate", "api", image=image, stderr=subprocess.DEVNULL
-    )
-    wait_for("The API", lambda: call("GET", f"{API}/ready"))
+        "up", "-d", "--no-deps", "--force-recreate", *setup.copies, image=image,
+        stderr=subprocess.DEVNULL,
+    )  # fmt: skip
+    for address in setup.addresses:
+        wait_for("The API", lambda address=address: call("GET", f"{address}/ready"))
+    if setup.target != "api":
+        balancer = ("up", "-d", "--no-deps", "--force-recreate", setup.target)
+        compose(*balancer, stderr=subprocess.DEVNULL)
 
 
 def fill(image: str) -> None:
@@ -196,14 +227,15 @@ def fill(image: str) -> None:
 
 
 def fresh(image: str) -> None:
-    compose("stop", "api", stderr=subprocess.DEVNULL)
+    compose("stop", "api", "api-2", "balancer", stderr=subprocess.DEVNULL)
     psql("postgres", "-c", "DROP DATABASE IF EXISTS tpm WITH (FORCE)")
     psql("postgres", "-c", "CREATE DATABASE tpm TEMPLATE filled")
     psql("postgres", "-c", "CHECKPOINT")
     set_way(DELAY_MS)
     start_api(image)
-    for path in ("/health", "/ready") * 5:  # the first ones are slower
-        call("GET", API + path)
+    for address in setup.addresses:
+        for path in ("/health", "/ready") * 5:  # the first ones are slower
+            call("GET", address + path)
 
 
 def check_rules() -> None:
@@ -217,7 +249,7 @@ def check_rules() -> None:
 @dataclass(frozen=True)
 class Sample:
     at: float
-    api_cpu: float  # percent of one CPU
+    api_cpu: float  # percent of one CPU. Of two copies the middle, as for the memory
     api_mb: float
     db_cpu: float
     k6_cpu: float
@@ -263,17 +295,28 @@ class Watch:
         memory: dict[str, float] = {}
         for line in stats.stdout.splitlines():
             found = json.loads(line)
-            for name in ("api", "db", "k6"):
-                if found["Name"].startswith(f"tpm-load-{name}-"):
+            for name in (*setup.copies, "db", "k6"):
+                if found["Name"].startswith((f"tpm-load-{name}-1", f"tpm-load-{name}-run")):
                     cpu[name] = float(found["CPUPerc"].rstrip("%"))
                     memory[name] = _mb(found["MemUsage"].split(" / ")[0])
-        told = call("GET", f"{API}/metrics", headers={"Authorization": "Bearer only-for-the-lab"})
-        used = next(
-            float(line.split()[-1])
-            for line in told.decode().splitlines()
-            if line.startswith('db_connections{state="in_use"}')
+        return Sample(
+            time.time(),
+            statistics.mean(cpu[name] for name in setup.copies),
+            statistics.mean(memory[name] for name in setup.copies),
+            cpu["db"],
+            cpu["k6"],
+            sum(connections(address) for address in setup.addresses),
         )
-        return Sample(time.time(), cpu["api"], memory["api"], cpu["db"], cpu["k6"], used)
+
+
+def connections(address: str) -> float:
+    """Each copy is asked itself: through the balancer nobody knows which one answers."""
+    told = call("GET", f"{address}/metrics", headers={"Authorization": "Bearer only-for-the-lab"})
+    return next(
+        float(line.split()[-1])
+        for line in told.decode().splitlines()
+        if line.startswith('db_connections{state="in_use"}')
+    )
 
 
 # --- one test --------------------------------------------------------------------------------
@@ -292,7 +335,7 @@ def run(test: str, image: str, *, ready: bool = False, **settings: object) -> Ou
     csv.unlink(missing_ok=True)
     chosen = [
         part
-        for name, value in {"TEST": test, **settings}.items()
+        for name, value in {"TEST": test, "TARGET": setup.target, **settings}.items()
         for part in ("-e", f"{name}={value}")
     ]
     with Watch() as watch:
@@ -305,10 +348,10 @@ def run(test: str, image: str, *, ready: bool = False, **settings: object) -> Ou
             )  # fmt: skip
         except subprocess.CalledProcessError as failed:
             raise SystemExit(f"k6 failed in {test}:\n{failed.stderr[-3000:]}") from None
-    container = compose("ps", "-aq", "api", stdout=subprocess.PIPE).stdout.strip()
-    state = json.loads(sh("docker", "inspect", container, stdout=subprocess.PIPE).stdout)[0]
-    if not state["State"]["Running"] or state["State"]["OOMKilled"]:
-        raise SystemExit(f"The API ended during {test}: {state['State']}")
+    containers = compose("ps", "-aq", *setup.copies, stdout=subprocess.PIPE).stdout.split()
+    for state in json.loads(sh("docker", "inspect", *containers, stdout=subprocess.PIPE).stdout):
+        if not state["State"]["Running"] or state["State"]["OOMKilled"]:
+            raise SystemExit(f"The API ended during {test}: {state['State']}")
     read = results.read(csv)
     # Before the first request k6 gets its visitors ready, with all the CPU it can find.
     sent = [r.at for requests in read.requests.values() for r in requests]
@@ -508,6 +551,46 @@ def long(rate: int, minutes: int) -> bool:
     return save("soak", {"rate": rate, "soak": soak("new", rate, minutes)})
 
 
+def copies(runs: int, rate: int) -> bool:
+    """One copy, and two that share their counts. Everything else is the same."""
+    global setup
+    build(None)
+    fill("new")
+    found: dict[str, Any] = {name: {"steps": [], "mixed": [], "last_places": []} for name in SETUPS}
+    for number in range(runs):
+        for name in SETUPS if number % 2 == 0 else reversed(SETUPS):
+            setup = SETUPS[name]
+            if number == 0:
+                look("new")
+            print(f"Run {number + 1} of {runs}, {name}", file=sys.stderr, flush=True)
+            found[name]["steps"].append(steps("new", COPIES_RATES))
+            found[name]["mixed"].append(mixed("new", rate))
+            found[name]["last_places"].append(last_places("new"))
+        good = save("copies", {"rate": rate, **found, "counting": counting()})
+    return good
+
+
+def counting() -> dict[str, Any]:
+    """What it costs to count in the database for all copies together."""
+    set_way(DELAY_MS)
+    told = compose("exec", "-T", "api", "python", "/lab/counts.py", stdout=subprocess.PIPE).stdout
+    found: dict[str, Any] = json.loads(told.splitlines()[-1])
+    # Without the delay, so that the database is what is busy.
+    set_way(0)
+    began = _db_seconds()
+    busy = compose(
+        "exec", "-T", "api", "python", "/lab/counts.py", "busy", stdout=subprocess.PIPE
+    ).stdout
+    done = json.loads(busy.splitlines()[-1])["counts"]
+    return {**found, "db_ms": (_db_seconds() - began) * 1000 / done}
+
+
+def _db_seconds() -> float:
+    """CPU time of the database's container so far."""
+    told = compose("exec", "-T", "db", "cat", "/sys/fs/cgroup/cpu.stat", stdout=subprocess.PIPE)
+    return int(told.stdout.split()[1]) / 1e6
+
+
 def profile(image: str, rate: int) -> None:
     """Where the API's time goes at this rate, for https://www.speedscope.app and in words."""
     fresh(image)
@@ -534,7 +617,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("what", choices=["short", "full", "soak", "profile", "prepare", "down"])
+    parser.add_argument(
+        "what", choices=["short", "full", "soak", "copies", "profile", "prepare", "down"]
+    )
     parser.add_argument("--old", help="a commit to compare with")
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--rate", type=int, default=20, help="requests a second")
@@ -559,6 +644,8 @@ def main() -> int:
         good = short(chosen.rate)
     elif chosen.what == "soak":
         good = long(chosen.rate, chosen.minutes)
+    elif chosen.what == "copies":
+        good = copies(chosen.runs, chosen.rate)
     else:
         good = full(chosen.old, chosen.runs, chosen.rate)
     print((OUT / f"{chosen.what}.md").read_text())
