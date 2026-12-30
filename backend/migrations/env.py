@@ -3,6 +3,7 @@ import logging
 from logging.config import fileConfig
 
 from alembic import context
+from sqlalchemy import text
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -29,6 +30,11 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
+# Copies of the API that start together all want to apply the migrations. The first one holds this
+# lock until it is done. The others wait as they do for a table, and then find nothing to do.
+ONE_AT_A_TIME = text("SELECT pg_advisory_xact_lock(hashtext('migrations'))")
+
+
 def _do_run(connection: Connection) -> None:
     context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
     with context.begin_transaction():
@@ -53,7 +59,9 @@ async def run_migrations_online() -> None:
         while True:
             left -= 1
             try:
-                async with engine.connect() as connection:
+                # The lock has a connection of its own: some migrations commit half way.
+                async with engine.connect() as gate, engine.connect() as connection:
+                    await gate.execute(ONE_AT_A_TIME)
                     await connection.run_sync(_do_run)
                 return
             except DBAPIError as exc:

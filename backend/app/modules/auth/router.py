@@ -129,12 +129,17 @@ async def login(
     limiter: RateLimiterDep,
 ) -> TokenResponse:
     email = body.email.lower()
-    await limiter.hit(rate_policies.LOGIN, client_ip(request), email, request=request)
-    await limiter.hit(rate_policies.LOGIN_PER_EMAIL, email, request=request)
+    # Here and not in `rate_limit()`, which reads the body as it was sent: one email can be written
+    # in many ways, and each would have its own count.
+    await limiter.hit_all(
+        (rate_policies.LOGIN, (client_ip(request), email)),
+        (rate_policies.LOGIN_PER_EMAIL, (email,)),
+        request=request,
+    )
     try:
         pair = await AuthService(session, settings).login(body.email, body.password, request)
     except UnauthenticatedError:
-        note_failure(request)  # after a few, this address needs the bot check
+        await note_failure(request)  # after a few, this address needs the bot check
         raise
     return _token_response(pair, response, settings)
 
@@ -404,8 +409,7 @@ async def list_identities(
     ),
     response_model=IdentitiesOut,
     dependencies=[
-        rate_limit(rate_policies.LOGIN_PER_IP),
-        rate_limit(rate_policies.GOOGLE_LINK),
+        rate_limit(rate_policies.LOGIN_PER_IP, rate_policies.GOOGLE_LINK),
     ],
 )
 async def link_google(

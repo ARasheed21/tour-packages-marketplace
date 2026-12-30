@@ -1,5 +1,6 @@
 """The bot check (GW§8.8), against a pretend Turnstile."""
 
+import asyncio
 from typing import Any
 
 import httpx
@@ -17,6 +18,7 @@ from app.gateway import (
     note_failure,
 )
 from app.gateway.human import RecentFailures
+from app.gateway.ratelimit import RateLimiter
 from tests.unit.gateway.helpers import bare_app, client
 
 
@@ -114,7 +116,7 @@ async def test_only_an_address_with_several_failures_needs_it() -> None:
 
     @app.post("/api/v1/login", dependencies=[human_check_after_failures()])
     async def login(request: Request) -> None:
-        note_failure(request)
+        await note_failure(request)
 
     async with client(app) as c, client(app, "10.0.0.2") as other:
         seen = [(await c.post("/api/v1/login")).status_code for _ in range(4)]
@@ -125,15 +127,13 @@ async def test_only_an_address_with_several_failures_needs_it() -> None:
         assert (await other.post("/api/v1/login")).status_code == 200
 
 
-def test_failures_are_forgotten_and_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
-    now = [0.0]
-    monkeypatch.setattr("app.gateway.human.time.monotonic", lambda: now[0])
-    failures = RecentFailures(threshold=2, window=10, max_addresses=2)
-    failures.add("a")
-    failures.add("a")
-    assert failures.suspicious("a")
-    now[0] = 11
-    assert not failures.suspicious("a")
-    for address in ("b", "b", "c", "d"):
-        failures.add(address)
-    assert not failures.suspicious("b")  # pushed out
+async def test_failures_add_up_over_copies_and_are_forgotten() -> None:
+    together = RateLimiter()
+    one, two = (RecentFailures(together, threshold=2, window=1) for _ in range(2))
+    await one.add("a")
+    assert not await two.suspicious("a")
+    await two.add("a")
+    assert await one.suspicious("a") and await two.suspicious("a")
+    assert not await one.suspicious("b")
+    await asyncio.sleep(1.1)
+    assert not await one.suspicious("a")

@@ -20,7 +20,7 @@ from app.gateway.clock import Clock, utc_now
 from app.gateway.config import OriginLockMode
 from app.gateway.errors import error_response
 from app.gateway.metrics import GatewayMetrics
-from app.gateway.ports import BlockListSource
+from app.gateway.ports import BlockListSource, Counts
 from app.gateway.routes import CACHE_KEY, TIMEOUT_KEY
 from app.gateway.state import deadline_ctx
 
@@ -175,29 +175,24 @@ class BlockListGuard:
 
 
 class AutoBlocker:
-    """Counts rate-limited auth requests per address; past the threshold within an hour, the
-    address is blocked for a while (GW§6.4). In memory: one instance."""
+    """Counts rate-limited auth requests per address, over all copies of the app. At every
+    `threshold`-th within an hour the address is blocked for a while (GW§6.4)."""
 
-    WINDOW = 3600.0
+    WINDOW = 3600
 
-    def __init__(self, blocks: BlockList, threshold: int, seconds: int) -> None:
+    def __init__(self, blocks: BlockList, counts: Counts, threshold: int, seconds: int) -> None:
         self.blocks = blocks
+        self.counts = counts
         self.threshold = threshold
         self.seconds = seconds
-        self._hits: dict[str, list[float]] = {}
 
     async def limited(self, network: str) -> bool:
         """Count one; True when this one blocked the network. Never this machine itself."""
         if _loopback(network):
             return False
-        now = time.monotonic()
-        recent = [t for t in self._hits.get(network, []) if now - t < self.WINDOW]
-        recent.append(now)
-        if len(recent) < self.threshold:
-            self._hits[network] = recent
-            self._forget_old(now)
+        # Exactly one request gets each number, so two copies never block for the same one.
+        if await self.counts.add(f"refused/{network}", self.WINDOW) % self.threshold:
             return False
-        self._hits.pop(network, None)
         try:
             await self.blocks.block(network, "auto", self.seconds)
         except Exception as exc:
@@ -205,10 +200,6 @@ class AutoBlocker:
             return False
         log.warning("auto_blocked", seconds=self.seconds)
         return True
-
-    def _forget_old(self, now: float) -> None:
-        if len(self._hits) > 10_000:  # bounded: drop addresses with nothing recent
-            self._hits = {k: v for k, v in self._hits.items() if v and now - v[-1] < self.WINDOW}
 
 
 def _loopback(network: str) -> bool:

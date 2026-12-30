@@ -1,7 +1,8 @@
 """Tell a person by email when the API breaks, instead of waiting for a user to complain."""
 
+import asyncio
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 
 import structlog
@@ -9,12 +10,14 @@ from starlette.types import Scope
 
 from app.core.daily import count_today, forget_today
 from app.core.email import Email, EmailSender, send_quietly
+from app.core.pauses import claim, set_pause
 from app.core.worker import Sessions
 
 log = structlog.get_logger()
 
 COOLDOWN_SECONDS = 3600  # one broken route must not use up the day's emails
 RETRY_SECONDS = 300  # when the alert itself could not be sent
+DATABASE_SECONDS = 2.0  # it may be what is broken
 
 
 @dataclass(frozen=True)
@@ -27,7 +30,8 @@ class Problem:
 
 
 class ErrorAlerts:
-    """Each kind of problem has its own cooldown, so one never hides the other."""
+    """Each kind of problem has its own cooldown, so one never hides the other. All copies of the
+    API share it."""
 
     def __init__(
         self,
@@ -135,10 +139,30 @@ class ErrorAlerts:
         if self.to is None or now < self._quiet_until.get(kind, 0.0):
             return False
         self._quiet_until[kind] = now + COOLDOWN_SECONDS
+        if not await self._first_copy(kind):
+            # Another copy of the API is telling them. If that didn't work, we try next time.
+            self._quiet_until[kind] = now + RETRY_SECONDS
+            return False
         sent = await send_quietly(self._sender(), Email(self.to, subject, body))
         if not sent:
             self._quiet_until[kind] = now + RETRY_SECONDS
+            await self._ask(lambda sessions: set_pause(sessions, kind, RETRY_SECONDS))
         return sent
+
+    async def _first_copy(self, kind: str) -> bool:
+        if kind == "database":
+            return True  # it can't be asked, so each copy tells
+        claimed = await self._ask(lambda sessions: claim(sessions, kind, COOLDOWN_SECONDS))
+        return claimed is not False  # better two emails than none
+
+    async def _ask[T](self, question: Callable[[Sessions], Awaitable[T]]) -> T | None:
+        """None: the database didn't answer, and an alert doesn't wait for it."""
+        try:
+            async with asyncio.timeout(DATABASE_SECONDS):
+                return await question(self._sessions())
+        except Exception as exc:
+            log.warning("alert_pause_failed", error=type(exc).__name__)
+            return None
 
 
 def _alert(problem: Problem) -> str:

@@ -7,6 +7,7 @@ import pytest
 from fastapi import FastAPI
 
 from app.gateway import GatewayConfig, GatewayPorts, budget
+from app.gateway.ratelimit import RateLimiter
 from tests.unit.gateway.helpers import bare_app, client
 
 # --- origin lock ------------------------------------------------------------------------
@@ -275,7 +276,23 @@ async def test_this_machine_is_never_blocked_by_itself() -> None:
     from app.gateway.protect import AutoBlocker, BlockList
 
     source = Blocks()
-    blocker = AutoBlocker(BlockList(source, GatewayMetrics()), threshold=1, seconds=60)
+    blocker = AutoBlocker(
+        BlockList(source, GatewayMetrics()), RateLimiter(), threshold=1, seconds=60
+    )
     assert await blocker.limited("127.0.0.1") is False
     assert await blocker.limited("203.0.113.1") is True
+    assert source.added == [("203.0.113.1", "auto")]
+
+
+async def test_refusals_add_up_over_copies_and_block_once() -> None:
+    from app.gateway import GatewayMetrics
+    from app.gateway.protect import AutoBlocker, BlockList
+
+    source, together = Blocks(), RateLimiter()
+    copies = [
+        AutoBlocker(BlockList(source, GatewayMetrics()), together, threshold=4, seconds=60)
+        for _ in range(2)
+    ]
+    blocked = [await copies[i % 2].limited("203.0.113.1") for i in range(5)]
+    assert blocked == [False, False, False, True, False]
     assert source.added == [("203.0.113.1", "auto")]

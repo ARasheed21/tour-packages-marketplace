@@ -2,9 +2,7 @@
 implementation, and a route dependency. When the service can't answer, the form goes through
 (fail open): the rate limits still apply, and it is logged and counted."""
 
-import time
 import uuid
-from collections import OrderedDict
 from typing import Annotated, Any
 
 import httpx
@@ -15,7 +13,7 @@ from app.gateway.client import client_ip
 from app.gateway.errors import GatewayError
 from app.gateway.metrics import GatewayMetrics
 from app.gateway.outbound import ResilientClient
-from app.gateway.ports import HumanCheck
+from app.gateway.ports import Counts, HumanCheck
 from app.gateway.runtime import gateway_of
 
 log = structlog.get_logger("gateway")
@@ -84,27 +82,19 @@ class Turnstile:
 
 
 class RecentFailures:
-    """Failed sign-ins per address within a window. In memory: one instance."""
+    """Failed sign-ins per address within a window, over all copies of the app."""
 
-    def __init__(
-        self, threshold: int = 3, window: float = 900.0, max_addresses: int = 10_000
-    ) -> None:
+    def __init__(self, counts: Counts, threshold: int = 3, window: int = 900) -> None:
+        self.counts = counts
         self.threshold = threshold
         self.window = window
-        self.max_addresses = max_addresses
-        self._hits: OrderedDict[str, list[float]] = OrderedDict()
 
-    def add(self, address: str) -> None:
-        now = time.monotonic()
-        recent = [t for t in self._hits.pop(address, []) if now - t < self.window]
-        self._hits[address] = [*recent, now][-self.threshold :]
-        while len(self._hits) > self.max_addresses:  # bounded: the oldest go first
-            self._hits.popitem(last=False)
+    async def add(self, address: str) -> None:
+        await self.counts.add(f"failed-sign-in/{address}", self.window)
 
-    def suspicious(self, address: str) -> bool:
-        now = time.monotonic()
-        recent = [t for t in self._hits.get(address, []) if now - t < self.window]
-        return len(recent) >= self.threshold
+    async def suspicious(self, address: str) -> bool:
+        failed = await self.counts.count(f"failed-sign-in/{address}", self.window)
+        return failed >= self.threshold
 
 
 async def check_human(request: Request, check: HumanCheck, token: str | None) -> None:
@@ -137,13 +127,13 @@ def human_check_after_failures() -> Any:
         gateway = gateway_of(request)
         if gateway is None or gateway.human is None:
             return
-        if gateway.failures.suspicious(client_ip(request)):
+        if await gateway.failures.suspicious(client_ip(request)):
             await check_human(request, gateway.human, x_human_check)
 
     return Depends(_human)
 
 
-def note_failure(request: Request) -> None:
+async def note_failure(request: Request) -> None:
     gateway = gateway_of(request)
     if gateway is not None:
-        gateway.failures.add(client_ip(request))
+        await gateway.failures.add(client_ip(request))

@@ -15,7 +15,7 @@ from app.core.api_docs import install_api_docs
 from app.core.audit_context import AuditContextMiddleware
 from app.core.clock import utc_now
 from app.core.config import Settings, get_settings
-from app.core.db import create_engine_from_settings, create_sessionmaker
+from app.core.db import create_counts_engine, create_engine_from_settings, create_sessionmaker
 from app.core.email import ProviderHealth, create_email_sender
 from app.core.errors import ErrorEnvelope, register_exception_handlers
 from app.core.logging import configure_logging
@@ -26,7 +26,6 @@ from app.core.storage import create_private_storage, create_storage, serve_priva
 from app.core.worker import MAX_ERRORS_IN_A_ROW, Sessions, Worker
 from app.gateway import (
     GatewayPorts,
-    MemoryStore,
     PostgresStore,
     RateLimiter,
     default_limits,
@@ -160,6 +159,8 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             with suppress(asyncio.CancelledError):
                 await task
     await app.state.engine.dispose()
+    if app.state.counts_engine is not None:
+        await app.state.counts_engine.dispose()
     await telemetry.stop()
 
 
@@ -189,11 +190,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lambda: app.state.email_sender,
         lambda: app.state.worker.sessions,
     )
-    store = (
-        PostgresStore(app.state.sessionmaker)
-        if settings.rate_limit_store == "postgres"
-        else MemoryStore()
-    )
+    app.state.counts_engine = None
+    store = None
+    if settings.rate_limit_store == "postgres":
+        app.state.counts_engine = create_counts_engine(settings)
+        store = PostgresStore(
+            create_sessionmaker(app.state.counts_engine),
+            secret=settings.jwt_secret.get_secret_value().encode(),
+        )
     app.state.rate_limiter = RateLimiter(
         enabled=settings.environment != "test", store=store, metrics=app.state.metrics
     )
@@ -251,6 +255,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             block_source=SqlBlockListSource(app.state.sessionmaker),
             idempotency=idempotency_store(app.state.sessionmaker),
             human=human_check_service(settings, app.state.metrics),
+            counts=app.state.rate_limiter,
         ),
         metrics=app.state.metrics,
         on_error=app.state.error_alerts.unexpected_error,

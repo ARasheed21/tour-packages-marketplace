@@ -62,6 +62,16 @@ class BlockListSource(Protocol):
         ...
 
 
+class Counts(Protocol):
+    """Counts over all copies of the app. A `RateLimiter` is one."""
+
+    async def add(self, key: str, seconds: int) -> int:
+        """Count one more, and return how many there are in this window of time."""
+        ...
+
+    async def count(self, key: str, seconds: int) -> int: ...
+
+
 class HumanCheck(Protocol):
     async def verify(self, token: str, address: str | None) -> bool:
         """Whether the token shows a person. True when the service can't tell (fail open)."""

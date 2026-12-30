@@ -81,7 +81,8 @@ class Settings(BaseSettings):
     max_in_flight: int = Field(default=64, ge=1)
     # Seconds a request may take (504 TIMEOUT after). Statements get one second less.
     request_budget_seconds: float = Field(default=15.0, ge=2.0)
-    # Where rate-limit counts live: "memory" (one instance) or "postgres" (several).
+    # Where the limits that must not double are counted: "memory" (one copy of the API) or
+    # "postgres" (several, docs/runbooks/copies.md). The general limits stay in memory.
     rate_limit_store: Literal["memory", "postgres"] = "memory"
     # Needed to read /metrics anywhere but on a developer's machine.
     metrics_token: SecretStr | None = None
