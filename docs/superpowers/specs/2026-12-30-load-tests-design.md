@@ -34,7 +34,7 @@ After each test one query checks that the places taken on every date equal its o
 
 The mix, by request: tour list 40%, tour page 15%, its dates 10%, its reviews 5%, categories, destinations and features 15%, sentence search 5%, own bookings and profile 6%, sign-in 1%, booking 3%. In front of the API the website's edge keeps public answers for 60 seconds, so live the API sees fewer of the public ones than visitors ask for. The mix is meant to be harder than live.
 
-The goal of the reliability design is 50 mixed requests a second. The tests found the limit far below it, so the weekly test asks for 20 a second, which the API has to keep. `steps` shows how far it is from the 50.
+The goal of the reliability design is 50 mixed requests a second. The limit is now about there, and GitHub's machines differ. So the weekly test asks for 20 a second, which has to hold on any of them. `steps` looks for the limit.
 
 ## Choices
 
