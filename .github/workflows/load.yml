@@ -16,6 +16,7 @@ on:
         default: origin/main
   push:
     branches: ["load/**"]
+    paths-ignore: ["docs/**", "**.md"]
   pull_request:
     paths: ["infra/load/**", ".github/actions/load-report/**", ".github/workflows/load.yml"]
 
