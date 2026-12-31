@@ -1,0 +1,29 @@
+name: Staging
+
+# After each merge: Railway and Cloudflare put `main` on the staging site by themselves. This waits
+# until both run the commit, and then books a tour there. Release only takes commits that passed.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One after the other: two at once would each wait for their own version. Of several that wait,
+# GitHub keeps the newest.
+concurrency:
+  group: staging
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait for this version, then book a tour with it
+        run: >-
+          python3 backend/scripts/smoke.py https://tour-packages-staging.ara4eed21.workers.dev
+          --api https://tour-packages-staging.up.railway.app
+          --version "$GITHUB_SHA" --wait 1200 --write

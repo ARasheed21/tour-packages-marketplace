@@ -12,7 +12,7 @@ from app.modules.bookings.models import Booking, BookingStatus
 from app.modules.catalog.models import Category
 from app.modules.reviews.models import Review
 from app.modules.tours.models import Tour, TourDate, TourFeature, TourStatus
-from app.modules.users.models import ApprovalStatus, ProviderProfile
+from app.modules.users.models import ApprovalStatus, ProviderProfile, UserRole
 from app.tour_features import FEATURE_KEYS
 from scripts.seed import (
     DATE_WEEKS,
@@ -161,6 +161,8 @@ async def test_a_database_of_real_people_is_recognised(
     db_session: AsyncSession, media_root: Path
 ) -> None:
     assert not await somebody_elses(db_session)  # empty
+    await make_user(db_session, role=UserRole.admin)
+    assert not await somebody_elses(db_session)  # as entrypoint.sh leaves a new one
     await make_user(db_session, email="somebody@example.org")
     assert await somebody_elses(db_session)
     await seed(db_session, LocalStorage(str(media_root), "http://test/media"), OWN)

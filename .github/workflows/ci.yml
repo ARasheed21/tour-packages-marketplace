@@ -44,7 +44,14 @@ jobs:
               uv run --project ../../backend ruff format --check --config ../../backend/pyproject.toml .)
           done
       - run: uv run mypy
-      - run: uv run pytest -q
+      # Fails below `fail_under` in pyproject.toml. docs/runbooks/release.md says how to raise it.
+      - run: uv run pytest -q --cov --cov-report=
+      - name: How much of the code the tests run
+        if: success() || failure()
+        run: |
+          { echo "### Test coverage of the API"; echo;
+            uv run coverage report --format=markdown --skip-covered --sort=cover | tee /dev/stderr;
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: OpenAPI contract is current
         run: uv run python scripts/export_openapi.py --check
       - name: Error catalog and authorization matrix are current
@@ -89,7 +96,7 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck
-      - run: npm test
+      - run: npm test -- --coverage
       - run: npm run build
 
   # The backup scripts against a migrated database with sample data, on Neon's Postgres version.
@@ -152,6 +159,39 @@ jobs:
         run: |
           psql -q -d postgresql://tpm:tpm@localhost:5432/tpm -c 'CREATE DATABASE drill'
           TARGET_URL=postgresql://tpm:tpm@localhost:5432/drill infra/backup/drill.sh copies/*.tar.gpg
+
+  # Whether a rollback would work, and the rules of the release button.
+  rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: tpm
+          POSTGRES_PASSWORD: tpm
+          POSTGRES_DB: rollback
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tpm"
+          --health-interval 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: live
+          path: live-version
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: shellcheck infra/release/*.sh
+      - run: infra/release/test_may_release.sh
+      - name: The live version on a database with the new migrations
+        run: infra/release/old_code.sh live-version
+        env:
+          DATABASE: postgresql://tpm:tpm@localhost:5432/rollback
 
   # The built website, the Worker, the API and a database together, in a real browser.
   journeys:

@@ -122,8 +122,10 @@ def refuse_reason(
 
 
 async def somebody_elses(session: AsyncSession) -> bool:
-    """Whether people use this database who don't come from this sample: then it's a real one."""
-    if (await session.execute(select(User.id).limit(1))).first() is None:
+    """Whether people use this database who don't come from this sample: then it's a real one.
+    An admin alone doesn't count: a new environment starts with one."""
+    people = select(User.id).where(User.role != UserRole.admin).limit(1)
+    if (await session.execute(people)).first() is None:
         return False
     return await AuthRepository(session).get_user_by_email(PROVIDER) is None
 

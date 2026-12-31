@@ -1,0 +1,65 @@
+name: Release
+
+# The button that brings a commit from staging to the live site: it moves the branch `live`, and
+# Railway and Cloudflare deploy that branch. docs/runbooks/release.md
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: The commit (40 characters). Empty means the newest one on main
+        required: false
+        default: ""
+
+permissions: {}
+
+# Never two releases at once, and never one that stops half way.
+concurrency:
+  group: release
+
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write  # to move the branch
+      actions: read    # to see whether the commit passed
+    outputs:
+      commit: ${{ steps.check.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: check
+        name: May this commit go live?
+        run: infra/release/may_release.sh "$COMMIT"
+        env:
+          COMMIT: ${{ inputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+      - name: Move the branch live
+        run: git push origin "$COMMIT:refs/heads/live"
+        env:
+          COMMIT: ${{ steps.check.outputs.commit }}
+
+  check:
+    needs: move
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait for this version on the live site, then read a few pages
+        run: >-
+          python3 backend/scripts/smoke.py https://tour-packages.ara4eed21.workers.dev
+          --api https://tour-packages-marketplace-production.up.railway.app
+          --version "$COMMIT" --wait 1200
+        env:
+          COMMIT: ${{ needs.move.outputs.commit }}
+      - name: How to go back
+        if: failure()
+        run: |
+          {
+            echo "### The live site needs a look"
+            echo "The step above says what is wrong. To go back, follow [the runbook]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/main/docs/runbooks/rollback.md)."
+          } >> "$GITHUB_STEP_SUMMARY"

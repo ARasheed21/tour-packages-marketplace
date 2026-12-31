@@ -33824,6 +33824,7 @@
     },
     "/health": {
       "get": {
+        "description": "`version` is the commit that runs, when the host says so. A release waits for it.",
         "operationId": "health_health_get",
         "responses": {
           "200": {

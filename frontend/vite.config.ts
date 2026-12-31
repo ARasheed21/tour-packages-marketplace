@@ -60,6 +60,13 @@ export default defineConfig(({ mode }) => {
       css: false,
       restoreMocks: true,
       testTimeout: 20_000,
+      coverage: {
+        // Only with `npm test -- --coverage`. Raised by hand: docs/runbooks/release.md.
+        include: ["src/**/*.{ts,tsx}", "worker/**/*.ts", "build/**/*.ts"],
+        exclude: ["src/api/schema.d.ts", "src/test/**", "**/*.test.{ts,tsx}"],
+        reporter: ["text-summary"],
+        thresholds: { statements: 94, branches: 86.5, functions: 94, lines: 95 },
+      },
     },
   };
 });

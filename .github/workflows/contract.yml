@@ -1,0 +1,38 @@
+name: Contract
+
+# Compares the API's description with the one that is live. A change that would break the live
+# website, or somebody's script, fails: people keep an old page open for hours, and the API and the
+# website never go live at the same second. docs/runbooks/release.md says what to do.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contract-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  breaking:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: git fetch --depth 1 origin live && git show FETCH_HEAD:docs/openapi.json > "$RUNNER_TEMP/live.json"
+      - name: Nothing that is live breaks
+        env:
+          PLANNED: ${{ contains(github.event.pull_request.labels.*.name, 'breaking-change') }}
+        run: |
+          cp docs/openapi.json "$RUNNER_TEMP/new.json"
+          status=0
+          docker run --rm -v "$RUNNER_TEMP:/specs:ro" tufin/oasdiff:v1.11.7 \
+            breaking /specs/live.json /specs/new.json --fail-on ERR --format text > changes.txt || status=$?
+          cat changes.txt
+          { echo "### Breaking changes of the API"; echo '```'; cat changes.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" = 1 ] && [ "$PLANNED" = true ]; then
+            echo "Planned: the pull request has the label breaking-change."
+            exit 0
+          fi
+          exit "$status"
