@@ -229,10 +229,14 @@ class Lab:
     def _address(self, service: str, port: int, scheme: str = "http") -> str:
         return f"{scheme}://" + compose("port", service, str(port)).stdout.strip()
 
+    def begin_api(self) -> None:
+        """Starts it, if it isn't running, and doesn't wait."""
+        compose("up", "-d", "--no-deps", *COPIES)
+
     def start_api(self) -> float:
         """Starts it, if it isn't running. How long until it was ready."""
         started = time.monotonic()
-        compose("up", "-d", "--no-deps", *COPIES)
+        self.begin_api()
         self.copies = {name: self._client(name) for name in COPIES}
         for name, copy in self.copies.items():
             wait_until(name, lambda copy=copy: copy.get("/ready").is_success, 90)

@@ -50,17 +50,18 @@ def test_a_deploy_lets_an_open_booking_finish(lab: Lab) -> None:
 @pytest.mark.parametrize("saving", [True, False], ids=["while saving", "before saving"])
 def test_in_an_event(lab: Lab, saving: bool) -> None:
     """A booking's event becomes the provider's notification."""
-    # Longer than a start of both copies: the first one begins with the event while the second one
-    # still starts, and the hold must not be over by then.
-    with lab.held("notifications", saving=saving, seconds=10):
+    with lab.held("notifications", saving=saving, seconds=3):
         _, booking = lab.booked()
         for _ in range(2):
             lab.wait_for_hold()
             lab.kill()
             lab.wait_for_no_hold()
-            lab.start_api()
+            # The event is the first thing it does. Waiting until all copies are ready, and known to
+            # the balancer, takes longer than the hold, which would then be over.
+            lab.begin_api()
             if saving:  # the first commit went through
                 break
+    lab.start_api()
     wait_until("the event is done", lambda: told_about(lab, booking) == "1")
 
 
