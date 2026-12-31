@@ -33,4 +33,23 @@
     "redact_query_string": true,
     "logs": { "enabled": true, "invocation_logs": false },
   },
+  // Staging, https://tour-packages-staging.<account>.workers.dev: `wrangler deploy --env staging`
+  // (docs/runbooks/staging.md). What isn't here is the same as above, except vars and ratelimits,
+  // which are never inherited.
+  "env": {
+    "staging": {
+      "name": "tour-packages-staging",
+      "vars": { "API_ORIGIN": "https://tour-packages-staging.up.railway.app" },
+      "ratelimits": [
+        {
+          "name": "EDGE_GENERAL",
+          "namespace_id": "1011",
+          "simple": { "limit": 600, "period": 60 },
+        },
+        { "name": "EDGE_AUTH", "namespace_id": "1012", "simple": { "limit": 60, "period": 60 } },
+      ],
+      // No scheduled jobs: they would keep the server and the database awake for nobody.
+      "triggers": { "crons": [] },
+    },
+  },
 }
