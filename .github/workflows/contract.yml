@@ -27,7 +27,7 @@ jobs:
         run: |
           cp docs/openapi.json "$RUNNER_TEMP/new.json"
           status=0
-          docker run --rm -v "$RUNNER_TEMP:/specs:ro" tufin/oasdiff:v1.11.7 \
+          docker run --rm -v "$RUNNER_TEMP:/specs:ro" tufin/oasdiff:v1.46.0 \
             breaking /specs/live.json /specs/new.json --fail-on ERR --format text > changes.txt || status=$?
           cat changes.txt
           { echo "### Breaking changes of the API"; echo '```'; cat changes.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
+import pytest
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -20,6 +21,7 @@ from app.core.email import (
     MailjetEmailSender,
     ProviderHealth,
 )
+from app.modules.notifications import delivery
 from app.modules.notifications.delivery import LEASE, MAX_ATTEMPTS, DeliveryStep
 from app.modules.notifications.models import (
     AttemptOutcome,
@@ -129,6 +131,52 @@ async def test_a_sent_email_is_recorded(sessions: Sessions) -> None:
         AttemptOutcome.sent,
     )
     assert (await step.run(sessions)).done == 0
+
+
+class _Slow:
+    """Says when an email is on its way, and answers when told to."""
+
+    def __init__(self) -> None:
+        self.on_its_way, self.answer = asyncio.Event(), asyncio.Event()
+        self.sent = 0
+
+    async def send(self, *_: Any, **__: Any) -> str:
+        self.sent += 1
+        self.on_its_way.set()
+        await self.answer.wait()
+        return "id"
+
+
+async def test_a_stop_waits_for_the_email_on_its_way(sessions: Sessions) -> None:
+    """A deploy stops the old version at any moment. What was sent is recorded, so that the new
+    version doesn't send it again, and no further one is begun."""
+    first, second = await _queue(sessions, 2)
+    slow = _Slow()
+    running = asyncio.create_task(_step(("slow", slow)).run(sessions))
+    await slow.on_its_way.wait()
+    running.cancel()
+    await asyncio.sleep(0.05)
+    assert not running.done()
+    slow.answer.set()
+    await asyncio.wait({running}, timeout=5)
+    assert running.cancelled()
+    states = {(await _get(sessions, id_)).status for id_ in (first, second)}
+    assert (slow.sent, states) == (1, {DeliveryStatus.sent, DeliveryStatus.sending})
+
+
+async def test_a_stop_doesnt_wait_forever(
+    sessions: Sessions, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The host would kill the server. The email comes again after its lease."""
+    monkeypatch.setattr(delivery, "FINISH_SECONDS", 0.05)
+    [delivery_id] = await _queue(sessions)
+    slow = _Slow()
+    running = asyncio.create_task(_step(("slow", slow)).run(sessions))
+    await slow.on_its_way.wait()
+    running.cancel()
+    await asyncio.wait({running}, timeout=5)
+    assert running.cancelled()
+    assert (await _get(sessions, delivery_id)).status is DeliveryStatus.sending
 
 
 async def test_failures_retry_and_go_dead_after_the_last_attempt(sessions: Sessions) -> None:
