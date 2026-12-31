@@ -1,0 +1,120 @@
+name: Release
+
+# The button that brings a commit from staging to the live site: it moves the branch `live`, and
+# Railway and Cloudflare deploy that branch. docs/runbooks/release.md
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: The commit (40 characters). Empty means the newest one on main
+        required: false
+        default: ""
+      breaking:
+        description: It removes something from the API on purpose
+        type: boolean
+        default: false
+
+permissions: {}
+
+# Never two releases at once, and never one that stops half way.
+concurrency:
+  group: release
+
+jobs:
+  allowed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      actions: read  # to see whether the commit passed
+    outputs:
+      commit: ${{ steps.check.outputs.commit }}
+      live: ${{ steps.check.outputs.live }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: check
+        name: May this commit go live?
+        run: infra/release/may_release.sh "$COMMIT"
+        env:
+          COMMIT: ${{ inputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+
+  # The pull request proved both against what was live then. Other releases may have come since.
+  way_back:
+    needs: allowed
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: tpm
+          POSTGRES_PASSWORD: tpm
+          POSTGRES_DB: rollback
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tpm"
+          --health-interval 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.allowed.outputs.commit }}
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.allowed.outputs.live }}
+          path: live-version
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: The live version works on a database with the new migrations
+        run: infra/release/old_code.sh live-version
+        env:
+          DATABASE: postgresql://tpm:tpm@localhost:5432/rollback
+      - name: Nothing that is live breaks
+        if: ${{ !inputs.breaking }}
+        run: infra/release/contract.sh live-version/docs/openapi.json docs/openapi.json
+
+  move:
+    needs: [allowed, way_back]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write  # to move the branch
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Move the branch live
+        run: git push origin "$COMMIT:refs/heads/live"
+        env:
+          COMMIT: ${{ needs.allowed.outputs.commit }}
+
+  check:
+    needs: [allowed, move]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait for this version on the live site, then read a few pages
+        run: >-
+          python3 backend/scripts/smoke.py https://tour-packages.ara4eed21.workers.dev
+          --api https://tour-packages-marketplace-production.up.railway.app
+          --version "$COMMIT" --wait 1200
+        env:
+          COMMIT: ${{ needs.allowed.outputs.commit }}
+      - name: How to go back
+        if: failure()
+        run: |
+          {
+            echo "### The live site needs a look"
+            echo "The step above says what is wrong. To go back, follow [the runbook]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/main/docs/runbooks/rollback.md)."
+          } >> "$GITHUB_STEP_SUMMARY"

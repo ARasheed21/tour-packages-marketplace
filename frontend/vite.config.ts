@@ -1,9 +1,12 @@
 /// <reference types="vitest/config" />
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite";
+
+import { headersFor, hostedSettings, TEST_SITE_BAR } from "./build/hosted.ts";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
@@ -21,8 +24,19 @@ export default defineConfig(({ mode }) => {
     ],
   };
 
+  const hosted = hostedSettings(env);
+  const staging: Plugin = {
+    name: "staging",
+    transformIndexHtml: () => (hosted.testSite ? [TEST_SITE_BAR] : []),
+    // Vite has copied public/ by then.
+    writeBundle: ({ dir = "dist" }) => {
+      const file = `${dir}/_headers`;
+      writeFileSync(file, headersFor(readFileSync(file, "utf8"), hosted));
+    },
+  };
+
   return {
-    plugins: [react(), tailwindcss(), appVersion],
+    plugins: [react(), tailwindcss(), appVersion, staging],
     resolve: {
       alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
     },
@@ -46,6 +60,13 @@ export default defineConfig(({ mode }) => {
       css: false,
       restoreMocks: true,
       testTimeout: 20_000,
+      coverage: {
+        // Only with `npm test -- --coverage`. Raised by hand: docs/runbooks/release.md.
+        include: ["src/**/*.{ts,tsx}", "worker/**/*.ts", "build/**/*.ts"],
+        exclude: ["src/api/schema.d.ts", "src/test/**", "**/*.test.{ts,tsx}"],
+        reporter: ["text-summary"],
+        thresholds: { statements: 94, branches: 86.5, functions: 94, lines: 95 },
+      },
     },
   };
 });

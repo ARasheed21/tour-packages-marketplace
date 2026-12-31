@@ -4,7 +4,7 @@ The website runs on Cloudflare's free plan, which needs no credit card: the page
 
 ## Every change
 
-Merge a pull request to `main`. Cloudflare builds `frontend/` and puts it live in a few minutes. Open the website and look at a tour.
+Merge a pull request to `main`: Cloudflare builds it for the [staging site](staging.md). [The release button](release.md) then moves the branch `live`, and Cloudflare builds that for the live one in a few minutes.
 
 Before that, the `journeys` check on the pull request has run the whole story of a booking in a real browser, with the real API: [frontend/e2e](../../frontend/e2e/README.md).
 
@@ -15,10 +15,10 @@ A change to both the API and the website reaches the two hosts at slightly diffe
 ## The first setup
 
 1. **Cloudflare → Workers & Pages → Create → import a repository:** allow access to this repository only, then set:
-   - Project name `tour-packages` (the `name` in [wrangler.jsonc](../../frontend/wrangler.jsonc)), production branch `main`
+   - Project name `tour-packages` (the `name` in [wrangler.jsonc](../../frontend/wrangler.jsonc)), production branch `live`
    - Build command `npm run build`, deploy command `npx wrangler deploy`, root directory `frontend`
    - Builds for other branches: off
-   - Under the build settings, **Build watch paths:** include `frontend/*`
+   - Under the build settings, **Build watch paths:** include `*`. With `frontend/*`, a release that only changes the API would not rebuild the website, and the test after the release would wait for its version in vain
 2. **One secret on both sides.** Make it with `openssl rand -hex 32`, and save the same value as
    - `EDGE_SECRET` in Cloudflare → the Worker → Settings → Variables and Secrets, type **Secret** (its older name `PROXY_SECRET` works too)
    - `PROXY_SECRET` in Railway → the service → Variables
@@ -65,7 +65,7 @@ Google Auth Platform → Clients → "Tour Packages website" → Authorized Java
 
 ## Rolling back
 
-Cloudflare → the Worker → **Deployments** → the last good version → **⋮** → **Rollback**. It takes effect at once. The next merge to `main` deploys again, so revert the bad change on GitHub too.
+Cloudflare → the Worker → **Deployments** → the last good version → **⋮** → **Rollback**. It takes effect at once. The next [release](release.md) deploys again, so revert the bad change on GitHub too.
 
 A rollback of the website does not touch the API or the data. If the API is the broken part, see [Rolling back](rollback.md). If the change was in both, roll back the website first: the older website works with the newer API, but not always the other way around.
 

@@ -2971,7 +2971,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Health */
+        /**
+         * Health
+         * @description `version` is the commit that runs, when the host says so. A release waits for it.
+         */
         get: operations["health_health_get"];
         put?: never;
         post?: never;

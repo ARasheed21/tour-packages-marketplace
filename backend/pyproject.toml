@@ -36,6 +36,7 @@ dev = [
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
+    "pytest-cov>=6",
     "ruff>=0.17.7",
     "schemathesis>=4.35.3",
 ]
@@ -68,3 +69,14 @@ files = ["app"]
 [tool.ruff.lint.per-file-ignores]
 "scripts/*" = ["E402"]
 "migrations/versions/*" = ["E501"]
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+# SQLAlchemy runs its async work in greenlets.
+concurrency = ["greenlet", "thread"]
+
+[tool.coverage.report]
+precision = 1
+# CI measures 97.2. Raise it when that number goes up; never lower it to get a pull request through.
+fail_under = 97.0

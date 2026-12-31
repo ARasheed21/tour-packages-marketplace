@@ -2,9 +2,15 @@
 
 ## The new version is broken
 
-1. Railway → the service → **Deployments** → the last good one → **⋮** → **Rollback**. It reuses the old image. The free plan only offers this for 24 hours after a deployment was replaced. Later, revert the change on GitHub instead.
-2. A rollback also brings back the variables of that time. If a secret was replaced since, set it again.
-3. Check `/ready`, then log in.
+Which part? The older website works with the newer API, but not always the other way around. So the website may go back alone. If the API has to, and the release changed both, take the website back first.
+
+1. **The API:** Railway → environment **production** → the service → **Deployments** → the last good one → **⋮** → **Rollback**. It reuses the old image. The free plan only offers this for 24 hours after a deployment was replaced. Later, revert the change on GitHub and [release](release.md) that.
+2. **The website:** Cloudflare → **Workers & Pages → tour-packages → Deployments** → the last good one → **⋯** → **Rollback**.
+3. A rollback of the API also brings back the variables of that time. If a secret was replaced since, set it again.
+4. Check `/ready`, then log in.
+5. The branch `live` still names the bad version. Leave it: fix the fault with a pull request, and the next release goes on from there.
+
+How long it takes, from [the drills](#drills) on the staging site: about a minute for the API, and a quarter of a minute for the website.
 
 This works without touching the database, because migrations only add things in the release that introduces them. The older version sees that the database is ahead of it, says so in the deploy log, and starts anyway. Versions from before 2026-12-12 cannot do that: they refuse to start once a migration after `0006` is applied, so do not roll back past that day. Do not run `alembic downgrade` on the hosted database: it deletes data.
 
@@ -36,6 +42,20 @@ The first scheduled tick of the newer version, once it is back, corrects the "fr
 ### Back past price suggestions (migration `0034`)
 
 Nothing to do. Older versions ignore the new tables, and prices taken from a suggestion are normal prices of a date. Suggestions left open end by themselves when the newer version is back.
+
+## Drills
+
+On 31 December 2026, on the staging site, with somebody asking for a page every two seconds:
+
+| What was wrong | What happened | Time |
+| --- | --- | --- |
+| A version that can't start | Railway gave up on it and kept the one before. Every page worked meanwhile | 87 s until it gave up |
+| A version that starts, but its search finds nothing | The [short test](release.md) failed at "a search" | 60 s to deploy, 2 s to notice |
+| Taking that version back | The old image ran, and the short test passed | 54 s, and 6 s for the test |
+| An older website | The old pages were back. For four seconds some visitors still got the newer ones | 12 to 16 s |
+| [Switching to a restored database](backups.md#how-long-a-restore-takes) | No page failed | 80 s |
+
+The goal is 10 minutes. What the drills can't time is a person who has to notice, so look at the Release run until it is green.
 
 ## The website can't reach the API after a change of the edge
 

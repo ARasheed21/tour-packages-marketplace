@@ -12,7 +12,7 @@ from typing import Any
 
 import structlog
 import tzdata  # type: ignore[import-untyped]
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.modules.settings.models import PlatformSetting
@@ -37,10 +37,14 @@ async def refresh_tour_times(
     sessions: Sessions, now: datetime, version: str | None = None, batch: int = BATCH
 ) -> int:
     """Recompute up to `batch` dates that haven't started, if the rules changed. Returns how
-    many dates moved. Safe to run twice at once: rows another run holds are skipped."""
+    many dates moved. When another copy of the API is doing it, this one leaves it alone."""
     version = version or str(tzdata.IANA_VERSION)
     async with sessions() as session, session.begin():
         if await _get(session, VERSION_KEY) == version:
+            return 0
+        # Two at once would both save the version, and one of them would fail.
+        alone = "SELECT pg_try_advisory_xact_lock(hashtextextended('tour-times-refresh', 0))"
+        if not await session.scalar(text(alone)):
             return 0
         progress = await _get(session, PROGRESS_KEY) or {}
         after = progress.get("after_id") if progress.get("version") == version else None

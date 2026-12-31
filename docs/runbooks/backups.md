@@ -29,7 +29,11 @@ Once a month the workflow **Drill** in `tour-packages-backups` practises it on G
 | Ask it questions | 2 s |
 | **Together** | **23 s** |
 
-The goal is 60 minutes. The computers need less than one of them, and most of the rest is for a person: noticing the problem, making the new database, and changing the address in Railway. That part has not been practised yet. When the data grows, look at the drill's numbers again.
+The goal is 60 minutes. The computers need less than one of them, and most of the rest is for a person: noticing the problem, making the new database, and changing the address in Railway.
+
+That last part was practised on the staging site on 31 December 2026. A new database, made from a moment 14 seconds in the past, was ready after 8 seconds. It had everything from before that moment, and not the booking made after it. Railway took 62 seconds to run the API on it, and no page failed meanwhile: the old copy answers until the new one is ready. So what people did in that minute is only in the old database, which is why the steps below stop writes first.
+
+When the data grows, look at the drill's numbers again.
 
 ## Restoring
 

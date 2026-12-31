@@ -229,10 +229,14 @@ class Lab:
     def _address(self, service: str, port: int, scheme: str = "http") -> str:
         return f"{scheme}://" + compose("port", service, str(port)).stdout.strip()
 
+    def begin_api(self) -> None:
+        """Starts it, if it isn't running, and doesn't wait."""
+        compose("up", "-d", "--no-deps", *COPIES)
+
     def start_api(self) -> float:
         """Starts it, if it isn't running. How long until it was ready."""
         started = time.monotonic()
-        compose("up", "-d", "--no-deps", *COPIES)
+        self.begin_api()
         self.copies = {name: self._client(name) for name in COPIES}
         for name, copy in self.copies.items():
             wait_until(name, lambda copy=copy: copy.get("/ready").is_success, 90)
@@ -257,7 +261,8 @@ class Lab:
         return httpx.Client(
             base_url=self._address(service, 8000),
             timeout=60,
-            limits=httpx.Limits(max_connections=100),
+            # Shorter than the API's 5 seconds, or a request meets a connection that just closed.
+            limits=httpx.Limits(max_connections=100, keepalive_expiry=3),
             headers={"X-Proxy-Secret": "the-edge-of-the-lab-the-edge-of-the-lab"},
         )
 
@@ -265,6 +270,13 @@ class Lab:
         """As when the host stops it, or it runs out of memory: no warning, no goodbye. All copies,
         unless some are named."""
         compose("kill", "-s", "KILL", *(copies or COPIES))
+
+    def stop_politely(self) -> float:
+        """As when a new version replaces it: SIGTERM, and 30 seconds until SIGKILL. How long until
+        it was gone."""
+        started = time.monotonic()
+        compose("stop", "-t", "30", *COPIES)
+        return time.monotonic() - started
 
     # --- the database -------------------------------------------------------------------
 

@@ -17,8 +17,10 @@ router = APIRouter(tags=["health"])
 
 
 @router.get("/health")
-async def health() -> dict[str, str]:
-    return {"status": "ok"}
+async def health(request: Request) -> dict[str, str]:
+    """`version` is the commit that runs, when the host says so. A release waits for it."""
+    settings: Settings = request.app.state.settings
+    return {"status": "ok"} | ({"version": settings.version} if settings.version else {})
 
 
 @router.get("/ready", responses=documents("DB_UNAVAILABLE"))
