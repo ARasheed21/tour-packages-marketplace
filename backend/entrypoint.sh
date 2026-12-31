@@ -11,7 +11,7 @@ if [ -n "$ADMIN_EMAIL" ] && [ -n "$ADMIN_PASSWORD" ]; then
 fi
 # The staging site shows sample data. The script refuses everywhere else, also with this setting.
 if [ "$SAMPLE_DATA" = "on" ]; then
-  python scripts/seed.py || echo "No sample data was added, see above." >&2
+  timeout 120 python scripts/seed.py || echo "No sample data was added, see above." >&2
 fi
 # One worker, although hosts may set WEB_CONCURRENCY: some state is kept in memory. A second copy of
 # the container works, see docs/runbooks/copies.md.

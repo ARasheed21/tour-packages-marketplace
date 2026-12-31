@@ -26,7 +26,8 @@ LOCAL = ("localhost", "127.0.0.1", "::1")
 STAGING = ("tour-packages-staging.ara4eed21.workers.dev",)
 VERSION_LENGTH = 12
 PAUSE_SECONDS = 10
-# How often a read is tried. A sleeping server answers 502 at first.
+# How often a read is tried. A sleeping server answers 502 at first, and just after a deploy a place
+# of Cloudflare's that doesn't have the website yet answers 404. A real fault stays.
 TRIES = 4
 
 
@@ -121,8 +122,10 @@ class Visitor:
             if turn:
                 time.sleep(self.pause)
             status, text = call(url, token=self.token)
-            if 0 < status < 500:
+            if status == 200:
                 break
+            if turn < TRIES - 1:
+                print(f"..  {what}: {status or 'no answer'}, trying again")
         return self._answer(status, text, 200, what)
 
     def post(self, path: str, body: dict[str, Any], expected: int, what: str) -> Any:

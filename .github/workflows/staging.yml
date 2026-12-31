@@ -10,10 +10,11 @@ on:
 permissions:
   contents: read
 
-# One after the other: two at once would each wait for their own version. Of several that wait,
-# GitHub keeps the newest.
+# The newest one only. Staging has moved on to it, so an older run would wait for a version that
+# never comes back. A cancelled commit can't be released, the newer one holds it too.
 concurrency:
   group: staging
+  cancel-in-progress: true
 
 jobs:
   check:

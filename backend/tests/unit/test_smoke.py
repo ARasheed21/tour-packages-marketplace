@@ -144,6 +144,14 @@ def test_a_wrong_answer_fails(site: Site, path: str, answer: tuple[int, Any]) ->
     assert run(site, "--write") == 1
 
 
+def test_a_place_that_doesnt_have_the_website_yet_is_asked_again(
+    site: Site, capsys: pytest.CaptureFixture[str]
+) -> None:
+    site.answers["/api/v1/tours/t1"] = [(404, "nothing here"), (200, TOUR)]
+    assert run(site) == 0
+    assert "404, trying again" in capsys.readouterr().out
+
+
 def test_a_search_that_finds_something_else_fails(site: Site) -> None:
     right = site.answers["/api/v1/tours"]
     site.answers["/api/v1/tours"] = [right, (200, {"items": [{"id": "t2", "title": "Luxor"}]})]
