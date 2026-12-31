@@ -4,7 +4,7 @@ A merge to `main` goes to the [staging site](staging.md). A person then brings i
 
 ## Every release
 
-1. Merge the pull request. **Actions → Staging** starts by itself: it waits until the staging site runs the commit, then books a tour there. It takes about 3 minutes, and CI on `main` about 16. Both have to be green.
+1. Merge the pull request. **Actions → Staging** starts by itself: it waits until the staging site runs the commit, then books a tour there. It takes about 3 minutes, and CI on `main` 25 to 35, because it now measures which lines the tests run. Both have to be green.
 2. Look at the change yourself on <https://tour-packages-staging.ara4eed21.workers.dev>.
 3. **Actions → Release → Run workflow**, on `main`. Leave the field empty for the newest commit, or paste the 40 characters of an older one that isn't live yet.
 4. The run must end green. It tried once more whether the version that is live now could come back, moved the branch `live`, waited until the live site runs the commit, and read a few pages there. It never writes anything on live.

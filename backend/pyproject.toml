@@ -78,3 +78,5 @@ concurrency = ["greenlet", "thread"]
 
 [tool.coverage.report]
 precision = 1
+# CI measures 97.2. Raise it when that number goes up; never lower it to get a pull request through.
+fail_under = 97.0
