@@ -266,6 +266,13 @@ class Lab:
         unless some are named."""
         compose("kill", "-s", "KILL", *(copies or COPIES))
 
+    def stop_politely(self) -> float:
+        """As when a new version replaces it: SIGTERM, and 30 seconds until SIGKILL. How long until
+        it was gone."""
+        started = time.monotonic()
+        compose("stop", "-t", "30", *COPIES)
+        return time.monotonic() - started
+
     # --- the database -------------------------------------------------------------------
 
     def _psql(self, *arguments: str) -> str:

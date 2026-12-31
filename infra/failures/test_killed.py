@@ -35,6 +35,18 @@ def test_while_a_booking_is_saved(lab: Lab) -> None:
     assert lab.book(trip).status_code == 201
 
 
+def test_a_deploy_lets_an_open_booking_finish(lab: Lab) -> None:
+    """The old version gets a warning. It answers who is waiting, and then goes by itself."""
+    trip = lab.trip()
+    with ThreadPoolExecutor() as pool, lab.held("bookings", seconds=6):
+        booking = pool.submit(lab.book, trip)
+        lab.wait_for_hold()
+        took = lab.stop_politely()
+        assert booking.result().status_code == 201
+    assert took < 20, "it was ended by its own limit, or killed"
+    lab.start_api()
+
+
 @pytest.mark.parametrize("saving", [True, False], ids=["while saving", "before saving"])
 def test_in_an_event(lab: Lab, saving: bool) -> None:
     """A booking's event becomes the provider's notification."""

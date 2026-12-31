@@ -3,7 +3,10 @@
     python scripts/seed.py
 
 Every account gets the password in SEED_PASSWORD (default "Passw0rd!"), so this refuses to
-run against anything but a local database."""
+run against anything but a local database. The one exception is the staging site: with
+SAMPLE_DATA=on, ENVIRONMENT=staging and a SEED_PASSWORD of its own, and only if the database has
+nobody in it but the people of this sample (docs/runbooks/staging.md). There it also adds new tour
+dates at every start, because the first ones pass."""
 
 import sys as _sys
 from pathlib import Path as _Path
@@ -15,7 +18,7 @@ import os
 import sys
 import uuid
 from dataclasses import dataclass
-from datetime import time, timedelta
+from datetime import date, time, timedelta
 from decimal import Decimal
 from io import BytesIO
 
@@ -28,8 +31,9 @@ from app import models_registry  # noqa: F401 - register every model with the ma
 from app.core.clock import utc_now, utc_today
 from app.core.security import hash_password
 from app.core.slugs import slugify
-from app.core.storage import LocalStorage, Storage
+from app.core.storage import Storage, create_storage
 from app.integrations.media import MarketplaceMediaAccess
+from app.integrations.search import search_context
 from app.media_config import PURPOSES
 from app.modules.auth.repository import AuthRepository
 from app.modules.bookings.models import Booking, BookingStatus
@@ -52,6 +56,8 @@ SECOND_TRAVELER = "seed-traveler-2@example.com"  # has a finished trip to review
 
 CATEGORIES = ["Adventure", "Culture and History", "Water Sports", "City Tours"]
 DESTINATIONS = [("Luxor", "EG"), ("Cairo", "EG"), ("Hurghada", "EG"), ("Dubai", "AE")]
+DEFAULT_PASSWORD = "Passw0rd!"
+DATE_WEEKS = (1, 2, 4, 8)
 ZONES = {"EG": "Africa/Cairo", "AE": "Asia/Dubai"}
 
 
@@ -97,13 +103,68 @@ BOOKINGS = [
 ]
 
 
-def refuse_reason(environment: str, database_url: str) -> str | None:
+def refuse_reason(
+    environment: str,
+    database_url: str,
+    sample_data: bool = False,
+    password: str = DEFAULT_PASSWORD,
+) -> str | None:
     """Why seeding must not run here, or None. The accounts have a well-known password."""
+    if sample_data and environment == "staging":
+        if password == DEFAULT_PASSWORD or len(password) < 12:
+            return "SEED_PASSWORD must be your own, with 12 characters or more."
+        return None
     if environment not in ("local", "test"):
         return f"ENVIRONMENT is {environment}; sample data is for local development only."
     if make_url(database_url).host not in ("localhost", "127.0.0.1", "::1", "db"):
         return "DATABASE_URL does not point at a local database."
     return None
+
+
+async def somebody_elses(session: AsyncSession) -> bool:
+    """Whether people use this database who don't come from this sample: then it's a real one."""
+    if (await session.execute(select(User.id).limit(1))).first() is None:
+        return False
+    return await AuthRepository(session).get_user_by_email(PROVIDER) is None
+
+
+async def top_up_dates(session: AsyncSession) -> int:
+    """New dates for the sample tours, so that there is always something to book."""
+    tours = await session.scalars(
+        select(Tour)
+        .join(ProviderProfile, ProviderProfile.id == Tour.provider_id)
+        .join(User, User.id == ProviderProfile.user_id)
+        .where(User.email == PROVIDER, Tour.status == TourStatus.published)
+    )
+    added = 0
+    for tour in tours.all():
+        dates = await session.execute(
+            select(TourDate.date, TourDate.capacity - TourDate.reserved_capacity).where(
+                TourDate.tour_id == tour.id, TourDate.date > utc_today() + timedelta(days=1)
+            )
+        )
+        places = {day: free for day, free in dates.all()}
+        for day in _days():
+            # A date some days away covers it too, or a start every day would add one every day.
+            if any(free > 0 and abs((day - other).days) <= 3 for other, free in places.items()):
+                continue
+            while day in places:  # sold out
+                day += timedelta(days=1)
+            add_date(session, tour, day)
+            places[day] = 12
+            added += 1
+    await session.commit()
+    return added
+
+
+def _days() -> list[date]:
+    return [utc_today() + timedelta(weeks=weeks) for weeks in DATE_WEEKS]
+
+
+def add_date(session: AsyncSession, tour: Tour, day: date) -> None:
+    tour_date = TourDate(tour_id=tour.id, date=day, start_time=start_of(tour), capacity=12)
+    place(tour_date, tour)
+    session.add(tour_date)
 
 
 def _picture(index: int) -> bytes:
@@ -362,15 +423,8 @@ async def add_tour(
         target=("tour", tour.id),
     )
     session.add(TourImage(tour_id=tour.id, media_id=item.id, alt_text=sample.title, sort_order=0))
-    for weeks in (1, 2, 4, 8):
-        day = TourDate(
-            tour_id=tour.id,
-            date=utc_today() + timedelta(weeks=weeks),
-            start_time=start_of(tour),
-            capacity=12,
-        )
-        place(day, tour)
-        session.add(day)
+    for day in _days():
+        add_date(session, tour, day)
 
 
 async def _run() -> int:
@@ -378,19 +432,31 @@ async def _run() -> int:
     from app.core.db import create_engine_from_settings, create_sessionmaker
 
     settings = get_settings()
-    reason = refuse_reason(settings.environment, settings.database_url)
+    password = os.environ.get("SEED_PASSWORD") or DEFAULT_PASSWORD
+    hosted = os.environ.get("SAMPLE_DATA") == "on"
+    reason = refuse_reason(settings.environment, settings.database_url, hosted, password)
     if reason:
         print(reason, file=sys.stderr)
         return 2
-    password = os.environ.get("SEED_PASSWORD", "Passw0rd!")
-    storage = LocalStorage(settings.media_root, settings.media_base_url)
+    storage = create_storage(settings)
     engine = create_engine_from_settings(settings)
+    sessions = create_sessionmaker(engine)
     try:
-        async with create_sessionmaker(engine)() as session:
+        async with sessions() as session:
+            if hosted and await somebody_elses(session):
+                print("This database has people who are not from the sample.", file=sys.stderr)
+                return 2
             added = await seed(session, storage, password)
+            if hosted:
+                added["new dates"] = await top_up_dates(session)
+        if hosted:
+            # Staging has no scheduled jobs, which would do this.
+            await search_context(settings, None, sessions, lambda: None).index.compare(sessions)
     finally:
         await engine.dispose()
     print("Added: " + ", ".join(f"{count} {what}" for what, count in added.items()))
+    if hosted:
+        return 0  # the host keeps what is printed here
     if added["accounts"]:
         print(f"New accounts use the password: {password}")
     print(f"  approved provider: {PROVIDER}")
