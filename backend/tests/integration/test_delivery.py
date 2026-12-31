@@ -163,8 +163,73 @@ async def test_a_stop_waits_for_the_email_on_its_way(sessions: Sessions) -> None
     assert not finishing.done()
     slow.answer.set()
     await asyncio.wait_for(finishing, 5)
-    states = {(await _get(sessions, id_)).status for id_ in (first, second)}
-    assert (slow.sent, states) == (1, {DeliveryStatus.sent, DeliveryStatus.sending})
+    rows = [await _get(sessions, id_) for id_ in (first, second)]
+    assert slow.sent == 1
+    # The other one is free at once: the new version doesn't wait for the lease to end.
+    assert {(r.status, r.attempts) for r in rows} == {
+        (DeliveryStatus.sent, 1),
+        (DeliveryStatus.pending, 0),
+    }
+
+
+@pytest.mark.parametrize("moment", ["_claim", "_renew"])
+async def test_a_stop_before_the_first_email_gives_all_back(
+    sessions: Sessions, monkeypatch: pytest.MonkeyPatch, moment: str
+) -> None:
+    """The database has saved the claim, and the worker is stopped before it hears that."""
+    ids = await _queue(sessions, 2)
+    seen: list[dict[str, Any]] = []
+    step = _step(("mailjet", _mailjet(200, seen)))
+    saved, go_on = asyncio.Event(), asyncio.Event()
+    real = getattr(step, moment)
+
+    async def slowly(*args: Any) -> Any:
+        result = await real(*args)
+        saved.set()
+        await go_on.wait()
+        return result
+
+    monkeypatch.setattr(step, moment, slowly)
+    running = asyncio.create_task(step.run(sessions))
+    await saved.wait()
+    running.cancel()
+    await asyncio.wait({running}, timeout=5)
+    assert running.cancelled()
+    go_on.set()
+    await asyncio.wait_for(step.finish(), 5)
+    rows = [await _get(sessions, id_) for id_ in ids]
+    assert [(r.status, r.attempts, r.lease_until) for r in rows] == [
+        (DeliveryStatus.pending, 0, None)
+    ] * 2
+    monkeypatch.undo()
+    assert (await step.run(sessions)).done == 2
+    assert len(seen) == 2
+
+
+async def test_only_its_own_emails_are_given_back(
+    sessions: Sessions, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It was away for longer than its lease, and another worker is sending the email."""
+    clock = Clock()
+    [delivery_id] = await _queue(sessions, clock=clock)
+    step, other = (_step(("mailjet", _mailjet(200, [])), clock=clock) for _ in range(2))
+    away = asyncio.Event()
+
+    async def never(*args: Any) -> bool:
+        away.set()
+        await asyncio.Event().wait()
+        return True
+
+    monkeypatch.setattr(step, "_renew", never)
+    running = asyncio.create_task(step.run(sessions))
+    await away.wait()
+    clock.now += delivery.LEASE + timedelta(seconds=1)
+    assert len(await other._claim(sessions)) == 1
+    running.cancel()
+    await asyncio.wait({running}, timeout=5)
+    await asyncio.wait_for(step.finish(), 5)
+    row = await _get(sessions, delivery_id)
+    assert (row.status, row.attempts) == (DeliveryStatus.sending, 2)
 
 
 async def test_a_stop_doesnt_wait_forever(

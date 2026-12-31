@@ -9,9 +9,10 @@ lease is renewed before each email, so a slow provider doesn't make another work
 import asyncio
 import random
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Any
 
 import structlog
 from sqlalchemy import and_, func, insert, or_, select, tuple_, update
@@ -99,11 +100,19 @@ class DeliveryStep(Step):
         self._batch_size = batch_size
         self._clock = clock
         self._rng = rng
-        self._on_its_way: set[asyncio.Task[DeliveryStatus | None]] = set()
+        self._on_its_way: set[asyncio.Task[Any]] = set()
+
+    def _go_on[T](self, work: Coroutine[Any, Any, T]) -> asyncio.Task[T]:
+        """Its own task, so that it goes on when `run` is cancelled: `finish` waits for it."""
+        task = asyncio.create_task(work)
+        self._on_its_way.add(task)
+        task.add_done_callback(self._on_its_way.discard)
+        return task
 
     async def finish(self) -> None:
         """When the server stops, before the database goes: an email that was sent while nobody
-        saved that would be sent again by the next version."""
+        saved that would be sent again by the next version, and one that is still claimed would
+        wait until its lease ends."""
         if not self._on_its_way:
             return
         _, late = await asyncio.wait(self._on_its_way, timeout=FINISH_SECONDS)
@@ -112,24 +121,64 @@ class DeliveryStep(Step):
         await asyncio.gather(*late, return_exceptions=True)
 
     async def run(self, sessions: Sessions) -> StepResult:
-        claimed = await self._claim(sessions)
+        claiming = self._go_on(self._claim(sessions))
+        begun: set[uuid.UUID] = set()
+        try:
+            claimed = await asyncio.shield(claiming)
+            dead = await self._send_all(sessions, claimed, begun)
+        except BaseException:  # also when it is cancelled, as by a deploy
+            self._go_on(self._give_back(sessions, claiming, begun))
+            raise
+        if dead and self._on_dead is not None:
+            await self._on_dead(dead)
+        async with sessions() as session, session.begin():
+            next_due = await _next_due(session)
+        return StepResult(done=len(claimed), next_due=next_due)
+
+    async def _send_all(
+        self, sessions: Sessions, claimed: list[_Claimed], begun: set[uuid.UUID]
+    ) -> int:
+        """How many are dead now. `begun` gets the ones that may have been sent."""
         channel = EmailChannel(self.sender)
         dead = 0
         for position, delivery in enumerate(claimed):
             if not await self._renew(sessions, claimed[position:]):
                 log.warning("delivery_taken_over", delivery_id=str(delivery.id))
                 continue
-            # Its own task, so that it goes on when this one is cancelled: `finish` waits for it.
-            one = asyncio.create_task(self._send_and_record(sessions, channel, delivery))
-            self._on_its_way.add(one)
-            one.add_done_callback(self._on_its_way.discard)
-            status = await asyncio.shield(one)
-            dead += status is DeliveryStatus.dead
-        if dead and self._on_dead is not None:
-            await self._on_dead(dead)
-        async with sessions() as session, session.begin():
-            next_due = await _next_due(session)
-        return StepResult(done=len(claimed), next_due=next_due)
+            begun.add(delivery.id)
+            one = self._go_on(self._send_and_record(sessions, channel, delivery))
+            dead += await asyncio.shield(one) is DeliveryStatus.dead
+        return dead
+
+    async def _give_back(
+        self,
+        sessions: Sessions,
+        claiming: asyncio.Task[list[_Claimed]],
+        begun: set[uuid.UUID],
+    ) -> None:
+        """Those that nobody began to send are free at once, for the next version or the next run.
+        If this fails, their lease ends by itself."""
+        try:
+            left = [(c.id, c.attempts) for c in await claiming if c.id not in begun]
+            if not left:
+                return
+            async with sessions() as session, session.begin():
+                await session.execute(
+                    update(D)
+                    .where(
+                        # Another worker that took one over has moved its attempts on.
+                        tuple_(D.id, D.attempts).in_(left),
+                        D.status == DeliveryStatus.sending,
+                    )
+                    .values(
+                        status=DeliveryStatus.pending,
+                        attempts=D.attempts - 1,
+                        lease_until=None,
+                        updated_at=func.now(),
+                    )
+                )
+        except Exception as exc:
+            log.warning("deliveries_not_given_back", error=type(exc).__name__)
 
     async def _claim(self, sessions: Sessions) -> list[_Claimed]:
         now = self._clock()
