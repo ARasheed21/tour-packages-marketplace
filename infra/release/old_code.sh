@@ -64,8 +64,11 @@ for _ in $(seq 120); do
   kill -0 "$api" 2>/dev/null || break
   sleep 0.5
 done
+# Its own short test, if it has one: a newer one may ask for what this version never had.
+smoke="$old/scripts/smoke.py"
+[[ -f "$smoke" ]] || smoke="$new/scripts/smoke.py"
 # Still ours, and not another one that has the port.
-if [[ "${ready:-}" != yes ]] || ! kill -0 "$api" 2>/dev/null || ! python3 "$new/scripts/smoke.py" "http://127.0.0.1:$port" --write; then
+if [[ "${ready:-}" != yes ]] || ! kill -0 "$api" 2>/dev/null || ! python3 "$smoke" "http://127.0.0.1:$port" --write; then
   tail -n 40 "$work/api.log"
   cat >&2 <<'WHY'
 The version that is live doesn't work with the database after these migrations, so there would be no

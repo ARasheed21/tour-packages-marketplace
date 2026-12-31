@@ -158,6 +158,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
+    await app.state.delivery_step.finish()  # also those that a cancelled request began
     await app.state.engine.dispose()
     if app.state.counts_engine is not None:
         await app.state.counts_engine.dispose()

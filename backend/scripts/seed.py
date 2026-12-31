@@ -57,6 +57,7 @@ SECOND_TRAVELER = "seed-traveler-2@example.com"  # has a finished trip to review
 CATEGORIES = ["Adventure", "Culture and History", "Water Sports", "City Tours"]
 DESTINATIONS = [("Luxor", "EG"), ("Cairo", "EG"), ("Hurghada", "EG"), ("Dubai", "AE")]
 DEFAULT_PASSWORD = "Passw0rd!"
+PROVIDER_TEXT = "Sample provider created by the seed script."
 DATE_WEEKS = (1, 2, 4, 8)
 ZONES = {"EG": "Africa/Cairo", "AE": "Asia/Dubai"}
 
@@ -127,7 +128,13 @@ async def somebody_elses(session: AsyncSession) -> bool:
     people = select(User.id).where(User.role != UserRole.admin).limit(1)
     if (await session.execute(people)).first() is None:
         return False
-    return await AuthRepository(session).get_user_by_email(PROVIDER) is None
+    # Its name alone isn't enough: anybody could register that address.
+    ours = (
+        select(User.id)
+        .join(ProviderProfile, ProviderProfile.user_id == User.id)
+        .where(User.email == PROVIDER, ProviderProfile.description == PROVIDER_TEXT)
+    )
+    return (await session.execute(ours)).first() is None
 
 
 async def top_up_dates(session: AsyncSession) -> int:
@@ -200,7 +207,7 @@ async def add_account(
             ProviderProfile(
                 user_id=user.id,
                 business_name=business_name,
-                description="Sample provider created by the seed script.",
+                description=PROVIDER_TEXT,
                 location="Luxor, Egypt",
                 contact_email=email,
                 approval_status=approval,

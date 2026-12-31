@@ -25,12 +25,8 @@ jobs:
         env:
           PLANNED: ${{ contains(github.event.pull_request.labels.*.name, 'breaking-change') }}
         run: |
-          cp docs/openapi.json "$RUNNER_TEMP/new.json"
           status=0
-          docker run --rm -v "$RUNNER_TEMP:/specs:ro" tufin/oasdiff:v1.46.0 \
-            breaking /specs/live.json /specs/new.json --fail-on ERR --format text > changes.txt || status=$?
-          cat changes.txt
-          { echo "### Breaking changes of the API"; echo '```'; cat changes.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          infra/release/contract.sh "$RUNNER_TEMP/live.json" docs/openapi.json || status=$?
           if [ "$status" = 1 ] && [ "$PLANNED" = true ]; then
             echo "Planned: the pull request has the label breaking-change."
             exit 0

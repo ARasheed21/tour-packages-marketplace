@@ -9,11 +9,9 @@ lease is renewed before each email, so a slow provider doesn't make another work
 import asyncio
 import random
 import uuid
-from collections.abc import Awaitable, Callable, Coroutine
-from contextlib import suppress
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any
 
 import structlog
 from sqlalchemy import and_, func, insert, or_, select, tuple_, update
@@ -101,6 +99,17 @@ class DeliveryStep(Step):
         self._batch_size = batch_size
         self._clock = clock
         self._rng = rng
+        self._on_its_way: set[asyncio.Task[DeliveryStatus | None]] = set()
+
+    async def finish(self) -> None:
+        """When the server stops, before the database goes: an email that was sent while nobody
+        saved that would be sent again by the next version."""
+        if not self._on_its_way:
+            return
+        _, late = await asyncio.wait(self._on_its_way, timeout=FINISH_SECONDS)
+        for task in late:
+            task.cancel()
+        await asyncio.gather(*late, return_exceptions=True)
 
     async def run(self, sessions: Sessions) -> StepResult:
         claimed = await self._claim(sessions)
@@ -110,7 +119,11 @@ class DeliveryStep(Step):
             if not await self._renew(sessions, claimed[position:]):
                 log.warning("delivery_taken_over", delivery_id=str(delivery.id))
                 continue
-            status = await _to_the_end(self._send_and_record(sessions, channel, delivery))
+            # Its own task, so that it goes on when this one is cancelled: `finish` waits for it.
+            one = asyncio.create_task(self._send_and_record(sessions, channel, delivery))
+            self._on_its_way.add(one)
+            one.add_done_callback(self._on_its_way.discard)
+            status = await asyncio.shield(one)
             dead += status is DeliveryStatus.dead
         if dead and self._on_dead is not None:
             await self._on_dead(dead)
@@ -250,20 +263,6 @@ class DeliveryStep(Step):
             log.error("delivery_dead", **fields)
         else:
             log.warning("delivery_failed", status=status.value, **fields)
-
-
-async def _to_the_end[T](work: Coroutine[Any, Any, T]) -> T:
-    """`work`, also when the server stops meanwhile. An email that was sent while nobody saved that
-    would be sent again by the next version."""
-    task = asyncio.create_task(work)
-    try:
-        return await asyncio.shield(task)
-    except asyncio.CancelledError:
-        await asyncio.wait({task}, timeout=FINISH_SECONDS)
-        task.cancel()  # nothing happens if it is done
-        with suppress(Exception, asyncio.CancelledError):
-            await task
-        raise
 
 
 async def queue_depth(session: AsyncSession) -> dict[str, int]:

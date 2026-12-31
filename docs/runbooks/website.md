@@ -65,7 +65,7 @@ Google Auth Platform → Clients → "Tour Packages website" → Authorized Java
 
 ## Rolling back
 
-Cloudflare → the Worker → **Deployments** → the last good version → **⋮** → **Rollback**. It takes effect at once. The next merge to `main` deploys again, so revert the bad change on GitHub too.
+Cloudflare → the Worker → **Deployments** → the last good version → **⋮** → **Rollback**. It takes effect at once. The next [release](release.md) deploys again, so revert the bad change on GitHub too.
 
 A rollback of the website does not touch the API or the data. If the API is the broken part, see [Rolling back](rollback.md). If the change was in both, roll back the website first: the older website works with the newer API, but not always the other way around.
 

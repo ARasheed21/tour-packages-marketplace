@@ -25,6 +25,7 @@ LOCAL = ("localhost", "127.0.0.1", "::1")
 # The only hosted addresses it may write to.
 STAGING = ("tour-packages-staging.ara4eed21.workers.dev",)
 VERSION_LENGTH = 12
+SEARCH_LENGTH = 100
 PAUSE_SECONDS = 10
 # How often a read is tried. A sleeping server answers 502 at first, and just after a deploy a place
 # of Cloudflare's that doesn't have the website yet answers 404. A real fault stays.
@@ -147,6 +148,13 @@ def check(right: bool, problem: str) -> None:
         raise Failed(problem)
 
 
+def words(title: str) -> str:
+    """The title, or its first words: a search takes 100 characters, and a title may be longer."""
+    if len(title) <= SEARCH_LENGTH:
+        return title
+    return title[: SEARCH_LENGTH + 1].rsplit(" ", 1)[0][:SEARCH_LENGTH]
+
+
 def read(visitor: Visitor) -> tuple[dict[str, Any], dict[str, Any]] | None:
     """What every visitor does. Gives a tour and a date that can be booked, if there is one."""
     tours = visitor.get("/tours", "the list of tours", limit="50")["items"]
@@ -161,7 +169,7 @@ def read(visitor: Visitor) -> tuple[dict[str, Any], dict[str, Any]] | None:
     print("ok  the page of a tour")
 
     # The first one's own title must find it.
-    found = visitor.get("/tours", "a search", q=first["title"], limit="50")["items"]
+    found = visitor.get("/tours", "a search", q=words(first["title"]), limit="50")["items"]
     check(first["id"] in [tour["id"] for tour in found], "a search for a tour's title misses it")
     print("ok  a search")
 

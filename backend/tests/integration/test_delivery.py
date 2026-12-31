@@ -152,14 +152,17 @@ async def test_a_stop_waits_for_the_email_on_its_way(sessions: Sessions) -> None
     version doesn't send it again, and no further one is begun."""
     first, second = await _queue(sessions, 2)
     slow = _Slow()
-    running = asyncio.create_task(_step(("slow", slow)).run(sessions))
+    step = _step(("slow", slow))
+    running = asyncio.create_task(step.run(sessions))
     await slow.on_its_way.wait()
     running.cancel()
-    await asyncio.sleep(0.05)
-    assert not running.done()
-    slow.answer.set()
     await asyncio.wait({running}, timeout=5)
     assert running.cancelled()
+    finishing = asyncio.create_task(step.finish())
+    await asyncio.sleep(0.05)
+    assert not finishing.done()
+    slow.answer.set()
+    await asyncio.wait_for(finishing, 5)
     states = {(await _get(sessions, id_)).status for id_ in (first, second)}
     assert (slow.sent, states) == (1, {DeliveryStatus.sent, DeliveryStatus.sending})
 
@@ -171,11 +174,13 @@ async def test_a_stop_doesnt_wait_forever(
     monkeypatch.setattr(delivery, "FINISH_SECONDS", 0.05)
     [delivery_id] = await _queue(sessions)
     slow = _Slow()
-    running = asyncio.create_task(_step(("slow", slow)).run(sessions))
+    step = _step(("slow", slow))
+    running = asyncio.create_task(step.run(sessions))
     await slow.on_its_way.wait()
     running.cancel()
     await asyncio.wait({running}, timeout=5)
-    assert running.cancelled()
+    await asyncio.wait_for(step.finish(), 5)
+    await step.finish()  # nothing left
     assert (await _get(sessions, delivery_id)).status is DeliveryStatus.sending
 
 

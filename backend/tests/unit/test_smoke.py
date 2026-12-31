@@ -158,6 +158,20 @@ def test_a_search_that_finds_something_else_fails(site: Site) -> None:
     assert run(site) == 1
 
 
+@pytest.mark.parametrize(
+    ("title", "searched"),
+    [
+        ("Pyramids", "Pyramids"),
+        ("x" * 100, "x" * 100),
+        ("a " + "x" * 98 + " b", "a " + "x" * 98),
+        ("word " * 30, ("word " * 20).strip()),
+        ("x" * 160, "x" * 100),
+    ],
+)
+def test_a_long_title_is_searched_by_its_first_words(title: str, searched: str) -> None:
+    assert smoke.words(title) == searched
+
+
 def test_a_booking_that_isnt_shown_is_still_cancelled(site: Site) -> None:
     site.answers["/api/v1/me/bookings"] = (200, {"items": []})
     assert run(site, "--write") == 1

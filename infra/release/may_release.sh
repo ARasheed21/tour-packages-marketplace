@@ -3,7 +3,7 @@
 #
 #   GITHUB_REPOSITORY=owner/name may_release.sh [commit]
 #
-# Needs a clone with all branches, and gh. Writes `commit=…` to GITHUB_OUTPUT.
+# Needs a clone with all branches, and gh. Writes `commit=…` and `live=…` to GITHUB_OUTPUT.
 set -euo pipefail
 
 no() {
@@ -31,4 +31,4 @@ done
 
 echo "Going live:"
 git log --format='  %h %s' "$live..$commit"
-echo "commit=$commit" >> "${GITHUB_OUTPUT:-/dev/null}"
+{ echo "commit=$commit"; echo "live=$live"; } >> "${GITHUB_OUTPUT:-/dev/null}"

@@ -2,8 +2,10 @@
 
 ## The new version is broken
 
+Which part? The older website works with the newer API, but not always the other way around. So the website may go back alone. If the API has to, and the release changed both, take the website back first.
+
 1. **The API:** Railway → environment **production** → the service → **Deployments** → the last good one → **⋮** → **Rollback**. It reuses the old image. The free plan only offers this for 24 hours after a deployment was replaced. Later, revert the change on GitHub and [release](release.md) that.
-2. **The website:** Cloudflare → **Workers & Pages → tour-packages → Deployments** → the last good one → **⋯** → **Rollback**. If only one of the two is broken, roll back only that one.
+2. **The website:** Cloudflare → **Workers & Pages → tour-packages → Deployments** → the last good one → **⋯** → **Rollback**.
 3. A rollback of the API also brings back the variables of that time. If a secret was replaced since, set it again.
 4. Check `/ready`, then log in.
 5. The branch `live` still names the bad version. Leave it: fix the fault with a pull request, and the next release goes on from there.

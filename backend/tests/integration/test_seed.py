@@ -165,6 +165,11 @@ async def test_a_database_of_real_people_is_recognised(
     assert not await somebody_elses(db_session)  # as entrypoint.sh leaves a new one
     await make_user(db_session, email="somebody@example.org")
     assert await somebody_elses(db_session)
+    with db_session.no_autoflush:
+        impostor = await make_user(db_session, email=PROVIDER)
+    assert await somebody_elses(db_session)  # the address of the sample, and nothing else of it
+    await db_session.delete(impostor)
+    await db_session.flush()
     await seed(db_session, LocalStorage(str(media_root), "http://test/media"), OWN)
     assert not await somebody_elses(db_session)  # testers join the sample's people
 

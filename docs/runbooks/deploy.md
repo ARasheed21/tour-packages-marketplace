@@ -6,7 +6,7 @@ This page is about the live API, at https://tour-packages-marketplace-production
 
 ## Every change
 
-1. Open a pull request. `main` is protected: nobody, the owner included, can push to it or merge before the `backend`, `docker` and `frontend` checks pass on an up-to-date branch.
+1. Open a pull request. `main` is protected: nobody, the owner included, can push to it or merge before the `backend`, `docker`, `frontend`, `rollback` and `breaking` checks pass on an up-to-date branch.
 2. Merge it. It goes to the [staging site](staging.md), and to the live one with [the release button](release.md), which moves the branch `live`.
 3. The container waits for the database, applies the migrations, and starts. Railway only switches over once `/health` answers.
 4. Check it:
@@ -50,7 +50,7 @@ PATH=/app/.venv/bin:$PATH python scripts/create_admin.py --reset-password
 | `JWT_ISSUER`, `JWT_AUDIENCE`, `SESSION_ABSOLUTE_DAYS` | Optional, defaults `tpm-api`, `tpm-web`, `90` |
 | `METRICS_TOKEN` | Secret, made the same way. Send it as a bearer token to read `/metrics`. Or create an API key with `metrics:read` (admin → API keys) and send it as `X-API-Key` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` | Optional, both or neither. Secret, from Grafana Cloud. Where traces, warnings and errors go: [monitoring](monitoring.md#setting-it-up). Without them nothing is sent |
-| `CLIENT_IP_HEADER` | `x-real-ip`. Where the visitor's address is. Railway's edge overwrites it. Only safe while no other service runs in the same Railway project |
+| `CLIENT_IP_HEADER` | `x-real-ip`. Where the visitor's address is. Railway's edge overwrites it. Only safe while no other service runs in the same Railway environment: services of one environment reach each other without the edge |
 | `PROXY_SECRET` | Secret, 32 characters or more. The same value as in Cloudflare. With it the API believes the visitor's address that the [website's server](website.md) sends |
 | `EDGE_SECRETS` | Optional. The edge secret ring: the current and the previous secret, comma separated, each 32 characters or more. `PROXY_SECRET` keeps working as one of them. To change the secret without downtime: put `new,old` here, then set the new one in Cloudflare, then remove the old one |
 | `ORIGIN_LOCK` | Optional, default `report` when hosted. API calls that skip the website's server are logged (`origin_direct_call`) and counted; `enforce` refuses them with `403 EDGE_REQUIRED`. See [the origin lock](#the-origin-lock). Back to `report` in a minute if something breaks |
