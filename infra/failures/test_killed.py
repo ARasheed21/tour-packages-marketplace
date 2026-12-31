@@ -50,7 +50,9 @@ def test_a_deploy_lets_an_open_booking_finish(lab: Lab) -> None:
 @pytest.mark.parametrize("saving", [True, False], ids=["while saving", "before saving"])
 def test_in_an_event(lab: Lab, saving: bool) -> None:
     """A booking's event becomes the provider's notification."""
-    with lab.held("notifications", saving=saving, seconds=3):
+    # Longer than a start of both copies: the first one begins with the event while the second one
+    # still starts, and the hold must not be over by then.
+    with lab.held("notifications", saving=saving, seconds=10):
         _, booking = lab.booked()
         for _ in range(2):
             lab.wait_for_hold()
