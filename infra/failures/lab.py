@@ -257,7 +257,8 @@ class Lab:
         return httpx.Client(
             base_url=self._address(service, 8000),
             timeout=60,
-            limits=httpx.Limits(max_connections=100),
+            # Shorter than the API's 5 seconds, or a request meets a connection that just closed.
+            limits=httpx.Limits(max_connections=100, keepalive_expiry=3),
             headers={"X-Proxy-Secret": "the-edge-of-the-lab-the-edge-of-the-lab"},
         )
 

@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.clock import utc_now
@@ -54,3 +54,16 @@ async def test_a_new_version_recomputes_dates_a_batch_at_a_time(sessions: Sessio
     # The next release starts again from the first date.
     assert await refresh_tour_times(sessions, now, "2099b") == 0
     assert await _setting(sessions, VERSION_KEY) == "2099b"
+
+
+async def test_two_at_once_dont_meet(sessions: Sessions) -> None:
+    """Two copies of the API run the jobs in the same moment, for the first time. Both would save
+    the version, and one would fail."""
+    now = utc_now()
+    other_copy = "SELECT pg_advisory_xact_lock(hashtextextended('tour-times-refresh', 0))"
+    async with sessions() as first:
+        await first.execute(text(other_copy))
+        assert await refresh_tour_times(sessions, now, "2099a") == 0
+        assert await _setting(sessions, VERSION_KEY) is None  # left to the other one
+    await refresh_tour_times(sessions, now, "2099a")
+    assert await _setting(sessions, VERSION_KEY) == "2099a"
