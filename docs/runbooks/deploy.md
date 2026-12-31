@@ -2,12 +2,12 @@
 
 This is the API. The website has [its own guide](website.md).
 
-One hosted environment, called `staging`, at https://tour-packages-marketplace-production.up.railway.app: the API on Railway (Docker), the database and the image bucket on Neon (Frankfurt). Both are free and need no credit card, which is why it is not Render, Koyeb or Northflank. The service is set up by hand with the values below.
+This page is about the live API, at https://tour-packages-marketplace-production.up.railway.app: the API on Railway (Docker), the database and the image bucket on Neon (Frankfurt). Both are free and need no credit card, which is why it is not Render, Koyeb or Northflank. The service is set up by hand with the values below.
 
 ## Every change
 
 1. Open a pull request. `main` is protected: nobody, the owner included, can push to it or merge before the `backend`, `docker` and `frontend` checks pass on an up-to-date branch.
-2. Merge it. Railway deploys `main` right after the merge, without waiting for the second CI run.
+2. Merge it. It goes to the [staging site](staging.md), and to the live one with [the release button](release.md), which moves the branch `live`.
 3. The container waits for the database, applies the migrations, and starts. Railway only switches over once `/health` answers.
 4. Check it:
    ```bash
@@ -23,8 +23,8 @@ A migration waits at most 2 seconds for a table that something is reading, such 
 1. **Neon:** create a project in AWS Europe (Frankfurt), Postgres 17. In **Object storage**, create the bucket `tour-images` with access level `public_read`, and the bucket `media-private` with access level `private` (it cannot be changed later). On `media-private`, add a CORS rule: methods `POST` and `PUT`, origins the website (`SITE_URL`) and `http://localhost:5173`, headers `*`, max age `3600` (`cd backend && uv run python scripts/set_media_cors.py` sets it and checks it from outside). The website's `connect-src` and `img-src` in `frontend/public/_headers` must name the bucket's address (`S3_ENDPOINT_URL`). Uploads go there first, straight from the browser; see [the media service](../media/README.md).
 2. **Neon → Connect:** copy the connection string with *connection pooling off*. On the **Storage** tab, copy the endpoint, key id and secret.
 3. **Railway → New project → GitHub repository:** choose this repository, then in the service:
-   - Settings → Source: root directory `/backend`, branch `main`, auto deploy on. This needs Railway's GitHub app to have access to the repository. Turn **Wait for CI** on if it is offered.
-   - Settings → Deploy: health check path `/health`. Not `/ready`: a sleeping database must not fail a deploy. Serverless on.
+   - Settings → Source: root directory `/backend`, branch `live`, auto deploy on. This needs Railway's GitHub app to have access to the repository. **Wait for CI** off: the release button has already looked at it.
+   - Settings → Deploy: health check path `/health`. Not `/ready`: a sleeping database must not fail a deploy. Serverless on. Draining 30 seconds, overlap 10 seconds: open requests are finished before the old version stops.
    - Settings → Scale: EU West, close to the database.
    - Settings → Networking: generate a domain for port `8000`, and set `PORT=8000` under Variables.
    - Variables: the settings in the next section. Choose the admin's email and password there.
@@ -41,7 +41,7 @@ PATH=/app/.venv/bin:$PATH python scripts/create_admin.py --reset-password
 
 | Variable | Hosted value |
 | --- | --- |
-| `ENVIRONMENT` | `staging`. The image starts as `production` without it, never in a developer's mode |
+| `ENVIRONMENT` | `production`, which it also is without the variable. `staging` is for [the staging site](staging.md) |
 | `DATABASE_URL` | Secret. Neon's address as shown there. The API always checks the server's certificate and name, whatever `sslmode` says, so another Postgres needs a certificate from a public authority |
 | `JWT_SECRET` | Secret, 32 characters or more: `openssl rand -hex 32`. Changing it ends every access token; people stay signed in through their refresh cookie |
 | `GOOGLE_CLIENT_ID` | `861903529926-rsusvsf0s1jg8oatu7oamedb5c8e2f45.apps.googleusercontent.com` (public). Without it Google sign-in is off and the button is hidden. Google Cloud project "Tour Packages"; allowed origins are the website and `http://localhost:5173` |
